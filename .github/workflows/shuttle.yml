@@ -50,7 +50,7 @@ jobs:
       github.event_name == 'issues' &&
       github.event.action == 'labeled' &&
       github.event.label.name == 'weft:queued' &&
-      !endsWith(github.actor, '[bot]')
+      github.event.sender.type != 'Bot'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:

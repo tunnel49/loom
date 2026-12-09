@@ -71,7 +71,7 @@ jobs:
       (github.event_name == 'pull_request_review' &&
        github.event.review.state == 'approved' &&
        github.actor == github.event.review.user.login &&
-       !endsWith(github.actor, '[bot]') &&
+       github.event.sender.type != 'Bot' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        startsWith(github.event.pull_request.head.ref, 'shuttle/')) ||
       (github.event_name == 'workflow_run' &&
@@ -94,6 +94,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       # Who caused this event: the reviewer, or whoever started the reed run.
       ACTOR: ${{ github.event.review.user.login || github.event.workflow_run.actor.login }}
+      ACTOR_TYPE: ${{ github.event.review.user.type || github.event.workflow_run.actor.type }}
       BRANCH: ${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}
       # On workflow_run: the commit reed passed on. On a review: the commit that was approved.
       EVENT_SHA: ${{ github.event.workflow_run.head_sha || github.event.review.commit_id }}
@@ -115,7 +116,7 @@ jobs:
 
           # On a review the reviewer must be an operator; on reed finishing, reed was started by
           # claude[bot] (shuttle's or darner's push) or by an operator.
-          [ "$ACTOR" = "claude[bot]" ] || is_operator "$ACTOR" || skip "$ACTOR is not an operator"
+          { [ "$ACTOR" = "claude[bot]" ] && [ "$ACTOR_TYPE" = Bot ]; } || is_operator "$ACTOR" || skip "$ACTOR is not an operator"
 
           [[ "$BRANCH" =~ ^shuttle/([0-9]+)- ]] || skip "branch $BRANCH is not shuttle/<issue>-<slug>"
           issue="${BASH_REMATCH[1]}"
@@ -188,7 +189,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'closed' &&
       github.event.pull_request.merged == true &&
-      !endsWith(github.actor, '[bot]') &&
+      github.event.sender.type != 'Bot' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       startsWith(github.event.pull_request.head.ref, 'shuttle/')
     runs-on: ubuntu-latest

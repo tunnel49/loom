@@ -97,7 +97,7 @@ jobs:
     steps:
       - name: Operator check on the reed run's starter (ADR 0007)
         id: operator
-        if: github.event.workflow_run.actor.login != 'claude[bot]'
+        if: "!(github.event.workflow_run.actor.login == 'claude[bot]' && github.event.workflow_run.actor.type == 'Bot')"
         uses: tunnel49/loom/.github/actions/operator@main
         with:
           user: ${{ github.event.workflow_run.actor.login }}
@@ -108,12 +108,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STARTER: ${{ github.event.workflow_run.actor.login }}
+          STARTER_TYPE: ${{ github.event.workflow_run.actor.type }}
           STARTER_OK: ${{ steps.operator.outputs.ok }}
         run: |
           set -euo pipefail
           skip() { echo "::notice::darner skipped: $1"; echo "proceed=false" >> "$GITHUB_OUTPUT"; exit 0; }
 
-          [ "$STARTER" = "claude[bot]" ] || [ "$STARTER_OK" = "true" ] || skip "reed run started by $STARTER, not claude[bot] or an operator"
+          { [ "$STARTER" = "claude[bot]" ] && [ "$STARTER_TYPE" = Bot ]; } || [ "$STARTER_OK" = "true" ] || skip "reed run started by $STARTER, not claude[bot] or an operator"
 
           [[ "$BRANCH" =~ ^shuttle/([0-9]+)- ]] || skip "branch $BRANCH is not shuttle/<issue>-<slug>"
           issue="${BASH_REMATCH[1]}"
@@ -126,8 +127,9 @@ jobs:
           # Who added weft:weaving last: shuttle (GITHUB_TOKEN → github-actions[bot]) or an operator
           # by hand (docs/usage.md, restarting darner). Same role rule as the operator action.
           labeller=$(gh api --paginate "repos/$GH_REPO/issues/$issue/events?per_page=100" \
-            --jq '.[] | select(.event == "labeled" and .label.name == "weft:weaving") | .actor.login' | tail -n1)
-          if [ "$labeller" != "github-actions[bot]" ]; then
+            --jq '.[] | select(.event == "labeled" and .label.name == "weft:weaving") | "\(.actor.login) \(.actor.type)"' | tail -n1)
+          labeller_type="${labeller#* }"; labeller="${labeller%% *}"
+          if [ "$labeller" != "github-actions[bot]" ] || [ "$labeller_type" != Bot ]; then
             role=none
             [[ "$labeller" =~ ^[A-Za-z0-9-]+$ ]] && role=$(gh api "repos/$GH_REPO/collaborators/$labeller/permission" --jq .role_name 2>/dev/null || echo none)
             case "$role" in admin|maintain) ;; *) skip "weft:weaving on #$issue was added by ${labeller:-nobody}, not shuttle or an operator" ;; esac
