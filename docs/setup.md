@@ -51,7 +51,9 @@ Setting up a flow, here for warp (once; works in a phone browser):
      **Add secret**. Then delete the downloaded file.
    - **Environment variables** → **Add Variable**: name `APP_CLIENT_ID`, value = the Client ID →
      **Add variable**.
-5. **Run**: Actions → warp → **Run workflow** → pick the action (and repo) → **Run workflow**.
+5. **Run**: Actions → warp → **Run workflow**. In the form: "What to warp" = `control` with the
+   repo box empty (warps loom), or `repo` / `new` with just the repo name, e.g. `loom-e2e`
+   (no `tunnel49/`) → **Run workflow**.
    Open the run: it waits at "Waiting for review" → **Review deployments** → tick `warp` →
    **Approve and deploy**.
 
