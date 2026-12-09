@@ -5,26 +5,26 @@ inside, see [design.md](design.md); for each agent's details, [agents.md](agents
 
 ## Set up a product repo
 
-Once per org (see [roadmap.md](roadmap.md), "Bootstrap"): the org secret
-`CLAUDE_CODE_OAUTH_TOKEN`, the org variable `LOOM_OPERATOR`, and the Claude GitHub App
-installed on the org.
+Once per org: the manual steps and the warp `org` run in [setup.md](setup.md) (org secret
+`CLAUDE_CODE_OAUTH_TOKEN`, org variable `LOOM_OPERATOR`, the Claude GitHub App, the warp token).
 
-Once per repo:
+Once per repo, from a phone or a browser:
 
 ```mermaid
 flowchart LR
-    a["Create repo<br/>(from tunnel49/draft once it exists)"] --> b["scripts/warp.sh tunnel49/repo<br/>settings, weft labels, ruleset"]
-    b --> c["Set Issues and PRs to<br/>Collaborators only (by hand for now)"]
-    c --> d["Add reed + four caller workflows<br/>on the default branch"]
-    d --> e["Smoke test: a tiny issue<br/>labelled weft:queued"]
+    a["Actions → warp → Run workflow<br/>action: new, repo: name"] --> b["Repo created from tunnel49/draft<br/>settings, weft labels, ruleset"]
+    b --> c["Edit CLAUDE.md for the product"]
+    c --> d["Smoke test: a tiny issue<br/>labelled weft:queued"]
 ```
 
-1. Run `scripts/warp.sh tunnel49/<repo>` as an org admin. It creates the `weft:*` labels and a
-   ruleset on the default branch (PR required, one approval, `reed` must pass).
-2. Set Issues and Pull requests to **Collaborators only** in the repo settings (warp can't yet,
-   see its TODO).
-3. Add the workflows below to the default branch. `workflow_run` triggers only fire from files on
-   the default branch, so darner and batten do nothing until they are merged there.
+1. In `tunnel49/loom`, run Actions → warp → Run workflow with action `new` and the repo name.
+   It creates the public repo from `tunnel49/draft` (callers + `reed`) and applies PRs from
+   collaborators only, the `weft:*` labels and the `loom-main` ruleset (PR required, one
+   approval, `reed` must pass). For an existing repo use action `repo` and add the workflows
+   below to its default branch.
+2. Details, and what can't be automated: [setup.md](setup.md).
+3. `workflow_run` triggers only fire from files on the default branch, so darner and batten do
+   nothing until the callers are there.
 
 ### reed (the repo's own CI)
 

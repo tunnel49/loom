@@ -43,7 +43,7 @@ flowchart LR
     subgraph loom["tunnel49/loom"]
         agents["shuttle, darner, needle<br/>(Claude agents)"]
         batten["batten<br/>(no model)"]
-        warp["scripts/warp.sh"]
+        warp["warp<br/>(workflow + scripts/warp.sh)"]
     end
 
     subgraph ext["services"]
@@ -52,7 +52,7 @@ flowchart LR
     end
 
     op -- "issues, labels,<br/>comments, reviews" --> gh
-    op -. "once per repo" .-> warp
+    op -. "once per org / repo" .-> warp
     warp -. "labels, settings,<br/>ruleset" .-> gh
     callers -- "uses: @main" --> agents
     callers -- "uses: @main" --> batten
@@ -73,7 +73,7 @@ the workflow from Loom. The next two diagrams show which event starts which agen
 | needle | reusable workflow | yes | `@claude` in an issue comment, PR comment or review |
 | batten | reusable workflow | no | operator approval, reed passing, or a manual merge |
 | reed | product repo's own CI | no | `pull_request`, `push` to the default branch |
-| warp | shell script | no | the operator, once per repo |
+| warp | `workflow_dispatch` workflow running `scripts/warp.sh` | no | the operator, once per org and per repo ([setup.md](setup.md)) |
 
 ## The main flow
 
