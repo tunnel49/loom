@@ -56,6 +56,7 @@ jobs:
             "Create a new repo from draft") ACTION=new ;;
             *) echo "::error::Unknown task: $ACTION"; exit 1 ;;
           esac
+          NAME="${NAME//[[:space:]]/}"   # phone keyboards add stray spaces
           NAME="${NAME#*/}"   # accept tunnel49/<name> too
           case "$ACTION" in
             control) args=$(jq -nc --arg r "$GITHUB_REPOSITORY" '["--control", $r]'); repos="$SELF" ;;
