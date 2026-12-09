@@ -18,7 +18,8 @@ nothing records what the App's permissions should be. GitHub offers:
 ## Decision
 - **Manifests in loom**: `apps/<role>.json`, one per flow, the source of truth for each App's
   permissions and events. Names follow ADR 0006 and the role names of #39: `tunnel49-loom-<role>`.
-- **Bootstrap page**: `docs/apps/index.html`, served by GitHub Pages from `docs/`. It POSTs the
+- **Bootstrap page**: `site/apps/index.html`, published to GitHub Pages by the `pages` workflow,
+  which uploads `site/` only (so docs are never served as a site; amended 2026-12-09). It POSTs the
   chosen manifest to the org's "new App" page and shows the returned code.
 - **app-setup** (`app-setup.yml`, `scripts/app-setup.sh`), dispatched with only the code (the flow is read from the name of the App the code created, so a run can't be set up for the wrong App; amended 2026-12-09 after a mismatched run):
   converts the code at once (no approval wait, so the code is spent before anyone reading the
@@ -35,7 +36,7 @@ nothing records what the App's permissions should be. GitHub offers:
   its installation accepted (ops.yml, warnings only).
 
 ## Consequences
-- Bootstrapping a fresh org: enable Pages (Settings → Pages → main, `/docs`), then per App: tap
+- Bootstrapping a fresh org: set Pages' source to GitHub Actions and run `pages`, then per App: tap
   Create on the page, run app-setup, enter the device code, tap Install. app-setup's own App
   also needs "Enable Device Flow" ticked once; manifests can't set it.
 - Changing permissions stays a manual step (edit the manifest in a PR, then change the App to
