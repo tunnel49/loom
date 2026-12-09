@@ -14,7 +14,9 @@ and is safe to re-run:
 | `new` + repo name | Creates a public product repo from `tunnel49/draft`, then warps it |
 | `repo` + repo name | Warps an existing product repo (also `draft` itself) |
 
-Only the operator (`vars.LOOM_OPERATOR`) can run it. The rest are one-time clicks in the
+Only the operator (`vars.LOOM_OPERATOR`) can run it. Everything on this page works from a phone browser; when a
+machine is at hand, `scripts/warp.sh` can also be run directly with an org owner's `gh` login
+(`scripts/warp.sh --help`). The rest are one-time clicks in the
 GitHub UI, listed under [Org settings, by hand](#org-settings-by-hand).
 
 ### The warp token
