@@ -40,14 +40,24 @@ Setting up a flow, here for warp (once; works in a phone browser):
 2. **Key**: on the App's page, note the **Client ID**, then Private keys → Generate a private key
    (a `.pem` file downloads).
 3. **Install**: the App's page → Install App → `tunnel49` → All repositories.
-4. **Environment**: `tunnel49/loom` → Settings → Environments → New environment `warp`.
-   - Required reviewers: tick, add yourself. Leave "Prevent self-review" off.
-   - Deployment branches and tags: Selected branches → add `main`.
-   - Environment variables → `APP_CLIENT_ID` = the Client ID.
-   - Environment secrets → `APP_PRIVATE_KEY` = the whole contents of the `.pem` file. Then
-     delete the downloaded file.
-5. **Run**: Actions → warp → Run workflow → pick the action → Run. Open the run and tap
-   Review deployments → Approve.
+4. **Environment**: `tunnel49/loom` → Settings → Environments (left sidebar) → New
+   environment → Name `warp` → Configure environment. On the page that opens:
+   - Tick **Required reviewers**, add yourself, leave **Prevent self-review** unticked (you
+     approve the runs you start) → **Save protection rules**.
+   - **Deployment branches and tags**: choose **Selected branches and tags** → **Add deployment
+     branch or tag rule** → Ref type **Branch**, name pattern `main` → **Add rule**.
+   - **Environment secrets** → **Add Secret**: name `APP_PRIVATE_KEY`, value = the whole
+     contents of the `.pem` file, including the `-----BEGIN` and `-----END` lines →
+     **Add secret**. Then delete the downloaded file.
+   - **Environment variables** → **Add Variable**: name `APP_CLIENT_ID`, value = the Client ID →
+     **Add variable**.
+5. **Run**: Actions → warp → **Run workflow** → pick the action (and repo) → **Run workflow**.
+   Open the run: it waits at "Waiting for review" → **Review deployments** → tick `warp` →
+   **Approve and deploy**.
+
+On a phone, use the browser (the GitHub mobile app has no repo or org settings); if a settings
+page is cramped, switch the browser to its desktop site. The `.pem` step is easiest where the
+file downloaded: open it in a text viewer, select all, copy, paste into the secret.
 
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
