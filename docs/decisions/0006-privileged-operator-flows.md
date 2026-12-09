@@ -1,6 +1,6 @@
-# 0006 — Privileged operator flows: dispatch in loom, approved per run, short-lived App tokens
+# 0006 — Privileged operator flows: dispatch in loom, approved per run, one App per flow
 
-Date: 2026-12-09 · Status: proposed
+Date: 2026-12-09 · Status: accepted (operator chose one App per flow, 2026-12-09)
 
 ## Context
 Some jobs need more than `GITHUB_TOKEN` can do: warp changes repo settings and rulesets and
@@ -20,42 +20,39 @@ credential. Options:
   (`repositories:`) and a subset of the App's permissions (`permission-<name>:`).
 
 ## Decision
-Every privileged flow follows one pattern:
+Every privileged flow `<flow>` follows one pattern:
 
-1. **Trigger**: a `workflow_dispatch` workflow in `tunnel49/loom` (run from Actions → Run
-   workflow, or the GitHub mobile app), with `if: github.actor == vars.LOOM_OPERATOR`. The logic
-   lives in `scripts/<flow>.sh`, which can also be run locally with the operator's own `gh` login.
-2. **Gate**: the job uses the GitHub environment **`ops`**, which has
+1. **Trigger**: a `workflow_dispatch` workflow `<flow>.yml` in `tunnel49/loom` (Actions →
+   `<flow>` → Run workflow, also from the GitHub mobile app). The logic lives in
+   `scripts/<flow>.sh`, which can also be run locally with the operator's own `gh` login.
+2. **Gate**: the job runs in the GitHub environment **`<flow>`**, which has
    - deployment branches: `main` only, so a branch or PR can't reach the credential;
    - required reviewer: the operator. Every run pauses until the operator taps Approve. Nothing
      uses the credential without that tap, not even a workflow merged by mistake.
-3. **Credential**: one GitHub App, **`loom-ops`**, owned by and installed on `tunnel49`. Its
-   private key is a secret of the `ops` environment only. Each job mints its own token with
-   `actions/create-github-app-token@v3`, narrowed to the repos and permissions that flow needs.
-   The token expires after an hour and is revoked when the job ends.
-4. **Permissions**: the App holds the union of what the flows need, at repository level only.
-   **No organization permissions**: org settings change rarely and stay manual (click paths in
-   `docs/setup.md`). A flow that needs a much more dangerous permission than the others (e.g.
-   org administration, or deleting repos) gets its own App and environment instead.
-5. **Shared steps**: gating and token minting live in one reusable workflow in loom
-   (`ops.yml`, `on: workflow_call`, inputs: script, args, repositories, permissions), so each
-   flow is a short caller and the gate can't be forgotten.
-6. **Docs**: each flow is listed in `docs/setup.md` with its permissions and what it changes.
+   The job also checks `github.actor == vars.LOOM_OPERATOR`.
+3. **Credential**: its own GitHub App, **`loom-<flow>`**, owned by and installed on `tunnel49`,
+   with only the permissions that flow needs. Its client id (variable `APP_CLIENT_ID`) and
+   private key (secret `APP_PRIVATE_KEY`) live in the `<flow>` environment only. Each run mints
+   an installation token with `actions/create-github-app-token@v3`, narrowed to the target
+   repositories when the flow knows them. The token expires after an hour and is revoked when
+   the job ends.
+4. **No organization permissions** by default: org settings change rarely and stay manual
+   (click paths in `docs/setup.md`, or `scripts/warp.sh --org` run locally).
+5. **Shared steps**: the gate, token minting and script run live in one reusable workflow,
+   `.github/workflows/ops.yml` (`on: workflow_call`), so each flow is a short caller and can't
+   forget the gate. Because the variable and secret have the same names in every environment,
+   `ops.yml` only needs the environment name.
+6. **Docs**: each flow is listed in `docs/setup.md` with its App's permissions and what it changes.
 
-warp is the first flow: `loom-ops` gets Administration, Contents and Issues (read and write)
-on repositories; warp's `org` action is removed.
+warp is the first flow: App `loom-warp` with repository permissions Administration, Contents
+and Issues (read and write), environment `warp`. Its `org` action is dropped from the workflow.
 
 ## Consequences
-- Running a flow from a phone is: Actions → flow → Run workflow → Approve. Two taps more than an
-  unguarded workflow.
-- Nothing long-lived acts as the operator; tokens last an hour and say "loom-ops[bot]" in the
-  audit log. The App key does not expire; rotate it in the App's settings if it may have leaked.
-- The key in `ops` can mint the App's full permissions, so the narrowing in step 3 limits
-  mistakes, not an attacker who controls a workflow on `main` and gets a run approved.
-  The required reviewer and `main`-only branches are the real boundary: approve only runs you
+- Running a flow from a phone: Actions → flow → Run workflow → Approve.
+- Flows are isolated: a leaked key or a bug in one flow is limited to that App's permissions.
+  Each new flow costs one App and one environment to set up (about ten minutes, phone-friendly).
+- Nothing long-lived acts as the operator; tokens last an hour and show as `loom-<flow>[bot]`
+  in the audit log. App keys don't expire; rotate one in the App's settings if it may have leaked.
+- The required reviewer and `main`-only branches are the real boundary: a workflow on `main`
+  that names the environment can use the key once a run is approved. Approve only runs you
   started.
-- Adding a permission to `loom-ops` widens every flow's worst case; that is the point at which to
-  consider a second App (step 4).
-- One-time setup: create the App (no webhook, permissions as above, installed on all repos),
-  store its client id as variable and key as secret in `ops`, add the required reviewer.
-  Steps go in `docs/setup.md` when this is accepted.

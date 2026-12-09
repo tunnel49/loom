@@ -1,14 +1,12 @@
-# warp — apply Loom's GitHub settings from the Actions tab (no local checkout).
+# warp — apply Loom's repo settings from the Actions tab (no local checkout). ADR 0006.
 #
-# Actions → warp → Run workflow, pick what to do:
-#   repo     warp an existing product repo (settings, labels, ruleset with reed)
+# Actions → warp → Run workflow, then Approve the run (the `warp` environment requires it):
+#   repo     warp an existing product repo (settings, labels, ruleset with reed); also `draft`
 #   new      create a product repo from tunnel49/draft, then warp it
 #   control  warp tunnel49/loom itself (ruleset without a required check)
-#   org      org-level Actions and member settings
 #
-# It needs an org-admin token, which GITHUB_TOKEN is not: the WARP_TOKEN secret lives in the
-# `warp` environment of this repo (only main may use it). How to create it: docs/setup.md.
-# Only the operator can run it; the script is scripts/warp.sh.
+# Runs as the loom-warp GitHub App (repo Administration, Contents, Issues), through ops.yml.
+# Org settings are not automated here: docs/setup.md, or `scripts/warp.sh --org` run locally.
 name: warp
 
 on:
@@ -17,7 +15,7 @@ on:
       action:
         description: What to warp
         type: choice
-        options: [repo, new, control, org]
+        options: [repo, new, control]
         default: repo
       repo:
         description: Repo name without the owner (for repo and new)
@@ -27,35 +25,41 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: warp
-  cancel-in-progress: false
-
 jobs:
-  warp:
+  plan:
     if: github.actor == vars.LOOM_OPERATOR
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: warp
+    timeout-minutes: 2
+    outputs:
+      args: ${{ steps.p.outputs.args }}
+      repositories: ${{ steps.p.outputs.repositories }}
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Run warp
+      - id: p
         env:
-          GH_TOKEN: ${{ secrets.WARP_TOKEN }}
-          LOOM_OPERATOR: ${{ vars.LOOM_OPERATOR }}
-          ORG: ${{ github.repository_owner }}
           ACTION: ${{ inputs.action }}
           NAME: ${{ inputs.repo }}
+          ORG: ${{ github.repository_owner }}
+          SELF: ${{ github.event.repository.name }}
         run: |
-          [ -n "$GH_TOKEN" ] || { echo "::error::WARP_TOKEN is not set in the warp environment (docs/setup.md)"; exit 1; }
           case "$ACTION" in
-            org)     scripts/warp.sh --org "$ORG" ;;
-            control) scripts/warp.sh --control "$GITHUB_REPOSITORY" ;;
+            control) args=$(jq -nc --arg r "$GITHUB_REPOSITORY" '["--control", $r]'); repos="$SELF" ;;
             repo|new)
               [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Give a repo name, e.g. my-app"; exit 1; }
-              [ "$ACTION" = new ] && flag=--new || flag=
-              scripts/warp.sh $flag "$ORG/$NAME" ;;
+              if [ "$ACTION" = new ]; then
+                # The repo doesn't exist yet, so the token can't be narrowed to it.
+                args=$(jq -nc --arg r "$ORG/$NAME" '["--new", $r]'); repos=""
+              else
+                args=$(jq -nc --arg r "$ORG/$NAME" '[$r]'); repos="$NAME"
+              fi ;;
           esac
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+          echo "repositories=$repos" >> "$GITHUB_OUTPUT"
+
+  warp:
+    needs: plan
+    uses: ./.github/workflows/ops.yml
+    with:
+      environment: warp
+      script: warp.sh
+      args: ${{ needs.plan.outputs.args }}
+      repositories: ${{ needs.plan.outputs.repositories }}
