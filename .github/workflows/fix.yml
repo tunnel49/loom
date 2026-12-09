@@ -211,6 +211,11 @@ jobs:
           tail -c 60000 "$LOG_DIR/full.log" > "$LOG_DIR/ci-failure.log"
           echo "Failed-log tail: $(wc -c < "$LOG_DIR/ci-failure.log") bytes"
 
+      - name: Conventions
+        id: conventions
+        if: steps.gate.outputs.proceed == 'true'
+        uses: tunnel49/loom/.github/actions/conventions@main
+
       - name: Run Claude
         id: claude
         if: steps.gate.outputs.proceed == 'true'
@@ -225,6 +230,7 @@ jobs:
             --permission-mode auto
             --max-turns 40
             --add-dir ${{ runner.temp }}/fix
+            --add-dir ${{ steps.conventions.outputs.dir }}
             --allowedTools "Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git push origin HEAD:${{ github.event.workflow_run.head_branch }}),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*)"
           prompt: |
             You are fix, Loom's fix agent, running unattended in GitHub Actions.
@@ -238,7 +244,8 @@ jobs:
             The tail of ci's failed-step logs is in ${{ runner.temp }}/fix/ci-failure.log.
 
             Steps:
-            1. Read CLAUDE.md (if present) and follow its conventions. Read the failure log,
+            1. Read CLAUDE.md (if present) and ${{ steps.conventions.outputs.file }} (Loom's
+               change conventions) and follow both. Read the failure log,
                and `gh pr view ${{ steps.gate.outputs.pr }}` / `gh issue view ${{ steps.gate.outputs.issue }}`
                for what the change is meant to do.
             2. Find the root cause and fix it on this branch. Stay on this branch: do not

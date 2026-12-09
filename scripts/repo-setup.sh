@@ -101,13 +101,11 @@ api -X PATCH "repos/$REPO" \
   -F delete_branch_on_merge=true \
   -F has_wiki=false >/dev/null
 
-if [ "$MODE" = product ]; then
-  echo "==> Merge options: squash only (merge's default), PR title as commit title"
-  api -X PATCH "repos/$REPO" \
-    -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
-    -F allow_auto_merge=false \
-    -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY >/dev/null
-fi
+echo "==> Merge options: squash only, PR title as commit title (docs/conventions.md)"
+api -X PATCH "repos/$REPO" \
+  -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
+  -F allow_auto_merge=false \
+  -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY >/dev/null
 
 if [ "${REPO#*/}" = loom-template ]; then
   echo "==> Template repository: on"

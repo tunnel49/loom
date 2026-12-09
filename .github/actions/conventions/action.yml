@@ -1,0 +1,24 @@
+# Gives an agent Loom's change conventions (docs/conventions.md) at the same ref as the calling
+# workflow's loom checkout, so every repo's agents follow the one file in loom.
+# Copies it to $RUNNER_TEMP/loom/conventions.md; pass `--add-dir` with the `dir` output so
+# Claude can read it.
+name: Loom conventions
+description: Put Loom's change conventions where the agent can read them
+outputs:
+  dir:
+    description: Directory holding conventions.md
+    value: ${{ steps.copy.outputs.dir }}
+  file:
+    description: Path of conventions.md
+    value: ${{ steps.copy.outputs.file }}
+runs:
+  using: composite
+  steps:
+    - id: copy
+      shell: bash
+      run: |
+        dir="$RUNNER_TEMP/loom"
+        mkdir -p "$dir"
+        cp "$GITHUB_ACTION_PATH/../../../docs/conventions.md" "$dir/conventions.md"
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        echo "file=$dir/conventions.md" >> "$GITHUB_OUTPUT"

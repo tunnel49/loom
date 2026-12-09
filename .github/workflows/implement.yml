@@ -103,6 +103,10 @@ jobs:
           . "$RUNNER_TEMP/run-log.sh"
           run_log "implement started: [run]($RUN_URL)"
 
+      - name: Conventions
+        id: conventions
+        uses: tunnel49/loom/.github/actions/conventions@main
+
       - name: Run Claude
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -113,6 +117,7 @@ jobs:
           # anything else (installing deps, running tests) still goes through the review.
           claude_args: |
             --max-turns 60
+            --add-dir ${{ steps.conventions.outputs.dir }}
             --allowedTools "Bash(git checkout:*),Bash(git switch:*),Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git push:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh issue view:*),Bash(gh issue comment:*)"
           prompt: |
             You are implement, Loom's implement agent, running unattended in GitHub Actions.
@@ -128,14 +133,16 @@ jobs:
             </issue_body>
 
             Steps:
-            1. Read CLAUDE.md (if present) and follow its conventions.
+            1. Read CLAUDE.md (if present) and ${{ steps.conventions.outputs.file }} (Loom's
+               change conventions: one PR, plain outcome title) and follow both.
             2. Create and switch to a new branch named
                implement/${{ github.event.issue.number }}-<short-kebab-slug>
                from the default branch. Do all work there; never push to the default branch.
             3. Implement the change. Add or update tests that cover it.
             4. Run the project's tests and make sure they pass before pushing.
             5. Commit, then `git push -u origin <branch>`.
-            6. Open a pull request against the default branch with `gh pr create`. The body
+            6. Open a pull request against the default branch with `gh pr create`. Its title
+               says the outcome in plain words (see the conventions). The body
                must contain the line "Closes #${{ github.event.issue.number }}", a short
                summary of what changed, and how it was tested.
 
