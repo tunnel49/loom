@@ -74,13 +74,14 @@ jobs:
           repositories: ${{ inputs.repositories }}
 
       - name: Check the App against its manifest (warnings only, ADR 0009)
-        continue-on-error: true
         env:
           APP_CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
           APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
           ORG: ${{ github.repository_owner }}
           FLOW: ${{ inputs.environment }}
-        run: scripts/app-drift.sh --self "$FLOW"
+        # A failed check must not look like a failed run: say so as a warning and carry on.
+        run: |
+          scripts/app-drift.sh --self "$FLOW" || echo "::warning title=App check didn't run::Couldn't compare the $FLOW App with apps/$FLOW.json (see the log of this step). This is only a check; the next step still runs scripts/${{ inputs.script }}."
 
       - name: Run scripts/${{ inputs.script }}
         env:
