@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # app-setup — finish creating a flow App from its manifest (ADR 0009). Run by the app-setup workflow.
 #
-#   FLOW=<flow> CODE=<code from the bootstrap page> scripts/app-setup.sh
+#   CODE=<code from the bootstrap page> scripts/app-setup.sh
+#
+# Only the code is needed: it identifies the App GitHub just created, and the flow is read from
+# that App's name (tunnel49-loom-<flow> → apps/<flow>.json). In the workflow the code is read
+# from the event payload, so it never appears in the step's env listing.
 #
 # 1. Converts the one-time manifest code into the new App's id, client id and private key.
 #    Nothing secret is printed; the key only exists in a temp file until step 3 stores it.
@@ -13,14 +17,16 @@
 #    the repo variable APP_SETUP_CLIENT_ID; its key is discarded, it never needs one.
 # 4. Prints the link to install the new App.
 #
-# Env: FLOW, CODE, ACTOR (github.actor), REPO (owner/name of loom), APP_SETUP_CLIENT_ID (repo
-# variable; empty on a fresh org, which must create app-setup first).
+# Env: ACTOR (github.actor), REPO (owner/name of loom), CODE (or GITHUB_EVENT_PATH with
+# inputs.code), APP_SETUP_CLIENT_ID (repo variable; falls back to apps/app-setup.client-id).
 set -euo pipefail
 
-: "${FLOW:?}" "${CODE:?}" "${ACTOR:?}" "${REPO:?}"
+if [ -z "${CODE:-}" ] && [ -n "${GITHUB_EVENT_PATH:-}" ]; then
+  CODE=$(jq -r '.inputs.code // empty' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')
+fi
+: "${CODE:?}" "${ACTOR:?}" "${REPO:?}"
 ORG="${REPO%%/*}"
-MANIFEST="$(dirname "$0")/../apps/$FLOW.json"
-[[ "$FLOW" =~ ^[a-z][a-z-]*$ && -f "$MANIFEST" ]] || { echo "::error::No manifest apps/$FLOW.json"; exit 1; }
+APPS="$(dirname "$0")/../apps"
 [[ "$CODE" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "::error::That doesn't look like a manifest code; copy it from the bootstrap page"; exit 1; }
 echo "::add-mask::$CODE"
 
@@ -49,9 +55,15 @@ CLIENT_ID=$(jq -r .client_id "$work/app.json")
 APP_ID=$(jq -r .id "$work/app.json")
 rm -f "$work/app.json"
 echo "    App $SLUG (id $APP_ID, client id $CLIENT_ID)"
-want=$(jq -r .name "$MANIFEST")
-[ "$SLUG" = "$want" ] || echo "::warning::GitHub named the App '$SLUG', the manifest says '$want' (name taken?). Continuing with '$SLUG'."
 SETTINGS="https://github.com/organizations/$ORG/settings/apps/$SLUG"
+# The flow comes from the App the code created, so a run can't be set up for the wrong one.
+FLOW="${SLUG#"$ORG-loom-"}"
+if [ "$FLOW" = "$SLUG" ] || [[ ! "$FLOW" =~ ^[a-z][a-z-]*$ ]] || [ ! -f "$APPS/$FLOW.json" ] ||
+   [ "$(jq -r .name "$APPS/$FLOW.json")" != "$SLUG" ]; then
+  echo "::error::$SLUG doesn't match any manifest in apps/ (GitHub may have renamed it because the name was taken). Nothing was stored. Delete it at $SETTINGS/advanced and create it again from the bootstrap page."
+  exit 1
+fi
+echo "    flow: $FLOW (apps/$FLOW.json)"
 INSTALL="https://github.com/apps/$SLUG/installations/new"
 
 # ----------------------------------------------------------------------- 2. sign in
@@ -60,7 +72,8 @@ if [ "$FLOW" = app-setup ]; then
   banner "Before signing in: on $SETTINGS tick 'Enable Device Flow' and Save; then install it on $REPO only: $INSTALL"
 else
   SIGNIN_CLIENT="${APP_SETUP_CLIENT_ID:-}"
-  [ -n "$SIGNIN_CLIENT" ] || { echo "::error::Repo variable APP_SETUP_CLIENT_ID is empty: create tunnel49-loom-app-setup first (bootstrap page, Flow app-setup). The new App $SLUG exists; its key is lost with this run, so delete it at $SETTINGS/advanced and create it again afterwards."; exit 1; }
+  [ -n "$SIGNIN_CLIENT" ] || SIGNIN_CLIENT=$(tr -d '[:space:]' < "$APPS/app-setup.client-id" 2>/dev/null || true)
+  [ -n "$SIGNIN_CLIENT" ] || { echo "::error::No app-setup App known (variable APP_SETUP_CLIENT_ID and apps/app-setup.client-id are empty): create tunnel49-loom-app-setup first. The new App $SLUG exists but its key is lost with this run, so delete it at $SETTINGS/advanced and create it again afterwards."; exit 1; }
 fi
 
 say "Requesting a device code"
@@ -119,6 +132,8 @@ retry() {
 if [ "$FLOW" = app-setup ]; then
   say "Repo variable APP_SETUP_CLIENT_ID"
   retry gh variable set APP_SETUP_CLIENT_ID --repo "$REPO" --body "$CLIENT_ID"
+  [ "$(tr -d '[:space:]' < "$APPS/app-setup.client-id" 2>/dev/null)" = "$CLIENT_ID" ] ||
+    echo "::notice::The variable now overrides apps/app-setup.client-id; update that file to $CLIENT_ID in a PR."
   say "Done. app-setup is keyless; its private key was discarded. Create the other Apps from the bootstrap page."
   exit 0
 fi

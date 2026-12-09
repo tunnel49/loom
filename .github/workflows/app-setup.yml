@@ -1,25 +1,21 @@
 # app-setup — finish creating a flow App from its manifest (ADR 0009).
 #
 # Start on the bootstrap page (https://tunnel49.github.io/loom/apps/): it creates the App from
-# apps/<flow>.json and shows a one-time code. Then Actions → app-setup → Run workflow, pick the
-# flow, paste the code. Open the run's log and follow it: enter the device code it shows at
-# github.com/login/device, then install the App from the link it prints.
+# apps/<flow>.json and shows a one-time code. Then Actions → app-setup → Run workflow and paste
+# the code; the run works out which App it is from the code. Open the run's log and follow it:
+# enter the device code it shows at github.com/login/device, then install the App from the link
+# it prints.
 #
 # No environment and no stored secret: the job holds only what it converts from the code and
 # the operator's short device-flow sign-in, which must be the same account that started the
 # run. It runs at once (not waiting for an approval) so the single-use code is converted before
 # anyone reading the public run could use it.
 name: app-setup
-run-name: "app-setup: ${{ inputs.flow }}"
+run-name: app-setup
 
 on:
   workflow_dispatch:
     inputs:
-      flow:
-        description: Flow whose App you just created
-        type: choice
-        options: [app-setup, planning, repo-setup]
-        default: planning
       code:
         description: Code from the bootstrap page
         type: string
@@ -48,8 +44,8 @@ jobs:
 
       - name: Convert, sign in, store (follow this log)
         env:
-          FLOW: ${{ inputs.flow }}
-          CODE: ${{ inputs.code }}
+          # The code is read from the event payload (not env), so it isn't echoed in this log.
+          # The flow is taken from the App the code created.
           ACTOR: ${{ github.actor }}
           REPO: ${{ github.repository }}
           APP_SETUP_CLIENT_ID: ${{ vars.APP_SETUP_CLIENT_ID }}
