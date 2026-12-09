@@ -17,8 +17,9 @@
   code { font-size: 1.1rem; word-break: break-all; background: #f6f8fa; padding: .2rem .4rem; border-radius: 4px; }
   .err { color: #cf222e; }
   small { color: #59636e; }
-  .app { border: 1px solid #d0d7de; border-radius: 8px; padding: 0 1rem .5rem; margin: 1rem 0; }
-  .app h2 { font-size: 1.15rem; margin: .8rem 0 .2rem; }
+  .app { border: 1px solid #d0d7de; border-radius: 8px; padding: .5rem .8rem; margin: .6rem 0; }
+  .app summary { cursor: pointer; display: flex; align-items: center; gap: .5rem; }
+  .app summary button { display: inline-block; width: auto; margin: 0 0 0 auto; padding: .4rem .9rem; }
   pre { font-size: .8rem; overflow-x: auto; background: #f6f8fa; padding: .5rem; }
 </style>
 </head>
@@ -34,16 +35,6 @@ const APP_SETUP = `https://github.com/${ORG}/${REPO}/actions/workflows/app-setup
 const main = document.getElementById("main");
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-// Readable names for the permission keys GitHub uses in manifests.
-const LABELS = {
-  administration: "Administration (repo settings, rulesets, environments)",
-  contents: "Contents (code, branches)", issues: "Issues", metadata: "Metadata",
-  environments: "Environments (environment secrets and variables)",
-  actions_variables: "Variables (repo Actions variables)",
-  issue_types: "Issue types (organization)", organization_projects: "Projects (organization)",
-  pull_requests: "Pull requests", checks: "Checks", actions: "Actions", workflows: "Workflows",
-};
-const LEVELS = { read: "read", write: "read and write", admin: "admin" };
 const manifests = {};  // flow → the exact object that is posted to GitHub
 
 async function load(flow) {
@@ -52,19 +43,13 @@ async function load(flow) {
   return res.json();
 }
 
+// One line per App; the exact manifest that Create sends is behind the toggle.
 function card(flow, m) {
-  const perms = Object.entries(m.default_permissions || {})
-    .map(([k, v]) => `<li>${esc(LABELS[k] || k.replace(/_/g, " "))}: <b>${esc(LEVELS[v] || v)}</b></li>`).join("");
-  const events = (m.default_events || []).length
-    ? esc(m.default_events.join(", ")) : "none (no webhook)";
-  return `<section class="app">
-    <h2>${esc(m.name)}</h2>
-    <p>${esc(m.description || "")}</p>
-    <p><b>Permissions</b></p><ul>${perms || "<li>none</li>"}</ul>
-    <p><b>Events:</b> ${events}. <b>Visibility:</b> ${m.public ? "public" : "private, only installable on " + ORG}.</p>
-    <details><summary>Exact manifest sent to GitHub</summary><pre>${esc(JSON.stringify(m, null, 2))}</pre></details>
-    <button data-flow="${esc(flow)}">Create ${esc(m.name)}</button>
-  </section>`;
+  return `<details class="app">
+    <summary><span>▸ <b>${esc(m.name)}</b></span>
+      <button data-flow="${esc(flow)}">Create</button></summary>
+    <pre>${esc(JSON.stringify(m, null, 2))}</pre>
+  </details>`;
 }
 
 function create(flow) {
@@ -105,11 +90,9 @@ if (code) {
 } else {
   Promise.all(FLOWS.map(f => load(f).then(m => { manifests[f] = m; })))
     .then(() => {
-      main.innerHTML = `<p>Each App below is shown exactly as its manifest in loom's <code>main</code>
-        branch defines it; that same manifest is what <b>Create</b> sends to GitHub's "Create GitHub App"
-        page for <b>${ORG}</b>. Create app-setup first on a new org, and skip any App that already exists
-        (GitHub won't create the same name twice).</p>` + FLOWS.map(f => card(f, manifests[f])).join("");
-      main.querySelectorAll("button[data-flow]").forEach(b => b.onclick = () => create(b.dataset.flow));
+      main.innerHTML = `<p>Tap an App to see the manifest <b>Create</b> sends. Create app-setup
+        first on a new org; skip Apps that already exist.</p>` + FLOWS.map(f => card(f, manifests[f])).join("");
+      main.querySelectorAll("button[data-flow]").forEach(b => b.onclick = e => { e.preventDefault(); create(b.dataset.flow); });
     })
     .catch(e => { main.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
 }
