@@ -5,12 +5,12 @@
 - [ ] Org → Actions: allow GitHub Actions to create and approve pull requests
 - [ ] Org → Actions: require approval for fork PR workflows from all outside collaborators
 - [ ] Org → Actions: default workflow permissions = read
-- [ ] `claude setup-token` → org secret `CLAUDE_CODE_OAUTH_TOKEN` (available to public repos)
-- [ ] Org variable `LOOM_OPERATOR` = your GitHub username
+- [x] `claude setup-token` → org secret `CLAUDE_CODE_OAUTH_TOKEN` (available to public repos)
+- [x] Org variable `LOOM_OPERATOR` = your GitHub username
 - [ ] Install the Claude GitHub App on the org (https://github.com/apps/claude)
 
 ## Build
-- [ ] Finish `shuttle.yml` — verify `claude-code-action@v1` inputs against current docs
+- [x] Finish `shuttle.yml` — inputs verified against `claude-code-action@v1` (2026-12-09); e2e passed on `tunnel49/loom-e2e` (issue #1 → PR #2, reed green)
 - [ ] Finish `darner.yml` — attempt counting (max 3) and `weft:snagged` escalation
 - [ ] Finish `needle.yml`
 - [ ] Finish `scripts/warp.sh` — verify the API fields for collaborator-only PRs/issues
