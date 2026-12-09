@@ -1,0 +1,8 @@
+{
+  "name": "tunnel49-loom-app-setup",
+  "url": "https://github.com/tunnel49/loom",
+  "description": "Loom App bootstrap: stores a new flow App's key in its environment, with the operator's device-flow sign-in (ADR 0009). Keyless.",
+  "public": false,
+  "default_permissions": { "administration": "write", "environments": "write", "actions_variables": "write", "metadata": "read" },
+  "default_events": []
+}

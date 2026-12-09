@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# app-drift — compare Loom's GitHub Apps with their manifests in apps/<flow>.json (ADR 0009).
+# GitHub has no API to change an App's permissions, so drift is reported, and fixed by hand on
+# the App's permissions page (linked in the report).
+#
+#   scripts/app-drift.sh                 every manifest: the App's permissions and events, read
+#                                         with GH_TOKEN (GET /apps/{slug}); prints a Markdown report
+#   scripts/app-drift.sh --self <flow>   one App, as itself (APP_CLIENT_ID, APP_PRIVATE_KEY in
+#                                         env): also what its tunnel49 installation has accepted.
+#                                         Used by ops.yml in every privileged run; warnings only.
+#
+# Exit 0 = no drift, 3 = drift (report on stdout), other = error.
+set -euo pipefail
+
+DIR="$(dirname "$0")/../apps"
+ORG="${ORG:-tunnel49}"
+
+# diff_perms <label> <wanted json> <actual json> → one Markdown line per difference
+diff_perms() {
+  jq -rn --arg label "$1" --argjson want "$2" --argjson got "$3" '
+    ($want + {metadata: ($want.metadata // "read")}) as $w
+    | ([$w, $got] | map(keys) | add | unique)[] as $k
+    | select($w[$k] != $got[$k])
+    | "- \($label) `\($k)`: manifest \($w[$k] // "none"), GitHub \($got[$k] // "none")"'
+}
+diff_events() {
+  jq -rn --arg label "$1" --argjson want "$2" --argjson got "$3" '
+    ($want | sort) as $w | ($got | sort) as $g
+    | select($w != $g) | "- \($label): manifest \($w | join(", ") | if . == "" then "none" else . end), GitHub \($g | join(", ") | if . == "" then "none" else . end)"'
+}
+
+if [ "${1:-}" = --self ]; then
+  FLOW="${2:?flow}"
+  : "${APP_CLIENT_ID:?}" "${APP_PRIVATE_KEY:?}"
+  m="$DIR/$FLOW.json"
+  [ -f "$m" ] || { echo "::notice::No apps/$FLOW.json; App check skipped"; exit 0; }
+  key=$(mktemp); trap 'rm -f "$key"' EXIT
+  printf '%s\n' "$APP_PRIVATE_KEY" > "$key"
+  b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+  now=$(date +%s)
+  h=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+  p=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$APP_CLIENT_ID" | b64url)
+  s=$(printf '%s.%s' "$h" "$p" | openssl dgst -sha256 -sign "$key" | b64url)
+  jwt="$h.$p.$s"; echo "::add-mask::$jwt"
+  app=$(GH_TOKEN="$jwt" gh api app)
+  inst=$(GH_TOKEN="$jwt" gh api app/installations --jq "[.[] | select(.account.login == \"$ORG\")][0] // {}")
+  slug=$(jq -r .slug <<<"$app")
+  report=$(
+    diff_perms "App permission" "$(jq -c .default_permissions "$m")" "$(jq -c .permissions <<<"$app")"
+    diff_events "App events" "$(jq -c .default_events "$m")" "$(jq -c .events <<<"$app")"
+    if [ "$(jq -r '.id // empty' <<<"$inst")" = "" ]; then
+      echo "- not installed on $ORG"
+    else
+      diff_perms "Installation (accepted) permission" "$(jq -c .default_permissions "$m")" "$(jq -c .permissions <<<"$inst")"
+    fi
+  )
+  if [ -n "$report" ]; then
+    while IFS= read -r line; do echo "::warning title=App drift ($slug)::${line#- }"; done <<<"$report"
+    echo "::warning title=App drift ($slug)::Fix on https://github.com/organizations/$ORG/settings/apps/$slug/permissions, then accept on https://github.com/organizations/$ORG/settings/installations"
+    exit 3
+  fi
+  echo "App $slug matches apps/$FLOW.json (App and installation)."
+  exit 0
+fi
+
+drift=0
+for m in "$DIR"/*.json; do
+  slug=$(jq -r .name "$m")
+  flow=$(basename "$m" .json)
+  if ! app=$(gh api "apps/$slug" 2>/dev/null); then
+    echo "- \`$slug\` (apps/$flow.json): not found or not readable; create it from the bootstrap page if it doesn't exist yet"
+    continue
+  fi
+  report=$(
+    diff_perms "permission" "$(jq -c .default_permissions "$m")" "$(jq -c .permissions <<<"$app")"
+    diff_events "events" "$(jq -c .default_events "$m")" "$(jq -c .events <<<"$app")"
+  )
+  if [ -n "$report" ]; then
+    drift=1
+    printf '### `%s` differs from `apps/%s.json`\n%s\n\nFix: [permissions page](https://github.com/organizations/%s/settings/apps/%s/permissions) → Save, then accept on [installations](https://github.com/organizations/%s/settings/installations). Or, if the manifest is wrong, change `apps/%s.json`.\n\n' \
+      "$slug" "$flow" "$report" "$ORG" "$slug" "$ORG" "$flow"
+  fi
+done
+[ "$drift" = 0 ] || exit 3
