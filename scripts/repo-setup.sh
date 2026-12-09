@@ -189,6 +189,18 @@ setup_repo() {
     want_settings "template repository" '{"is_template": true}'
   fi
 
+  echo "==> Topic loom: marks a Loom repo, so planning and other setup can find it"
+  # A topic, not an org custom property: works on the Free plan, needs no extra App permission
+  # (Administration covers topics) and is searchable without one: org:<org> topic:loom.
+  local topics
+  topics=$(jq -c '.topics // []' <<<"$CURRENT_REPO")
+  if jq -e 'index("loom")' <<<"$topics" >/dev/null; then
+    echo "    topic loom: set"
+  else
+    change "topic \`loom\`: add" \
+      api -X PUT "repos/$REPO/topics" --input - <<<"$(jq -c '{names: (. + ["loom"] | unique)}' <<<"$topics")" >/dev/null
+  fi
+
   echo "==> Labels"
   local labels='[]'
   [ "$CURRENT_REPO" = '{}' ] || labels=$(api "repos/$REPO/labels?per_page=100")
