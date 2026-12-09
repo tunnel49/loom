@@ -46,11 +46,14 @@ app_jwt() {
   printf '%s.%s.%s' "$h" "$p" "$s"
 }
 # GitHub only accepts an App JWT as "Bearer"; gh sends "token", so use curl.
+# The last answer is kept in LAST_INSTALL_CHECK, so a timeout can say what GitHub answered.
+LAST_INSTALL_CHECK=""
 installed() {
-  local jwt; jwt=$(app_jwt); echo "::add-mask::$jwt"
-  curl -fsS -H "Authorization: Bearer $jwt" -H "Accept: application/vnd.github+json" \
-      https://api.github.com/app/installations 2>/dev/null \
-    | jq -e --arg org "$ORG" 'any(.[]; .account.login == $org)' >/dev/null
+  local jwt out; jwt=$(app_jwt); echo "::add-mask::$jwt"
+  out=$(curl -sS -H "Authorization: Bearer $jwt" -H "Accept: application/vnd.github+json" \
+      -w '\n%{http_code}' https://api.github.com/app/installations 2>&1) || true
+  LAST_INSTALL_CHECK="HTTP $(tail -n1 <<<"$out"): $(sed '$d' <<<"$out" | jq -r 'if type == "object" then .message // . else "\(length) installation(s)" end' 2>/dev/null | head -c 200)"
+  sed '$d' <<<"$out" | jq -e --arg org "$ORG" 'type == "array" and any(.[]; .account.login == $org)' >/dev/null 2>&1
 }
 
 if [ "$PHASE" != convert ] && [ "$PHASE" != cleanup ]; then
@@ -128,7 +131,7 @@ prepare)  # app-setup itself: its sign-in needs Device Flow on, and its token ne
     [ -n "$flow_on" ] && [ -n "$inst" ] && exit 0
     sleep 10
   done
-  echo "::error::Still waiting after 15 minutes (device flow: ${flow_on:-off}, installed: ${inst:-no}). Run app-setup again with a new code, or finish by hand: docs/setup.md."
+  echo "::error::Still waiting after 15 minutes (device flow: ${flow_on:-off}, installed: ${inst:-no}; last install check: ${LAST_INSTALL_CHECK:-none}). Run app-setup again with a new code, or finish by hand: docs/setup.md."
   exit 1
   ;;
 
@@ -214,7 +217,7 @@ install)
   echo "::notice title=Install::Install $SLUG: $INSTALL"
   deadline=$((SECONDS + HOLD))
   until installed; do
-    [ "$SECONDS" -lt "$deadline" ] || { echo "::error::Not installed after 15 minutes. The key is stored, so just install it: $INSTALL"; exit 1; }
+    [ "$SECONDS" -lt "$deadline" ] || { echo "::error::Not installed after 15 minutes (last check: $LAST_INSTALL_CHECK). The key is stored, so just install it: $INSTALL"; exit 1; }
     sleep 10
   done
   echo "    ✓ installed"

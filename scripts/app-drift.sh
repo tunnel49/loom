@@ -69,8 +69,8 @@ drift=0
 for m in "$DIR"/*.json; do
   slug=$(jq -r .name "$m")
   flow=$(basename "$m" .json)
-  if ! app=$(gh api "apps/$slug" 2>/dev/null); then
-    echo "- \`$slug\` (apps/$flow.json): not found or not readable; create it from the bootstrap page if it doesn't exist yet"
+  if ! app=$(gh api "apps/$slug" 2>&1); then
+    echo "- \`$slug\` (apps/$flow.json): GitHub said \"$(jq -r '.message // empty' <<<"$app" 2>/dev/null || tr '\n' ' ' <<<"$app")\"; create it from the bootstrap page if it doesn't exist yet"
     continue
   fi
   report=$(
