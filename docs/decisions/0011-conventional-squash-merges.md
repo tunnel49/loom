@@ -10,9 +10,10 @@ names. The same will happen in product repos, where Loom's agents open the PRs. 
 knows Conventional Commits with Jira links from work.
 
 ## Decision
-- **Squash merges only.** Repo settings allow only squash, with the default commit message
-  "Pull request title" (title, blank body); head branches are deleted on merge. The
-  `loom-main` ruleset allows only the squash method and requires linear history.
+- **Squash merges into main.** The `loom-main` ruleset allows only the squash method on the
+  default branch and requires linear history. The repo itself keeps all merge methods, since
+  branches inside a flow may be merged into each other. Squash and merge commits both default
+  to "Pull request title" (title, blank body); head branches are deleted on merge.
 - **The PR title is a Conventional Commit header**, `type(scope): outcome`. In loom the scope
   is Loom's role name (ADR 0010). The merge appends ` (#PR)`.
 - **Issues are linked, and the commit message is generated.** Every PR except `chore` and

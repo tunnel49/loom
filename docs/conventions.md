@@ -46,7 +46,9 @@ after doing that.
 - **The commit message is generated at merge time**, not taken from the description: one
   `Closes #N` line per linked issue (`owner/repo#N` for another repo). The merge agent writes
   it through the merge API. The repo's default squash message is "Pull request title" (blank
-  body), so a merge in the GitHub UI gets the title only, and its `(#PR)` still leads to the
+  body), for squash and merge commits alike, so a merge in the GitHub UI gets the title only, and its `(#PR)` still leads to the
   issues. Add the `Closes` lines in the merge box if you want them in the commit.
-- `repo-setup` sets all of this on every repo, and turns merge commits and rebase merges off.
+- Only `main` is limited to squash, by its ruleset. Branches inside a flow may be merged any
+  way; their merge commits get the same PR-title default. `repo-setup` sets all of this on every
+  repo.
 - Nothing merges without the operator's approval (ADR 0005).

@@ -9,7 +9,7 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 
 
 ## Conventional squash merges (ADR 0011)
-- [ ] Run repo-setup "Set up a repo" on `loom` after this merges: squash only, linear history, `pr-title` required
+- [ ] Run repo-setup "Set up a repo" on `loom` after this merges: main squash-only and linear history, PR-title commit defaults, `pr-title` required
 - [ ] `loom-template` and `loom-e2e`: add the `pr-title` caller (see `.github/workflows/pr-title.yml`), then Set up a repo again
 
 ## Role names (ADR 0010, #39)
