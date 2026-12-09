@@ -9,7 +9,7 @@
 # in GH_TOKEN, after checking the actor is an operator (Admin or Maintain on loom, ADR 0007).
 # Arguments come in as a JSON array (no shell parsing of inputs).
 # Callers must pass `secrets: inherit`, or the environment's secrets are empty here.
-name: ops
+name: "Setup · Privileged flow gate (reusable)"
 
 on:
   workflow_call:

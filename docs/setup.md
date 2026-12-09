@@ -4,7 +4,7 @@ How the `tunnel49` org and every Loom repo are configured, so a new product repo
 org) can be set up from this page alone, and agents know what to expect.
 
 Loom is cloud-only: nothing here needs a local checkout. Repo settings are applied by the
-**repo-setup** workflow in this repo (Actions → repo-setup → Run workflow, then Approve the run), which runs
+**repo-setup** workflow in this repo (Actions → "Setup · Repo settings" → Run workflow, then Approve the run), which runs
 `scripts/repo-setup.sh` and is safe to re-run:
 
 | Task | What it does |
@@ -52,7 +52,7 @@ Setting up a flow by hand, here for repo-setup (once; works in a phone browser).
      **Add secret**. Then delete the downloaded file.
    - **Environment variables** → **Add Variable**: name `APP_CLIENT_ID`, value = the Client ID →
      **Add variable**.
-5. **Run**: Actions → repo-setup → **Run workflow**. Pick a **Task**: "Set up a repo" (Repo name is
+5. **Run**: Actions → "Setup · Repo settings" → **Run workflow**. Pick a **Task**: "Set up a repo" (Repo name is
    `loom` by default; change it for another repo) or "Create a new repo from the template" (type the
    repo name, e.g. `loom-e2e`) → **Run workflow**. The run is named after the task, e.g.
    "repo-setup: Set up a repo (loom-e2e)".
@@ -65,7 +65,7 @@ file downloaded: open it in a text viewer, select all, copy, paste into the secr
 
 **planning** is set up the same way, with name `tunnel49-loom-planning`, the permissions in the
 table (its organization permissions are the exception to "no organization permissions") and
-environment `planning`. Run it from Actions → planning → **Run workflow** → Approve. It applies
+environment `planning`. Run it from Actions → "Setup · Issue types and project" → **Run workflow** → Approve. It applies
 `config/planning.json`: creates or updates the issue types, creates the Loom Project if missing,
 links its repos, creates missing views and adds the repos' open issues. What the API can't
 change (existing views, the Project's built-in workflows such as auto-add) is listed as drift
@@ -76,10 +76,10 @@ in the run summary.
 The manifests in `apps/` define every flow App. To create one (phone browser):
 
 1. Once per org: loom → Settings → **Pages** → Build and deployment → Source **GitHub Actions**.
-   Then Actions → **pages** → Run workflow (it also runs whenever `site/` changes on `main`).
+   Then Actions → **Site · Publish pages** → Run workflow (it also runs whenever `site/` changes on `main`).
    Only `site/` is published; the page is https://tunnel49.github.io/loom/apps/.
 2. Once per org, first: on that page tap **Create tunnel49-loom-app-setup** → **Create GitHub
-   App**, copy the code, then Actions → **app-setup** → Run workflow, paste the
+   App**, copy the code, then Actions → **Setup · Create an App** → Run workflow, paste the
    code. Open the run: each step named **Hold: …** waits for you and its log shows what to do.
    First tick **Enable Device Flow** on the App's page and install it on **loom only**, then
    enter the code shown at github.com/login/device.
@@ -91,7 +91,7 @@ The manifests in `apps/` define every flow App. To create one (phone browser):
    from the link shown; the run finishes once it sees the installation.
 4. Run the flow.
 
-app-drift (Actions → app-drift, weekly) compares each App with its manifest and opens an issue
+app-drift (Actions → "Check · Apps match manifests", weekly) compares each App with its manifest and opens an issue
 when they differ. To change an App's permissions: change `apps/<flow>.json` in a PR, then the
 App's settings → Permissions & events → Save, then accept on Org → Settings → GitHub Apps.
 
@@ -232,7 +232,7 @@ To check it: Repo → Settings → Rules → Rulesets → `loom-main`.
 
 ## Creating a product repo
 
-1. Actions → repo-setup → Run workflow: task "Create a new repo from the template", Repo name = the new name. This creates the public
+1. Actions → "Setup · Repo settings" → Run workflow: task "Create a new repo from the template", Repo name = the new name. This creates the public
    repo from `loom-template` and applies settings, labels and the ruleset.
 2. Edit `CLAUDE.md` (what the product is, stack, layout) and the README through a PR, e.g. from
    a Claude Code session on the new repo.

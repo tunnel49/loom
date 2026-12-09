@@ -6,7 +6,7 @@
 #   scripts/repo-setup.sh --control tunnel49/loom     the control repo: ruleset without a required check
 #   scripts/repo-setup.sh --org tunnel49              org-level Actions and member settings
 #
-# Normally run by the repo-setup workflow (Actions → repo-setup → Run workflow; ADR 0006) as the tunnel49-loom-repo-setup
+# Normally run by the repo-setup workflow (Actions → "Setup · Repo settings" → Run workflow; ADR 0006) as the tunnel49-loom-repo-setup
 # App, which has no org permissions, so --org only works locally with an org owner's gh login.
 # What each step sets, and why, is in docs/setup.md. Keep them in sync.
 # Requires: gh (GH_TOKEN or a gh login), jq.

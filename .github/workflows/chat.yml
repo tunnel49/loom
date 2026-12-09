@@ -2,6 +2,7 @@
 #
 # Caller (in a product repo, e.g. .github/workflows/chat.yml from tunnel49/loom-template):
 #
+#   name: "Agent · Answer @claude"
 #   on:
 #     issue_comment:
 #       types: [created]
@@ -45,7 +46,7 @@
 #   out of Claude's context (defence in depth on public repos, ADR 0002).
 # - No `github_token` input: the action swaps the OIDC token for a Claude App token, so pushes
 #   are made by claude[bot] and trigger ci. `max_turns` is deprecated; it goes in `claude_args`.
-name: chat
+name: "Agent · Answer @claude (reusable)"
 
 on:
   workflow_call:

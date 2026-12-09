@@ -1,9 +1,9 @@
 # pages — publish site/ (and nothing else) to GitHub Pages. ADR 0009.
 #
 # Only site/ is uploaded, so docs and other repo files are never served. Runs when site/ changes
-# on main, or by hand (Actions → pages → Run workflow). Needs Settings → Pages → Source:
+# on main, or by hand (Actions → "Site · Publish pages" → Run workflow). Needs Settings → Pages → Source:
 # "GitHub Actions" (once). The bootstrap page is then https://tunnel49.github.io/loom/apps/.
-name: pages
+name: "Site · Publish pages"
 
 on:
   push:

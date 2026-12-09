@@ -5,7 +5,7 @@
 #
 #   scripts/planning.sh tunnel49
 #
-# Normally run by the planning workflow (Actions → planning → Run workflow, then Approve) as the
+# Normally run by the planning workflow (Actions → "Setup · Issue types and project" → Run workflow, then Approve) as the
 # tunnel49-loom-planning App: org Issue types and Projects (read and write), repo Issues (read).
 # Locally it needs an org owner's gh login with the `project` and `admin:org` scopes.
 #

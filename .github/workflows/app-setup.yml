@@ -1,7 +1,7 @@
 # app-setup — finish creating a flow App from its manifest (ADR 0009).
 #
 # Start on the bootstrap page (https://tunnel49.github.io/loom/apps/): it creates the App from
-# apps/<flow>.json and shows a one-time code. Then Actions → app-setup → Run workflow and paste
+# apps/<flow>.json and shows a one-time code. Then Actions → "Setup · Create an App" → Run workflow and paste
 # the code; the run works out which App it is from the code. Open the run: the steps named
 # "Hold: …" wait for you, and the running one's log shows what to do (sign in at
 # github.com/login/device with the code shown, then install the App from the link shown).
@@ -10,7 +10,7 @@
 # the operator's short device-flow sign-in, which must be the same account that started the
 # run. It runs at once (not waiting for an approval) so the single-use code is converted before
 # anyone reading the public run could use it.
-name: app-setup
+name: "Setup · Create an App"
 run-name: app-setup
 
 on:

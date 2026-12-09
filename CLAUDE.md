@@ -73,6 +73,8 @@ component gets its own product name.
 
 - PRs, branches and merges: `docs/conventions.md` (one PR per change, Conventional Commit
   titles `type(scope): outcome`, PRs linked to an issue, squash merges; ADR 0011). Loom's agents read the same file through `.github/actions/conventions`.
-- Workflows: `.github/workflows/<name>.yml`, reusable ones use `on: workflow_call`.
+- Workflows: `.github/workflows/<role>.yml`, reusable ones use `on: workflow_call`. Display
+  `name:` is `Group · What it does` (groups: Agent, Setup, Check, Site), with ` (reusable)` on
+  workflows that only other repos call; product repos' callers use the same name without it.
 - Decision records: `docs/decisions/NNNN-short-title.md` (Context / Decision / Consequences).
 - Keep this file short and current; it is the first thing every agent reads.

@@ -2,6 +2,7 @@
 #
 # Caller (in a product repo, e.g. .github/workflows/fix.yml from tunnel49/loom-template):
 #
+#   name: "Agent · Fix failed CI"
 #   on:
 #     workflow_run:
 #       workflows: [ci]
@@ -49,7 +50,7 @@
 #   default (`allow_fork_prs: false`); the job `if:` refuses them too.
 # - No `github_token` input: the action swaps the OIDC token for a Claude App token, so the
 #   fix is pushed by claude[bot] and ci runs again.
-name: fix
+name: "Agent · Fix failed CI (reusable)"
 
 on:
   workflow_call:

@@ -10,13 +10,15 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 
 ## Conventional squash merges (ADR 0011)
 - [ ] Run repo-setup "Set up a repo" on `loom` after this merges: main squash-only and linear history, PR-title commit defaults, `pr-title` required
-- [ ] `loom-template` and `loom-e2e`: add the `pr-title` caller (see `.github/workflows/pr-title.yml`), then Set up a repo again
+- [x] `loom-e2e`: add the `pr-title` caller (#50)
+- [ ] `loom-template`: add the `pr-title` caller (see `.github/workflows/pr-title.yml`), then Set up a repo again
 
 ## Role names (ADR 0010, #39)
 - [ ] Operator: create `tunnel49-loom-repo-setup` from the bootstrap page + app-setup (setup.md), then delete the `tunnel49-loom-warp` App and the `warp` environment
 - [ ] Run repo-setup "Set up a repo" on `loom` and `loom-e2e` (renames `weft:*` labels to `loom:*`)
-- [ ] `loom-e2e`: callers to `implement.yml`, `fix.yml`, `chat.yml`, `merge.yml`; `reed.yml` → `ci.yml` (job `ci`), `workflows: [ci]` in fix/merge callers; then Set up a repo again
-- [ ] Remove the transition callers `shuttle.yml`, `darner.yml`, `needle.yml`, `batten.yml`
+- [x] `loom-e2e`: callers to `implement.yml`, `fix.yml`, `chat.yml`, `merge.yml`; `reed.yml` → `ci.yml` (job `ci`), `workflows: [ci]` in fix/merge callers (#50)
+- [ ] Set up a repo again on `loom-e2e` (requires `ci` and `pr-title` instead of `reed`)
+- [x] Remove the transition callers `shuttle.yml`, `darner.yml`, `needle.yml`, `batten.yml` (#50)
 
 ## Build
 - [x] Finish `implement.yml` — inputs verified against `claude-code-action@v1` (2026-12-09); e2e passed on `tunnel49/loom-e2e` (issue #1 → PR #2, ci green)

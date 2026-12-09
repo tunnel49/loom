@@ -1,6 +1,6 @@
 # repo-setup — apply Loom's repo settings from the Actions tab (no local checkout). ADR 0006.
 #
-# Actions → repo-setup → Run workflow, then Approve the run (the `repo-setup` environment requires it).
+# Actions → "Setup · Repo settings" → Run workflow, then Approve the run (the `repo-setup` environment requires it).
 # Task (shown as plain sentences in the form, mapped to repo-setup.sh modes in the plan job):
 #   Set up a repo                 the repo named in Repo name (default: loom). loom itself gets
 #                                 --control (PR required, no approval, no ci); any other repo,
@@ -9,7 +9,7 @@
 #
 # Runs as the tunnel49-loom-repo-setup GitHub App (repo Administration, Contents, Issues), through ops.yml.
 # Org settings are not automated here: docs/setup.md, or `scripts/repo-setup.sh --org` run locally.
-name: repo-setup
+name: "Setup · Repo settings"
 run-name: "repo-setup: ${{ inputs.action }} (${{ inputs.repo }})"
 
 on:
