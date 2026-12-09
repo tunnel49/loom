@@ -131,6 +131,15 @@ if [ "$(jq -r '.shortDescription // ""' <<<"$state")" != "$want_desc" ]; then
     -f id="$PID" -f d="$want_desc" >/dev/null
 fi
 
+# The project's repos: every repo in the org with the topic in config (repo-setup sets `loom`),
+# plus any listed by name. Search returns public repos and repos this token can read.
+topic=$(jq -r '.project.repositories_topic // empty' "$CONFIG")
+REPOS=$( {
+  jq -r '.project.repositories // [] | .[]' "$CONFIG"
+  [ -z "$topic" ] || api "search/repositories?q=org:$ORG+topic:$topic&per_page=100" --jq '.items[].name'
+} | sort -u)
+echo "==> Repositories (topic ${topic:-none}): $(echo $REPOS)"
+
 echo "==> Linked repositories (linked by Setup · Repo settings, which has the repo rights)"
 while IFS= read -r repo; do
   if jq -e --arg r "$repo" '.repositories.nodes | any(.name == $r)' <<<"$state" >/dev/null; then
@@ -138,7 +147,7 @@ while IFS= read -r repo; do
   else
     plan_note "$repo isn't linked to the project yet: run Setup · Repo settings for $repo"
   fi
-done < <(jq -r '.project.repositories[]' "$CONFIG")
+done <<<"$REPOS"
 
 echo "==> Items: open issues of the configured repositories"
 # Issues already on the project, so only missing ones are listed and added.
@@ -167,7 +176,7 @@ while IFS= read -r repo; do
       '$acc + [.[] | select(.pull_request | not) | select(.node_id as $n | $have | index($n) | not) | {node_id, ref: "\(.repository_url | split("/") | last)#\(.number)"}]' <<<"$batch")
     pg=$((pg + 1))
   done
-done < <(jq -r '.project.repositories[]' "$CONFIG")
+done <<<"$REPOS"
 add_items() {
   local node
   for node in $(jq -r '.[].node_id' <<<"$missing"); do

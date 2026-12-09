@@ -12,7 +12,8 @@
   "project": {
     "title": "Loom",
     "short_description": "Planning across loom and the product repos",
-    "repositories": ["loom"],
+    "_repositories_topic": "Repos on the project: every org repo with this topic. Setup · Repo settings adds it to each repo it sets up. Add \"repositories\": [\"name\"] to include others by name.",
+    "repositories_topic": "loom",
     "views": [
       { "name": "By type", "layout": "table", "filter": "is:open", "group_by": "Type" },
       { "name": "Board",   "layout": "board", "filter": "",        "vertical_group_by": "Status" }

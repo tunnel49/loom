@@ -28,7 +28,7 @@ component gets its own product name.
 | **chat** | Chat agent: responds to `@claude` comments from the operator |
 | **merge** | Lands an implement PR once the operator approved its head commit and ci passed; clears `loom:*` labels after a merge (ADR 0005) |
 | **ci** | The CI gate in each product repo (build + tests): workflow and job `ci`, the ruleset's required check. Must pass before merge |
-| **repo-setup** | `scripts/repo-setup.sh`, run by the `repo-setup` workflow — applies repo settings, labels and rulesets to a repo; creates repos from `loom-template` |
+| **repo-setup** | `scripts/repo-setup.sh`, run by the `repo-setup` workflow — applies repo settings, labels, rulesets and the `loom` topic (how Loom finds its repos) to a repo; creates repos from `loom-template` |
 | **planning** | `scripts/planning.sh`, run by the `planning` workflow — applies org issue types and the Loom Project from `config/planning.json` (ADR 0008) |
 | **app-setup** | `scripts/app-setup.sh`, run by the `app-setup` workflow — finishes creating a flow App from `apps/<flow>.json` and stores its key (ADR 0009) |
 | **readonly** | Read-only App `tunnel49-loom-readonly` (environment `readonly`, no reviewer) that the Plan job of every privileged flow uses to show what the run will change before approval (ADR 0012) |

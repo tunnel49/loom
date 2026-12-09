@@ -93,6 +93,12 @@ The manifests in `apps/` define every flow App. To create one (phone browser):
    from the link shown; the run finishes once it sees the installation.
 4. Run the flow.
 
+If an app-setup run fails before it stores the key (for example nobody signed in within the 15
+minutes the sign-in code lasts), the App exists but has no key, and the one-time code can't be
+used again. The run's error says so. Start over: delete the App (its page → **Advanced** →
+**Delete GitHub App**), tap **Create** on the bootstrap page again and run app-setup with the
+new code. Until then, a flow that needs the App says it isn't set up.
+
 app-drift (Actions → "Check · Apps match manifests", weekly) compares each App with its manifest and opens an issue
 when they differ. To change an App's permissions: change `apps/<flow>.json` in a PR, then the
 App's settings → Permissions & events → Save, then accept on Org → Settings → GitHub Apps.
@@ -138,6 +144,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Delete branch on merge; wiki off | repo | `repo-setup` | any |
 | Merge: all methods on; squash and merge commits default to "Pull request title" (blank body); auto-merge off; main limited to squash by the ruleset (ADR 0005, 0011) | repo (control and product) | `repo-setup` | any |
 | `pr-title` caller workflow (title and trailer check, ADR 0011) | repo | `loom-template`; loom has its own | any |
+| Topic `loom`: marks a Loom repo; planning puts every repo with it on the project (`org:tunnel49 topic:loom`) | repo | `repo-setup` | any |
 | Labels `loom:queued`, `loom:working`, `loom:stuck` | repo | `repo-setup` | any |
 | Ruleset `loom-main` on the default branch | repo | `repo-setup` | Free: public repos only |
 | Ruleset `backup` on `backup/*`: no updates, no deletion, no bypass | repo | `repo-setup` | Free: public repos only |
