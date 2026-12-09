@@ -30,8 +30,10 @@ Every privileged flow `<flow>` follows one pattern:
    - required reviewer: the operator. Every run pauses until the operator taps Approve. Nothing
      uses the credential without that tap, not even a workflow merged by mistake.
    The job also checks `github.actor == vars.LOOM_OPERATOR`.
-3. **Credential**: its own GitHub App, **`loom-<flow>`**, owned by and installed on `tunnel49`,
-   with only the permissions that flow needs. Its client id (variable `APP_CLIENT_ID`) and
+3. **Credential**: its own GitHub App, **`tunnel49-loom-<flow>`**, owned by and installed on `tunnel49`,
+   with only the permissions that flow needs. App names are global on GitHub, so they follow
+   the rule `tunnel49-loom-<flow>`: lowercase, hyphens only (no dots), at most 34 characters,
+   which keeps the name and its `[bot]` slug identical. Its client id (variable `APP_CLIENT_ID`) and
    private key (secret `APP_PRIVATE_KEY`) live in the `<flow>` environment only. Each run mints
    an installation token with `actions/create-github-app-token@v3`, narrowed to the target
    repositories when the flow knows them. The token expires after an hour and is revoked when
@@ -44,14 +46,14 @@ Every privileged flow `<flow>` follows one pattern:
    `ops.yml` only needs the environment name.
 6. **Docs**: each flow is listed in `docs/setup.md` with its App's permissions and what it changes.
 
-warp is the first flow: App `loom-warp` with repository permissions Administration, Contents
+warp is the first flow: App `tunnel49-loom-warp` with repository permissions Administration, Contents
 and Issues (read and write), environment `warp`. Its `org` action is dropped from the workflow.
 
 ## Consequences
 - Running a flow from a phone: Actions → flow → Run workflow → Approve.
 - Flows are isolated: a leaked key or a bug in one flow is limited to that App's permissions.
   Each new flow costs one App and one environment to set up (about ten minutes, phone-friendly).
-- Nothing long-lived acts as the operator; tokens last an hour and show as `loom-<flow>[bot]`
+- Nothing long-lived acts as the operator; tokens last an hour and show as `tunnel49-loom-<flow>[bot]`
   in the audit log. App keys don't expire; rotate one in the App's settings if it may have leaked.
 - The required reviewer and `main`-only branches are the real boundary: a workflow on `main`
   that names the environment can use the key once a run is approved. Approve only runs you

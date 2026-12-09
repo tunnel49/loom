@@ -21,18 +21,18 @@ org owner's `gh` login, including `scripts/warp.sh --org tunnel49` for the org s
 ### Privileged flows (ADR 0006)
 
 warp is the first **privileged flow**: a `workflow_dispatch` workflow in loom that needs more
-than `GITHUB_TOKEN`. Each flow `<flow>` has its own GitHub App `loom-<flow>` with only the
+than `GITHUB_TOKEN`. Each flow `<flow>` has its own GitHub App `tunnel49-loom-<flow>` with only the
 permissions it needs, and its own environment `<flow>` that only `main` can use and where every
 run waits for the operator's Approve. The shared steps are in `.github/workflows/ops.yml`.
 
 | Flow | App | Repository permissions | Changes |
 |---|---|---|---|
-| warp | `loom-warp` | Administration, Contents, Issues: read and write | repo settings, labels, rulesets; creates repos from `draft` |
+| warp | `tunnel49-loom-warp` | Administration, Contents, Issues: read and write | repo settings, labels, rulesets; creates repos from `draft` |
 
 Setting up a flow, here for warp (once; works in a phone browser):
 
 1. **Create the App**: Org → Settings → Developer settings → GitHub Apps → New GitHub App.
-   - Name `loom-warp`, homepage `https://github.com/tunnel49/loom`.
+   - Name `tunnel49-loom-warp`, homepage `https://github.com/tunnel49/loom`.
    - Webhook: untick Active.
    - Repository permissions: as in the table (Metadata read is added automatically).
      No organization or account permissions.
@@ -40,14 +40,26 @@ Setting up a flow, here for warp (once; works in a phone browser):
 2. **Key**: on the App's page, note the **Client ID**, then Private keys → Generate a private key
    (a `.pem` file downloads).
 3. **Install**: the App's page → Install App → `tunnel49` → All repositories.
-4. **Environment**: `tunnel49/loom` → Settings → Environments → New environment `warp`.
-   - Required reviewers: tick, add yourself. Leave "Prevent self-review" off.
-   - Deployment branches and tags: Selected branches → add `main`.
-   - Environment variables → `APP_CLIENT_ID` = the Client ID.
-   - Environment secrets → `APP_PRIVATE_KEY` = the whole contents of the `.pem` file. Then
-     delete the downloaded file.
-5. **Run**: Actions → warp → Run workflow → pick the action → Run. Open the run and tap
-   Review deployments → Approve.
+4. **Environment**: `tunnel49/loom` → Settings → Environments (left sidebar) → New
+   environment → Name `warp` → Configure environment. On the page that opens:
+   - Tick **Required reviewers**, add yourself, leave **Prevent self-review** unticked (you
+     approve the runs you start) → **Save protection rules**.
+   - **Deployment branches and tags**: choose **Selected branches and tags** → **Add deployment
+     branch or tag rule** → Ref type **Branch**, name pattern `main` → **Add rule**.
+   - **Environment secrets** → **Add Secret**: name `APP_PRIVATE_KEY`, value = the whole
+     contents of the `.pem` file, including the `-----BEGIN` and `-----END` lines →
+     **Add secret**. Then delete the downloaded file.
+   - **Environment variables** → **Add Variable**: name `APP_CLIENT_ID`, value = the Client ID →
+     **Add variable**.
+5. **Run**: Actions → warp → **Run workflow**. In the form: "What to warp" = `control` with the
+   repo box empty (warps loom), or `repo` / `new` with just the repo name, e.g. `loom-e2e`
+   (no `tunnel49/`) → **Run workflow**.
+   Open the run: it waits at "Waiting for review" → **Review deployments** → tick `warp` →
+   **Approve and deploy**.
+
+On a phone, use the browser (the GitHub mobile app has no repo or org settings); if a settings
+page is cramped, switch the browser to its desktop site. The `.pem` step is easiest where the
+file downloaded: open it in a text viewer, select all, copy, paste into the secret.
 
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
@@ -74,7 +86,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Variable `LOOM_OPERATOR` | org | manual | any |
 | Claude GitHub App installed on all repos | org | manual | any |
 | Require 2FA | org | manual | any |
-| App `loom-warp` + environment `warp` (ADR 0006) | org + `loom` | manual | any |
+| App `tunnel49-loom-warp` + environment `warp` (ADR 0006) | org + `loom` | manual | any |
 | Public repo, from the `draft` template | repo | warp `new` | any |
 | Caller workflows, `reed`, `CLAUDE.md` stub | template | `tunnel49/draft` | any |
 | PRs: collaborators only (ADR 0002) | repo | `warp` | any |
@@ -114,7 +126,7 @@ The parts warp does not set. Each is a one-time step in the GitHub UI.
      "Allow GitHub Actions to create and approve pull requests".
 7. **Members**: Org → Settings → Member privileges → Base permissions: Read; Repository
    creation: untick Public and Private.
-8. **warp**: create the `loom-warp` App and `warp` environment, see
+8. **warp**: create the `tunnel49-loom-warp` App and `warp` environment, see
    [Privileged flows](#privileged-flows-adr-0006).
 
 Why **Actions may create or approve PRs is off**: Loom never needs it. shuttle opens PRs with

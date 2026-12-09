@@ -6,7 +6,7 @@
 #   scripts/warp.sh --control tunnel49/loom     the control repo: ruleset without a required check
 #   scripts/warp.sh --org tunnel49              org-level Actions and member settings
 #
-# Normally run by the warp workflow (Actions → warp → Run workflow; ADR 0006) as the loom-warp
+# Normally run by the warp workflow (Actions → warp → Run workflow; ADR 0006) as the tunnel49-loom-warp
 # App, which has no org permissions, so --org only works locally with an org owner's gh login.
 # What each step sets, and why, is in docs/setup.md. Keep them in sync.
 # Requires: gh (GH_TOKEN or a gh login), jq.

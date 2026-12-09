@@ -5,7 +5,7 @@
 #   new      create a product repo from tunnel49/draft, then warp it
 #   control  warp tunnel49/loom itself (ruleset without a required check)
 #
-# Runs as the loom-warp GitHub App (repo Administration, Contents, Issues), through ops.yml.
+# Runs as the tunnel49-loom-warp GitHub App (repo Administration, Contents, Issues), through ops.yml.
 # Org settings are not automated here: docs/setup.md, or `scripts/warp.sh --org` run locally.
 name: warp
 
@@ -13,12 +13,12 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: What to warp
+        description: "What to warp: control = loom itself; repo = an existing repo; new = create a repo from draft"
         type: choice
-        options: [repo, new, control]
-        default: repo
+        options: [control, repo, new]
+        default: control
       repo:
-        description: Repo name without the owner (for repo and new)
+        description: "Repo name only, e.g. loom-e2e (for repo and new; leave empty for control)"
         type: string
         required: false
 
@@ -44,7 +44,7 @@ jobs:
           case "$ACTION" in
             control) args=$(jq -nc --arg r "$GITHUB_REPOSITORY" '["--control", $r]'); repos="$SELF" ;;
             repo|new)
-              [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Give a repo name, e.g. my-app"; exit 1; }
+              [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Action $ACTION needs a repo name (just the name, e.g. loom-e2e)"; exit 1; }
               if [ "$ACTION" = new ]; then
                 # The repo doesn't exist yet, so the token can't be narrowed to it.
                 args=$(jq -nc --arg r "$ORG/$NAME" '["--new", $r]'); repos=""
