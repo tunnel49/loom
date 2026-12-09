@@ -1,0 +1,167 @@
+# batten — lands approved shuttle PRs and tidies weft labels (reusable, no Claude)
+#
+# Caller (in a product repo, e.g. .github/workflows/batten.yml from tunnel49/draft):
+#
+#   name: batten
+#   on:
+#     pull_request_review:
+#       types: [submitted]
+#     workflow_run:
+#       workflows: [reed]
+#       types: [completed]
+#     pull_request:
+#       types: [closed]
+#   permissions:            # a called workflow can only keep or reduce these
+#     contents: write       # merge
+#     pull-requests: write
+#     issues: write         # weft labels
+#     checks: read          # reed's result on the head commit
+#   jobs:
+#     batten:
+#       uses: tunnel49/loom/.github/workflows/batten.yml@main
+#
+# `workflow_run` only fires from the caller file on the default branch.
+#
+# Why not GitHub's native auto-merge (ADR 0005): a merge made with GITHUB_TOKEN (which is what
+# auto-merge enabled by a workflow does) starts no further workflows, so nothing could clear
+# `weft:weaving` afterwards; and on a repo without branch rules native auto-merge merges at once,
+# without review. batten instead merges and tidies in the same job, and checks both conditions
+# itself, so it is safe even on a repo that warp has not set up.
+#
+# A shuttle PR is merged when, for its current head commit, all of these hold:
+# - the operator's latest review is an approval of that exact commit (a newer push, e.g. by
+#   darner, needs a new approval);
+# - the latest `reed` check run on that commit succeeded;
+# - the PR is open, not a draft, from this repo (never a fork), on a `shuttle/<issue>-*` branch.
+# It is checked on both events that can complete the pair: the operator's approval
+# (pull_request_review) and reed finishing (workflow_run). Authority comes from the operator's
+# approval; on workflow_run the actor is claude[bot] (shuttle's or darner's push), as for darner.
+# The merge goes through the branch rules like any other: GITHUB_TOKEN bypasses nothing.
+#
+# After a merge, the linked issue loses `weft:weaving` / `weft:snagged` (it is closed by the
+# PR's "Closes #<issue>"), and the branch is deleted. The `tidy` job does the same when the
+# operator merges a shuttle PR by hand.
+#
+# Known limit: the merge commit is pushed by github-actions[bot], so `push` workflows on the
+# default branch (e.g. reed's push trigger, a deploy) do not run for it.
+name: batten
+
+on:
+  workflow_call:
+    inputs:
+      merge_method:
+        description: merge, squash or rebase
+        type: string
+        required: false
+        default: squash
+      reed_check:
+        description: Name of the CI check run that must pass (the reed job's name)
+        type: string
+        required: false
+        default: reed
+
+jobs:
+  land:
+    if: >-
+      (github.event_name == 'pull_request_review' &&
+       github.event.review.state == 'approved' &&
+       github.event.review.user.login == vars.LOOM_OPERATOR &&
+       github.actor == vars.LOOM_OPERATOR &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.event.pull_request.head.ref, 'shuttle/')) ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       startsWith(github.event.workflow_run.head_branch, 'shuttle/') &&
+       (github.event.workflow_run.actor.login == vars.LOOM_OPERATOR ||
+        github.event.workflow_run.actor.login == 'claude[bot]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: batten-${{ github.repository }}-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OPERATOR: ${{ vars.LOOM_OPERATOR }}
+      BRANCH: ${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}
+      # On workflow_run: the commit reed passed on. On a review: the commit that was approved.
+      EVENT_SHA: ${{ github.event.workflow_run.head_sha || github.event.review.commit_id }}
+      MERGE_METHOD: ${{ inputs.merge_method }}
+      REED_CHECK: ${{ inputs.reed_check }}
+    steps:
+      - name: Check approval and reed, then merge
+        id: merge
+        run: |
+          set -euo pipefail
+          skip() { echo "::notice::batten: not merging: $1"; echo "Not merging: $1" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+
+          [[ "$BRANCH" =~ ^shuttle/([0-9]+)- ]] || skip "branch $BRANCH is not shuttle/<issue>-<slug>"
+          issue="${BASH_REMATCH[1]}"
+          echo "issue=$issue" >> "$GITHUB_OUTPUT"
+
+          pr=$(gh pr list --state open --head "$BRANCH" --json number --jq '.[0].number // empty')
+          [ -n "$pr" ] || skip "no open pull request for $BRANCH"
+
+          read -r head draft head_repo title < <(gh api "repos/$GH_REPO/pulls/$pr" \
+            --jq '[.head.sha, .draft, .head.repo.full_name, .title] | @tsv')
+          [ "$head_repo" = "$GH_REPO" ] || skip "PR #$pr comes from $head_repo"
+          [ "$draft" = "false" ] || skip "PR #$pr is a draft"
+          [ "$head" = "$EVENT_SHA" ] || skip "PR #$pr moved on to $head since this event; its own events decide"
+
+          approved=$(gh api "repos/$GH_REPO/pulls/$pr/reviews?per_page=100" --jq "
+            [.[] | select(.user.login == \"$OPERATOR\" and
+                          (.state == \"APPROVED\" or .state == \"CHANGES_REQUESTED\" or .state == \"DISMISSED\"))]
+            | last | (.state == \"APPROVED\" and .commit_id == \"$head\")")
+          [ "$approved" = "true" ] || skip "PR #$pr: no approval from $OPERATOR on $head"
+
+          # filter=latest (the default) keeps only the newest run per check name, so a re-run counts.
+          reed=$(gh api "repos/$GH_REPO/commits/$head/check-runs?check_name=$REED_CHECK&per_page=100" --jq '
+            [.check_runs[] | .conclusion] | if length == 0 then "missing" elif all(. == "success") then "success" else "pending-or-failed" end')
+          [ "$reed" = "success" ] || skip "PR #$pr: $REED_CHECK on $head is $reed"
+
+          gh api -X PUT "repos/$GH_REPO/pulls/$pr/merge" \
+            -f merge_method="$MERGE_METHOD" -f sha="$head" -f commit_title="$title (#$pr)" >/dev/null
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+          echo "Merged PR #$pr ($head): approved by $OPERATOR, $REED_CHECK green." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Clear weft labels and delete the branch
+        if: steps.merge.outputs.merged == 'true'
+        env:
+          ISSUE: ${{ steps.merge.outputs.issue }}
+        run: |
+          for label in weft:weaving weft:snagged weft:queued; do
+            gh api -X DELETE "repos/$GH_REPO/issues/$ISSUE/labels/$label" --silent 2>/dev/null || true
+          done
+          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BRANCH" --silent 2>/dev/null || true
+
+  tidy:
+    # The operator merged a shuttle PR by hand.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      github.actor == vars.LOOM_OPERATOR &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'shuttle/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+    steps:
+      - name: Clear weft labels
+        run: |
+          [[ "$BRANCH" =~ ^shuttle/([0-9]+)- ]] || { echo "::notice::$BRANCH is not shuttle/<issue>-<slug>"; exit 0; }
+          for label in weft:weaving weft:snagged weft:queued; do
+            gh api -X DELETE "repos/$GH_REPO/issues/${BASH_REMATCH[1]}/labels/$label" --silent 2>/dev/null || true
+          done

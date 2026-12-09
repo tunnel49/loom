@@ -18,12 +18,13 @@ Read `docs/decisions/` before changing architecture. Open items live in `docs/ro
 | **shuttle** | Implement agent: issue labelled `weft:queued` → branch → PR |
 | **darner** | Fix agent: CI failed on a shuttle branch → reads logs → pushes a fix (max 3 attempts) |
 | **needle** | Chat agent: responds to `@claude` comments from the operator |
+| **batten** | Lands a shuttle PR once the operator approved its head commit and reed passed; clears `weft:*` labels after a merge (ADR 0005) |
 | **reed** | The CI gate in each product repo (build + tests). Must pass before merge |
 | **warp** | `scripts/warp.sh` — applies repo settings, labels and rulesets to a repo |
 | **jacquard** | Future durable orchestrator (Temporal Cloud + worker). Not built yet — see ADR 0001 |
 | **weft:\*** | Issue state labels: `weft:queued`, `weft:weaving`, `weft:snagged` |
 
-Spare names for new components: bobbin, spindle, treadle, heddle, skein, selvedge, batten,
+Spare names for new components: bobbin, spindle, treadle, heddle, skein, selvedge,
 twill, tabby, pirn, beam, shed.
 
 ## Flow
@@ -33,7 +34,8 @@ twill, tabby, pirn, beam, shed.
    (`Closes #<issue>`).
 3. **reed** (CI) runs on the PR. On failure, **darner** fixes it; after 3 failed attempts the
    issue gets `weft:snagged` and waits for the operator.
-4. Operator reviews; on approval, auto-merge lands it.
+4. Operator reviews and approves; **batten** merges once reed is green on the approved commit,
+   then clears the issue's `weft:*` labels (the PR's `Closes #<issue>` closes it).
 
 ## Guardrails (every agent workflow, no exceptions)
 

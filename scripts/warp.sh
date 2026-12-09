@@ -7,7 +7,7 @@ set -euo pipefail
 
 REPO="${1:?usage: warp.sh owner/repo}"
 
-echo "==> Repo settings: auto-merge, delete branches on merge"
+echo "==> Repo settings: auto-merge (for manual use; batten merges itself, ADR 0005), delete branches on merge"
 gh api -X PATCH "repos/$REPO" \
   -F allow_auto_merge=true \
   -F delete_branch_on_merge=true \
