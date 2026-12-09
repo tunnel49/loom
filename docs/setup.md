@@ -3,42 +3,54 @@
 How the `tunnel49` org and every Loom repo are configured, so a new product repo (or a rebuilt
 org) can be set up from this page alone, and agents know what to expect.
 
-Loom is cloud-only: nothing here needs a local checkout. Most settings are applied by the
-**warp** workflow in this repo (Actions → warp → Run workflow), which runs `scripts/warp.sh`
-and is safe to re-run:
+Loom is cloud-only: nothing here needs a local checkout. Repo settings are applied by the
+**warp** workflow in this repo (Actions → warp → Run workflow, then Approve the run), which runs
+`scripts/warp.sh` and is safe to re-run:
 
 | Action | What it does |
 |---|---|
-| `org` | Org-level Actions and member settings |
 | `control` | `tunnel49/loom` itself |
 | `new` + repo name | Creates a public product repo from `tunnel49/draft`, then warps it |
 | `repo` + repo name | Warps an existing product repo (also `draft` itself) |
 
-Only the operator (`vars.LOOM_OPERATOR`) can run it. Everything on this page works from a phone browser; when a
-machine is at hand, `scripts/warp.sh` can also be run directly with an org owner's `gh` login
-(`scripts/warp.sh --help`). The rest are one-time clicks in the
-GitHub UI, listed under [Org settings, by hand](#org-settings-by-hand).
+Only the operator (`vars.LOOM_OPERATOR`) can run it. Org settings change rarely and are clicked
+by hand ([Org settings, by hand](#org-settings-by-hand)). Everything on this page works from a
+phone browser; when a machine is at hand, `scripts/warp.sh` can also be run directly with an
+org owner's `gh` login, including `scripts/warp.sh --org tunnel49` for the org settings.
 
-### The warp token
+### Privileged flows (ADR 0006)
 
-`GITHUB_TOKEN` can't change org settings or other repos, so warp uses a fine-grained personal
-access token, kept in a `warp` environment that only `main` can use. One-time setup:
+warp is the first **privileged flow**: a `workflow_dispatch` workflow in loom that needs more
+than `GITHUB_TOKEN`. Each flow `<flow>` has its own GitHub App `loom-<flow>` with only the
+permissions it needs, and its own environment `<flow>` that only `main` can use and where every
+run waits for the operator's Approve. The shared steps are in `.github/workflows/ops.yml`.
 
-1. github.com → your avatar → Settings → Developer settings → Personal access tokens →
-   Fine-grained tokens → Generate new token.
-   - Name `loom-warp`, resource owner `tunnel49`, expiration up to a year (note the date).
-   - Repository access: All repositories.
-   - Repository permissions: Administration **read and write**, Contents **read and write**
-     (to create repos from the template), Issues **read and write** (labels), Metadata read.
-   - Organization permissions: Administration **read and write**.
-2. `tunnel49/loom` → Settings → Environments → New environment `warp`.
+| Flow | App | Repository permissions | Changes |
+|---|---|---|---|
+| warp | `loom-warp` | Administration, Contents, Issues: read and write | repo settings, labels, rulesets; creates repos from `draft` |
+
+Setting up a flow, here for warp (once; works in a phone browser):
+
+1. **Create the App**: Org → Settings → Developer settings → GitHub Apps → New GitHub App.
+   - Name `loom-warp`, homepage `https://github.com/tunnel49/loom`.
+   - Webhook: untick Active.
+   - Repository permissions: as in the table (Metadata read is added automatically).
+     No organization or account permissions.
+   - Where can this App be installed: Only on this account. Create.
+2. **Key**: on the App's page, note the **Client ID**, then Private keys → Generate a private key
+   (a `.pem` file downloads).
+3. **Install**: the App's page → Install App → `tunnel49` → All repositories.
+4. **Environment**: `tunnel49/loom` → Settings → Environments → New environment `warp`.
+   - Required reviewers: tick, add yourself. Leave "Prevent self-review" off.
    - Deployment branches and tags: Selected branches → add `main`.
-   - Environment secrets → Add secret `WARP_TOKEN` = the token.
-3. When the token expires, warp fails with "Bad credentials": generate a new one and replace the
-   secret.
+   - Environment variables → `APP_CLIENT_ID` = the Client ID.
+   - Environment secrets → `APP_PRIVATE_KEY` = the whole contents of the `.pem` file. Then
+     delete the downloaded file.
+5. **Run**: Actions → warp → Run workflow → pick the action → Run. Open the run and tap
+   Review deployments → Approve.
 
-The token is admin over the org, which is why it lives in an environment limited to `main`
-rather than as an org secret: product repos and agent workflows never see it.
+If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
+replace the secret. App keys don't expire; the tokens they mint last an hour.
 
 ## Plan
 
@@ -53,16 +65,16 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 
 | Setting | Level | Applied by | Plan |
 |---|---|---|---|
-| Default `GITHUB_TOKEN` permissions = read | org | `warp --org` | any |
-| Actions may create or approve PRs = **off** | org | `warp --org` | any |
-| Fork PR workflows: approval for all outside contributors | org | `warp --org` | any |
-| Allowed actions: GitHub-owned, `anthropics/*`, `tunnel49/*`, `oven-sh/setup-bun@*` | org | `warp --org` | any |
-| Base member permission = read; members can't create repos | org | `warp --org` | any |
+| Default `GITHUB_TOKEN` permissions = read | org | manual (or `warp.sh --org` locally) | any |
+| Actions may create or approve PRs = **off** | org | manual (or `warp.sh --org` locally) | any |
+| Fork PR workflows: approval for all outside contributors | org | manual (or `warp.sh --org` locally) | any |
+| Allowed actions: GitHub-owned, `anthropics/*`, `tunnel49/*`, `oven-sh/setup-bun@*` | org | manual (or `warp.sh --org` locally) | any |
+| Base member permission = read; members can't create repos | org | manual (or `warp.sh --org` locally) | any |
 | Secret `CLAUDE_CODE_OAUTH_TOKEN` (ADR 0003) | org | manual | any |
 | Variable `LOOM_OPERATOR` | org | manual | any |
 | Claude GitHub App installed on all repos | org | manual | any |
 | Require 2FA | org | manual | any |
-| `WARP_TOKEN` in the `warp` environment of `loom` | repo (`loom`) | manual | any |
+| App `loom-warp` + environment `warp` (ADR 0006) | org + `loom` | manual | any |
 | Public repo, from the `draft` template | repo | warp `new` | any |
 | Caller workflows, `reed`, `CLAUDE.md` stub | template | `tunnel49/draft` | any |
 | PRs: collaborators only (ADR 0002) | repo | `warp` | any |
@@ -92,10 +104,18 @@ The parts warp does not set. Each is a one-time step in the GitHub UI.
 4. **Claude GitHub App**: https://github.com/apps/claude → Configure → `tunnel49` →
    All repositories.
 5. **2FA**: Org → Settings → Authentication security → Require two-factor authentication.
-6. **warp token**: see [The warp token](#the-warp-token).
-
-To check warp's org settings in the UI: Org → Settings → Actions → General (allowed actions,
-fork PR approval, workflow permissions) and Org → Settings → Member privileges.
+6. **Actions**: Org → Settings → Actions → General.
+   - Policies: Allow all repositories; "Allow tunnel49, and select non-tunnel49, actions and
+     reusable workflows" with "Allow actions created by GitHub" ticked and, under "Allow
+     specified actions", `anthropics/*, tunnel49/*, oven-sh/setup-bun@*`.
+   - Approval for running fork pull request workflows from contributors: "Require approval for
+     all external contributors".
+   - Workflow permissions: "Read repository contents and packages permissions"; **untick**
+     "Allow GitHub Actions to create and approve pull requests".
+7. **Members**: Org → Settings → Member privileges → Base permissions: Read; Repository
+   creation: untick Public and Private.
+8. **warp**: create the `loom-warp` App and `warp` environment, see
+   [Privileged flows](#privileged-flows-adr-0006).
 
 Why **Actions may create or approve PRs is off**: Loom never needs it. shuttle opens PRs with
 the Claude App token and batten only merges. With it on, any workflow could approve a PR with
@@ -103,7 +123,7 @@ the Claude App token and batten only merges. With it on, any workflow could appr
 
 Why **oven-sh/setup-bun** is allowed: `anthropics/claude-code-action` is a composite action that
 calls it, and nested actions are checked against the allow list too. If an agent run fails with
-"action is not allowed", add the named action to the list in warp and re-run `warp --org`.
+"action is not allowed", add the named action to the list (step 6 above, and `scripts/warp.sh --org`).
 
 ### Issues from strangers
 

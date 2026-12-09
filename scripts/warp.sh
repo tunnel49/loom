@@ -6,9 +6,10 @@
 #   scripts/warp.sh --control tunnel49/loom     the control repo: ruleset without a required check
 #   scripts/warp.sh --org tunnel49              org-level Actions and member settings
 #
-# Normally run by the warp workflow (.github/workflows/warp.yml, Actions → warp → Run workflow);
-# no local checkout needed. What each step sets, and why, is in docs/setup.md. Keep them in sync.
-# Requires: gh with an org-admin token in GH_TOKEN (the WARP_TOKEN secret), jq.
+# Normally run by the warp workflow (Actions → warp → Run workflow; ADR 0006) as the loom-warp
+# App, which has no org permissions, so --org only works locally with an org owner's gh login.
+# What each step sets, and why, is in docs/setup.md. Keep them in sync.
+# Requires: gh (GH_TOKEN or a gh login), jq.
 # The operator is read from the org variable LOOM_OPERATOR; set LOOM_OPERATOR in the
 # environment to override, and LOOM_OPERATOR_ID to skip the user lookup.
 set -euo pipefail
