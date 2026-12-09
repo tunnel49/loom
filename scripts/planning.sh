@@ -14,6 +14,7 @@
 # What the API (or the App) can't do is collected as steps to do by hand and reported as one
 # warning at the end, not a failure:
 #   - switch a project's built-in workflows on or off: compared with config only;
+#     workflows the config doesn't name (such as the issue-status sync) are listed, not changed;
 #   - a view whose group-by field isn't on the project yet (it is replaced on a later run).
 # Views follow the config exactly: a view that differs is deleted and made again.
 # Requires: gh (GH_TOKEN or a gh login), jq.
@@ -110,7 +111,8 @@ load_state() {
   [ -n "$PID" ] || { echo '{"shortDescription":null,"repositories":{"nodes":[]},"fields":{"nodes":[]},"views":{"nodes":[]}}'; return; }
   gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 { shortDescription
     repositories(first: 100) { nodes { name } }
-    fields(first: 50) { nodes { ... on ProjectV2FieldCommon { name databaseId dataType } } }
+    fields(first: 50) { nodes { ... on ProjectV2FieldCommon { name databaseId dataType }
+      ... on ProjectV2SingleSelectField { id options { id name color description } } } }
     views(first: 50) { nodes { id name layout filter
       groupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { name } } }
       verticalGroupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { name } } } } } } } }' \
@@ -193,6 +195,46 @@ fi
 [ "$PLAN_MODE" = plan ] || state=$(load_state)
 }
 plan_section "Items: open issues of the configured repositories" plan_items
+
+plan_status() {
+# GitHub syncs an issue's status with the project's Status when an option has the same name
+# (changelog 2026-11-23). Issue statuses are a fixed set, so the config lists exactly those.
+# An existing option whose name matches (ignoring case, e.g. "In Progress") keeps its id, so items
+# keep their value (ProjectV2SingleSelectFieldOptionInput.id, GraphQL changelog 2026-04-23).
+local want_opts status new_opts same dropped what
+want_opts=$(cfg '.project.status_options // []')
+status=$(jq -c '[.fields.nodes[] | select(.name == "Status" and .options != null)][0] // empty' <<<"$state")
+if [ "$(jq length <<<"$want_opts")" -eq 0 ]; then
+  echo "    no status_options in config; left as they are"
+elif [ -z "$status" ]; then
+  if [ -z "$PID" ]; then
+    echo "    the Status field comes with the new project; its options are set on the next run"
+  else
+    drift "the project has no Status field to set its options on"
+  fi
+else
+  new_opts=$(jq -c --argjson cur "$(jq -c .options <<<"$status")" 'map(. as $w
+      | ($cur | map(select((.name | ascii_downcase) == ($w.name | ascii_downcase))) | .[0]) as $c
+      | {name, color, description: (.description // "")} + (if $c then {id: $c.id} else {} end))' <<<"$want_opts")
+  same=$(jq -n --argjson cur "$(jq -c .options <<<"$status")" --argjson want "$new_opts" \
+    '($cur | map({name, color, description: (.description // "")})) == ($want | map({name, color, description}))')
+  if [ "$same" = true ]; then
+    echo "    Status options: as configured"
+  else
+    dropped=$(jq -r --argjson want "$new_opts" '[.options[] | select(.id as $i | $want | map(.id) | index($i) | not) | .name] | join(", ")' <<<"$status")
+    what="Status options: $(jq -r 'map(.name) | join(", ")' <<<"$new_opts")"
+    [ -z "$dropped" ] || what="$what; removes $dropped (items with it lose their Status)"
+    STATUS_FIELD=$(jq -r .id <<<"$status"); STATUS_OPTS=$new_opts
+    change "$what" set_status_options
+  fi
+fi
+}
+set_status_options() {
+  jq -nc --arg f "$STATUS_FIELD" --argjson o "$STATUS_OPTS" '{
+      query: "mutation($f: ID!, $o: [ProjectV2SingleSelectFieldOptionInput!]) { updateProjectV2Field(input: {fieldId: $f, singleSelectOptions: $o}) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }",
+      variables: {f: $f, o: $o}}' | api graphql --input - >/dev/null
+}
+plan_section "Status options: the issue statuses, so an issue's status and its project Status sync" plan_status
 
 plan_views() {
 # Field ids for the REST views endpoint. The issue type field may be called "Type" or "Issue type".
@@ -332,6 +374,13 @@ fi
     manual "workflow '$wname': turn it $([ "$want" = true ] && echo on || echo off) under Workflows"
   fi
 done < <(jq -r '.project.workflows | to_entries[] | [.key, (.value | tostring)] | @tsv' "$CONFIG")
+# Workflows the project has that the config doesn't name (such as the issue-status sync, whose
+# exact name isn't documented): list them, so they can be added to config/planning.json.
+[ -z "$workflows" ] || while IFS=$'\t' read -r wname got; do
+  [ -n "$wname" ] || continue
+  plan_note "workflow '$wname' (enabled=$got) is not in config/planning.json; add it with the state you want"
+done < <(jq -r --argjson known "$(cfg '.project.workflows | keys')" \
+  '.nodes[] | select(.name as $n | $known | index($n) | not) | [.name, (.enabled | tostring)] | @tsv' <<<"$workflows")
 }
 plan_section "Built-in workflows (compare only; the API can't switch them)" plan_workflows
 

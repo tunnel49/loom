@@ -18,7 +18,17 @@
       { "name": "By type", "layout": "table", "filter": "is:open", "group_by": "Type" },
       { "name": "Board",   "layout": "board", "filter": "",        "vertical_group_by": "Status" }
     ],
-    "_unlisted_views": "delete: views not listed above are removed, such as GitHub's default \"View 1\". report: only listed as steps by hand.",
+    "_status_options": "The project's Status options: GitHub's issue statuses, in order, so an issue's status and its project Status sync (same name). Issue statuses are fixed: Backlog, Todo, In progress, In review, Done, Not planned, Duplicate.",
+  "status_options": [
+    { "name": "Backlog",     "color": "GRAY",   "description": "Not planned for now" },
+    { "name": "Todo",        "color": "BLUE",   "description": "Ready to be worked on" },
+    { "name": "In progress", "color": "YELLOW", "description": "Being worked on" },
+    { "name": "In review",   "color": "ORANGE", "description": "A pull request is waiting for review" },
+    { "name": "Done",        "color": "GREEN",  "description": "Finished" },
+    { "name": "Not planned", "color": "GRAY",   "description": "Closed without doing it" },
+    { "name": "Duplicate",   "color": "GRAY",   "description": "Closed as a duplicate" }
+  ],
+  "_unlisted_views": "delete: views not listed above are removed, such as GitHub's default \"View 1\". report: only listed as steps by hand.",
     "unlisted_views": "delete",
     "workflows": {
       "Item closed": true,
