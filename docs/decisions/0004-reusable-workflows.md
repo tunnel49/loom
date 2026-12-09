@@ -7,6 +7,11 @@ shuttle, darner and needle are reusable workflows (`on: workflow_call`) in `tunn
 Product repos (created from `tunnel49/draft`) contain only thin caller workflows:
 
 ```yaml
+permissions:        # a called workflow can only keep or reduce the caller's permissions
+  contents: write
+  issues: write
+  pull-requests: write
+  id-token: write   # claude-code-action swaps the OIDC token for a Claude App token
 jobs:
   shuttle:
     uses: tunnel49/loom/.github/workflows/shuttle.yml@main
