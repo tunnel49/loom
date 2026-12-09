@@ -13,7 +13,7 @@
 #       user: ${{ github.actor }}
 #
 # By default a refusal fails the job (a red run shows someone without the role tried). With
-# `fail: "false"` it only sets `ok` for the caller's own gate (darner, batten).
+# `fail: "false"` it only sets `ok` for the caller's own gate (fix, merge).
 name: operator
 description: Check that a user has the Admin or Maintain role on this repository
 

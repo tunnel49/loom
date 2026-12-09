@@ -1,13 +1,13 @@
 # Loom
 
-A personal AI factory on GitHub: label an issue `weft:queued`, get a tested pull request back.
+A personal AI factory on GitHub: label an issue `loom:queued`, get a tested pull request back.
 
-- **shuttle** implements issues, **darner** fixes red CI, **needle** answers `@claude`,
-  **batten** merges what the operator approved.
-- **reed** is each repo's CI gate; **warp** prepares a repo; **draft** is the template.
+- **implement** implements issues, **fix** fixes red CI, **chat** answers `@claude`,
+  **merge** merges what the operator approved.
+- **ci** is each repo's CI gate; **repo-setup** prepares a repo; **loom-template** is the template.
 
 Docs:
 - [docs/design.md](docs/design.md): how it works, with diagrams
-- [docs/usage.md](docs/usage.md): setting up a repo, daily use, unsnagging a ticket
+- [docs/usage.md](docs/usage.md): setting up a repo, daily use, unsticking a ticket
 - [docs/agents.md](docs/agents.md): each agent's trigger, permissions, guardrails and limits
 - [CLAUDE.md](CLAUDE.md), [docs/decisions](docs/decisions), [docs/roadmap.md](docs/roadmap.md)

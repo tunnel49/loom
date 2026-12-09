@@ -1,7 +1,7 @@
 # 0008 — Planning as code: the planning flow applies issue types and the Loom Project
 
 Date: 2026-12-09 · Status: accepted (operator: "fully IaC with no clickops"; a new App rather
-than growing warp's; role names per #39, 2026-12-09)
+than growing repo-setup's; role names per #39, 2026-12-09)
 
 ## Context
 Planning runs on GitHub issues and one org-level GitHub Project (#25, #30). The issue model in
@@ -25,7 +25,7 @@ reaches members, billing, Actions settings or repo settings. What the API can do
   `scripts/planning.sh`, environment `planning`, App **`tunnel49-loom-planning`** with organization
   **Issue types** and **Projects** (read and write) and repository **Issues** (read). This is
   the first App with org permissions; ADR 0006 point 4 ("no organization permissions by
-  default") still holds for every other flow. warp is unchanged.
+  default") still holds for every other flow. repo-setup is unchanged.
 - `config/planning.json` declares the issue types, the Project, its linked repos, its views and
   the expected state of its built-in workflows. The planning flow applies it.
 - What the API can't change is **reported as drift** (a warning in the run and its summary), not
@@ -41,4 +41,4 @@ reaches members, billing, Actions settings or repo settings. What the API can do
 - Changing an existing view means renaming it in config (a new view is created) and deleting the
   old one in the UI; the next run reports the old one until then.
 - A leaked planning key reaches org issue types and every org Project, but no repo settings, code,
-  members or secrets. A leaked warp key still reaches no org settings.
+  members or secrets. A leaked repo-setup key still reaches no org settings.
