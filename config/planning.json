@@ -1,5 +1,5 @@
 {
-  "_comment": "Planning as code: org issue types and the Loom GitHub Project. Applied by the heddle workflow (scripts/heddle.sh, ADR 0008). The model is in issue #32.",
+  "_comment": "Planning as code: org issue types and the Loom GitHub Project. Applied by the planning workflow (scripts/planning.sh, ADR 0008). The model is in issue #32.",
   "issue_types": [
     { "name": "Theme",    "color": "purple", "enabled": true,  "description": "A grouping of issues by reference: a current focus or a long-lived area" },
     { "name": "Proposal", "color": "yellow", "enabled": true,  "description": "A design discussion (RFC); produces stories and an ADR when accepted" },
