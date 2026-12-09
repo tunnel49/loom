@@ -35,7 +35,7 @@ twill, tabby, pirn, beam, shed.
 3. **reed** (CI) runs on the PR. On failure, **darner** fixes it; after 3 failed attempts the
    issue gets `weft:snagged` and waits for the operator.
 4. Operator reviews and approves; **batten** merges once reed is green on the approved commit,
-   then clears the issue's `weft:*` labels (the PR's `Closes #<issue>` closes it).
+   then closes the issue and clears its `weft:*` labels.
 
 ## Guardrails (every agent workflow, no exceptions)
 

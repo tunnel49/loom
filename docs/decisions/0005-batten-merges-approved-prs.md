@@ -17,7 +17,8 @@ A reusable workflow, **batten**, merges a `shuttle/*` PR itself when, for its cu
 commit, the operator's latest review is an approval of that commit and the latest `reed`
 check run succeeded. It runs on both events that can complete that pair: the operator's
 approval (`pull_request_review`) and reed finishing (`workflow_run`). In the same job it
-clears `weft:*` from the issue and deletes the branch. A second job clears the labels when the
+closes the issue (closing keywords don't fire for a GITHUB_TOKEN merge, seen on loom-e2e #9),
+clears `weft:*` from it and deletes the branch. A second job clears the labels when the
 operator merges a shuttle PR by hand (`pull_request: closed`, actor = operator).
 
 ## Consequences

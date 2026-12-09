@@ -38,8 +38,8 @@
 # approval; on workflow_run the actor is claude[bot] (shuttle's or darner's push), as for darner.
 # The merge goes through the branch rules like any other: GITHUB_TOKEN bypasses nothing.
 #
-# After a merge, the linked issue loses `weft:weaving` / `weft:snagged` (it is closed by the
-# PR's "Closes #<issue>"), and the branch is deleted. The `tidy` job does the same when the
+# After a merge, batten closes the linked issue (the PR's "Closes #<issue>" does not fire for a
+# merge made with GITHUB_TOKEN), removes its `weft:*` labels and deletes the branch. The `tidy` job does the same when the
 # operator merges a shuttle PR by hand.
 #
 # Known limit: the merge commit is pushed by github-actions[bot], so `push` workflows on the
@@ -129,13 +129,21 @@ jobs:
           gh api -X PUT "repos/$GH_REPO/pulls/$pr/merge" \
             -f merge_method="$MERGE_METHOD" -f sha="$head" -f commit_title="$title (#$pr)" >/dev/null
           echo "merged=true" >> "$GITHUB_OUTPUT"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
           echo "Merged PR #$pr ($head): approved by $OPERATOR, $REED_CHECK green." | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Clear weft labels and delete the branch
+      - name: Close the issue, clear weft labels and delete the branch
         if: steps.merge.outputs.merged == 'true'
         env:
           ISSUE: ${{ steps.merge.outputs.issue }}
+          PR: ${{ steps.merge.outputs.pr }}
         run: |
+          # "Closes #<issue>" does not fire for a merge made with GITHUB_TOKEN (seen on
+          # loom-e2e #9), so close it here.
+          if [ "$(gh api "repos/$GH_REPO/issues/$ISSUE" --jq .state)" = "open" ]; then
+            gh api -X PATCH "repos/$GH_REPO/issues/$ISSUE" -f state=closed -f state_reason=completed --silent
+            gh api "repos/$GH_REPO/issues/$ISSUE/comments" -f body="Done in #$PR (merged by batten)." --silent
+          fi
           for label in weft:weaving weft:snagged weft:queued; do
             gh api -X DELETE "repos/$GH_REPO/issues/$ISSUE/labels/$label" --silent 2>/dev/null || true
           done
