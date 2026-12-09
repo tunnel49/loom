@@ -21,8 +21,22 @@ source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
     `fix(merge): close the issue after merging`, `docs: setup steps for a new repo`.
 - **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes:
   write `Closes #12` in the description, or link it under Development. As many as needed.
-- **The description is free-form.** It is for the reviewer and for talking to the agents, and
-  it does not become the commit message: say what changed, why and how it was tested.
+- **The description is the commit's body and footers** ([Conventional Commits
+  1.0](https://www.conventionalcommits.org/en/v1.0.0/)): what changed, why and how it was
+  tested, then one blank line and a last paragraph of footers only, one per line: `Closes #12`
+  (`owner/repo#12` for another repo), `Refs #7`, `BREAKING CHANGE: …` (required when the title
+  has `!`). Keep it current while the PR is open; conversation with the reviewer or the agents
+  goes in comments. Anything else, such as a "generated with" line, goes in the body, above the
+  footers. A signature after a last `---` line (Claude Code adds one to what it posts) is not
+  part of the message: the check ignores it and the merge agent drops it, so don't use `---`
+  lines in the description otherwise. Example:
+
+  ```
+  The merge box now fills in the commit message from the description, so a
+  merge in the GitHub UI needs no typing. Tested with …
+
+  Closes #75
+  ```
 - **Retitle when the change moves.** If the scope changes while the PR is open, update the title
   to match before it merges.
 
@@ -43,12 +57,13 @@ after doing that.
 
 - **Squash merge only**, enforced by the `loom-main` ruleset (allowed merge method: squash;
   linear history). `main` reads as one commit per PR: the PR title plus ` (#PR)`.
-- **The commit message is generated at merge time**, not taken from the description: one
-  `Closes #N` line per linked issue (`owner/repo#N` for another repo). The merge agent writes
-  it through the merge API. The repo's default squash message is "Pull request title" (blank
-  body), for squash and merge commits alike, so a merge in the GitHub UI gets the title only, and its `(#PR)` still leads to the
-  issues. Add the `Closes` lines in the merge box if you want them in the commit.
+- **The commit message is set automatically**, as a Conventional Commit: the PR title (plus
+  ` (#PR)`) is the header, the description the body and footers. The repo's default is "Pull
+  request title and description", for squash and merge commits alike, so a merge in the GitHub
+  UI is filled in with nothing to type; GitHub adds its own `Co-authored-by:` trailers below.
+  The merge agent sends the same text through the merge API and adds a `Closes #N` footer for
+  each linked issue the description doesn't name, such as one linked under Development.
 - Only `main` is limited to squash, by its ruleset. Branches inside a flow may be merged any
-  way; their merge commits get the same PR-title default. `repo-setup` sets all of this on every
+  way; their merge commits get the same title-and-description default. `repo-setup` sets all of this on every
   repo.
 - Nothing merges without the operator's approval (ADR 0005).
