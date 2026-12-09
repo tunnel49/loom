@@ -27,7 +27,9 @@ source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
   (`owner/repo#12` for another repo), `Refs #7`, `BREAKING CHANGE: …` (required when the title
   has `!`). Keep it current while the PR is open; conversation with the reviewer or the agents
   goes in comments. Anything else, such as a "generated with" line, goes in the body, above the
-  footers. Example:
+  footers. A signature after a last `---` line (Claude Code adds one to what it posts) is not
+  part of the message: the check ignores it and the merge agent drops it, so don't use `---`
+  lines in the description otherwise. Example:
 
   ```
   The merge box now fills in the commit message from the description, so a

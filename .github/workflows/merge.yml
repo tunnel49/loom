@@ -162,7 +162,9 @@ jobs:
                 + "#" + (.number | tostring)')
           # Conventional Commits: the description is body + a last paragraph of footers (pr-title
           # checks it); missing Closes lines join that footer paragraph, or start one.
-          message=$(gh api "repos/$GH_REPO/pulls/$pr" --jq '.body // ""' | tr -d '\r' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+          # A trailing signature after a last "---" line (see pr-title) is dropped.
+          message=$(gh api "repos/$GH_REPO/pulls/$pr" --jq '.body // ""' | tr -d '\r' |
+            awk '{l[NR]=$0} $0=="---"{cut=NR} END{n=cut?cut-1:NR; for(i=1;i<=n;i++) print l[i]}' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
           last=$(printf '%s\n' "$message" | awk 'BEGIN{RS=""} {p=$0} END{print p}')
           footer_re='^([A-Za-z][A-Za-z-]*|BREAKING CHANGE)(: .+| ([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)?#[0-9]+)$'
           sep=$'\n\n'
