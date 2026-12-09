@@ -27,15 +27,7 @@ CONFIG="${PLANNING_CONFIG:-$(dirname "$0")/../config/planning.json}"
 # The REST project views endpoint is only in this API version (docs, 2026-12).
 VIEWS_API_VERSION=2026-03-10
 
-api() {
-  local out
-  if ! out=$(gh api "$@" 2>&1); then
-    echo "$out" >&2
-    echo "    failed: gh api $*" >&2
-    return 1
-  fi
-  printf '%s' "$out"
-}
+# api() is in lib/plan.sh: it shows GitHub's error body and keeps it for the plan.
 gql() { api graphql "$@"; }
 
 DRIFT=0
@@ -54,7 +46,7 @@ cfg() { jq -c "$@" "$CONFIG"; }
 setup_planning() {
 MANUAL=()
 # ------------------------------------------------------------------------ issue types
-echo "==> Issue types"
+plan_issue_types() {
 existing=$(api "orgs/$ORG/issue-types")
 while IFS= read -r t; do
   name=$(jq -r .name <<<"$t")
@@ -86,10 +78,12 @@ while IFS= read -r extra; do
   drift "issue type '$extra' exists on $ORG but is not in config/planning.json"
 done < <(jq -r --argjson declared "$(cfg '[.issue_types[].name | ascii_downcase]')" \
   '.[] | select((.name | ascii_downcase) as $n | $declared | index($n) | not) | .name' <<<"$existing")
+}
+plan_section "Issue types" plan_issue_types
 
 # --------------------------------------------------------------------------- project
 TITLE=$(jq -r .project.title "$CONFIG")
-echo "==> Project '$TITLE'"
+section "Project '$TITLE'"
 
 find_project() {
   gql -f query='query($org: String!, $q: String!) {
@@ -114,12 +108,11 @@ NUMBER=$(jq -r '.number // "new"' <<<"$project")
 echo "    #$NUMBER: https://github.com/orgs/$ORG/projects/$NUMBER"
 
 load_state() {
-  [ -n "$PID" ] || { echo '{"shortDescription":null,"repositories":{"nodes":[]},"fields":{"nodes":[]},"workflows":{"nodes":[]},"views":{"nodes":[]}}'; return; }
+  [ -n "$PID" ] || { echo '{"shortDescription":null,"repositories":{"nodes":[]},"fields":{"nodes":[]},"views":{"nodes":[]}}'; return; }
   gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 { shortDescription
     repositories(first: 100) { nodes { name } }
     fields(first: 50) { nodes { ... on ProjectV2FieldCommon { name databaseId dataType }
       ... on ProjectV2SingleSelectField { id options { id name color description } } } }
-    workflows(first: 50) { nodes { name enabled } }
     views(first: 50) { nodes { id name layout filter
       groupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { name } } }
       verticalGroupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { name } } } } } } } }' \
@@ -138,20 +131,25 @@ fi
 topic=$(jq -r '.project.repositories_topic // empty' "$CONFIG")
 REPOS=$( {
   jq -r '.project.repositories // [] | .[]' "$CONFIG"
-  [ -z "$topic" ] || api "search/repositories?q=org:$ORG+topic:$topic&per_page=100" --jq '.items[].name'
+  if [ -n "$topic" ] && ! api "search/repositories?q=org:$ORG+topic:$topic&per_page=100" --jq '.items[].name'; then
+    plan_note "repos with topic \`$topic\` not found: $(plan_explain || echo "GitHub said: $(cat "$PLAN_ERROR")"); only the repos listed in config/planning.json are used" >&2
+  fi
 } | sort -u)
-echo "==> Repositories (topic ${topic:-none}): $(echo $REPOS)"
+section "Repositories (topic ${topic:-none}): $(echo $REPOS)"
 
-echo "==> Linked repositories (linked by Setup · Repo settings, which has the repo rights)"
+plan_linked() {
 while IFS= read -r repo; do
+  [ -n "$repo" ] || continue
   if jq -e --arg r "$repo" '.repositories.nodes | any(.name == $r)' <<<"$state" >/dev/null; then
     echo "    $repo: linked"
   else
     plan_note "$repo isn't linked to the project yet: run Setup · Repo settings for $repo"
   fi
 done <<<"$REPOS"
+}
+plan_section "Linked repositories (linked by Setup · Repo settings, which has the repo rights)" plan_linked
 
-echo "==> Items: open issues of the configured repositories"
+plan_items() {
 # Issues already on the project, so only missing ones are listed and added.
 on_project='[]'
 if [ -n "$PID" ]; then
@@ -167,6 +165,7 @@ if [ -n "$PID" ]; then
 fi
 missing='[]'
 while IFS= read -r repo; do
+  [ -n "$repo" ] || continue
   pg=1
   while :; do
     batch=$(api "repos/$ORG/$repo/issues?state=open&per_page=100&page=$pg")
@@ -194,19 +193,22 @@ else
 fi
 # Fields such as Type can appear only once items are on the project, so read them again.
 [ "$PLAN_MODE" = plan ] || state=$(load_state)
+}
+plan_section "Items: open issues of the configured repositories" plan_items
 
-echo "==> Status options (the issue statuses, so a project Status and an issue's status stay in sync)"
+plan_status() {
 # GitHub syncs an issue's status with the project's Status when an option has the same name
 # (changelog 2026-11-23). Issue statuses are a fixed set, so the config lists exactly those.
 # An existing option whose name matches (ignoring case, e.g. "In Progress") keeps its id, so items
 # keep their value (ProjectV2SingleSelectFieldOptionInput.id, GraphQL changelog 2026-04-23).
+local want_opts status new_opts same dropped what
 want_opts=$(cfg '.project.status_options // []')
 status=$(jq -c '[.fields.nodes[] | select(.name == "Status" and .options != null)][0] // empty' <<<"$state")
 if [ "$(jq length <<<"$want_opts")" -eq 0 ]; then
   echo "    no status_options in config; left as they are"
 elif [ -z "$status" ]; then
   if [ -z "$PID" ]; then
-    echo "    the project's Status field is made with the project; set on the next run"
+    echo "    the Status field comes with the new project; its options are set on the next run"
   else
     drift "the project has no Status field to set its options on"
   fi
@@ -222,16 +224,19 @@ else
     dropped=$(jq -r --argjson want "$new_opts" '[.options[] | select(.id as $i | $want | map(.id) | index($i) | not) | .name] | join(", ")' <<<"$status")
     what="Status options: $(jq -r 'map(.name) | join(", ")' <<<"$new_opts")"
     [ -z "$dropped" ] || what="$what; removes $dropped (items with it lose their Status)"
-    set_status_options() {
-      jq -nc --arg f "$(jq -r .id <<<"$status")" --argjson o "$new_opts" '{
-          query: "mutation($f: ID!, $o: [ProjectV2SingleSelectFieldOptionInput!]) { updateProjectV2Field(input: {fieldId: $f, singleSelectOptions: $o}) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }",
-          variables: {f: $f, o: $o}}' | api graphql --input - >/dev/null
-    }
+    STATUS_FIELD=$(jq -r .id <<<"$status"); STATUS_OPTS=$new_opts
     change "$what" set_status_options
   fi
 fi
+}
+set_status_options() {
+  jq -nc --arg f "$STATUS_FIELD" --argjson o "$STATUS_OPTS" '{
+      query: "mutation($f: ID!, $o: [ProjectV2SingleSelectFieldOptionInput!]) { updateProjectV2Field(input: {fieldId: $f, singleSelectOptions: $o}) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }",
+      variables: {f: $f, o: $o}}' | api graphql --input - >/dev/null
+}
+plan_section "Status options: the issue statuses, so an issue's status and its project Status sync" plan_status
 
-echo "==> Views"
+plan_views() {
 # Field ids for the REST views endpoint. The issue type field may be called "Type" or "Issue type".
 # For messages: the fields the project has, with their types, so a missing one can be diagnosed.
 # GraphQL doesn't list the issue Type field (checked 2026-12-09: Title, Assignees, Status, …, no
@@ -342,10 +347,26 @@ while IFS=$'\t' read -r vid extra; do
   fi
 done < <(jq -r --argjson declared "$(cfg '[.project.views[].name]')" \
   '.views.nodes[] | select(.name as $n | $declared | index($n) | not) | [.id, .name] | @tsv' <<<"$state")
+}
+plan_section "Views" plan_views
 
-echo "==> Built-in workflows (compare only; the API can't switch them)"
-while IFS=$'\t' read -r wname want; do
-  got=$(jq -r --arg n "$wname" '[.workflows.nodes[] | select(.name == $n) | .enabled] | if length == 0 then false else .[0] end' <<<"$state")
+plan_workflows() {
+# Asked for on their own: GitHub only shows a project's workflows to a token that can write the
+# project, so the read-only plan token gets FORBIDDEN here. Then the plan says so, in GitHub's
+# words, instead of failing.
+workflows='{"nodes":[]}'
+if [ -n "$PID" ]; then
+  if out=$(gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 {
+        workflows(first: 50) { nodes { name enabled } } } } }' -f id="$PID" 2>&1); then
+    workflows=$(jq -c .data.node.workflows <<<"$out")
+  else
+    echo "    GitHub refused to show the workflows: $out"
+    plan_note "built-in workflows not compared: only a token that can edit the project may see them — check them on the project's Workflows page. GitHub said: \"$(grep -o 'gh: .*' <<<"$out" | head -n1 | sed 's/^gh: //')\""
+    workflows=""
+  fi
+fi
+[ -z "$workflows" ] || while IFS=$'\t' read -r wname want; do
+  got=$(jq -r --arg n "$wname" '[.nodes[] | select(.name == $n) | .enabled] | if length == 0 then false else .[0] end' <<<"$workflows")
   # A workflow that GitHub doesn't list (such as Auto-add before it's set up) is off.
   if [ "$got" = "$want" ]; then
     echo "    $wname: enabled=$got, as configured"
@@ -355,11 +376,13 @@ while IFS=$'\t' read -r wname want; do
 done < <(jq -r '.project.workflows | to_entries[] | [.key, (.value | tostring)] | @tsv' "$CONFIG")
 # Workflows the project has that the config doesn't name (such as the issue-status sync, whose
 # exact name isn't documented): list them, so they can be added to config/planning.json.
-while IFS=$'\t' read -r wname got; do
+[ -z "$workflows" ] || while IFS=$'\t' read -r wname got; do
   [ -n "$wname" ] || continue
   plan_note "workflow '$wname' (enabled=$got) is not in config/planning.json; add it with the state you want"
 done < <(jq -r --argjson known "$(cfg '.project.workflows | keys')" \
-  '.workflows.nodes[] | select(.name as $n | $known | index($n) | not) | [.name, (.enabled | tostring)] | @tsv' <<<"$state")
+  '.nodes[] | select(.name as $n | $known | index($n) | not) | [.name, (.enabled | tostring)] | @tsv' <<<"$workflows")
+}
+plan_section "Built-in workflows (compare only; the API can't switch them)" plan_workflows
 
 if [ "$PLAN_MODE" = apply ] && [ "${#MANUAL[@]}" -gt 0 ]; then
   # One warning for everything the API can't do, with the steps; the log has the same list.
@@ -370,7 +393,7 @@ if [ "$PLAN_MODE" = apply ] && [ "${#MANUAL[@]}" -gt 0 ]; then
     printf -- '- %s\n' "${MANUAL[@]}"
   fi >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi
-echo "==> Done: $DRIFT drift warning(s), ${#MANUAL[@]} step(s) by hand. Project: https://github.com/orgs/$ORG/projects/$NUMBER"
+section "Done: $DRIFT drift warning(s), ${#MANUAL[@]} step(s) by hand. Project: https://github.com/orgs/$ORG/projects/$NUMBER"
 }
 
 plan_run setup_planning
