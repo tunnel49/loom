@@ -75,3 +75,7 @@ jobs:
       script: warp.sh
       args: ${{ needs.plan.outputs.args }}
       repositories: ${{ needs.plan.outputs.repositories }}
+    # Required for ops.yml's job to see the `warp` environment's secrets: without it a called
+    # workflow gets environment variables but not environment secrets (seen 2026-12-09:
+    # APP_CLIENT_ID set, APP_PRIVATE_KEY empty). ops.yml only reads APP_PRIVATE_KEY.
+    secrets: inherit
