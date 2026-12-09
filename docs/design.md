@@ -25,6 +25,9 @@ trigger, permissions and limits, see [agents.md](agents.md).
   they start reed. Bookkeeping (labels, attempt comments, merges) uses `GITHUB_TOKEN`
   (github-actions[bot]), whose events start no workflows. That split explains most of the known
   limits below.
+- **One run log per ticket.** shuttle and darner add a line with their Actions run link to a
+  single "Loom runs" comment on the issue (written by github-actions[bot], found again by a hidden
+  marker), so the operator can open the live run from the issue without a comment per attempt.
 - **Merging is deterministic.** batten runs no model. It merges only when the operator's latest
   review approves the exact head commit and reed passed on it (ADR 0005).
 
@@ -91,12 +94,12 @@ sequenceDiagram
 
     Op->>GH: write issue, add weft:queued
     GH->>S: issues labeled
-    S->>GH: weft:queued → weft:weaving
+    S->>GH: weft:queued → weft:weaving, run link in "Loom runs" comment
     S->>GH: push shuttle/N-slug, open PR "Closes N" (as claude[bot])
     GH->>R: pull_request
     R-->>GH: failure
     GH->>D: workflow_run (reed failed)
-    D->>GH: attempt comment, read failed logs
+    D->>GH: attempt comment, run link in "Loom runs", read failed logs
     D->>GH: push fix (as claude[bot])
     GH->>R: pull_request (synchronize)
     R-->>GH: success
