@@ -20,7 +20,7 @@ nothing records what the App's permissions should be. GitHub offers:
   permissions and events. Names follow ADR 0006 and the role names of #39: `tunnel49-loom-<role>`.
 - **Bootstrap page**: `docs/apps/index.html`, served by GitHub Pages from `docs/`. It POSTs the
   chosen manifest to the org's "new App" page and shows the returned code.
-- **app-setup** (`app-setup.yml`, `scripts/app-setup.sh`), dispatched with the flow and code:
+- **app-setup** (`app-setup.yml`, `scripts/app-setup.sh`), dispatched with only the code (the flow is read from the name of the App the code created, so a run can't be set up for the wrong App; amended 2026-12-09 after a mismatched run):
   converts the code at once (no approval wait, so the code is spent before anyone reading the
   public run could use it), signs the operator in with the device flow, checks the token is the
   actor's own, then creates the flow's environment (operator as required reviewer, `main` only)
