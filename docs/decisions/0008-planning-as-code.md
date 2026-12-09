@@ -1,15 +1,17 @@
-# 0008 — Planning as code: issue types and the Loom Project applied by warp
+# 0008 — Planning as code: heddle applies issue types and the Loom Project
 
-Date: 2026-12-09 · Status: accepted (operator: "fully IaC with no clickops", 2026-12-09)
+Date: 2026-12-09 · Status: accepted (operator: "fully IaC with no clickops"; a new App rather
+than growing warp's, 2026-12-09)
 
 ## Context
 Planning runs on GitHub issues and one org-level GitHub Project (#25, #30). The issue model in
 #32 needs org issue types (Theme, Proposal, Story, Bug, Change). Both are org settings, which
-ADR 0006 left manual. The operator wants them declared in loom and applied by a workflow, with
-no clicking in settings, and without granting broad org admin.
+ADR 0006 left manual. The operator wants them declared in loom and applied by a workflow,
+without granting broad org admin, and without one App collecting every admin permission as
+privileged flows accumulate.
 
 GitHub has narrow org permissions for exactly this: **Issue types** and **Projects**. Neither
-reaches members, billing, Actions settings or repos. What the API can and can't do (2026-12):
+reaches members, billing, Actions settings or repo settings. What the API can do (2026-12):
 
 | Thing | API |
 |---|---|
@@ -19,26 +21,24 @@ reaches members, billing, Actions settings or repos. What the API can and can't 
 | Built-in workflows (auto-add, item closed → Done, …) | read enabled state (GraphQL); **no way to switch on or off** |
 
 ## Decision
-- `config/planning.json` declares the issue types, the Project, its linked repos, views and the
-  expected state of its built-in workflows. `scripts/planning.sh` applies it; warp runs it as
-  the task **Apply planning** (`warp.sh --planning`), approved per run like every warp task.
-- The `tunnel49-loom-warp` App gets two org permissions: **Issue types** and **Projects** (read
-  and write). This amends ADR 0006 point 4 ("no organization permissions") for these two only.
-- Repo tasks mint a token narrowed to repo Administration, Contents and Issues, so only Apply
-  planning can use the org permissions. Apply planning's token is not narrowed, because
-  `actions/create-github-app-token` has no input for the Issue types permission.
-- What the API can't change is **reported as drift** (a warning in the run and its summary),
-  never silently ignored: views are created when missing and compared when present; workflows
-  are compared. Issue types and views that exist but aren't declared are reported, not deleted.
-- Auto-add stays off (it can't be switched by API). Each Apply planning run adds the open issues
-  of the linked repos; continuous adding is #31.
+- A new privileged flow, **heddle** (ADR 0006 pattern): workflow `heddle.yml`, script
+  `scripts/heddle.sh`, environment `heddle`, App **`tunnel49-loom-heddle`** with organization
+  **Issue types** and **Projects** (read and write) and repository **Issues** (read). This is
+  the first App with org permissions; ADR 0006 point 4 ("no organization permissions by
+  default") still holds for every other flow. warp is unchanged.
+- `config/planning.json` declares the issue types, the Project, its linked repos, its views and
+  the expected state of its built-in workflows. heddle applies it.
+- What the API can't change is **reported as drift** (a warning in the run and its summary), not
+  silently ignored: views are created when missing and compared when present; workflows are
+  compared. Issue types and views that exist but aren't declared are reported, never deleted.
+- Auto-add stays off (it can't be switched by API). Each heddle run adds the open issues of the
+  linked repos; continuous adding is #31.
 - Setting the type on existing issues is a one-off migration, not config.
 
 ## Consequences
-- Bootstrap: two org permission changes on the existing App, accepted on its installation
-  (docs/setup.md). App permissions themselves can't be changed by API; a manifest-based
-  bootstrap and a drift check for App permissions are follow-up work.
+- Setup: one more App and environment (docs/setup.md), until App creation is scripted with
+  manifests (roadmap).
 - Changing an existing view means renaming it in config (a new view is created) and deleting the
-  old one in the UI, which the next run reports until it's done.
-- The warp App can now change org issue types and every org Project. A leaked key reaches those,
-  but still no org settings, members or secrets.
+  old one in the UI; the next run reports the old one until then.
+- A leaked heddle key reaches org issue types and every org Project, but no repo settings, code,
+  members or secrets. A leaked warp key still reaches no org settings.

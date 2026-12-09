@@ -23,11 +23,12 @@ when you change an agent's trigger, permissions, labels or limits.
 | **needle** | Chat agent: responds to `@claude` comments from the operator |
 | **batten** | Lands a shuttle PR once the operator approved its head commit and reed passed; clears `weft:*` labels after a merge (ADR 0005) |
 | **reed** | The CI gate in each product repo (build + tests). Must pass before merge |
-| **warp** | `scripts/warp.sh`, run by the `warp` workflow — applies repo settings, labels and rulesets to a repo, and org issue types and the Loom Project from `config/planning.json` (ADR 0008) |
+| **warp** | `scripts/warp.sh`, run by the `warp` workflow — applies org settings, and repo settings, labels and rulesets to a repo |
+| **heddle** | `scripts/heddle.sh`, run by the `heddle` workflow — applies org issue types and the Loom Project from `config/planning.json` (ADR 0008) |
 | **jacquard** | Future durable orchestrator (Temporal Cloud + worker). Not built yet — see ADR 0001 |
 | **weft:\*** | Issue state labels: `weft:queued`, `weft:weaving`, `weft:snagged` |
 
-Spare names for new components: bobbin, spindle, treadle, heddle, skein, selvedge,
+Spare names for new components: bobbin, spindle, treadle, skein, selvedge,
 twill, tabby, pirn, beam, shed.
 
 ## Flow

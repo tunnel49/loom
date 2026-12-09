@@ -1,0 +1,25 @@
+# heddle — apply planning as code: the org's issue types and the Loom Project. ADR 0006, ADR 0008.
+#
+# Actions → heddle → Run workflow, then Approve the run (the `heddle` environment requires it).
+# Runs scripts/heddle.sh with config/planning.json as the tunnel49-loom-heddle GitHub App:
+# organization Issue types and Projects (read and write), repository Issues (read), through ops.yml.
+# What the API can't change (existing views, the Project's built-in workflows) is reported as
+# drift in the run's summary, not failed.
+name: heddle
+run-name: "heddle: apply planning"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  heddle:
+    uses: ./.github/workflows/ops.yml
+    with:
+      environment: heddle
+      script: heddle.sh
+      args: '["${{ github.repository_owner }}"]'
+    # Without it a called workflow doesn't see the environment's secrets (see warp.yml).
+    secrets: inherit

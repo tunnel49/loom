@@ -5,11 +5,9 @@
 #   scripts/warp.sh --new tunnel49/<repo>       create a product repo from tunnel49/draft, then warp it
 #   scripts/warp.sh --control tunnel49/loom     the control repo: ruleset without a required check
 #   scripts/warp.sh --org tunnel49              org-level Actions and member settings
-#   scripts/warp.sh --planning tunnel49         issue types and the Loom Project (scripts/planning.sh)
 #
 # Normally run by the warp workflow (Actions → warp → Run workflow; ADR 0006) as the tunnel49-loom-warp
-# App. Its only org permissions are Issue types and Projects (ADR 0008, for --planning), so --org
-# only works locally with an org owner's gh login.
+# App, which has no org permissions, so --org only works locally with an org owner's gh login.
 # What each step sets, and why, is in docs/setup.md. Keep them in sync.
 # Requires: gh (GH_TOKEN or a gh login), jq.
 set -euo pipefail
@@ -25,21 +23,16 @@ api() {
   printf '%s' "$out"
 }
 
-usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 MODE=product
 case "${1:-}" in
   --org)     MODE=org;     shift ;;
   --control) MODE=control; shift ;;
   --new)     MODE=new;     shift ;;
-  --planning) MODE=planning; shift ;;
   -h|--help|"") usage ;;
 esac
 TARGET="${1:-}"; [ -n "$TARGET" ] || usage
-
-if [ "$MODE" = planning ]; then
-  exec "$(dirname "$0")/planning.sh" "$TARGET"
-fi
 
 # GitHub Actions app (the source reed's check runs must come from). The id is the
 # same for every repo on github.com; confirmed from check runs on tunnel49/loom-e2e (2026-12-09).

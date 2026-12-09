@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # GraphQL variables live in single-quoted queries
-# planning — apply config/planning.json: the org's issue types and the Loom GitHub Project.
+# heddle — apply config/planning.json: the org's issue types and the Loom GitHub Project.
 # Safe to re-run: every step finds by name and creates or updates in place. ADR 0008.
 #
-#   scripts/planning.sh tunnel49
+#   scripts/heddle.sh tunnel49
 #
-# Normally run by warp's "Apply planning" task as the tunnel49-loom-warp App (org permissions
-# Issue types and Projects, read and write). Locally it needs an org owner's gh login with the
-# `project` and `admin:org` scopes.
+# Normally run by the heddle workflow (Actions → heddle → Run workflow, then Approve) as the
+# tunnel49-loom-heddle App: org Issue types and Projects (read and write), repo Issues (read).
+# Locally it needs an org owner's gh login with the `project` and `admin:org` scopes.
 #
 # What the API can't do, so this script only reports it as drift (a warning, not a failure):
 #   - change or delete an existing view: views are created when missing, compared otherwise;
@@ -15,7 +15,7 @@
 # Requires: gh (GH_TOKEN or a gh login), jq.
 set -euo pipefail
 
-ORG="${1:-}"; [ -n "$ORG" ] || { sed -n '4p' "$0" | sed 's/^# *//' >&2; exit 2; }
+ORG="${1:-}"; [ -n "$ORG" ] || { sed -n '6p' "$0" | sed 's/^# *//' >&2; exit 2; }
 CONFIG="${PLANNING_CONFIG:-$(dirname "$0")/../config/planning.json}"
 # The REST project views endpoint is only in this API version (docs, 2026-12).
 VIEWS_API_VERSION=2026-03-10
@@ -110,9 +110,12 @@ while IFS= read -r repo; do
   else
     echo "    link $repo"
     repo_id=$(api "repos/$ORG/$repo" --jq .node_id)
+    # Linking may need more than the App's repo permissions: report, don't fail, since adding
+    # the repo's issues below doesn't depend on the link.
     gql -f query='mutation($p: ID!, $r: ID!) {
         linkProjectV2ToRepository(input: {projectId: $p, repositoryId: $r}) { repository { id } } }' \
-      -f p="$PID" -f r="$repo_id" >/dev/null
+      -f p="$PID" -f r="$repo_id" >/dev/null ||
+      drift "could not link $repo to the project (error above); link it from the repo's Projects tab"
   fi
 done < <(jq -r '.project.repositories[]' "$CONFIG")
 
