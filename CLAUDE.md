@@ -8,6 +8,8 @@ This repo is the **control repo**. It holds the reusable workflows, setup toolin
 decision records. Product repos call Loom's workflows instead of copying them.
 
 Read `docs/decisions/` before changing architecture. Open items live in `docs/roadmap.md`.
+How it fits together: `docs/design.md`; per-agent reference: `docs/agents.md`. Update them
+when you change an agent's trigger, permissions, labels or limits.
 
 ## Vocabulary (weaving theme)
 
@@ -33,15 +35,17 @@ twill, tabby, pirn, beam, shed.
 2. **shuttle** sets `weft:weaving`, implements on branch `shuttle/<issue>-<slug>`, opens a PR
    (`Closes #<issue>`).
 3. **reed** (CI) runs on the PR. On failure, **darner** fixes it; after 3 failed attempts the
-   issue gets `weft:snagged` and waits for the operator.
+   issue gets `weft:snagged` and waits for the operator. shuttle also snags an issue when it
+   opens no PR. How to recover: `docs/usage.md`.
 4. Operator reviews and approves; **batten** merges once reed is green on the approved commit,
    then closes the issue and clears its `weft:*` labels.
 
 ## Guardrails (every agent workflow, no exceptions)
 
 - Only the operator triggers agents: `if: github.actor == vars.LOOM_OPERATOR` (or a label only
-  writers can apply). darner runs on `workflow_run`, where the actor is claude[bot]; it is tied
-  to the operator through the `weft:weaving` label instead (see the header of `darner.yml`).
+  writers can apply). Two exceptions run on `workflow_run`, where the actor is claude[bot]:
+  darner is tied to the operator through the `weft:weaving` label, and batten through the
+  operator's approval of the exact head commit (see each workflow's header).
   Never weaken `claude-code-action`'s default write-access check.
 - Never trigger on `pull_request_target` or on PRs from forks.
 - `concurrency:` group per issue/PR — one agent per ticket.
