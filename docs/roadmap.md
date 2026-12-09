@@ -17,7 +17,7 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 - [ ] Create `tunnel49/draft` template repo: callers + `reed.yml` CI for the chosen stack
 
 ## Later
-- [ ] Operators team (ADR 0007, proposed): team `loom-operators` + `LOOM_OPERATORS`, Team bypass in warp; implement after PR 18 merges
+- [ ] Operator role (ADR 0007, proposed): Admin/Maintain checked in each agent job, RepositoryRole bypass in warp; implement after PR 18 merges
 - [ ] Pin callers to `@v1`
 - [ ] Per-run cost/turn reporting as a PR comment
 - [ ] jacquard (see ADR 0001 for triggers)

@@ -1,0 +1,86 @@
+# 0007 — Operators are a repository role, not a username
+
+Date: 2026-12-09 · Status: proposed
+
+## Context
+Authority in Loom is one person: the org variable `LOOM_OPERATOR` holds a GitHub login, every
+agent checks `github.actor == vars.LOOM_OPERATOR` in its job `if:`, warp puts that user
+(`actor_type: User`) on the `loom-main` ruleset's bypass list, and the `warp` environment names
+that user as required reviewer. The owner wants authority to come from a role instead. It will
+still be one person, but config should name a role, not a person, and adding an operator should
+be an access change, not an edit across workflows.
+
+What matters for the design:
+
+- **What the gate protects.** `weft:queued` is not just a label: it spends Claude credits and
+  hands public issue text to an agent that writes code with a write token. The same goes for an
+  `@claude` comment. So the bar is "may change this repo's code and settings", not "may label
+  issues": GitHub's **triage** role can add labels, so a label alone is too weak.
+- **`GITHUB_TOKEN` can read a user's role on its own repo:**
+  `GET /repos/{repo}/collaborators/{user}/permission` needs only Metadata: read. Its
+  `role_name` is `admin`, `maintain`, `write`, `triage` or `read` (`permission` maps maintain to
+  write, so it's not used). It can't read org team membership (that needs org Members: read).
+- **Job `if:` can't call an API**, but the agent job's first step can. A failing first step
+  ends the job before any label change, checkout of secrets into Claude, or Claude step.
+- **Rulesets understand roles:** bypass actors can be `RepositoryRole` (and `Team`,
+  `OrganizationAdmin`). Environment required reviewers can be users or teams, not roles.
+
+Options considered:
+
+| Option | Check | Cost |
+|---|---|---|
+| A. Team + mirrored list variable | `if:` against `LOOM_OPERATORS` | still a list of logins to keep in step with the team |
+| B. Live team lookup | API call with a new App key (org Members: read) | an App key in every agent run, in every repo |
+| **C. Repo role, checked in the job** | `if:` filters on the event, first step checks the actor's role | a runner starts for every matching event (seconds; free on public repos) |
+
+## Decision
+Option C. **An operator is anyone with the Admin or Maintain role on the repo.**
+
+1. **Job `if:`** keeps only cheap event filters: label name `weft:queued` (shuttle), `@claude`
+   in the comment (needle), branch prefix `shuttle/`, not a fork, and so on. No username.
+2. **First step of the agent job: guard.** With `GITHUB_TOKEN`, read the actor's `role_name`
+   on `github.repository`; continue only for `admin` or `maintain`, else stop with a notice.
+   No extra job, nothing before it. The step is shared as a small composite action in loom
+   (`.github/actions/operator`), input `user`, so every workflow uses the same rule.
+3. **Who holds the role:** org owners have Admin on every repo; the org's base permission is
+   read (setup.md). Adding an operator = give them Maintain (or Admin) on the repo, or create a
+   team, e.g. `loom-operators`, with Maintain on the factory repos. Nobody's name is in config.
+   This also matches what the role already allows: an Admin or Maintainer can edit the
+   workflows anyway, so the guard gives them no new power.
+4. **Per agent:**
+   - **shuttle:** `if:` label is `weft:queued`; guard on `github.actor` (who added the label)
+     before `weft:weaving` is set.
+   - **needle:** `if:` comment contains `@claude`, not a fork; guard on `github.actor`.
+     `include_comments_by_actor` becomes `${{ github.actor }},claude[bot],github-actions[bot]`:
+     the operator who asked, plus Loom's bots (with one operator this is the same list as today).
+   - **darner** (actor is claude[bot]): `if:` unchanged apart from dropping the variable. Its
+     gate step checks the reed run's starter is claude[bot] or passes the guard, and that the
+     issue is `weft:weaving`. Because triage can add labels by hand, the gate also checks the
+     issue's events: the latest `labeled weft:weaving` must be by `github-actions[bot]` (shuttle,
+     which only sets it after an operator's `weft:queued`).
+   - **batten** (review path): the guard on the reviewer. Merge rule for the head commit: at
+     least one operator's latest review approves that commit and no operator's latest review
+     requests changes (roles checked per reviewer). With one operator this is today's rule.
+     Workflow_run path: reed's starter is claude[bot] or passes the guard. **tidy**: the guard
+     on the merger (a merge already needs write; the guard keeps the rule uniform).
+   - **warp / ops:** guard on `github.actor` in loom before the environment step.
+5. **Ruleset bypass:** warp sets `bypass_actors` to `RepositoryRole` Maintain and Admin
+   (`actor_id` 2 and 5), `bypass_mode: pull_request`. The ids are confirmed on loom-e2e when
+   implementing. No user id lookup, no org permission for the warp App.
+6. **Environment reviewer** (`warp`, future flows): roles aren't allowed there. Use a team
+   (`loom-operators`, owner as only member) or keep the owner as a user. The team only exists for
+   this; recommended if no personal names in settings matters.
+7. **Removal:** `LOOM_OPERATOR` and every reference are deleted once the workflows are switched;
+   warp no longer reads it.
+
+## Consequences
+- Operator = repo role, GitHub's own access model. Adding one is a Settings → Collaborators
+  and teams change (phone browser), per repo or via a team.
+- Every org owner is an operator. Today that is only the owner; anyone made an org owner later
+  could run the factory.
+- A stranger's `@claude` comment or a triager's label starts a runner that stops in the guard
+  step after a few seconds. Free on public repos; no credits, no Claude step.
+- The check moves from `if:` into a step, so a refused run shows as a short green run with a
+  notice instead of a skipped job.
+- needle no longer feeds other operators' comments into context, only the asker's and the bots'.
+- Rejected: A keeps a list of logins; B puts an App key in every agent run.
