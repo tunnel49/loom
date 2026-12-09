@@ -137,6 +137,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | `pr-title` caller workflow (title and trailer check, ADR 0011) | repo | `loom-template`; loom has its own | any |
 | Labels `loom:queued`, `loom:working`, `loom:stuck` | repo | `repo-setup` | any |
 | Ruleset `loom-main` on the default branch | repo | `repo-setup` | Free: public repos only |
+| Ruleset `backup` on `backup/*`: no updates, no deletion, no bypass | repo | `repo-setup` | Free: public repos only |
 | Org-level ruleset instead of per-repo | org | not used | Team+ |
 | Required workflows | org | not used | Team+ (via rulesets) |
 
