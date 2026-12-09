@@ -36,8 +36,8 @@
 # It is checked on both events that can complete the pair: the operator's approval
 # (pull_request_review) and reed finishing (workflow_run). Authority comes from the operator's
 # approval; on workflow_run the actor is claude[bot] (shuttle's or darner's push), as for darner.
-# The merge meets the branch rules (approval + reed) on its own. GitHub Actions is also on the
-# ruleset's bypass list in pull-request-only mode, as a safety net (docs/setup.md).
+# The merge goes through the branch rules like any other and meets them (approval + reed);
+# GitHub Actions can't be a bypass actor on a repo ruleset (docs/setup.md).
 #
 # After a merge, batten closes the linked issue (the PR's "Closes #<issue>" does not fire for a
 # merge made with GITHUB_TOKEN), removes its `weft:*` labels and deletes the branch. The `tidy` job does the same when the
