@@ -26,7 +26,7 @@ run waits for the operator's Approve. The shared steps are in `.github/workflows
 
 | Flow | App | Repository permissions | Changes |
 |---|---|---|---|
-| repo-setup | `tunnel49-loom-repo-setup` | Administration, Contents, Issues: read and write | repo settings, labels, rulesets; creates repos from `loom-template` |
+| repo-setup | `tunnel49-loom-repo-setup` | Administration, Contents, Issues: read and write. **Organization**: Projects: read and write | repo settings, labels, rulesets; links the repo to the Loom Project; creates repos from `loom-template` |
 | planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Projects: read and write (ADR 0008) | org issue types and the Loom Project, from `config/planning.json` |
 
 Setting up a flow by hand, here for repo-setup (once; works in a phone browser). Prefer

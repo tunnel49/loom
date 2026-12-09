@@ -2,7 +2,7 @@
 #
 # Actions → "Setup · Issue types and project" → Run workflow, then Approve the run (the `planning` environment requires it).
 # Runs scripts/planning.sh with config/planning.json as the tunnel49-loom-planning GitHub App:
-# organization Issue types and Projects (read and write), repository Issues and Contents (read), through ops.yml.
+# organization Issue types and Projects (read and write), repository Issues (read), through ops.yml.
 # What the API can't change (existing views, the Project's built-in workflows) is reported as
 # drift in the run's summary, not failed.
 name: "Setup · Issue types and project"

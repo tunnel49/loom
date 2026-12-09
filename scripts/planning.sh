@@ -7,8 +7,8 @@
 #   scripts/planning.sh --plan tunnel49    list what would change; change nothing (ADR 0012)
 #
 # Normally run by the planning workflow (Actions → "Setup · Issue types and project" → Run workflow, then Approve) as the
-# tunnel49-loom-planning App: org Issue types and Projects (read and write), repo Issues and
-# Contents (read; GitHub asks for Contents to link a project to a repository).
+# tunnel49-loom-planning App: org Issue types and Projects (read and write), repo Issues (read).
+# Linking a repo to the project is done by repo-setup, which has the repo rights it needs.
 # Locally it needs an org owner's gh login with the `project` and `admin:org` scopes.
 #
 # What the API (or the App) can't do is collected as steps to do by hand and reported as one
@@ -40,7 +40,7 @@ gql() { api graphql "$@"; }
 DRIFT=0
 drift() { DRIFT=$((DRIFT + 1)); plan_note "$*"; }
 
-# Differences the API can't fix (views, built-in workflows, repo links). Listed in the log as they
+# Differences the API can't fix (views, built-in workflows). Listed in the log as they
 # are found and reported together as one warning at the end, with what to do in the UI.
 MANUAL=()
 manual() {
@@ -131,27 +131,12 @@ if [ "$(jq -r '.shortDescription // ""' <<<"$state")" != "$want_desc" ]; then
     -f id="$PID" -f d="$want_desc" >/dev/null
 fi
 
-# Linking needs the repo's Contents permission as well as org Projects. Adding the repo's issues
-# below doesn't depend on the link, so a refusal is reported, not fatal.
-link_repo() {
-  local repo_id
-  repo_id=$(api "repos/$ORG/$1" --jq .node_id)
-  local err
-  # Report GitHub's own error: which permission linking needs isn't documented (the App has
-  # org Projects write and Contents read on the repo, and was still refused).
-  err=$(gh api graphql -f query='mutation($p: ID!, $r: ID!) {
-      linkProjectV2ToRepository(input: {projectId: $p, repositoryId: $r}) { repository { id } } }' \
-    -f p="$PID" -f r="$repo_id" 2>&1 >/dev/null) ||
-    drift "could not link $1 to the project. GitHub said: $(tr '\n' ' ' <<<"$err" | cut -c1-300)"
-}
-
-echo "==> Linked repositories"
+echo "==> Linked repositories (linked by Setup · Repo settings, which has the repo rights)"
 while IFS= read -r repo; do
   if jq -e --arg r "$repo" '.repositories.nodes | any(.name == $r)' <<<"$state" >/dev/null; then
     echo "    $repo: linked"
   else
-    echo "    $repo: not linked (the project lists: $(jq -r '[.repositories.nodes[].name] | if length == 0 then "none" else join(", ") end' <<<"$state"))"
-    change "link \`$repo\` to the project" link_repo "$repo"
+    plan_note "$repo isn't linked to the project yet: run Setup · Repo settings for $repo"
   fi
 done < <(jq -r '.project.repositories[]' "$CONFIG")
 
@@ -202,11 +187,27 @@ fi
 echo "==> Views"
 # Field ids for the REST views endpoint. The issue type field may be called "Type" or "Issue type".
 # For messages: the fields the project has, with their types, so a missing one can be diagnosed.
-field_names() { jq -r '[.fields.nodes[] | select(.name != null) | "\(.name) (\(.dataType))"] | join(", ")' <<<"$state"; }
+# GraphQL doesn't list the issue Type field (checked 2026-12-09: Title, Assignees, Status, …, no
+# Type), so the REST fields list, which belongs with the REST views API, is asked as well.
+REST_FIELDS=""
+rest_fields() {
+  [ -n "$REST_FIELDS" ] || REST_FIELDS=$(api -H "X-GitHub-Api-Version: $VIEWS_API_VERSION" \
+    "orgs/$ORG/projectsV2/$NUMBER/fields?per_page=100") || REST_FIELDS='[]'
+  printf '%s' "$REST_FIELDS"
+}
+field_names() {
+  echo "GraphQL: $(jq -r '[.fields.nodes[] | select(.name != null) | "\(.name) (\(.dataType))"] | join(", ")' <<<"$state");" \
+    "REST: $(rest_fields | jq -r '[.[] | "\(.name) (\(.data_type))"] | join(", ")')"
+}
 field_id() {
-  jq -r --arg n "$1" '[.fields.nodes[] | select(.name != null)
+  local id
+  id=$(jq -r --arg n "$1" '[.fields.nodes[] | select(.name != null)
       | select((.name | ascii_downcase) == ($n | ascii_downcase)
-               or (($n | ascii_downcase) == "type" and .dataType == "ISSUE_TYPE"))] | .[0].databaseId // empty' <<<"$state"
+               or (($n | ascii_downcase) == "type" and .dataType == "ISSUE_TYPE"))] | .[0].databaseId // empty' <<<"$state")
+  [ -n "$id" ] || id=$(rest_fields | jq -r --arg n "$1" '[.[]
+      | select((.name | ascii_downcase) == ($n | ascii_downcase)
+               or (($n | ascii_downcase) == "type" and (.data_type | ascii_downcase) == "issue_type"))] | .[0].id // empty')
+  printf '%s' "$id"
 }
 layout_enum() { case "$1" in table) echo TABLE_LAYOUT ;; board) echo BOARD_LAYOUT ;; roadmap) echo ROADMAP_LAYOUT ;; esac; }
 

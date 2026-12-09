@@ -10,7 +10,8 @@
 #                                                     (not for --org)
 #
 # Normally run by the repo-setup workflow (Actions → "Setup · Repo settings" → Run workflow; ADR 0006) as the tunnel49-loom-repo-setup
-# App, which has no org permissions, so --org only works locally with an org owner's gh login.
+# App. Its only org permission is Projects (to link the repo to the planning project), so --org
+# only works locally with an org owner's gh login.
 # What each step sets, and why, is in docs/setup.md. Keep them in sync.
 # Requires: gh (GH_TOKEN or a gh login), jq.
 set -euo pipefail
@@ -129,7 +130,7 @@ RULESET_SUB='
 apply_ruleset() {
   local name="$1" body id cur
   body=$(cat)
-  id=$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id" 2>/dev/null | head -n1 || true)
+  id=$(api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id" | head -n1)
   if [ -z "$id" ]; then
     change "ruleset \`$name\`: create ($(jq -r '[.rules[].type] | join(", ")' <<<"$body"))" \
       api -X POST "repos/$REPO/rulesets" --input - <<<"$body" >/dev/null
@@ -217,6 +218,7 @@ setup_repo() {
   want_label "loom:working"  "fbca04" "An agent is working on it"
   want_label "loom:stuck"    "d93f0b" "Agent stuck; needs the operator"
 
+  link_project
   rulesets "$mode"
 }
 
@@ -228,6 +230,48 @@ create_repo() {
     gh api "repos/$REPO/branches/main" >/dev/null 2>&1 && break
     sleep 2
   done
+}
+
+# Link the repo to the org's planning project (config/planning.json, ADR 0008), so it shows on the
+# repo's Projects tab. Done here, not by planning: linking needs repo rights the planning App
+# doesn't have ("Resource not accessible by integration" with Contents read, 2026-12-09).
+link_project() {
+  local title project
+  title=$(jq -r .project.title "$(dirname "$0")/../config/planning.json")
+  echo "==> Project link: $title"
+  if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ]; then
+    change "link \`$REPO\` to the project $title" link_repo_to_project "$title"
+    return
+  fi
+  if ! project=$(find_project "$title"); then
+    plan_note "couldn't read the org's projects, so $REPO isn't linked to $title (GitHub's error is in the log above)"
+    return
+  fi
+  if [ -z "$project" ]; then
+    plan_note "no open project named $title in ${REPO%%/*}; run Setup · Issue types and project first"
+    return
+  fi
+  if jq -e --arg r "${REPO#*/}" '.repositories.nodes | any(.name == $r)' <<<"$project" >/dev/null; then
+    echo "    linked to $title"
+  else
+    change "link \`$REPO\` to the project $title" link_repo_to_project "$title"
+  fi
+}
+find_project() {
+  api graphql -f query='query($org: String!, $q: String!) { organization(login: $org) {
+      projectsV2(first: 20, query: $q) { nodes { id title closed repositories(first: 100) { nodes { name } } } } } }' \
+    -f org="${REPO%%/*}" -f q="$1" |
+    jq -c --arg t "$1" '[.data.organization.projectsV2.nodes[] | select(.title == $t and (.closed | not))] | .[0] // empty'
+}
+link_repo_to_project() {
+  local pid rid
+  pid=$(find_project "$1" | jq -r .id)
+  rid=$(api "repos/$REPO" --jq .node_id)
+  # Not fatal: the settings and rulesets below matter more than the link.
+  api graphql -f query='mutation($p: ID!, $r: ID!) {
+      linkProjectV2ToRepository(input: {projectId: $p, repositoryId: $r}) { repository { id } } }' \
+    -f p="$pid" -f r="$rid" >/dev/null ||
+    plan_note "GitHub refused to link $REPO to $1 (its error is in the log above)"
 }
 
 rulesets() {
