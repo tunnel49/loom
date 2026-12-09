@@ -8,6 +8,7 @@ This repo is the **control repo**. It holds the reusable workflows, setup toolin
 decision records. Product repos call Loom's workflows instead of copying them.
 
 Read `docs/decisions/` before changing architecture. Open items live in `docs/roadmap.md`.
+Org and repo settings, rulesets and new-repo steps: `docs/setup.md`.
 
 ## Vocabulary (weaving theme)
 
