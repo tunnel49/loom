@@ -26,6 +26,11 @@
 # - `max_turns` / `allowed_tools` are deprecated; both go in `claude_args`.
 # - The action itself refuses fork events and non-write actors; the `if:` below narrows
 #   that to the operator.
+#
+# Run log: when shuttle marks an issue weft:weaving it adds a line with this run's link to one
+# "Loom runs" comment on the issue (created on first use, found again by STATUS_MARKER and
+# its author github-actions[bot]), and a second line with the outcome. darner appends to the
+# same comment, so the issue shows every run without a new comment per attempt.
 name: shuttle
 
 on:
@@ -58,6 +63,8 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
       ISSUE: ${{ github.event.issue.number }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      STATUS_MARKER: "<!-- loom:run-log -->"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -66,7 +73,29 @@ jobs:
       - name: Mark weaving
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh issue edit "$ISSUE" --remove-label weft:queued --add-label weft:weaving
+        run: |
+          gh issue edit "$ISSUE" --remove-label weft:queued --add-label weft:weaving
+          # Same helper in darner.yml: keep the two in step.
+          cat > "$RUNNER_TEMP/run-log.sh" <<'SH'
+          # Append one line to the issue's "Loom runs" comment, creating it on first use.
+          # Best-effort: a failure here only warns, it never fails the run.
+          run_log() {
+            local line="- $(date -u '+%Y-%m-%d %H:%M') UTC · $1" id body
+            id=$(gh api --paginate "repos/$GH_REPO/issues/$ISSUE/comments?per_page=100" \
+              --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$STATUS_MARKER\"))) | .id") \
+              || { echo "::warning::could not read the comments on #$ISSUE"; return 0; }
+            id=${id%%$'\n'*}   # first match; no `head`, which could break the pipe under pipefail
+            if [ -z "$id" ]; then
+              body="$STATUS_MARKER"$'\n'"**Loom runs for this issue**"$'\n\n'"$line"
+              gh api "repos/$GH_REPO/issues/$ISSUE/comments" -f body="$body" > /dev/null
+            else
+              body=$(gh api "repos/$GH_REPO/issues/comments/$id" --jq .body)
+              gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$body"$'\n'"$line" > /dev/null
+            fi || echo "::warning::could not update the run log comment on #$ISSUE"
+          }
+          SH
+          . "$RUNNER_TEMP/run-log.sh"
+          run_log "shuttle is weaving: [run]($RUN_URL)"
 
       - name: Run Claude
         id: claude
@@ -131,12 +160,17 @@ jobs:
           fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+          . "$RUNNER_TEMP/run-log.sh"
+          run_log "shuttle opened $url"
 
       - name: Mark snagged on failure
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           gh issue edit "$ISSUE" --remove-label weft:weaving --add-label weft:snagged
           gh issue comment "$ISSUE" --body "shuttle snagged: no pull request was opened. See the issue comments (if any) or the run log: $RUN_URL"
+          if [ -f "$RUNNER_TEMP/run-log.sh" ]; then
+            . "$RUNNER_TEMP/run-log.sh"
+            run_log "shuttle snagged: no pull request opened"
+          fi

@@ -34,6 +34,9 @@
 # darner counts those comments; once `max_attempts` have been used, the next reed failure
 # labels the issue `weft:snagged` instead. A run where Claude pushes nothing also snags.
 #
+# Run log: each attempt also adds a line with this run's link (and later its outcome) to the
+# issue's "Loom runs" comment that shuttle started, so the issue links every run in one place.
+#
 # Inputs checked against anthropics/claude-code-action@v1 docs (docs/usage.md,
 # docs/security.md, action.yml, src/github/validation) on 2026-12-09:
 # - On `workflow_run` the action checks both GITHUB_ACTOR and the upstream run's actor. Here
@@ -91,6 +94,7 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       MAX_ATTEMPTS: ${{ inputs.max_attempts }}
       ATTEMPT_MARKER: "<!-- loom:darner-attempt -->"
+      STATUS_MARKER: "<!-- loom:run-log -->"
     steps:
       - name: Gate and count attempts
         id: gate
@@ -147,6 +151,7 @@ jobs:
         if: steps.gate.outputs.proceed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ steps.gate.outputs.issue }}
           PR: ${{ steps.gate.outputs.pr }}
           ATTEMPT: ${{ steps.gate.outputs.attempt }}
           LOG_DIR: ${{ runner.temp }}/darner
@@ -154,6 +159,27 @@ jobs:
           set -euo pipefail
           gh pr comment "$PR" --body "$ATTEMPT_MARKER
           darner attempt $ATTEMPT/$MAX_ATTEMPTS: reed failed in $REED_RUN_URL. Fixing in $RUN_URL"
+          # Same helper in shuttle.yml: keep the two in step.
+          cat > "$RUNNER_TEMP/run-log.sh" <<'SH'
+          # Append one line to the issue's "Loom runs" comment, creating it on first use.
+          # Best-effort: a failure here only warns, it never fails the run.
+          run_log() {
+            local line="- $(date -u '+%Y-%m-%d %H:%M') UTC · $1" id body
+            id=$(gh api --paginate "repos/$GH_REPO/issues/$ISSUE/comments?per_page=100" \
+              --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$STATUS_MARKER\"))) | .id") \
+              || { echo "::warning::could not read the comments on #$ISSUE"; return 0; }
+            id=${id%%$'\n'*}   # first match; no `head`, which could break the pipe under pipefail
+            if [ -z "$id" ]; then
+              body="$STATUS_MARKER"$'\n'"**Loom runs for this issue**"$'\n\n'"$line"
+              gh api "repos/$GH_REPO/issues/$ISSUE/comments" -f body="$body" > /dev/null
+            else
+              body=$(gh api "repos/$GH_REPO/issues/comments/$id" --jq .body)
+              gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$body"$'\n'"$line" > /dev/null
+            fi || echo "::warning::could not update the run log comment on #$ISSUE"
+          }
+          SH
+          . "$RUNNER_TEMP/run-log.sh"
+          run_log "darner attempt $ATTEMPT/$MAX_ATTEMPTS on PR #$PR after [reed failed]($REED_RUN_URL): [run]($RUN_URL)"
           mkdir -p "$LOG_DIR"
           gh run view "$REED_RUN_ID" --log-failed > "$LOG_DIR/full.log" || true
           tail -c 60000 "$LOG_DIR/full.log" > "$LOG_DIR/reed-failure.log"
@@ -215,6 +241,7 @@ jobs:
         if: steps.gate.outputs.proceed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ steps.gate.outputs.issue }}
         run: |
           tip=$(gh api "repos/$GH_REPO/branches/$BRANCH" --jq .commit.sha)
           if [ "$tip" = "$HEAD_SHA" ]; then
@@ -222,6 +249,8 @@ jobs:
             exit 1
           fi
           echo "Pushed $tip to $BRANCH; reed will run again." >> "$GITHUB_STEP_SUMMARY"
+          . "$RUNNER_TEMP/run-log.sh"
+          run_log "darner pushed ${tip:0:7}; reed runs again"
 
       - name: Mark snagged on failure
         if: failure() && steps.gate.outputs.proceed == 'true'
@@ -234,3 +263,7 @@ jobs:
           msg="darner snagged: no fix was pushed for PR #$PR. See the PR comments (if any) or the run log: $RUN_URL"
           gh pr comment "$PR" --body "$msg"
           gh issue comment "$ISSUE" --body "$msg"
+          if [ -f "$RUNNER_TEMP/run-log.sh" ]; then
+            . "$RUNNER_TEMP/run-log.sh"
+            run_log "darner snagged: no fix pushed"
+          fi
