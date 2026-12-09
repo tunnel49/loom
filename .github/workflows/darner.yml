@@ -24,6 +24,7 @@
 # operator check (ADR 0007) can't be used as is. darner instead requires all of:
 # - the reed run came from a pull_request in this repo (never a fork) on a `shuttle/<issue>-*`
 #   branch, started by claude[bot] or an operator (Admin or Maintain);
+# - the open PR for that branch was opened by claude[bot] (shuttle), checked by login and type;
 # - the issue is labelled `weft:weaving`, and the latest time that label was added it was by
 #   shuttle (github-actions[bot], only after an operator's `weft:queued`) or by an operator by
 #   hand (Triage can add labels too, so the label alone isn't enough). Removing `weft:weaving`
@@ -121,6 +122,9 @@ jobs:
 
           pr=$(gh pr list --state open --head "$BRANCH" --json number --jq '.[0].number // empty')
           [ -n "$pr" ] || skip "no open pull request for $BRANCH"
+          # Only shuttle's PRs: opened by claude[bot] (the Claude App), not by a person or another App.
+          read -r author author_type < <(gh api "repos/$GH_REPO/pulls/$pr" --jq '"\(.user.login) \(.user.type)"')
+          [ "$author" = "claude[bot]" ] && [ "$author_type" = Bot ] || skip "PR #$pr was opened by $author, not claude[bot]"
 
           weaving=$(gh issue view "$issue" --json labels --jq 'any(.labels[]; .name == "weft:weaving")')
           [ "$weaving" = "true" ] || skip "issue #$issue is not weft:weaving"

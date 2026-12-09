@@ -34,7 +34,7 @@ error is printed).
 |---|---|
 | Does | Reads reed's failed logs, pushes a fix to the shuttle PR's branch |
 | Trigger | `workflow_run` of `reed`, conclusion `failure`, on a `pull_request` from a `shuttle/*` branch |
-| Operator check | **Exception:** the actor is claude[bot]. Instead the gate step requires the issue to be `weft:weaving`, last added by shuttle (github-actions[bot]) or an operator; the reed run started by claude[bot] or an operator; and the failed commit still the branch tip. Uses `allowed_bots: claude[bot]` |
+| Operator check | **Exception:** the actor is claude[bot]. Instead the gate step requires the PR to be opened by claude[bot], the issue to be `weft:weaving`, last added by shuttle (github-actions[bot]) or an operator; the reed run started by claude[bot] or an operator; and the failed commit still the branch tip. Uses `allowed_bots: claude[bot]` |
 | Caller permissions | `contents`, `issues`, `pull-requests`: write; `actions: read`; `id-token: write` |
 | Secrets | as shuttle |
 | Inputs | `max_attempts` (default 3) |
