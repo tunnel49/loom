@@ -1,0 +1,41 @@
+# pages — publish site/ (and nothing else) to GitHub Pages. ADR 0009.
+#
+# Only site/ is uploaded, so docs and other repo files are never served. Runs when site/ changes
+# on main, or by hand (Actions → pages → Run workflow). Needs Settings → Pages → Source:
+# "GitHub Actions" (once). The bootstrap page is then https://tunnel49.github.io/loom/apps/.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}apps/
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
