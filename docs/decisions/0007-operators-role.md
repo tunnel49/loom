@@ -40,8 +40,8 @@ Option C. **An operator is anyone with the Admin or Maintain role on the repo.**
    in the comment (needle), branch prefix `shuttle/`, not a fork, and so on. No username.
 2. **First step of the agent job: guard.** With `GITHUB_TOKEN`, read the actor's `role_name`
    on `github.repository`; continue only for `admin` or `maintain`, else fail the job, so a
-   refused attempt shows as a red run. darner and batten use it as a soft check in their own
-   gate (`fail: "false"`), since their skips are routine.
+   refused attempt shows as a red run. darner uses it as a soft check (`fail: "false"`) and
+   batten applies the same rule inline in its gate, since their skips are routine.
    No extra job, nothing before it. The step is shared as a small composite action in loom
    (`.github/actions/operator`), input `user`, so every workflow uses the same rule.
 3. **Who holds the role:** org owners have Admin on every repo; the org's base permission is
@@ -59,7 +59,8 @@ Option C. **An operator is anyone with the Admin or Maintain role on the repo.**
      gate step checks the reed run's starter is claude[bot] or passes the guard, and that the
      issue is `weft:weaving`. Because triage can add labels by hand, the gate also checks the
      issue's events: the latest `labeled weft:weaving` must be by `github-actions[bot]` (shuttle,
-     which only sets it after an operator's `weft:queued`).
+     which only sets it after an operator's `weft:queued`) or by an operator (restarting darner
+     by hand, docs/usage.md).
    - **batten** (review path): the guard on the reviewer. Merge rule for the head commit: at
      least one operator's latest review approves that commit and no operator's latest review
      requests changes (roles checked per reviewer). With one operator this is today's rule.
