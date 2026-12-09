@@ -201,6 +201,8 @@ fi
 
 echo "==> Views"
 # Field ids for the REST views endpoint. The issue type field may be called "Type" or "Issue type".
+# For messages: the fields the project has, with their types, so a missing one can be diagnosed.
+field_names() { jq -r '[.fields.nodes[] | select(.name != null) | "\(.name) (\(.dataType))"] | join(", ")' <<<"$state"; }
 field_id() {
   jq -r --arg n "$1" '[.fields.nodes[] | select(.name != null)
       | select((.name | ascii_downcase) == ($n | ascii_downcase)
@@ -224,7 +226,7 @@ create_view() {
   done
   api -X POST -H "X-GitHub-Api-Version: $VIEWS_API_VERSION" \
     "orgs/$ORG/projectsV2/$NUMBER/views" --input - <<<"$body" >/dev/null
-  [ "$complete" = 0 ] || manual "view '$name': made without its grouping, because the field isn't on the project yet (the next run replaces it)"
+  [ "$complete" = 0 ] || manual "view '$name': made without its grouping, because the field isn't on the project yet (the next run replaces it). Fields: $(field_names)"
 }
 # GraphQL deleteProjectV2View (added 2026-07-28). A view holds no data, only how items are shown.
 delete_view() {
@@ -273,7 +275,7 @@ while IFS= read -r v; do
   if [ "${#diffs[@]}" -eq 0 ]; then
     echo "    view '$name': ok"
   elif ! fields_ready "$v"; then
-    manual "view '$name': differs ($(IFS=,; echo "${diffs[*]}")), but its group-by field isn't on the project yet"
+    manual "view '$name': differs ($(IFS=,; echo "${diffs[*]}")), but its group-by field isn't on the project. Fields: $(field_names)"
   else
     change "view \`$name\`: replace (now $(IFS=,; echo "${diffs[*]}"); becomes $(describe_view "$v"))" \
       replace_view "$(jq -r .id <<<"$actual")" "$v"
