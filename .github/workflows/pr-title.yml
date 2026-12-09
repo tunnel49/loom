@@ -1,0 +1,79 @@
+# pr-title — checks that a PR's title follows docs/conventions.md and that the PR is linked to an
+# issue (except chore and docs), because the squash commit on main is built from them (ADR 0011).
+#
+# Runs on loom's own PRs (check `pr-title`) and is reusable by product repos (check
+# `pr-title / pr-title`). repo-setup makes it a required check in the loom-main ruleset when the
+# repo has .github/workflows/pr-title.yml. A product repo's caller:
+#
+#   name: pr-title
+#   on:
+#     pull_request:
+#       types: [opened, edited, synchronize, reopened]
+#   jobs:
+#     pr-title:
+#       uses: tunnel49/loom/.github/workflows/pr-title.yml@main
+#
+#       permissions:
+#         pull-requests: read
+#         issues: read
+#
+# Reads the event payload and the PR's linked issues (read-only token, no checkout), so it is
+# safe on any PR. Not pull_request_target (guardrails). Linking an issue under Development fires
+# no PR event: re-run the check after doing that.
+name: pr-title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  workflow_call:
+
+permissions:
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check title and linked issue
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail=0
+          err() { echo "::error::$1"; echo "- $1" >> "$GITHUB_STEP_SUMMARY"; fail=1; }
+          types='feat|fix|docs|chore|refactor|test|ci|build|perf|revert'
+          re="^($types)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$"
+          if ! [[ "$TITLE" =~ $re ]]; then
+            err "Title must be 'type(scope): outcome', type one of ${types//|/, }; scope is optional, lower-case kebab; no trailing period. Got: $TITLE"
+          fi
+          if [ "${#TITLE}" -gt 72 ]; then
+            err "Title is ${#TITLE} characters; keep it to 72 (the merge adds ' (#PR)')."
+          fi
+          if [[ "$TITLE" =~ \#[0-9] ]]; then
+            err "No issue or PR numbers in the title: the merge adds (#PR). Link issues with 'Closes #N' in the description."
+          fi
+
+          type="${TITLE%%[(:!]*}"
+          case "$type" in
+            chore|docs) ;;
+            *)
+              # Linked = GitHub will close the issue on merge: a "Closes #N" in the description
+              # or an issue linked under Development. merge writes these into the commit message.
+              linked=$(gh api graphql -F owner="${GH_REPO%%/*}" -F name="${GH_REPO#*/}" -F pr="$PR" -f query='
+                query($owner: String!, $name: String!, $pr: Int!) {
+                  repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
+                    closingIssuesReferences(first: 1) { totalCount } } } }' \
+                --jq .data.repository.pullRequest.closingIssuesReferences.totalCount)
+              [ "${linked:-0}" -gt 0 ] || err "A $type PR must be linked to an issue: write 'Closes #N' in the description, or link one under Development and re-run this check." ;;
+          esac
+
+          [ "$fail" = 0 ] && echo "OK: $TITLE" >> "$GITHUB_STEP_SUMMARY"
+          exit "$fail"

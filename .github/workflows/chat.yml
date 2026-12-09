@@ -103,6 +103,10 @@ jobs:
           # so this relies on the repo being public (ADR 0002).
           persist-credentials: false
 
+      - name: Conventions
+        id: conventions
+        uses: tunnel49/loom/.github/actions/conventions@main
+
       - name: Run Claude
         id: claude
         uses: anthropics/claude-code-action@v1
@@ -116,6 +120,8 @@ jobs:
             actions: read
           claude_args: |
             --max-turns 40
+            --add-dir ${{ steps.conventions.outputs.dir }}
+            --append-system-prompt "Follow Loom's change conventions in ${{ steps.conventions.outputs.file }} (one PR per change, Conventional Commit titles, PRs linked to an issue) for any branch, commit or PR you make."
 
       - name: Show Claude's error
         # The action hides Claude's output (public logs). Print only the final result text,

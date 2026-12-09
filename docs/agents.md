@@ -65,7 +65,7 @@ error is printed).
 
 | | |
 |---|---|
-| Does | Merges a `implement/*` PR when an operator's latest review approves the head commit (and no operator requested changes) and ci passed on it; then closes the issue, clears `loom:*`, deletes the branch. `tidy` job clears labels after a manual merge |
+| Does | Merges a `implement/*` PR when an operator's latest review approves the head commit (and no operator requested changes) and ci passed on it, as a squash commit titled with the PR title and `(#PR)` and a `Closes #N` line per linked issue (ADR 0011); then closes the issue, clears `loom:*`, deletes the branch. `tidy` job clears labels after a manual merge |
 | Trigger | `pull_request_review` (submitted), `workflow_run` of `ci` (completed), `pull_request` (closed) |
 | Operator check | Roles checked in the job's steps (ADR 0007). Review: the reviewer is an operator. **Exception** on `workflow_run`: actor is claude[bot] (or an operator), so authority comes from an operator's approval of the exact head commit. Manual merge: the merger is an operator |
 | Caller permissions | `contents`, `pull-requests`, `issues`: write; `checks: read` |
