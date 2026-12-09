@@ -2,9 +2,8 @@
 
 ## Setup
 Org and repo settings, the `main` ruleset and how to create a product repo: [setup.md](setup.md).
-- [ ] Operator: create the warp token and `warp` environment (setup.md, "The warp token")
-- [ ] Operator: after merging, run the warp workflow: `org`, `control`, then `repo` on `loom-e2e`
-- [ ] Operator: manual org steps in setup.md; record the org's plan
+- [ ] Operator: manual org steps in setup.md (incl. the `tunnel49-loom-warp` App and `warp` environment); record the org's plan
+- [ ] Operator: run the warp workflow: "Set up loom (this repo)", then "Set up an existing repo" with `loom-e2e`
 - [ ] Verify the ruleset on `loom-e2e` (issue #6)
 
 ## Build

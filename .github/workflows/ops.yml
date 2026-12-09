@@ -1,0 +1,80 @@
+# ops — shared gate for privileged operator flows (ADR 0006). Reusable, called from loom only.
+#
+# A flow `<flow>` is a workflow_dispatch workflow in loom that calls this with
+# environment: <flow>. That environment (Settings → Environments) must have:
+#   - deployment branches: main only
+#   - required reviewer: the operator (every run waits for Approve)
+#   - variable APP_CLIENT_ID and secret APP_PRIVATE_KEY of the flow's own App, tunnel49-loom-<flow>
+# The job mints a one-hour installation token for that App and runs scripts/<script> with it
+# in GH_TOKEN. Arguments come in as a JSON array (no shell parsing of inputs).
+# Callers must pass `secrets: inherit`, or the environment's secrets are empty here.
+name: ops
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: The flow's environment (also the App's suffix)
+        type: string
+        required: true
+      script:
+        description: Script under scripts/ to run
+        type: string
+        required: true
+      args:
+        description: JSON array of arguments for the script
+        type: string
+        required: false
+        default: "[]"
+      repositories:
+        description: Comma-separated repo names to narrow the token to (empty = all installed)
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    if: github.actor == vars.LOOM_OPERATOR
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: ops-${{ inputs.environment }}
+      cancel-in-progress: false
+    steps:
+      - name: Check the environment is set up
+        env:
+          CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
+          HAS_KEY: ${{ secrets.APP_PRIVATE_KEY != '' }}
+          ENV_NAME: ${{ inputs.environment }}
+        run: |
+          [ -n "$CLIENT_ID" ] && [ "$HAS_KEY" = true ] || {
+            echo "::error::Environment '$ENV_NAME' needs variable APP_CLIENT_ID and secret APP_PRIVATE_KEY (docs/setup.md)"
+            exit 1; }
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Mint token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.repositories }}
+
+      - name: Run scripts/${{ inputs.script }}
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          LOOM_OPERATOR: ${{ vars.LOOM_OPERATOR }}
+          SCRIPT: ${{ inputs.script }}
+          ARGS: ${{ inputs.args }}
+        run: |
+          [[ "$SCRIPT" =~ ^[a-z0-9-]+\.sh$ ]] || { echo "::error::bad script name"; exit 1; }
+          mapfile -t argv < <(jq -r '.[]' <<<"$ARGS")
+          "scripts/$SCRIPT" "${argv[@]}"

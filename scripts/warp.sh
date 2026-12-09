@@ -6,12 +6,24 @@
 #   scripts/warp.sh --control tunnel49/loom     the control repo: ruleset without a required check
 #   scripts/warp.sh --org tunnel49              org-level Actions and member settings
 #
-# Normally run by the warp workflow (.github/workflows/warp.yml, Actions → warp → Run workflow);
-# no local checkout needed. What each step sets, and why, is in docs/setup.md. Keep them in sync.
-# Requires: gh with an org-admin token in GH_TOKEN (the WARP_TOKEN secret), jq.
+# Normally run by the warp workflow (Actions → warp → Run workflow; ADR 0006) as the tunnel49-loom-warp
+# App, which has no org permissions, so --org only works locally with an org owner's gh login.
+# What each step sets, and why, is in docs/setup.md. Keep them in sync.
+# Requires: gh (GH_TOKEN or a gh login), jq.
 # The operator is read from the org variable LOOM_OPERATOR; set LOOM_OPERATOR in the
 # environment to override, and LOOM_OPERATOR_ID to skip the user lookup.
 set -euo pipefail
+
+# gh api that shows GitHub's error body (e.g. a 422's "errors" list) instead of only the status.
+api() {
+  local out
+  if ! out=$(gh api "$@" 2>&1); then
+    echo "$out" >&2
+    echo "    failed: gh api $*" >&2
+    return 1
+  fi
+  printf '%s' "$out"
+}
 
 usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
@@ -24,7 +36,7 @@ case "${1:-}" in
 esac
 TARGET="${1:-}"; [ -n "$TARGET" ] || usage
 
-# GitHub Actions app (the actor behind GITHUB_TOKEN, which batten merges with). The id is the
+# GitHub Actions app (the source reed's check runs must come from). The id is the
 # same for every repo on github.com; confirmed from check runs on tunnel49/loom-e2e (2026-12-09).
 ACTIONS_APP_ID=15368
 
@@ -73,7 +85,7 @@ REPO="$TARGET"
 if [ "$MODE" = new ]; then
   [ "${REPO#*/}" != draft ] || { echo "draft is the template itself; create it on github.com/new" >&2; exit 2; }
   echo "==> Create $REPO from ${REPO%%/*}/draft (public)"
-  gh api -X POST "repos/${REPO%%/*}/draft/generate" \
+  api -X POST "repos/${REPO%%/*}/draft/generate" \
     -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F private=false >/dev/null
   # Generation is asynchronous: wait for the default branch before setting rules on it.
   for _ in $(seq 30); do
@@ -92,14 +104,14 @@ echo "==> Operator: $LOOM_OPERATOR ($OPERATOR_ID)"
 echo "==> Repo settings: PRs from collaborators only, delete branch on merge, no wiki"
 # Issues can't be limited to collaborators (no such setting as of 2026-12); agents only act on
 # the operator's labels and comments, see ADR 0002 and docs/setup.md.
-gh api -X PATCH "repos/$REPO" \
+api -X PATCH "repos/$REPO" \
   -f pull_request_creation_policy=collaborators_only \
   -F delete_branch_on_merge=true \
   -F has_wiki=false >/dev/null
 
 if [ "$MODE" = product ]; then
   echo "==> Merge options: squash only (batten's default), PR title as commit title"
-  gh api -X PATCH "repos/$REPO" \
+  api -X PATCH "repos/$REPO" \
     -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
     -F allow_auto_merge=false \
     -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY >/dev/null
@@ -107,7 +119,7 @@ fi
 
 if [ "${REPO#*/}" = draft ]; then
   echo "==> Template repository: on"
-  gh api -X PATCH "repos/$REPO" -F is_template=true >/dev/null
+  api -X PATCH "repos/$REPO" -F is_template=true >/dev/null
 fi
 
 echo "==> Labels"
@@ -121,8 +133,10 @@ create_label "weft:snagged"  "d93f0b" "Agent stuck; needs the operator"
 echo "==> Ruleset loom-main on the default branch"
 # Product repos: PR with 1 approval (stale approvals dismissed on push) and a green reed from
 # GitHub Actions. Control repo: PR required, no check (loom has no reed).
-# Bypass, PR merges only (never direct pushes): the operator, so they can land their own PRs,
-# and GitHub Actions, so batten can always merge (decided 2026-12-09, issue #6).
+# Bypass, PR merges only (never direct pushes): the operator, so they can land their own PRs.
+# GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
+# integration must be part of the ruleset source or owner organization", 2026-12-09); batten
+# meets the rules itself (operator approval + green reed), see docs/setup.md.
 if [ "$MODE" = product ]; then
   approvals=1
   checks=$(jq -n --argjson app "$ACTIONS_APP_ID" '[{
@@ -137,15 +151,14 @@ else
   checks='[]'
 fi
 
-ruleset=$(jq -n --argjson op "$OPERATOR_ID" --argjson app "$ACTIONS_APP_ID" \
+ruleset=$(jq -n --argjson op "$OPERATOR_ID" \
   --argjson approvals "$approvals" --argjson checks "$checks" '{
   name: "loom-main",
   target: "branch",
   enforcement: "active",
   conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
   bypass_actors: [
-    { actor_type: "User",        actor_id: $op,  bypass_mode: "pull_request" },
-    { actor_type: "Integration", actor_id: $app, bypass_mode: "pull_request" }
+    { actor_type: "User", actor_id: $op, bypass_mode: "pull_request" }
   ],
   rules: ([
     { type: "deletion" },
@@ -163,10 +176,11 @@ ruleset=$(jq -n --argjson op "$OPERATOR_ID" --argjson app "$ACTIONS_APP_ID" \
 
 id=$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name == "loom-main") | .id' | head -n1)
 if [ -n "$id" ]; then
-  gh api -X PUT "repos/$REPO/rulesets/$id" --input - >/dev/null <<<"$ruleset"
+  api -X PUT "repos/$REPO/rulesets/$id" --input - >/dev/null <<<"$ruleset"
   echo "    updated ruleset $id"
 else
-  id=$(gh api -X POST "repos/$REPO/rulesets" --input - --jq .id <<<"$ruleset")
+  echo "$ruleset" | jq -c . | sed 's/^/    payload: /'
+  id=$(api -X POST "repos/$REPO/rulesets" --input - --jq .id <<<"$ruleset")
   echo "    created ruleset $id"
 fi
 
