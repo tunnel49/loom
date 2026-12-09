@@ -136,10 +136,13 @@ fi
 link_repo() {
   local repo_id
   repo_id=$(api "repos/$ORG/$1" --jq .node_id)
-  gql -f query='mutation($p: ID!, $r: ID!) {
+  local err
+  # Report GitHub's own error: which permission linking needs isn't documented (the App has
+  # org Projects write and Contents read on the repo, and was still refused).
+  err=$(gh api graphql -f query='mutation($p: ID!, $r: ID!) {
       linkProjectV2ToRepository(input: {projectId: $p, repositoryId: $r}) { repository { id } } }' \
-    -f p="$PID" -f r="$repo_id" >/dev/null 2>&1 ||
-    drift "could not link $1 to the project: give tunnel49-loom-planning Contents (read) on $1, as in apps/planning.json"
+    -f p="$PID" -f r="$repo_id" 2>&1 >/dev/null) ||
+    drift "could not link $1 to the project. GitHub said: $(tr '\n' ' ' <<<"$err" | cut -c1-300)"
 }
 
 echo "==> Linked repositories"
@@ -147,6 +150,7 @@ while IFS= read -r repo; do
   if jq -e --arg r "$repo" '.repositories.nodes | any(.name == $r)' <<<"$state" >/dev/null; then
     echo "    $repo: linked"
   else
+    echo "    $repo: not linked (the project lists: $(jq -r '[.repositories.nodes[].name] | if length == 0 then "none" else join(", ") end' <<<"$state"))"
     change "link \`$repo\` to the project" link_repo "$repo"
   fi
 done < <(jq -r '.project.repositories[]' "$CONFIG")
@@ -197,6 +201,8 @@ fi
 
 echo "==> Views"
 # Field ids for the REST views endpoint. The issue type field may be called "Type" or "Issue type".
+# For messages: the fields the project has, with their types, so a missing one can be diagnosed.
+field_names() { jq -r '[.fields.nodes[] | select(.name != null) | "\(.name) (\(.dataType))"] | join(", ")' <<<"$state"; }
 field_id() {
   jq -r --arg n "$1" '[.fields.nodes[] | select(.name != null)
       | select((.name | ascii_downcase) == ($n | ascii_downcase)
@@ -220,7 +226,7 @@ create_view() {
   done
   api -X POST -H "X-GitHub-Api-Version: $VIEWS_API_VERSION" \
     "orgs/$ORG/projectsV2/$NUMBER/views" --input - <<<"$body" >/dev/null
-  [ "$complete" = 0 ] || manual "view '$name': made without its grouping, because the field isn't on the project yet (the next run replaces it)"
+  [ "$complete" = 0 ] || manual "view '$name': made without its grouping, because the field isn't on the project yet (the next run replaces it). Fields: $(field_names)"
 }
 # GraphQL deleteProjectV2View (added 2026-07-28). A view holds no data, only how items are shown.
 delete_view() {
@@ -269,7 +275,7 @@ while IFS= read -r v; do
   if [ "${#diffs[@]}" -eq 0 ]; then
     echo "    view '$name': ok"
   elif ! fields_ready "$v"; then
-    manual "view '$name': differs ($(IFS=,; echo "${diffs[*]}")), but its group-by field isn't on the project yet"
+    manual "view '$name': differs ($(IFS=,; echo "${diffs[*]}")), but its group-by field isn't on the project. Fields: $(field_names)"
   else
     change "view \`$name\`: replace (now $(IFS=,; echo "${diffs[*]}"); becomes $(describe_view "$v"))" \
       replace_view "$(jq -r .id <<<"$actual")" "$v"
