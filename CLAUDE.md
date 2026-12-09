@@ -38,7 +38,9 @@ twill, tabby, pirn, beam, shed.
 ## Guardrails (every agent workflow, no exceptions)
 
 - Only the operator triggers agents: `if: github.actor == vars.LOOM_OPERATOR` (or a label only
-  writers can apply). Never weaken `claude-code-action`'s default write-access check.
+  writers can apply). darner runs on `workflow_run`, where the actor is claude[bot]; it is tied
+  to the operator through the `weft:weaving` label instead (see the header of `darner.yml`).
+  Never weaken `claude-code-action`'s default write-access check.
 - Never trigger on `pull_request_target` or on PRs from forks.
 - `concurrency:` group per issue/PR — one agent per ticket.
 - `timeout-minutes:` on every job and `--max-turns` in `claude_args`.
