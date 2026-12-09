@@ -141,14 +141,24 @@ jobs:
         run: |
           # "Closes #<issue>" does not fire for a merge made with GITHUB_TOKEN (seen on
           # loom-e2e #9), so close it here.
+          # Every step runs even if an earlier one fails (loom-e2e #15: the comment got a 422
+          # and the labels were left on), and failures are shown, then fail the job at the end.
+          failed=0
+          try() { local out; out=$("$@" 2>&1) || { echo "::warning::$* failed: $out"; failed=1; }; }
           if [ "$(gh api "repos/$GH_REPO/issues/$ISSUE" --jq .state)" = "open" ]; then
-            gh api -X PATCH "repos/$GH_REPO/issues/$ISSUE" -f state=closed -f state_reason=completed --silent
-            gh api "repos/$GH_REPO/issues/$ISSUE/comments" -f body="Done in #$PR (merged by batten)." --silent
+            try gh api -X PATCH "repos/$GH_REPO/issues/$ISSUE" -f state=closed -f state_reason=completed --silent
+            try gh api "repos/$GH_REPO/issues/$ISSUE/comments" -f body="Done in #$PR (merged by batten)." --silent
           fi
           for label in weft:weaving weft:snagged weft:queued; do
+            # 404 = label not on the issue, which is fine.
             gh api -X DELETE "repos/$GH_REPO/issues/$ISSUE/labels/$label" --silent 2>/dev/null || true
           done
-          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BRANCH" --silent 2>/dev/null || true
+          labels=$(gh api "repos/$GH_REPO/issues/$ISSUE" --jq '[.labels[].name | select(startswith("weft:"))] | join(",")')
+          [ -z "$labels" ] || { echo "::warning::weft labels still on #$ISSUE: $labels"; failed=1; }
+          if gh api "repos/$GH_REPO/branches/$BRANCH" --silent 2>/dev/null; then
+            try gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BRANCH" --silent
+          fi
+          exit $failed
 
   tidy:
     # The operator merged a shuttle PR by hand.
