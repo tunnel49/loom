@@ -2,9 +2,9 @@
 #
 # Start on the bootstrap page (https://tunnel49.github.io/loom/apps/): it creates the App from
 # apps/<flow>.json and shows a one-time code. Then Actions → app-setup → Run workflow and paste
-# the code; the run works out which App it is from the code. Open the run's log and follow it:
-# enter the device code it shows at github.com/login/device, then install the App from the link
-# it prints.
+# the code; the run works out which App it is from the code. Open the run: the steps named
+# "Hold: …" wait for you, and the running one's log shows what to do (sign in at
+# github.com/login/device with the code shown, then install the App from the link shown).
 #
 # No environment and no stored secret: the job holds only what it converts from the code and
 # the operator's short device-flow sign-in, which must be the same account that started the
@@ -42,12 +42,38 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Convert, sign in, store (follow this log)
-        env:
-          # The code is read from the event payload (not env), so it isn't echoed in this log.
-          # The flow is taken from the App the code created.
+      # Each step is one phase of scripts/app-setup.sh. The "Hold" steps wait for you: open the
+      # running one, its log shows the link (and code) and it continues when you're done.
+      - name: Convert the code
+        id: convert
+        env: &env
           ACTOR: ${{ github.actor }}
           REPO: ${{ github.repository }}
           APP_SETUP_CLIENT_ID: ${{ vars.APP_SETUP_CLIENT_ID }}
           GH_TOKEN: ""
-        run: scripts/app-setup.sh
+        # The code is read from the event payload (not env), so it isn't echoed in this log.
+        # The flow is taken from the App the code created.
+        run: scripts/app-setup.sh convert
+
+      - name: "Hold: enable Device Flow and install app-setup (links in this step)"
+        if: steps.convert.outputs.flow == 'app-setup'
+        env: *env
+        run: scripts/app-setup.sh prepare
+
+      - name: "Hold: sign in at github.com/login/device (code in this step)"
+        env: *env
+        run: scripts/app-setup.sh signin
+
+      - name: Store the key in the flow's environment
+        env: *env
+        run: scripts/app-setup.sh store
+
+      - name: "Hold: install the new App (link in this step)"
+        if: steps.convert.outputs.flow != 'app-setup'
+        env: *env
+        run: scripts/app-setup.sh install
+
+      - name: Clean up
+        if: always()
+        env: *env
+        run: scripts/app-setup.sh cleanup

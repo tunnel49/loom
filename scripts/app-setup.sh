@@ -1,164 +1,216 @@
 #!/usr/bin/env bash
-# app-setup — finish creating a flow App from its manifest (ADR 0009). Run by the app-setup workflow.
+# shellcheck disable=SC2016  # Markdown backticks in single-quoted printf formats
+# app-setup — finish creating a flow App from its manifest (ADR 0009). Run by the app-setup workflow,
+# one phase per step, so the steps that wait for the operator are named steps on the run page:
 #
-#   CODE=<code from the bootstrap page> scripts/app-setup.sh
+#   scripts/app-setup.sh convert    convert the one-time code; the flow comes from the App's name
+#   scripts/app-setup.sh prepare    (app-setup only) HOLD until Device Flow is on and it's installed
+#   scripts/app-setup.sh signin     HOLD until the operator signs in at github.com/login/device
+#   scripts/app-setup.sh store      environment + APP_PRIVATE_KEY/APP_CLIENT_ID (or, for app-setup
+#                                   itself, the repo variable APP_SETUP_CLIENT_ID)
+#   scripts/app-setup.sh install    (other flows) HOLD until the new App is installed
+#   scripts/app-setup.sh cleanup    delete the state (key, token)
 #
 # Only the code is needed: it identifies the App GitHub just created, and the flow is read from
 # that App's name (tunnel49-loom-<flow> → apps/<flow>.json). In the workflow the code is read
-# from the event payload, so it never appears in the step's env listing.
-#
-# 1. Converts the one-time manifest code into the new App's id, client id and private key.
-#    Nothing secret is printed; the key only exists in a temp file until step 3 stores it.
-# 2. Signs the operator in with GitHub's device flow, through the keyless tunnel49-loom-app-setup
-#    App (or the new App itself, when FLOW is app-setup). The log shows a code to enter at
-#    github.com/login/device. The token must belong to the actor who started the run.
-# 3. With that token: creates the `<flow>` environment (operator as required reviewer, `main`
-#    only) and stores APP_PRIVATE_KEY and APP_CLIENT_ID in it. For app-setup itself it only sets
-#    the repo variable APP_SETUP_CLIENT_ID; its key is discarded, it never needs one.
-# 4. Prints the link to install the new App.
+# from the event payload, so it never appears in a step's env listing. Phases share state in
+# $RUNNER_TEMP/app-setup (same job, never uploaded). Nothing secret is printed.
 #
 # Env: ACTOR (github.actor), REPO (owner/name of loom), CODE (or GITHUB_EVENT_PATH with
 # inputs.code), APP_SETUP_CLIENT_ID (repo variable; falls back to apps/app-setup.client-id).
 set -euo pipefail
 
-if [ -z "${CODE:-}" ] && [ -n "${GITHUB_EVENT_PATH:-}" ]; then
-  CODE=$(jq -r '.inputs.code // empty' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')
-fi
-: "${CODE:?}" "${ACTOR:?}" "${REPO:?}"
+PHASE="${1:?phase}"
+: "${ACTOR:?}" "${REPO:?}"
 ORG="${REPO%%/*}"
 APPS="$(dirname "$0")/../apps"
-[[ "$CODE" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "::error::That doesn't look like a manifest code; copy it from the bootstrap page"; exit 1; }
-echo "::add-mask::$CODE"
-
-work=$(mktemp -d); chmod 700 "$work"
-trap 'rm -rf "$work"' EXIT
+STATE="${RUNNER_TEMP:-/tmp}/app-setup"
+mkdir -p "$STATE"; chmod 700 "$STATE"
 say() { printf '\n==> %s\n' "$*"; }
-banner() { printf '\n##########\n## %s\n##########\n' "$*"; }
+banner() {  # first argument is the heading, the rest are lines
+  printf '\n############################################################\n## %s\n##\n' "$1"; shift
+  printf '##   %s\n' "$@"
+  printf '############################################################\n\n'
+}
+# Waits up to 15 minutes for the operator.
+HOLD=900
 
-# ------------------------------------------------------------------------- 1. convert
-say "Converting the manifest code"
-status=$(curl -sS -o "$work/app.json" -w '%{http_code}' -X POST \
-  -H "Accept: application/vnd.github+json" "https://api.github.com/app-manifests/$CODE/conversions")
-if [ "$status" != 201 ]; then
-  echo "::error::GitHub refused the code (HTTP $status): $(jq -r '.message // empty' "$work/app.json" 2>/dev/null). Codes are single-use and expire after an hour; create the App again from the bootstrap page, after deleting the half-made one in org settings → GitHub Apps."
-  exit 1
-fi
-for k in client_secret webhook_secret; do
-  v=$(jq -r ".$k // empty" "$work/app.json"); [ -z "$v" ] || echo "::add-mask::$v"
-done
-jq -r .pem "$work/app.json" > "$work/key.pem"
-while IFS= read -r line; do
-  case "$line" in -----*|"") ;; *) echo "::add-mask::$line" ;; esac
-done < "$work/key.pem"
-SLUG=$(jq -r .slug "$work/app.json")
-CLIENT_ID=$(jq -r .client_id "$work/app.json")
-APP_ID=$(jq -r .id "$work/app.json")
-rm -f "$work/app.json"
-echo "    App $SLUG (id $APP_ID, client id $CLIENT_ID)"
-SETTINGS="https://github.com/organizations/$ORG/settings/apps/$SLUG"
-# The flow comes from the App the code created, so a run can't be set up for the wrong one.
-FLOW="${SLUG#"$ORG-loom-"}"
-if [ "$FLOW" = "$SLUG" ] || [[ ! "$FLOW" =~ ^[a-z][a-z-]*$ ]] || [ ! -f "$APPS/$FLOW.json" ] ||
-   [ "$(jq -r .name "$APPS/$FLOW.json")" != "$SLUG" ]; then
-  echo "::error::$SLUG doesn't match any manifest in apps/ (GitHub may have renamed it because the name was taken). Nothing was stored. Delete it at $SETTINGS/advanced and create it again from the bootstrap page."
-  exit 1
-fi
-echo "    flow: $FLOW (apps/$FLOW.json)"
-INSTALL="https://github.com/apps/$SLUG/installations/new"
-
-# ----------------------------------------------------------------------- 2. sign in
-if [ "$FLOW" = app-setup ]; then
-  SIGNIN_CLIENT="$CLIENT_ID"
-  banner "Before signing in: on $SETTINGS tick 'Enable Device Flow' and Save; then install it on $REPO only: $INSTALL"
-else
-  SIGNIN_CLIENT="${APP_SETUP_CLIENT_ID:-}"
-  [ -n "$SIGNIN_CLIENT" ] || SIGNIN_CLIENT=$(tr -d '[:space:]' < "$APPS/app-setup.client-id" 2>/dev/null || true)
-  [ -n "$SIGNIN_CLIENT" ] || { echo "::error::No app-setup App known (variable APP_SETUP_CLIENT_ID and apps/app-setup.client-id are empty): create tunnel49-loom-app-setup first. The new App $SLUG exists but its key is lost with this run, so delete it at $SETTINGS/advanced and create it again afterwards."; exit 1; }
-fi
-
-say "Requesting a device code"
-deadline=$((SECONDS + 900))
-while :; do
-  curl -sS -X POST -H "Accept: application/json" https://github.com/login/device/code \
-    -d client_id="$SIGNIN_CLIENT" > "$work/device.json"
-  jq -e .device_code "$work/device.json" >/dev/null && break
-  err=$(jq -r '.error // "unknown"' "$work/device.json")
-  if [ "$err" = device_flow_disabled ] && [ "$SECONDS" -lt "$deadline" ]; then
-    echo "    device flow is not enabled on the App yet; waiting (tick 'Enable Device Flow' on $SETTINGS)"
-    sleep 15; continue
-  fi
-  echo "::error::Could not start the device sign-in: $err"; exit 1
-done
-DEVICE_CODE=$(jq -r .device_code "$work/device.json")
-echo "::add-mask::$DEVICE_CODE"
-USER_CODE=$(jq -r .user_code "$work/device.json")
-interval=$(jq -r '.interval // 5' "$work/device.json")
-expires=$((SECONDS + $(jq -r '.expires_in // 900' "$work/device.json")))
-banner "Open https://github.com/login/device and enter  $USER_CODE  (signed in as $ACTOR)"
-
-while :; do
-  sleep "$interval"
-  [ "$SECONDS" -lt "$expires" ] || { echo "::error::The device code expired; run app-setup again."; exit 1; }
-  curl -sS -X POST -H "Accept: application/json" https://github.com/login/oauth/access_token \
-    -d client_id="$SIGNIN_CLIENT" -d device_code="$DEVICE_CODE" \
-    -d grant_type=urn:ietf:params:oauth:grant-type:device_code > "$work/token.json"
-  tok=$(jq -r '.access_token // empty' "$work/token.json")
-  if [ -n "$tok" ]; then echo "::add-mask::$tok"; break; fi
-  case "$(jq -r .error "$work/token.json")" in
-    authorization_pending) ;;
-    slow_down) interval=$((interval + 5)) ;;
-    *) echo "::error::Sign-in failed: $(jq -r '.error_description // .error' "$work/token.json")"; exit 1 ;;
-  esac
-done
-rm -f "$work/token.json" "$work/device.json"
-export GH_TOKEN="$tok"
-who=$(gh api user --jq .login)
-# The device code is in a public log: anyone could enter it. Only the actor's own sign-in counts.
-[ "$who" = "$ACTOR" ] || { echo "::error::Signed in as '$who', but the run was started by '$ACTOR'. Nothing was stored."; exit 1; }
-echo "    signed in as $who"
-
-# Retry while the App isn't installed yet (its user token can't reach the repo until then).
-retry() {
-  local i
-  for i in $(seq 40); do
-    "$@" && return 0
-    [ "$i" = 1 ] && echo "    waiting for $([ "$FLOW" = app-setup ] && echo "$SLUG" || echo tunnel49-loom-app-setup) to be installed on $REPO…"
-    sleep 15
-  done
-  return 1
+# A JWT for the new App (from its key), to see when it has been installed.
+app_jwt() {
+  b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+  local now h p s
+  now=$(date +%s)
+  h=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+  p=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$CLIENT_ID" | b64url)
+  s=$(printf '%s.%s' "$h" "$p" | openssl dgst -sha256 -sign "$STATE/key.pem" | b64url)
+  echo "::add-mask::$h.$p.$s"
+  printf '%s.%s.%s' "$h" "$p" "$s"
+}
+installed() {
+  GH_TOKEN="$(app_jwt)" gh api app/installations --jq "any(.[]; .account.login == \"$ORG\")" 2>/dev/null | grep -q true
 }
 
-# --------------------------------------------------------------------------- 3. store
-if [ "$FLOW" = app-setup ]; then
-  say "Repo variable APP_SETUP_CLIENT_ID"
-  retry gh variable set APP_SETUP_CLIENT_ID --repo "$REPO" --body "$CLIENT_ID"
-  [ "$(tr -d '[:space:]' < "$APPS/app-setup.client-id" 2>/dev/null)" = "$CLIENT_ID" ] ||
-    echo "::notice::The variable now overrides apps/app-setup.client-id; update that file to $CLIENT_ID in a PR."
-  say "Done. app-setup is keyless; its private key was discarded. Create the other Apps from the bootstrap page."
-  exit 0
+if [ "$PHASE" != convert ] && [ "$PHASE" != cleanup ]; then
+  # shellcheck source=/dev/null
+  . "$STATE/app.env"
 fi
 
-say "Environment $FLOW: required reviewer $ACTOR, main only"
-actor_id=$(gh api "users/$ACTOR" --jq .id)
-env_body=$(jq -nc --argjson id "$actor_id" '{
-  reviewers: [{type: "User", id: $id}], prevent_self_review: false,
-  deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}')
-retry gh api -X PUT "repos/$REPO/environments/$FLOW" --input - <<<"$env_body" >/dev/null
-if ! gh api "repos/$REPO/environments/$FLOW/deployment-branch-policies" \
-     --jq '.branch_policies[] | select(.name == "main" and .type == "branch") | .id' | grep -q .; then
-  gh api -X POST "repos/$REPO/environments/$FLOW/deployment-branch-policies" \
-    -f name=main -f type=branch >/dev/null
-fi
+case "$PHASE" in
+# ---------------------------------------------------------------------------- convert
+convert)
+  if [ -z "${CODE:-}" ] && [ -n "${GITHUB_EVENT_PATH:-}" ]; then
+    CODE=$(jq -r '.inputs.code // empty' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')
+  fi
+  : "${CODE:?}"
+  [[ "$CODE" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "::error::That doesn't look like a manifest code; copy it from the bootstrap page"; exit 1; }
+  echo "::add-mask::$CODE"
+  say "Converting the manifest code"
+  status=$(curl -sS -o "$STATE/app.json" -w '%{http_code}' -X POST \
+    -H "Accept: application/vnd.github+json" "https://api.github.com/app-manifests/$CODE/conversions")
+  if [ "$status" != 201 ]; then
+    echo "::error::GitHub refused the code (HTTP $status): $(jq -r '.message // empty' "$STATE/app.json" 2>/dev/null). Codes are single-use and expire after an hour; create the App again from the bootstrap page, after deleting the half-made one in org settings → GitHub Apps."
+    exit 1
+  fi
+  for k in client_secret webhook_secret; do
+    v=$(jq -r ".$k // empty" "$STATE/app.json"); [ -z "$v" ] || echo "::add-mask::$v"
+  done
+  jq -r .pem "$STATE/app.json" > "$STATE/key.pem"
+  while IFS= read -r line; do
+    case "$line" in -----*|"") ;; *) echo "::add-mask::$line" ;; esac
+  done < "$STATE/key.pem"
+  SLUG=$(jq -r .slug "$STATE/app.json")
+  CLIENT_ID=$(jq -r .client_id "$STATE/app.json")
+  APP_ID=$(jq -r .id "$STATE/app.json")
+  rm -f "$STATE/app.json"
+  echo "    App $SLUG (id $APP_ID, client id $CLIENT_ID)"
+  SETTINGS="https://github.com/organizations/$ORG/settings/apps/$SLUG"
+  # The flow comes from the App the code created, so a run can't be set up for the wrong one.
+  FLOW="${SLUG#"$ORG-loom-"}"
+  if [ "$FLOW" = "$SLUG" ] || [[ ! "$FLOW" =~ ^[a-z][a-z-]*$ ]] || [ ! -f "$APPS/$FLOW.json" ] ||
+     [ "$(jq -r .name "$APPS/$FLOW.json")" != "$SLUG" ]; then
+    echo "::error::$SLUG doesn't match any manifest in apps/ (GitHub may have renamed it because the name was taken). Nothing was stored. Delete it at $SETTINGS/advanced and create it again from the bootstrap page."
+    exit 1
+  fi
+  if [ "$FLOW" = app-setup ]; then
+    SIGNIN_CLIENT="$CLIENT_ID"
+  else
+    SIGNIN_CLIENT="${APP_SETUP_CLIENT_ID:-}"
+    [ -n "$SIGNIN_CLIENT" ] || SIGNIN_CLIENT=$(tr -d '[:space:]' < "$APPS/app-setup.client-id" 2>/dev/null || true)
+    [ -n "$SIGNIN_CLIENT" ] || { echo "::error::No app-setup App known (variable APP_SETUP_CLIENT_ID and apps/app-setup.client-id are empty): create tunnel49-loom-app-setup first. The new App $SLUG exists but its key is lost with this run, so delete it at $SETTINGS/advanced and create it again afterwards."; exit 1; }
+  fi
+  {
+    printf 'SLUG=%q\nCLIENT_ID=%q\nAPP_ID=%q\nFLOW=%q\nSIGNIN_CLIENT=%q\n' "$SLUG" "$CLIENT_ID" "$APP_ID" "$FLOW" "$SIGNIN_CLIENT"
+    printf 'SETTINGS=%q\nINSTALL=%q\n' "$SETTINGS" "https://github.com/apps/$SLUG/installations/new"
+  } > "$STATE/app.env"
+  echo "    flow: $FLOW (apps/$FLOW.json)"
+  [ -z "${GITHUB_OUTPUT:-}" ] || echo "flow=$FLOW" >> "$GITHUB_OUTPUT"
+  ;;
 
-say "Secret APP_PRIVATE_KEY and variable APP_CLIENT_ID"
-gh secret set APP_PRIVATE_KEY --env "$FLOW" --repo "$REPO" < "$work/key.pem"
-gh variable set APP_CLIENT_ID --env "$FLOW" --repo "$REPO" --body "$CLIENT_ID"
-rm -f "$work/key.pem"
+# ---------------------------------------------------------------------------- prepare
+prepare)  # app-setup itself: its sign-in needs Device Flow on, and its token needs it installed
+  banner "WAITING FOR YOU (up to 15 minutes)" \
+         "1. Open $SETTINGS" \
+         "   tick 'Enable Device Flow' and Save." \
+         "2. Install it on $REPO only:" \
+         "   $INSTALL"
+  echo "::notice title=Waiting for you::Enable Device Flow on $SLUG and install it on $REPO (links in the 'Hold' step's log)"
+  deadline=$((SECONDS + HOLD)); flow_on=""; inst=""
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if [ -z "$flow_on" ]; then
+      err=$(curl -sS -X POST -H "Accept: application/json" https://github.com/login/device/code \
+        -d client_id="$SIGNIN_CLIENT" | jq -r '.error // empty')
+      [ "$err" = device_flow_disabled ] || { flow_on=1; echo "    ✓ Device Flow is on"; }
+    fi
+    if [ -z "$inst" ] && installed; then inst=1; echo "    ✓ installed"; fi
+    [ -n "$flow_on" ] && [ -n "$inst" ] && exit 0
+    sleep 10
+  done
+  echo "::error::Still waiting after 15 minutes (device flow: ${flow_on:-off}, installed: ${inst:-no}). Run app-setup again with a new code, or finish by hand: docs/setup.md."
+  exit 1
+  ;;
 
-banner "Last step: install $SLUG on $ORG: $INSTALL"
-[ -z "${GITHUB_STEP_SUMMARY:-}" ] || cat >> "$GITHUB_STEP_SUMMARY" <<EOF
-### $SLUG is ready
-- Environment \`$FLOW\` has the App's key and client id.
-- **Install it**: [$INSTALL]($INSTALL)
-- Then run the \`$FLOW\` workflow.
-EOF
+# ----------------------------------------------------------------------------- signin
+signin)
+  curl -sS -X POST -H "Accept: application/json" https://github.com/login/device/code \
+    -d client_id="$SIGNIN_CLIENT" > "$STATE/device.json"
+  jq -e .device_code "$STATE/device.json" >/dev/null ||
+    { echo "::error::Could not start the device sign-in: $(jq -r '.error // "unknown"' "$STATE/device.json")"; exit 1; }
+  DEVICE_CODE=$(jq -r .device_code "$STATE/device.json")
+  echo "::add-mask::$DEVICE_CODE"
+  USER_CODE=$(jq -r .user_code "$STATE/device.json")
+  interval=$(jq -r '.interval // 5' "$STATE/device.json")
+  expires=$((SECONDS + $(jq -r '.expires_in // 900' "$STATE/device.json")))
+  rm -f "$STATE/device.json"
+  banner "WAITING FOR YOU (up to 15 minutes)" \
+         "Open  https://github.com/login/device" \
+         "Enter $USER_CODE" \
+         "Sign in as $ACTOR. Anyone else's sign-in is rejected and nothing is stored."
+  echo "::notice title=Sign in::Open https://github.com/login/device and enter $USER_CODE"
+  while :; do
+    sleep "$interval"
+    [ "$SECONDS" -lt "$expires" ] || { echo "::error::The device code expired; run app-setup again."; exit 1; }
+    curl -sS -X POST -H "Accept: application/json" https://github.com/login/oauth/access_token \
+      -d client_id="$SIGNIN_CLIENT" -d device_code="$DEVICE_CODE" \
+      -d grant_type=urn:ietf:params:oauth:grant-type:device_code > "$STATE/token.json"
+    tok=$(jq -r '.access_token // empty' "$STATE/token.json")
+    if [ -n "$tok" ]; then echo "::add-mask::$tok"; break; fi
+    case "$(jq -r .error "$STATE/token.json")" in
+      authorization_pending) ;;
+      slow_down) interval=$((interval + 5)) ;;
+      *) echo "::error::Sign-in failed: $(jq -r '.error_description // .error' "$STATE/token.json")"; exit 1 ;;
+    esac
+  done
+  rm -f "$STATE/token.json"
+  who=$(GH_TOKEN="$tok" gh api user --jq .login)
+  # The device code is in a public log: anyone could enter it. Only the actor's own sign-in counts.
+  [ "$who" = "$ACTOR" ] || { echo "::error::Signed in as '$who', but the run was started by '$ACTOR'. Nothing was stored."; exit 1; }
+  printf '%s' "$tok" > "$STATE/user.token"
+  echo "    ✓ signed in as $who"
+  ;;
+
+# ------------------------------------------------------------------------------ store
+store)
+  GH_TOKEN=$(cat "$STATE/user.token"); export GH_TOKEN
+  echo "::add-mask::$GH_TOKEN"
+  if [ "$FLOW" = app-setup ]; then
+    say "Repo variable APP_SETUP_CLIENT_ID"
+    gh variable set APP_SETUP_CLIENT_ID --repo "$REPO" --body "$CLIENT_ID"
+    [ "$(tr -d '[:space:]' < "$APPS/app-setup.client-id" 2>/dev/null)" = "$CLIENT_ID" ] ||
+      echo "::notice::The variable now overrides apps/app-setup.client-id; update that file to $CLIENT_ID in a PR."
+    say "Done. app-setup is keyless; its key is discarded. Create the other Apps from the bootstrap page."
+    exit 0
+  fi
+  say "Environment $FLOW: required reviewer $ACTOR, main only"
+  actor_id=$(gh api "users/$ACTOR" --jq .id)
+  jq -nc --argjson id "$actor_id" '{
+    reviewers: [{type: "User", id: $id}], prevent_self_review: false,
+    deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
+    gh api -X PUT "repos/$REPO/environments/$FLOW" --input - >/dev/null
+  if ! gh api "repos/$REPO/environments/$FLOW/deployment-branch-policies" \
+       --jq '.branch_policies[] | select(.name == "main" and .type == "branch") | .id' | grep -q .; then
+    gh api -X POST "repos/$REPO/environments/$FLOW/deployment-branch-policies" \
+      -f name=main -f type=branch >/dev/null
+  fi
+  say "Secret APP_PRIVATE_KEY and variable APP_CLIENT_ID"
+  gh secret set APP_PRIVATE_KEY --env "$FLOW" --repo "$REPO" < "$STATE/key.pem"
+  gh variable set APP_CLIENT_ID --env "$FLOW" --repo "$REPO" --body "$CLIENT_ID"
+  ;;
+
+# ---------------------------------------------------------------------------- install
+install)
+  banner "WAITING FOR YOU (up to 15 minutes)" \
+         "Install $SLUG on $ORG:" \
+         "$INSTALL"
+  echo "::notice title=Install::Install $SLUG: $INSTALL"
+  deadline=$((SECONDS + HOLD))
+  until installed; do
+    [ "$SECONDS" -lt "$deadline" ] || { echo "::error::Not installed after 15 minutes. The key is stored, so just install it: $INSTALL"; exit 1; }
+    sleep 10
+  done
+  echo "    ✓ installed"
+  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '### %s is ready\nRun the `%s` workflow.\n' "$SLUG" "$FLOW" >> "$GITHUB_STEP_SUMMARY"
+  ;;
+
+cleanup) rm -rf "$STATE" ;;
+*) echo "unknown phase $PHASE" >&2; exit 2 ;;
+esac

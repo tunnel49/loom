@@ -80,13 +80,15 @@ The manifests in `apps/` define every flow App. To create one (phone browser):
    Only `site/` is published; the page is https://tunnel49.github.io/loom/apps/.
 2. Once per org, first: on that page tap **Create tunnel49-loom-app-setup** → **Create GitHub
    App**, copy the code, then Actions → **app-setup** → Run workflow, paste the
-   code. Open the run's log and follow it: tick **Enable Device Flow** on the App's page, install
-   it on **loom only**, then enter the device code at github.com/login/device.
+   code. Open the run: each step named **Hold: …** waits for you and its log shows what to do.
+   First tick **Enable Device Flow** on the App's page and install it on **loom only**, then
+   enter the code shown at github.com/login/device.
    Its client id is kept in `apps/app-setup.client-id` (public, not a secret), so if this run
    fails after the App was created, only Enable Device Flow and the install are still needed.
 3. Per flow App: on the page tap **Create tunnel49-loom-<flow>**, then app-setup with the code
-   (nothing to choose: the run reads the flow from the App's name). Enter the device code from
-   the log, then tap the **Install** link it prints.
+   (nothing to choose: the run reads the flow from the App's name). The **Hold** steps then wait
+   for you to sign in at github.com/login/device with the code shown, and to install the App
+   from the link shown; the run finishes once it sees the installation.
 4. Run the flow.
 
 app-drift (Actions → app-drift, weekly) compares each App with its manifest and opens an issue
