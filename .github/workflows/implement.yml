@@ -134,17 +134,17 @@ jobs:
 
             Steps:
             1. Read CLAUDE.md (if present) and ${{ steps.conventions.outputs.file }} (Loom's
-               change conventions: one PR, plain outcome title) and follow both.
+               change conventions) and follow both.
             2. Create and switch to a new branch named
                implement/${{ github.event.issue.number }}-<short-kebab-slug>
                from the default branch. Do all work there; never push to the default branch.
             3. Implement the change. Add or update tests that cover it.
             4. Run the project's tests and make sure they pass before pushing.
             5. Commit, then `git push -u origin <branch>`.
-            6. Open a pull request against the default branch with `gh pr create`. Its title
-               says the outcome in plain words (see the conventions). The body
-               must contain the line "Closes #${{ github.event.issue.number }}", a short
-               summary of what changed, and how it was tested.
+            6. Open a pull request against the default branch with `gh pr create`. Its title is a
+               Conventional Commit header, `type(scope): outcome` (see the conventions). The
+               body is a short summary of what changed and how it was tested, ending with the
+               line "Closes #${{ github.event.issue.number }}" on its own.
 
             If the issue is too ambiguous to implement safely, do not guess: post your
             questions with `gh issue comment ${{ github.event.issue.number }}` and stop

@@ -8,6 +8,10 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 - [ ] Operator: enable Pages, create `tunnel49-loom-app-setup` then `tunnel49-loom-planning` from the bootstrap page (setup.md, ADR 0009), then run planning (ADR 0008)
 
 
+## Conventional squash merges (ADR 0011)
+- [ ] Run repo-setup "Set up a repo" on `loom` after this merges: squash only, linear history, `pr-title` required
+- [ ] `loom-template` and `loom-e2e`: add the `pr-title` caller (see `.github/workflows/pr-title.yml`), then Set up a repo again
+
 ## Role names (ADR 0010, #39)
 - [ ] Operator: create `tunnel49-loom-repo-setup` from the bootstrap page + app-setup (setup.md), then delete the `tunnel49-loom-warp` App and the `warp` environment
 - [ ] Run repo-setup "Set up a repo" on `loom` and `loom-e2e` (renames `weft:*` labels to `loom:*`)

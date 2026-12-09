@@ -1,0 +1,69 @@
+# pr-title — checks that a PR's title and description follow docs/conventions.md (ADR 0011),
+# because the squash merge turns them into the commit on main.
+#
+# Runs on loom's own PRs (check `pr-title`) and is reusable by product repos (check
+# `pr-title / pr-title`). repo-setup makes it a required check in the loom-main ruleset when the
+# repo has .github/workflows/pr-title.yml. A product repo's caller:
+#
+#   name: pr-title
+#   on:
+#     pull_request:
+#       types: [opened, edited, synchronize, reopened]
+#   jobs:
+#     pr-title:
+#       uses: tunnel49/loom/.github/workflows/pr-title.yml@main
+#
+# Reads only the event payload: no token, no checkout, so it is safe on any PR. Not
+# pull_request_target (guardrails).
+name: pr-title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  workflow_call:
+
+permissions: {}
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check title and trailers
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          fail=0
+          err() { echo "::error::$1"; echo "- $1" >> "$GITHUB_STEP_SUMMARY"; fail=1; }
+          types='feat|fix|docs|chore|refactor|test|ci|build|perf|revert'
+          re="^($types)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$"
+          if ! [[ "$TITLE" =~ $re ]]; then
+            err "Title must be 'type(scope): outcome', type one of ${types//|/, }; scope is optional, lower-case kebab; no trailing period. Got: $TITLE"
+          fi
+          if [ "${#TITLE}" -gt 72 ]; then
+            err "Title is ${#TITLE} characters; keep it to 72 (the merge adds ' (#PR)')."
+          fi
+          if [[ "$TITLE" =~ \#[0-9] ]]; then
+            err "No issue or PR numbers in the title: the merge adds (#PR); put issues in 'Closes #N' / 'Refs #N' lines."
+          fi
+
+          body=$(printf '%s\n' "$BODY" | tr -d '\r')
+          good=$(printf '%s\n' "$body" | grep -cE '^(Closes|Refs) #[0-9]+$' || true)
+          bad=$(printf '%s\n' "$body" | grep -iE '^(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?)\b' \
+                | grep -vE '^(Closes|Refs) #[0-9]+$' || true)
+          if [ -n "$bad" ]; then
+            err "Issue trailers are 'Closes #N' or 'Refs #N', one per line. Fix: $(echo "$bad" | head -3 | tr '\n' ' ')"
+          fi
+          type="${TITLE%%[(:!]*}"
+          case "$type" in
+            chore|docs) ;;
+            *) [ "$good" -gt 0 ] || err "A $type PR needs at least one 'Closes #N' or 'Refs #N' line in its description." ;;
+          esac
+
+          [ "$fail" = 0 ] && echo "OK: $TITLE" >> "$GITHUB_STEP_SUMMARY"
+          exit "$fail"

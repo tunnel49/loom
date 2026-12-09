@@ -132,8 +132,9 @@ create_label "loom:working"  "fbca04" "An agent is working on it"
 create_label "loom:stuck"    "d93f0b" "Agent stuck; needs the operator"
 
 echo "==> Ruleset loom-main on the default branch"
-# Product repos: PR with 1 approval (stale approvals dismissed on push) and a green ci from
-# GitHub Actions. Control repo: PR required, no check (loom has no ci).
+# Every repo: PR required, squash merges only, linear history (ADR 0011), and the pr-title check
+# once the repo has its pr-title caller. Product repos add 1 approval (stale approvals dismissed
+# on push) and a green ci from GitHub Actions. Control repo: no approval, no ci (loom has none).
 # Bypass, PR merges only (never direct pushes): operators, i.e. the repository roles Maintain
 # and Admin (ADR 0007), so they can land their own PRs. Role ids: 2 = Maintain, 5 = Admin.
 # GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
@@ -161,6 +162,24 @@ else
   checks='[]'
 fi
 
+# pr-title (ADR 0011): loom runs it directly (check `pr-title`); a product repo through its caller
+# (`pr-title / pr-title`). Required only once the workflow is on the default branch, so setting
+# up a repo without it doesn't block every merge.
+if gh api "repos/$REPO/contents/.github/workflows/pr-title.yml" >/dev/null 2>&1; then
+  if [ "$MODE" = product ]; then title_check="pr-title / pr-title"; else title_check=pr-title; fi
+  checks=$(jq -n --argjson checks "$checks" --argjson app "$ACTIONS_APP_ID" --arg c "$title_check" '
+    { context: $c, integration_id: $app } as $new
+    | if any($checks[]; .type == "required_status_checks")
+      then $checks | map(if .type == "required_status_checks"
+                         then .parameters.required_status_checks += [$new] else . end)
+      else $checks + [{ type: "required_status_checks", parameters: {
+             strict_required_status_checks_policy: false, do_not_enforce_on_create: false,
+             required_status_checks: [$new] } }]
+      end')
+else
+  echo "::warning::$REPO has no .github/workflows/pr-title.yml: the PR title check is not required yet. Add the caller (see loom's pr-title.yml) and run Set up a repo again."
+fi
+
 ruleset=$(jq -n \
   --argjson approvals "$approvals" --argjson checks "$checks" '{
   name: "loom-main",
@@ -174,8 +193,10 @@ ruleset=$(jq -n \
   rules: ([
     { type: "deletion" },
     { type: "non_fast_forward" },
+    { type: "required_linear_history" },
     { type: "pull_request",
       parameters: {
+        allowed_merge_methods: ["squash"],
         required_approving_review_count: $approvals,
         dismiss_stale_reviews_on_push: true,
         require_code_owner_review: false,
