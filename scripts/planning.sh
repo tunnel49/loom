@@ -172,8 +172,10 @@ while IFS= read -r repo; do
     batch=$(api "repos/$ORG/$repo/issues?state=open&per_page=100&page=$pg")
     [ "$(jq length <<<"$batch")" -gt 0 ] || break
     # The issues endpoint also lists pull requests; only issues go on the project here.
-    missing=$(jq -c --argjson b "$batch" --argjson have "$on_project" \
-      '. + [$b[] | select(.pull_request | not) | select(.node_id as $n | $have | index($n) | not) | {node_id, ref: "\(.repository_url | split("/") | last)#\(.number)"}]' <<<"$missing")
+    # Pass the page on stdin, not as an argument: 100 issues with their bodies are too long for
+    # an argument list ("Argument list too long").
+    missing=$(jq -c --argjson have "$on_project" --argjson acc "$missing" \
+      '$acc + [.[] | select(.pull_request | not) | select(.node_id as $n | $have | index($n) | not) | {node_id, ref: "\(.repository_url | split("/") | last)#\(.number)"}]' <<<"$batch")
     pg=$((pg + 1))
   done
 done < <(jq -r '.project.repositories[]' "$CONFIG")
