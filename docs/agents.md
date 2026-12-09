@@ -1,0 +1,74 @@
+# Agent reference
+
+One section per agent. The header comment of each workflow file has the full detail, including
+which `claude-code-action@v1` inputs were checked and why. Caller workflows are in
+[usage.md](usage.md#caller-workflows); the overall design and diagrams are in
+[design.md](design.md).
+
+All agents: never run on forks or `pull_request_target`, one job per ticket (`concurrency:`),
+`timeout-minutes` on every job, and Claude's output kept out of the public logs (only its final
+error is printed).
+
+## shuttle: implement
+
+[`.github/workflows/shuttle.yml`](../.github/workflows/shuttle.yml)
+
+| | |
+|---|---|
+| Does | Implements an issue on `shuttle/<issue>-<slug>`, runs the tests, opens a PR with `Closes #<issue>` |
+| Trigger | `issues: labeled` with `weft:queued` |
+| Operator check | `github.actor == vars.LOOM_OPERATOR` (who added the label) |
+| Caller permissions | `contents`, `issues`, `pull-requests`: write; `id-token: write` |
+| Secrets | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` (one of them, ADR 0003) |
+| Inputs | none |
+| Limits | 60 min, `--max-turns 60` |
+| Labels | `weft:queued` → `weft:weaving` |
+| Fails to | `weft:snagged` with a comment, when no PR is open at the end (Claude failed, or stopped to ask questions) |
+
+## darner: fix CI
+
+[`.github/workflows/darner.yml`](../.github/workflows/darner.yml)
+
+| | |
+|---|---|
+| Does | Reads reed's failed logs, pushes a fix to the shuttle PR's branch |
+| Trigger | `workflow_run` of `reed`, conclusion `failure`, on a `pull_request` from a `shuttle/*` branch |
+| Operator check | **Exception:** the actor is claude[bot]. Instead requires the issue to be `weft:weaving` (only shuttle sets it, after the operator's label), the reed run started by the operator or claude[bot], and the failed commit still the branch tip. Uses `allowed_bots: claude[bot]` |
+| Caller permissions | `contents`, `issues`, `pull-requests`: write; `actions: read`; `id-token: write` |
+| Secrets | as shuttle |
+| Inputs | `max_attempts` (default 3) |
+| Limits | 45 min, `--max-turns 40`; may not touch `.github/workflows` or weaken tests |
+| Labels | `weft:weaving` → `weft:snagged` on give-up |
+| Fails to | `weft:snagged` when attempts are used up or a run pushes nothing (comment on PR and issue) |
+
+## needle: chat
+
+[`.github/workflows/needle.yml`](../.github/workflows/needle.yml)
+
+| | |
+|---|---|
+| Does | Answers `@claude` in a tracking comment; on request commits to the PR branch, or to a new `needle/issue-<n>-*` branch with a "create PR" link |
+| Trigger | `issue_comment`, `pull_request_review_comment` (created), `pull_request_review` (submitted) containing `@claude` |
+| Operator check | `github.actor == vars.LOOM_OPERATOR`; no `allowed_bots`, so claude[bot] can't trigger it; only comments by the operator and Loom's bots reach Claude's context |
+| Caller permissions | `contents`, `issues`, `pull-requests`: write; `actions: read`; `id-token: write` |
+| Secrets | as shuttle |
+| Inputs | none |
+| Limits | 45 min, `--max-turns 40`. On shuttle PRs (bot-authored) Claude can edit and push but not run tests or package managers; reed tests the push. Never opens PRs |
+| Labels | none |
+| Fails to | the tracking comment shows the error; no label change |
+
+## batten: land and tidy
+
+[`.github/workflows/batten.yml`](../.github/workflows/batten.yml) · ADR 0005
+
+| | |
+|---|---|
+| Does | Merges a `shuttle/*` PR when the operator's latest review approves the head commit and reed passed on it; then closes the issue, clears `weft:*`, deletes the branch. `tidy` job clears labels after a manual merge |
+| Trigger | `pull_request_review` (submitted), `workflow_run` of `reed` (completed), `pull_request` (closed) |
+| Operator check | Review: reviewer and actor are the operator. **Exception** on `workflow_run`: actor is claude[bot], so authority comes from the operator's approval of the exact head commit. Manual merge: actor is the operator |
+| Caller permissions | `contents`, `pull-requests`, `issues`: write; `checks: read` |
+| Secrets | none (runs no model) |
+| Inputs | `merge_method` (default `squash`), `reed_check` (default `reed`) |
+| Limits | 10 min. Merge is by github-actions[bot]: no `push` workflows run for it and `Closes #` doesn't fire (batten closes the issue itself). Skips drafts and non-`shuttle/*` branches |
+| Labels | removes `weft:queued`, `weft:weaving`, `weft:snagged` |
+| Fails to | nothing: every unmet condition is a skip, with the reason in the run summary |

@@ -10,7 +10,9 @@ comment and send fork PRs — text that could reach an agent holding secrets (pr
 Factory repos are public, locked down:
 - Repo settings: pull requests → **Collaborators only**; issues → **Collaborators only**.
 - Org: fork PR workflows require approval for all outside collaborators.
-- Every agent workflow checks `github.actor == vars.LOOM_OPERATOR`.
+- Every agent workflow checks `github.actor == vars.LOOM_OPERATOR`, except where the actor
+  is claude[bot] on `workflow_run`: darner requires the operator-started `weft:weaving` label,
+  batten the operator's approval of the head commit (updated 2026-12-09, see `docs/agents.md`).
 - No `pull_request_target`; no agent runs on fork PRs.
 
 ## Consequences
