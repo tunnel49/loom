@@ -6,7 +6,7 @@ inside, see [design.md](design.md); for each agent's details, [agents.md](agents
 ## Set up a product repo
 
 Once per org: the manual steps in [setup.md](setup.md) (org secret `CLAUDE_CODE_OAUTH_TOKEN`,
-org variable `LOOM_OPERATOR`, the Claude GitHub App, Actions settings, the `tunnel49-loom-warp` App).
+the Claude GitHub App, Actions settings, the `tunnel49-loom-warp` App).
 
 Once per repo, from a phone or a browser:
 
