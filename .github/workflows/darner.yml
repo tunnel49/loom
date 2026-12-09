@@ -137,6 +137,11 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_branch }}
           fetch-depth: 0
+          # With `allowed_bots` set, the action leaves .git/config alone and git gets the App
+          # token from a credential helper. checkout's persisted GITHUB_TOKEN header would win
+          # over that helper, so the fix would be pushed as github-actions[bot] and reed would
+          # not run on it (seen in e2e: run stuck in action_required).
+          persist-credentials: false
 
       - name: Record attempt and fetch reed's failed logs
         if: steps.gate.outputs.proceed == 'true'
