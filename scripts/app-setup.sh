@@ -60,6 +60,12 @@ if [ "$PHASE" != convert ] && [ "$PHASE" != cleanup ]; then
   # shellcheck source=/dev/null
   . "$STATE/app.env"
 fi
+# Stops a run that failed after the code was converted but before the key was stored: the App
+# exists, its key is gone with this run and the code can't be used again, so say how to start over.
+lost() {
+  echo "::error::$1 The App $SLUG was created, but its key was not stored and the code can't be used again. Start over: delete $SLUG at $SETTINGS/advanced, create it again from the bootstrap page, then run app-setup with the new code."
+  exit 1
+}
 
 case "$PHASE" in
 # ---------------------------------------------------------------------------- convert
@@ -131,8 +137,7 @@ prepare)  # app-setup itself: its sign-in needs Device Flow on, and its token ne
     [ -n "$flow_on" ] && [ -n "$inst" ] && exit 0
     sleep 10
   done
-  echo "::error::Still waiting after 15 minutes (device flow: ${flow_on:-off}, installed: ${inst:-no}; last install check: ${LAST_INSTALL_CHECK:-none}). Run app-setup again with a new code, or finish by hand: docs/setup.md."
-  exit 1
+  lost "Still waiting after 15 minutes (device flow: ${flow_on:-off}, installed: ${inst:-no}; last install check: ${LAST_INSTALL_CHECK:-none})."
   ;;
 
 # ----------------------------------------------------------------------------- signin
@@ -140,7 +145,7 @@ signin)
   curl -sS -X POST -H "Accept: application/json" https://github.com/login/device/code \
     -d client_id="$SIGNIN_CLIENT" > "$STATE/device.json"
   jq -e .device_code "$STATE/device.json" >/dev/null ||
-    { echo "::error::Could not start the device sign-in: $(jq -r '.error // "unknown"' "$STATE/device.json")"; exit 1; }
+    lost "Could not start the device sign-in: $(jq -r '.error // "unknown"' "$STATE/device.json")."
   DEVICE_CODE=$(jq -r .device_code "$STATE/device.json")
   echo "::add-mask::$DEVICE_CODE"
   USER_CODE=$(jq -r .user_code "$STATE/device.json")
@@ -154,7 +159,7 @@ signin)
   echo "::notice title=Sign in::Open https://github.com/login/device and enter $USER_CODE"
   while :; do
     sleep "$interval"
-    [ "$SECONDS" -lt "$expires" ] || { echo "::error::The device code expired; run app-setup again."; exit 1; }
+    [ "$SECONDS" -lt "$expires" ] || lost "Nobody signed in within 15 minutes."
     curl -sS -X POST -H "Accept: application/json" https://github.com/login/oauth/access_token \
       -d client_id="$SIGNIN_CLIENT" -d device_code="$DEVICE_CODE" \
       -d grant_type=urn:ietf:params:oauth:grant-type:device_code > "$STATE/token.json"
@@ -163,13 +168,13 @@ signin)
     case "$(jq -r .error "$STATE/token.json")" in
       authorization_pending) ;;
       slow_down) interval=$((interval + 5)) ;;
-      *) echo "::error::Sign-in failed: $(jq -r '.error_description // .error' "$STATE/token.json")"; exit 1 ;;
+      *) lost "Sign-in failed: $(jq -r '.error_description // .error' "$STATE/token.json")." ;;
     esac
   done
   rm -f "$STATE/token.json"
   who=$(GH_TOKEN="$tok" gh api user --jq .login)
   # The device code is in a public log: anyone could enter it. Only the actor's own sign-in counts.
-  [ "$who" = "$ACTOR" ] || { echo "::error::Signed in as '$who', but the run was started by '$ACTOR'. Nothing was stored."; exit 1; }
+  [ "$who" = "$ACTOR" ] || lost "Signed in as '$who', but the run was started by '$ACTOR'."
   printf '%s' "$tok" > "$STATE/user.token"
   echo "    ✓ signed in as $who"
   ;;

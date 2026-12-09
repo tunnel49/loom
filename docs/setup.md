@@ -93,6 +93,12 @@ The manifests in `apps/` define every flow App. To create one (phone browser):
    from the link shown; the run finishes once it sees the installation.
 4. Run the flow.
 
+If an app-setup run fails before it stores the key (for example nobody signed in within the 15
+minutes the sign-in code lasts), the App exists but has no key, and the one-time code can't be
+used again. The run's error says so. Start over: delete the App (its page → **Advanced** →
+**Delete GitHub App**), tap **Create** on the bootstrap page again and run app-setup with the
+new code. Until then, a flow that needs the App says it isn't set up.
+
 app-drift (Actions → "Check · Apps match manifests", weekly) compares each App with its manifest and opens an issue
 when they differ. To change an App's permissions: change `apps/<flow>.json` in a PR, then the
 App's settings → Permissions & events → Save, then accept on Org → Settings → GitHub Apps.
