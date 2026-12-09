@@ -57,7 +57,8 @@ Option C. **An operator is anyone with the Admin or Maintain role on the repo.**
      the operator who asked, plus Loom's bots (with one operator this is the same list as today).
    - **darner** (actor is claude[bot]): `if:` unchanged apart from dropping the variable. Its
      gate step checks the reed run's starter is claude[bot] or passes the guard, and that the
-     issue is `weft:weaving`. Because triage can add labels by hand, the gate also checks the
+     issue is `weft:weaving`, and the PR was opened by claude[bot] (login and type `Bot`).
+     Because triage can add labels by hand, the gate also checks the
      issue's events: the latest `labeled weft:weaving` must be by `github-actions[bot]` (shuttle,
      which only sets it after an operator's `weft:queued`) or by an operator (restarting darner
      by hand, docs/usage.md).
