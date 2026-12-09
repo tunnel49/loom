@@ -9,6 +9,8 @@
 #   Plan  — no approval. Runs scripts/<script> --plan with a read-only token from the
 #           tunnel49-loom-readonly App (environment `readonly`, no reviewer) and writes exactly what would
 #           change to the run page. With no changes it says so, and Apply is skipped.
+#           If a read is refused, the plan says it is incomplete, where it stopped and what GitHub
+#           said, lists what it found before that, and Apply is offered without the check below.
 #   Apply — environment <flow>, so it waits for the owner's Approve while the plan is on screen.
 #           Mints a one-hour installation token for the flow's App and runs scripts/<script>
 #           with EXPECT_PLAN_SHA: the script plans again and stops if anything changed since.
@@ -91,10 +93,16 @@ jobs:
             exit 0
           fi
           mapfile -t argv < <(jq -r '.[]' <<<"$ARGS")
-          PLAN_FILE="$RUNNER_TEMP/plan.md" "scripts/$SCRIPT" --plan "${argv[@]}" | tee "$RUNNER_TEMP/plan.log"
+          # A plan never fails this job (scripts/lib/plan.sh): a refused read makes it incomplete,
+          # and the operator still decides. Only a script that couldn't start at all fails here.
+          PLAN_FILE="$RUNNER_TEMP/plan.md" "scripts/$SCRIPT" --plan "${argv[@]}" 2>&1 | tee "$RUNNER_TEMP/plan.log"
           sha=$(sed -n 's/^PLAN_SHA=//p' "$RUNNER_TEMP/plan.log" | tail -n1)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          if grep -q '^No changes' "$RUNNER_TEMP/plan.md"; then
+          if grep -q '^PLAN_INCOMPLETE=1' "$RUNNER_TEMP/plan.log"; then
+            echo "changes=unknown" >> "$GITHUB_OUTPUT"
+            next="Because the plan is incomplete, **Apply** can't check it against this plan. If you still want to run $FLOW, open **Review deployments** at the top of this page and approve **$FLOW**; Apply's log lists each change it makes."
+            echo "::warning title=Plan incomplete::$(head -n1 "$RUNNER_TEMP/plan.md" | tr -d '*') See the run summary."
+          elif grep -q '^No changes' "$RUNNER_TEMP/plan.md"; then
             echo "changes=false" >> "$GITHUB_OUTPUT"
             next="Nothing to approve: **Apply** is skipped."
           else

@@ -16,16 +16,7 @@
 # Requires: gh (GH_TOKEN or a gh login), jq.
 set -euo pipefail
 
-# gh api that shows GitHub's error body (e.g. a 422's "errors" list) instead of only the status.
-api() {
-  local out
-  if ! out=$(gh api "$@" 2>&1); then
-    echo "$out" >&2
-    echo "    failed: gh api $*" >&2
-    return 1
-  fi
-  printf '%s' "$out"
-}
+# api() is in lib/plan.sh: it shows GitHub's error body and keeps it for the plan.
 
 usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
@@ -51,7 +42,7 @@ if [ "$MODE" = org ]; then
   [ "$PLAN_MODE" = apply ] || { echo "--plan is not supported with --org" >&2; exit 2; }
   ORG="$TARGET"
 
-  echo "==> Actions: default GITHUB_TOKEN = read; Actions may NOT create or approve PRs"
+  section "Actions: default GITHUB_TOKEN = read; Actions may NOT create or approve PRs"
   # Loom never creates or approves PRs with GITHUB_TOKEN (implement opens them with the Claude App
   # token; merge only merges). Allowing it would let any workflow approve a PR and meet the
   # ruleset's review requirement.
@@ -59,11 +50,11 @@ if [ "$MODE" = org ]; then
     -f default_workflow_permissions=read \
     -F can_approve_pull_request_reviews=false >/dev/null
 
-  echo "==> Actions: fork PR workflows need approval for all outside contributors"
+  section "Actions: fork PR workflows need approval for all outside contributors"
   gh api -X PUT "orgs/$ORG/actions/permissions/fork-pr-contributor-approval" \
     -f approval_policy=all_external_contributors >/dev/null
 
-  echo "==> Actions: allowed actions = GitHub-owned, anthropics/*, tunnel49/*, oven-sh/setup-bun"
+  section "Actions: allowed actions = GitHub-owned, anthropics/*, tunnel49/*, oven-sh/setup-bun"
   # claude-code-action is a composite action that calls oven-sh/setup-bun; nested actions are
   # checked against this list too.
   gh api -X PUT "orgs/$ORG/actions/permissions" \
@@ -76,13 +67,13 @@ if [ "$MODE" = org ]; then
 }
 JSON
 
-  echo "==> Members: base permission = read; members can't create repos"
+  section "Members: base permission = read; members can't create repos"
   gh api -X PATCH "orgs/$ORG" \
     -f default_repository_permission=read \
     -F members_can_create_repositories=false >/dev/null
 
-  echo "==> Check by hand (no API): see docs/setup.md, 'Manual org steps'"
-  echo "==> Done: org $ORG is set up."
+  section "Check by hand (no API): see docs/setup.md, 'Manual org steps'"
+  section "Done: org $ORG is set up."
   exit 0
 fi
 
@@ -162,7 +153,7 @@ setup_repo() {
     if gh api "repos/$REPO" >/dev/null 2>&1; then
       echo "::error::$REPO already exists; use Set up a repo" >&2; exit 1
     fi
-    echo "==> Create $REPO"
+    section "Create $REPO"
     change "create \`$REPO\` from \`${REPO%%/*}/loom-template\` (public), then set it up as below" create_repo
     mode=product
   fi
@@ -172,12 +163,12 @@ setup_repo() {
     CURRENT_REPO=$(api "repos/$REPO")
   fi
 
-  echo "==> Repo settings: PRs from collaborators only, delete branch on merge, no wiki"
+  section "Repo settings: PRs from collaborators only, delete branch on merge, no wiki"
   # Issues can't be limited to collaborators (no such setting as of 2026-12); agents only act on
   # the operator's labels and comments, see ADR 0002 and docs/setup.md.
   want_settings "repo settings" '{"delete_branch_on_merge": true, "has_wiki": false, "pull_request_creation_policy": "collaborators_only"}'
 
-  echo "==> Merge options: all methods on; default commit = PR title, blank message (ADR 0011)"
+  section "Merge options: all methods on; default commit = PR title, blank message (ADR 0011)"
   # Only the loom-main ruleset limits main to squash. Other branches (merges inside a flow) may use
   # any method, and get the same PR-title commit.
   want_settings "merge options" '{"allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true,
@@ -185,11 +176,11 @@ setup_repo() {
     "merge_commit_title": "PR_TITLE", "merge_commit_message": "BLANK"}'
 
   if [ "${REPO#*/}" = loom-template ]; then
-    echo "==> Template repository: on"
+    section "Template repository: on"
     want_settings "template repository" '{"is_template": true}'
   fi
 
-  echo "==> Topic loom: marks a Loom repo, so planning and other setup can find it"
+  section "Topic loom: marks a Loom repo, so planning and other setup can find it"
   # A topic, not an org custom property: works on the Free plan, needs no extra App permission
   # (Administration covers topics) and is searchable without one: org:<org> topic:loom.
   local topics
@@ -201,7 +192,7 @@ setup_repo() {
       api -X PUT "repos/$REPO/topics" --input - <<<"$(jq -c '{names: (. + ["loom"] | unique)}' <<<"$topics")" >/dev/null
   fi
 
-  echo "==> Labels"
+  section "Labels"
   local labels='[]'
   [ "$CURRENT_REPO" = '{}' ] || labels=$(api "repos/$REPO/labels?per_page=100")
   label_has() { jq -e --arg n "$1" 'any(.[]; .name == $n)' <<<"$labels" >/dev/null; }
@@ -250,7 +241,7 @@ create_repo() {
 link_project() {
   local title project
   title=$(jq -r .project.title "$(dirname "$0")/../config/planning.json")
-  echo "==> Project link: $title"
+  section "Project link: $title"
   if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ]; then
     change "link \`$REPO\` to the project $title" link_repo_to_project "$title"
     return
@@ -288,7 +279,7 @@ link_repo_to_project() {
 
 rulesets() {
   local mode="$1"
-  echo "==> Ruleset loom-main on the default branch"
+  section "Ruleset loom-main on the default branch"
   # Every repo: PR required, squash merges only, linear history (ADR 0011), and the pr-title check
   # once the repo has its pr-title caller. Product repos add 1 approval (stale approvals dismissed
   # on push) and a green ci from GitHub Actions. Control repo: no approval, no ci (loom has none).
@@ -365,7 +356,7 @@ rulesets() {
 
   apply_ruleset loom-main <<<"$ruleset"
 
-  echo "==> Ruleset backup on backup/*: read-only, can't be deleted, no bypass"
+  section "Ruleset backup on backup/*: read-only, can't be deleted, no bypass"
   # Backups of an old main (e.g. backup/main-2026-12-09, kept when main's history was rebuilt)
   # stay exactly as they were. To remove one, delete this ruleset's target first, on purpose.
   apply_ruleset backup <<'JSON'
@@ -384,4 +375,4 @@ JSON
 }
 
 plan_run setup_repo
-[ "$PLAN_MODE" = plan ] || echo "==> Done: $REPO is set up."
+[ "$PLAN_MODE" = plan ] || section "Done: $REPO is set up."

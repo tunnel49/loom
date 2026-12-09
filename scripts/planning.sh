@@ -26,15 +26,7 @@ CONFIG="${PLANNING_CONFIG:-$(dirname "$0")/../config/planning.json}"
 # The REST project views endpoint is only in this API version (docs, 2026-12).
 VIEWS_API_VERSION=2026-03-10
 
-api() {
-  local out
-  if ! out=$(gh api "$@" 2>&1); then
-    echo "$out" >&2
-    echo "    failed: gh api $*" >&2
-    return 1
-  fi
-  printf '%s' "$out"
-}
+# api() is in lib/plan.sh: it shows GitHub's error body and keeps it for the plan.
 gql() { api graphql "$@"; }
 
 DRIFT=0
@@ -53,7 +45,7 @@ cfg() { jq -c "$@" "$CONFIG"; }
 setup_planning() {
 MANUAL=()
 # ------------------------------------------------------------------------ issue types
-echo "==> Issue types"
+section "Issue types"
 existing=$(api "orgs/$ORG/issue-types")
 while IFS= read -r t; do
   name=$(jq -r .name <<<"$t")
@@ -88,7 +80,7 @@ done < <(jq -r --argjson declared "$(cfg '[.issue_types[].name | ascii_downcase]
 
 # --------------------------------------------------------------------------- project
 TITLE=$(jq -r .project.title "$CONFIG")
-echo "==> Project '$TITLE'"
+section "Project '$TITLE'"
 
 find_project() {
   gql -f query='query($org: String!, $q: String!) {
@@ -137,9 +129,9 @@ REPOS=$( {
   jq -r '.project.repositories // [] | .[]' "$CONFIG"
   [ -z "$topic" ] || api "search/repositories?q=org:$ORG+topic:$topic&per_page=100" --jq '.items[].name'
 } | sort -u)
-echo "==> Repositories (topic ${topic:-none}): $(echo $REPOS)"
+section "Repositories (topic ${topic:-none}): $(echo $REPOS)"
 
-echo "==> Linked repositories (linked by Setup · Repo settings, which has the repo rights)"
+section "Linked repositories (linked by Setup · Repo settings, which has the repo rights)"
 while IFS= read -r repo; do
   if jq -e --arg r "$repo" '.repositories.nodes | any(.name == $r)' <<<"$state" >/dev/null; then
     echo "    $repo: linked"
@@ -148,7 +140,7 @@ while IFS= read -r repo; do
   fi
 done <<<"$REPOS"
 
-echo "==> Items: open issues of the configured repositories"
+section "Items: open issues of the configured repositories"
 # Issues already on the project, so only missing ones are listed and added.
 on_project='[]'
 if [ -n "$PID" ]; then
@@ -192,7 +184,7 @@ fi
 # Fields such as Type can appear only once items are on the project, so read them again.
 [ "$PLAN_MODE" = plan ] || state=$(load_state)
 
-echo "==> Views"
+section "Views"
 # Field ids for the REST views endpoint. The issue type field may be called "Type" or "Issue type".
 # For messages: the fields the project has, with their types, so a missing one can be diagnosed.
 # GraphQL doesn't list the issue Type field (checked 2026-12-09: Title, Assignees, Status, …, no
@@ -304,7 +296,7 @@ while IFS=$'\t' read -r vid extra; do
 done < <(jq -r --argjson declared "$(cfg '[.project.views[].name]')" \
   '.views.nodes[] | select(.name as $n | $declared | index($n) | not) | [.id, .name] | @tsv' <<<"$state")
 
-echo "==> Built-in workflows (compare only; the API can't switch them)"
+section "Built-in workflows (compare only; the API can't switch them)"
 # Asked for on their own: GitHub only shows a project's workflows to a token that can write the
 # project, so the read-only plan token gets FORBIDDEN here. Then the plan says so, in GitHub's
 # words, instead of failing.
@@ -338,7 +330,7 @@ if [ "$PLAN_MODE" = apply ] && [ "${#MANUAL[@]}" -gt 0 ]; then
     printf -- '- %s\n' "${MANUAL[@]}"
   fi >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi
-echo "==> Done: $DRIFT drift warning(s), ${#MANUAL[@]} step(s) by hand. Project: https://github.com/orgs/$ORG/projects/$NUMBER"
+section "Done: $DRIFT drift warning(s), ${#MANUAL[@]} step(s) by hand. Project: https://github.com/orgs/$ORG/projects/$NUMBER"
 }
 
 plan_run setup_planning
