@@ -49,6 +49,7 @@ flowchart LR
         agents["shuttle, darner, needle<br/>(Claude agents)"]
         batten["batten<br/>(no model)"]
         warp["warp<br/>(workflow + scripts/warp.sh)"]
+        planning["planning<br/>(workflow + scripts/planning.sh)"]
     end
 
     subgraph ext["services"]
@@ -59,6 +60,8 @@ flowchart LR
     op -- "issues, labels,<br/>comments, reviews" --> gh
     op -. "once per org / repo" .-> warp
     warp -. "labels, settings,<br/>ruleset" .-> gh
+    op -. "when planning config changes" .-> planning
+    planning -. "issue types,<br/>Loom Project" .-> gh
     callers -- "uses: @main" --> agents
     callers -- "uses: @main" --> batten
     agents -- "claude-code-action" --> claude
@@ -79,6 +82,7 @@ the workflow from Loom. The next two diagrams show which event starts which agen
 | batten | reusable workflow | no | operator approval, reed passing, or a manual merge |
 | reed | product repo's own CI | no | `pull_request`, `push` to the default branch |
 | warp | `workflow_dispatch` workflow running `scripts/warp.sh` | no | the operator, once per org and per repo ([setup.md](setup.md)) |
+| planning | `workflow_dispatch` workflow running `scripts/planning.sh` | no | the operator, after changing `config/planning.json` (ADR 0008) |
 
 ## The main flow
 

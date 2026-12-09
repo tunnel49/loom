@@ -1,0 +1,26 @@
+{
+  "_comment": "Planning as code: org issue types and the Loom GitHub Project. Applied by the planning workflow (scripts/planning.sh, ADR 0008). The model is in issue #32.",
+  "issue_types": [
+    { "name": "Theme",    "color": "purple", "enabled": true,  "description": "A grouping of issues by reference: a current focus or a long-lived area" },
+    { "name": "Proposal", "color": "yellow", "enabled": true,  "description": "A design discussion (RFC); produces stories and an ADR when accepted" },
+    { "name": "Story",    "color": "green",  "enabled": true,  "description": "A need plus acceptance criteria; may span repos" },
+    { "name": "Bug",      "color": "red",    "enabled": true,  "description": "Something is wrong; same role as a story" },
+    { "name": "Change",   "color": "blue",   "enabled": true,  "description": "One OpenSpec change in its target repo; a sub-issue of its story" },
+    { "name": "Task",     "enabled": false },
+    { "name": "Feature",  "enabled": false }
+  ],
+  "project": {
+    "title": "Loom",
+    "short_description": "Planning across loom and the product repos",
+    "repositories": ["loom"],
+    "views": [
+      { "name": "By type", "layout": "table", "filter": "is:open", "group_by": "Type" },
+      { "name": "Board",   "layout": "board", "filter": "",        "vertical_group_by": "Status" }
+    ],
+    "workflows": {
+      "Item closed": true,
+      "Pull request merged": true,
+      "Auto-add to project": false
+    }
+  }
+}
