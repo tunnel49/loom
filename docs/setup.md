@@ -7,11 +7,11 @@ Loom is cloud-only: nothing here needs a local checkout. Repo settings are appli
 **warp** workflow in this repo (Actions → warp → Run workflow, then Approve the run), which runs
 `scripts/warp.sh` and is safe to re-run:
 
-| Action | What it does |
+| Task | What it does |
 |---|---|
-| `control` | `tunnel49/loom` itself |
-| `new` + repo name | Creates a public product repo from `tunnel49/draft`, then warps it |
-| `repo` + repo name | Warps an existing product repo (also `draft` itself) |
+| Set up loom (this repo) | `tunnel49/loom` itself |
+| Create a new repo from draft + repo name | Creates a public product repo from `tunnel49/draft`, then warps it |
+| Set up an existing repo + repo name | Warps an existing product repo (also `draft` itself) |
 
 Only the operator (`vars.LOOM_OPERATOR`) can run it. Org settings change rarely and are clicked
 by hand ([Org settings, by hand](#org-settings-by-hand)). Everything on this page works from a
@@ -51,9 +51,10 @@ Setting up a flow, here for warp (once; works in a phone browser):
      **Add secret**. Then delete the downloaded file.
    - **Environment variables** → **Add Variable**: name `APP_CLIENT_ID`, value = the Client ID →
      **Add variable**.
-5. **Run**: Actions → warp → **Run workflow**. In the form: "What to warp" = `control` with the
-   repo box empty (warps loom), or `repo` / `new` with just the repo name, e.g. `loom-e2e`
-   (no `tunnel49/`) → **Run workflow**.
+5. **Run**: Actions → warp → **Run workflow**. Pick a **Task**: "Set up loom (this repo)"
+   (leave Repo name empty), "Set up an existing repo" or "Create a new repo from draft" (type the
+   repo name, e.g. `loom-e2e`) → **Run workflow**. The run is named after the task, e.g.
+   "warp: Set up an existing repo (loom-e2e)".
    Open the run: it waits at "Waiting for review" → **Review deployments** → tick `warp` →
    **Approve and deploy**.
 
@@ -87,7 +88,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Claude GitHub App installed on all repos | org | manual | any |
 | Require 2FA | org | manual | any |
 | App `tunnel49-loom-warp` + environment `warp` (ADR 0006) | org + `loom` | manual | any |
-| Public repo, from the `draft` template | repo | warp `new` | any |
+| Public repo, from the `draft` template | repo | warp "Create a new repo from draft" | any |
 | Caller workflows, `reed`, `CLAUDE.md` stub | template | `tunnel49/draft` | any |
 | PRs: collaborators only (ADR 0002) | repo | `warp` | any |
 | Issues: collaborators only (ADR 0002) | — | not available, see below | — |
@@ -100,7 +101,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 
 Nothing here has an org-level default that new repos inherit, apart from the org settings
 themselves: repo settings, labels and rulesets must be applied per repo, which is why warp runs
-for every new repo (warp `new` does both).
+for every new repo (warp "Create a new repo from draft" does both).
 
 ### Org settings, by hand
 
@@ -192,7 +193,7 @@ To check it: Repo → Settings → Rules → Rulesets → `loom-main`.
 
 ## Creating a product repo
 
-1. Actions → warp → Run workflow: action `new`, repo = the new name. This creates the public
+1. Actions → warp → Run workflow: task "Create a new repo from draft", Repo name = the new name. This creates the public
    repo from `draft` and applies settings, labels and the ruleset.
 2. Edit `CLAUDE.md` (what the product is, stack, layout) and the README through a PR, e.g. from
    a Claude Code session on the new repo.
@@ -204,7 +205,7 @@ new repo automatically.
 
 ### The `draft` template
 
-`tunnel49/draft` (public; warp `repo` on `draft` turns on Settings → General → Template repository) contains:
+`tunnel49/draft` (public; warp "Set up an existing repo" on `draft` turns on Settings → General → Template repository) contains:
 
 - Caller workflows `shuttle.yml`, `darner.yml`, `needle.yml`, `batten.yml` (ADR 0004), each
   calling `tunnel49/loom/.github/workflows/<name>.yml@main` with the `permissions:` block from

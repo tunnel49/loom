@@ -7,6 +7,7 @@
 #   - variable APP_CLIENT_ID and secret APP_PRIVATE_KEY of the flow's own App, tunnel49-loom-<flow>
 # The job mints a one-hour installation token for that App and runs scripts/<script> with it
 # in GH_TOKEN. Arguments come in as a JSON array (no shell parsing of inputs).
+# Callers must pass `secrets: inherit`, or the environment's secrets are empty here.
 name: ops
 
 on:
