@@ -4,6 +4,7 @@
 # Safe to re-run: every step finds by name and creates or updates in place. ADR 0008.
 #
 #   scripts/planning.sh tunnel49
+#   scripts/planning.sh --plan tunnel49    list what would change; change nothing (ADR 0012)
 #
 # Normally run by the planning workflow (Actions → "Setup · Issue types and project" → Run workflow, then Approve) as the
 # tunnel49-loom-planning App: org Issue types and Projects (read and write), repo Issues (read).
@@ -17,7 +18,9 @@
 # Requires: gh (GH_TOKEN or a gh login), jq.
 set -euo pipefail
 
-ORG="${1:-}"; [ -n "$ORG" ] || { sed -n '6p' "$0" | sed 's/^# *//' >&2; exit 2; }
+. "$(dirname "$0")/lib/plan.sh"
+set -- "${PLAN_ARGS[@]}"
+ORG="${1:-}"; [ -n "$ORG" ] || { sed -n '6,7p' "$0" | sed 's/^# *//' >&2; exit 2; }
 CONFIG="${PLANNING_CONFIG:-$(dirname "$0")/../config/planning.json}"
 # The REST project views endpoint is only in this API version (docs, 2026-12).
 VIEWS_API_VERSION=2026-03-10
@@ -34,19 +37,20 @@ api() {
 gql() { api graphql "$@"; }
 
 DRIFT=0
-drift() {
-  DRIFT=$((DRIFT + 1))
-  echo "::warning title=planning drift::$*"
-  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $*" >> "$GITHUB_STEP_SUMMARY"
-}
+drift() { DRIFT=$((DRIFT + 1)); plan_note "$*"; }
 
 # Differences the API can't fix (views, built-in workflows, repo links). Listed in the log as they
 # are found and reported together as one warning at the end, with what to do in the UI.
 MANUAL=()
-manual() { MANUAL+=("$*"); echo "    by hand: $*"; }
+manual() {
+  MANUAL+=("$*")
+  if [ "$PLAN_MODE" = plan ]; then plan_note "by hand: $*"; else echo "    by hand: $*"; fi
+}
 
 cfg() { jq -c "$@" "$CONFIG"; }
 
+setup_planning() {
+MANUAL=()
 # ------------------------------------------------------------------------ issue types
 echo "==> Issue types"
 existing=$(api "orgs/$ORG/issue-types")
@@ -65,12 +69,11 @@ while IFS= read -r t; do
           and ($want.color // .color) == .color' <<<"$existing" >/dev/null; then
       echo "    $name: ok"
     else
-      echo "    update $name (enabled: $enabled)"
-      api -X PUT "orgs/$ORG/issue-types/$id" --input - <<<"$body" >/dev/null
+      change "issue type \`$name\`: update (enabled: $enabled)" \
+        api -X PUT "orgs/$ORG/issue-types/$id" --input - <<<"$body" >/dev/null
     fi
   elif [ "$enabled" = true ]; then
-    echo "    create $name"
-    api -X POST "orgs/$ORG/issue-types" --input - <<<"$body" >/dev/null
+    change "issue type \`$name\`: create" api -X POST "orgs/$ORG/issue-types" --input - <<<"$body" >/dev/null
   else
     echo "    $name: absent, declared disabled (nothing to do)"
   fi
@@ -93,23 +96,24 @@ find_project() {
     jq -c --arg t "$TITLE" '[.data.organization.projectsV2.nodes[] | select(.title == $t and (.closed | not))] | .[0] // empty'
 }
 
-project=$(find_project)
-if [ -z "$project" ]; then
-  echo "    create (private)"
+create_project() {
+  local owner_id
   owner_id=$(api "orgs/$ORG" --jq .node_id)
   project=$(gql -f query='mutation($owner: ID!, $title: String!) {
       createProjectV2(input: {ownerId: $owner, title: $title}) { projectV2 { id number title } } }' \
     -f owner="$owner_id" -f title="$TITLE" | jq -c .data.createProjectV2.projectV2)
-fi
-PID=$(jq -r .id <<<"$project")
-NUMBER=$(jq -r .number <<<"$project")
+}
+project=$(find_project)
+[ -n "$project" ] || change "project \`$TITLE\`: create (private)" create_project
+# In a plan for a project that doesn't exist yet, everything below is listed as new.
+[ -n "$project" ] || project='{}'
+PID=$(jq -r '.id // empty' <<<"$project")
+NUMBER=$(jq -r '.number // "new"' <<<"$project")
 echo "    #$NUMBER: https://github.com/orgs/$ORG/projects/$NUMBER"
 
-gql -f query='mutation($id: ID!, $d: String!) {
-    updateProjectV2(input: {projectId: $id, shortDescription: $d}) { projectV2 { id } } }' \
-  -f id="$PID" -f d="$(jq -r '.project.short_description // ""' "$CONFIG")" >/dev/null
-
-load_state() { gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 {
+load_state() {
+  [ -n "$PID" ] || { echo '{"shortDescription":null,"repositories":{"nodes":[]},"fields":{"nodes":[]},"workflows":{"nodes":[]},"views":{"nodes":[]}}'; return; }
+  gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 { shortDescription
     repositories(first: 100) { nodes { name } }
     fields(first: 50) { nodes { ... on ProjectV2FieldCommon { name databaseId dataType } } }
     workflows(first: 50) { nodes { name enabled } }
@@ -119,44 +123,65 @@ load_state() { gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 
   -f id="$PID" | jq -c .data.node; }
 state=$(load_state)
 
+want_desc=$(jq -r '.project.short_description // ""' "$CONFIG")
+if [ "$(jq -r '.shortDescription // ""' <<<"$state")" != "$want_desc" ]; then
+  change "project description: \"$want_desc\"" gql -f query='mutation($id: ID!, $d: String!) {
+      updateProjectV2(input: {projectId: $id, shortDescription: $d}) { projectV2 { id } } }' \
+    -f id="$PID" -f d="$want_desc" >/dev/null
+fi
+
 echo "==> Linked repositories"
 while IFS= read -r repo; do
   if jq -e --arg r "$repo" '.repositories.nodes | any(.name == $r)' <<<"$state" >/dev/null; then
     echo "    $repo: linked"
   else
-    echo "    link $repo"
-    repo_id=$(api "repos/$ORG/$repo" --jq .node_id)
     # The planning App can't link (GitHub answers "Resource not accessible by integration"), and
-    # adding the repo's issues below doesn't depend on the link, so a refusal is a step by hand.
-    gql -f query='mutation($p: ID!, $r: ID!) {
-        linkProjectV2ToRepository(input: {projectId: $p, repositoryId: $r}) { repository { id } } }' \
-      -f p="$PID" -f r="$repo_id" >/dev/null 2>&1 ||
-      manual "link $repo: in $repo, Projects tab, Link a project, $TITLE"
+    # adding the repo's issues below doesn't depend on the link, so this is a step by hand.
+    manual "link $repo: in $repo, Projects tab, Link a project, $TITLE"
   fi
 done < <(jq -r '.project.repositories[]' "$CONFIG")
 
 echo "==> Items: open issues of the configured repositories"
-added=0
-while IFS= read -r repo; do
-  page=1
+# Issues already on the project, so only missing ones are listed and added.
+on_project='[]'
+if [ -n "$PID" ]; then
+  cursor=null
   while :; do
-    batch=$(api "repos/$ORG/$repo/issues?state=open&per_page=100&page=$page")
+    page=$(gql -f query='query($id: ID!, $after: String) { node(id: $id) { ... on ProjectV2 {
+        items(first: 100, after: $after) { pageInfo { hasNextPage endCursor }
+          nodes { content { ... on Issue { id } } } } } } }' -f id="$PID" $( [ "$cursor" = null ] || echo -f after="$cursor") | jq -c .data.node.items)
+    on_project=$(jq -c --argjson p "$page" '. + [$p.nodes[].content.id // empty]' <<<"$on_project")
+    [ "$(jq -r .pageInfo.hasNextPage <<<"$page")" = true ] || break
+    cursor=$(jq -r .pageInfo.endCursor <<<"$page")
+  done
+fi
+missing='[]'
+while IFS= read -r repo; do
+  pg=1
+  while :; do
+    batch=$(api "repos/$ORG/$repo/issues?state=open&per_page=100&page=$pg")
     [ "$(jq length <<<"$batch")" -gt 0 ] || break
     # The issues endpoint also lists pull requests; only issues go on the project here.
-    while IFS= read -r node; do
-      [ -n "$node" ] || continue
-      # Adding an item that is already in the project returns the existing item.
-      gql -f query='mutation($p: ID!, $c: ID!) {
-          addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }' \
-        -f p="$PID" -f c="$node" >/dev/null
-      added=$((added + 1))
-    done < <(jq -r '.[] | select(.pull_request | not) | .node_id' <<<"$batch")
-    page=$((page + 1))
+    missing=$(jq -c --argjson b "$batch" --argjson have "$on_project" \
+      '. + [$b[] | select(.pull_request | not) | select(.node_id as $n | $have | index($n) | not) | {node_id, ref: "\(.repository_url | split("/") | last)#\(.number)"}]' <<<"$missing")
+    pg=$((pg + 1))
   done
 done < <(jq -r '.project.repositories[]' "$CONFIG")
-echo "    $added open issues are on the project"
+add_items() {
+  local node
+  for node in $(jq -r '.[].node_id' <<<"$missing"); do
+    gql -f query='mutation($p: ID!, $c: ID!) {
+        addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }' \
+      -f p="$PID" -f c="$node" >/dev/null
+  done
+}
+if [ "$(jq length <<<"$missing")" -gt 0 ]; then
+  change "project items: add $(jq length <<<"$missing") open issue(s): $(jq -r 'map(.ref) | join(", ")' <<<"$missing")" add_items
+else
+  echo "    every open issue is on the project"
+fi
 # Fields such as Type can appear only once items are on the project, so read them again.
-state=$(load_state)
+[ "$PLAN_MODE" = plan ] || state=$(load_state)
 
 echo "==> Views"
 # Field ids for the REST views endpoint. The issue type field may be called "Type" or "Issue type".
@@ -175,7 +200,6 @@ while IFS= read -r v; do
   vgroup=$(jq -r '.vertical_group_by // ""' <<<"$v")
   actual=$(jq -c --arg n "$name" '.views.nodes[] | select(.name == $n)' <<<"$state" | head -n1)
   if [ -z "$actual" ]; then
-    echo "    create view '$name'"
     body=$(jq -nc --arg name "$name" --arg layout "$layout" --arg filter "$filter" '{name: $name, layout: $layout}
       + (if $filter != "" then {filter: $filter} else {} end)')
     for pair in "group_by:$group" "vertical_group_by:$vgroup"; do
@@ -183,13 +207,15 @@ while IFS= read -r v; do
       [ -n "$fname" ] || continue
       fid=$(field_id "$fname")
       if [ -z "$fid" ]; then
-        manual "view '$name': set $key to $fname (the field wasn't there yet when the view was made)"
+        [ "$PLAN_MODE" = plan ] && [ "$(jq length <<<"$missing")" -gt 0 ] ||
+          manual "view '$name': set $key to $fname (the field isn't on the project yet)"
         continue
       fi
       body=$(jq -c --arg k "$key" --argjson id "$fid" '. + {($k): [$id]}' <<<"$body")
     done
-    api -X POST -H "X-GitHub-Api-Version: $VIEWS_API_VERSION" \
-      "orgs/$ORG/projectsV2/$NUMBER/views" --input - <<<"$body" >/dev/null
+    change "view \`$name\`: create ($layout$([ -z "$filter" ] || echo ", filter $filter")$([ -z "$group" ] || echo ", grouped by $group")$([ -z "$vgroup" ] || echo ", columns by $vgroup"))" \
+      api -X POST -H "X-GitHub-Api-Version: $VIEWS_API_VERSION" \
+        "orgs/$ORG/projectsV2/$NUMBER/views" --input - <<<"$body" >/dev/null
     continue
   fi
   # Exists: compare only (the API can't update views).
@@ -224,7 +250,7 @@ while IFS=$'\t' read -r wname want; do
   fi
 done < <(jq -r '.project.workflows | to_entries[] | [.key, (.value | tostring)] | @tsv' "$CONFIG")
 
-if [ "${#MANUAL[@]}" -gt 0 ]; then
+if [ "$PLAN_MODE" = apply ] && [ "${#MANUAL[@]}" -gt 0 ]; then
   # One warning for everything the API can't do, with the steps; the log has the same list.
   steps=$(printf '%s; ' "${MANUAL[@]}")
   echo "::warning title=planning: ${#MANUAL[@]} step(s) to do by hand on the project::${steps%; } (https://github.com/orgs/$ORG/projects/$NUMBER)"
@@ -234,3 +260,6 @@ if [ "${#MANUAL[@]}" -gt 0 ]; then
   fi >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi
 echo "==> Done: $DRIFT drift warning(s), ${#MANUAL[@]} step(s) by hand. Project: https://github.com/orgs/$ORG/projects/$NUMBER"
+}
+
+plan_run setup_planning

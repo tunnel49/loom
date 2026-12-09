@@ -8,6 +8,10 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 - [ ] Operator: enable Pages, create `tunnel49-loom-app-setup` then `tunnel49-loom-planning` from the bootstrap page (setup.md, ADR 0009), then run planning (ADR 0008)
 
 
+## Plan before approval (ADR 0012)
+- [ ] Operator: create `tunnel49-loom-plan` from the bootstrap page + app-setup (environment `plan`, no reviewer)
+- [ ] Run repo-setup and planning once and check the plan on the run page
+
 ## Conventional squash merges (ADR 0011)
 - [ ] Run repo-setup "Set up a repo" on `loom` after this merges: main squash-only and linear history, PR-title commit defaults, `pr-title` required
 - [x] `loom-e2e`: add the `pr-title` caller (#50)

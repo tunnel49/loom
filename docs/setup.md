@@ -67,7 +67,7 @@ file downloaded: open it in a text viewer, select all, copy, paste into the secr
 
 **planning** is set up the same way, with name `tunnel49-loom-planning`, the permissions in the
 table (its organization permissions are the exception to "no organization permissions") and
-environment `planning`. Run it from Actions → "Setup · Issue types and project" → **Run workflow** → Approve. It applies
+environment `planning`. Run it from Actions → "Setup · Issue types and project" → **Run workflow**, read the plan, then Approve. It applies
 `config/planning.json`: creates or updates the issue types, creates the Loom Project if missing,
 links its repos, creates missing views and adds the repos' open issues. What the API can't
 change (existing views, the Project's built-in workflows such as auto-add) is listed as drift
