@@ -5,7 +5,7 @@
 #   new      create a product repo from tunnel49/draft, then warp it
 #   control  warp tunnel49/loom itself (ruleset without a required check)
 #
-# Runs as the loom-warp GitHub App (repo Administration, Contents, Issues), through ops.yml.
+# Runs as the tunnel49-loom-warp GitHub App (repo Administration, Contents, Issues), through ops.yml.
 # Org settings are not automated here: docs/setup.md, or `scripts/warp.sh --org` run locally.
 name: warp
 

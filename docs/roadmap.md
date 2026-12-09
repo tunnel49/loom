@@ -2,7 +2,7 @@
 
 ## Setup
 Org and repo settings, the `main` ruleset and how to create a product repo: [setup.md](setup.md).
-- [ ] Operator: manual org steps in setup.md (incl. the `loom-warp` App and `warp` environment); record the org's plan
+- [ ] Operator: manual org steps in setup.md (incl. the `tunnel49-loom-warp` App and `warp` environment); record the org's plan
 - [ ] Operator: run the warp workflow: `control`, then `repo` on `loom-e2e`
 - [ ] Verify the ruleset on `loom-e2e` (issue #6)
 

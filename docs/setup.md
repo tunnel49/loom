@@ -21,18 +21,18 @@ org owner's `gh` login, including `scripts/warp.sh --org tunnel49` for the org s
 ### Privileged flows (ADR 0006)
 
 warp is the first **privileged flow**: a `workflow_dispatch` workflow in loom that needs more
-than `GITHUB_TOKEN`. Each flow `<flow>` has its own GitHub App `loom-<flow>` with only the
+than `GITHUB_TOKEN`. Each flow `<flow>` has its own GitHub App `tunnel49-loom-<flow>` with only the
 permissions it needs, and its own environment `<flow>` that only `main` can use and where every
 run waits for the operator's Approve. The shared steps are in `.github/workflows/ops.yml`.
 
 | Flow | App | Repository permissions | Changes |
 |---|---|---|---|
-| warp | `loom-warp` | Administration, Contents, Issues: read and write | repo settings, labels, rulesets; creates repos from `draft` |
+| warp | `tunnel49-loom-warp` | Administration, Contents, Issues: read and write | repo settings, labels, rulesets; creates repos from `draft` |
 
 Setting up a flow, here for warp (once; works in a phone browser):
 
 1. **Create the App**: Org → Settings → Developer settings → GitHub Apps → New GitHub App.
-   - Name `loom-warp`, homepage `https://github.com/tunnel49/loom`.
+   - Name `tunnel49-loom-warp`, homepage `https://github.com/tunnel49/loom`.
    - Webhook: untick Active.
    - Repository permissions: as in the table (Metadata read is added automatically).
      No organization or account permissions.
@@ -74,7 +74,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Variable `LOOM_OPERATOR` | org | manual | any |
 | Claude GitHub App installed on all repos | org | manual | any |
 | Require 2FA | org | manual | any |
-| App `loom-warp` + environment `warp` (ADR 0006) | org + `loom` | manual | any |
+| App `tunnel49-loom-warp` + environment `warp` (ADR 0006) | org + `loom` | manual | any |
 | Public repo, from the `draft` template | repo | warp `new` | any |
 | Caller workflows, `reed`, `CLAUDE.md` stub | template | `tunnel49/draft` | any |
 | PRs: collaborators only (ADR 0002) | repo | `warp` | any |
@@ -114,7 +114,7 @@ The parts warp does not set. Each is a one-time step in the GitHub UI.
      "Allow GitHub Actions to create and approve pull requests".
 7. **Members**: Org → Settings → Member privileges → Base permissions: Read; Repository
    creation: untick Public and Private.
-8. **warp**: create the `loom-warp` App and `warp` environment, see
+8. **warp**: create the `tunnel49-loom-warp` App and `warp` environment, see
    [Privileged flows](#privileged-flows-adr-0006).
 
 Why **Actions may create or approve PRs is off**: Loom never needs it. shuttle opens PRs with
