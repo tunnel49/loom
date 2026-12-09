@@ -11,12 +11,12 @@ trigger, permissions and limits, see [agents.md](agents.md).
 ## Design in brief
 
 - **One control repo, many product repos.** The agents are reusable workflows in
-  `tunnel49/loom`. A product repo (made from the `tunnel49/draft` template) holds only thin
-  caller workflows plus its own CI, **reed** (ADR 0004). Fixing an agent fixes every repo.
+  `tunnel49/loom`. A product repo (made from the `tunnel49/loom-template` template) holds only thin
+  caller workflows plus its own CI, **ci** (ADR 0004). Fixing an agent fixes every repo.
 - **Events, not a running process.** Nothing stays alive between steps. Each agent is a short
   job started by a GitHub event: a label, a CI result, a review or a comment. Waiting for the
   operator costs nothing.
-- **Labels are the state.** `weft:queued` → `weft:weaving` → closed, or `weft:snagged` when an
+- **Labels are the state.** `loom:queued` → `loom:working` → closed, or `loom:stuck` when an
   agent gives up. Agents read the label to decide whether they may act.
 - **Operators are the only source of authority.** An operator is anyone with the Admin or
   Maintain role on the repo (ADR 0007); in practice the owner. Every agent run traces back to
@@ -24,14 +24,14 @@ trigger, permissions and limits, see [agents.md](agents.md).
   (a label alone isn't enough: Triage can add labels). Repos are public
   but collaborator-only (ADR 0002).
 - **Two identities.** Claude's pushes and PRs use the Claude GitHub App token (claude[bot]), so
-  they start reed. Bookkeeping (labels, attempt comments, merges) uses `GITHUB_TOKEN`
+  they start ci. Bookkeeping (labels, attempt comments, merges) uses `GITHUB_TOKEN`
   (github-actions[bot]), whose events start no workflows. That split explains most of the known
   limits below.
-- **One run log per ticket.** shuttle and darner add a line with their Actions run link to a
+- **One run log per ticket.** implement and fix add a line with their Actions run link to a
   single "Loom runs" comment on the issue (written by github-actions[bot], found again by a hidden
   marker), so the operator can open the live run from the issue without a comment per attempt.
-- **Merging is deterministic.** batten runs no model. It merges only when the operator's latest
-  review approves the exact head commit and reed passed on it (ADR 0005).
+- **Merging is deterministic.** merge runs no model. It merges only when the operator's latest
+  review approves the exact head commit and ci passed on it (ADR 0005).
 
 ## Components
 
@@ -39,16 +39,16 @@ trigger, permissions and limits, see [agents.md](agents.md).
 flowchart LR
     op(["Operator<br/>(Admin or Maintain role)"])
 
-    subgraph product["product repo (from tunnel49/draft)"]
-        callers["caller workflows<br/>shuttle, darner,<br/>needle, batten"]
-        reed["reed<br/>(own CI)"]
-        gh[("issues, PRs,<br/>weft labels")]
+    subgraph product["product repo (from tunnel49/loom-template)"]
+        callers["caller workflows<br/>implement, fix,<br/>chat, merge"]
+        ci["ci<br/>(own CI)"]
+        gh[("issues, PRs,<br/>loom:* labels")]
     end
 
     subgraph loom["tunnel49/loom"]
-        agents["shuttle, darner, needle<br/>(Claude agents)"]
-        batten["batten<br/>(no model)"]
-        warp["warp<br/>(workflow + scripts/warp.sh)"]
+        agents["implement, fix, chat<br/>(Claude agents)"]
+        merge["merge<br/>(no model)"]
+        repo-setup["repo-setup<br/>(workflow + scripts/repo-setup.sh)"]
         planning["planning<br/>(workflow + scripts/planning.sh)"]
     end
 
@@ -58,17 +58,17 @@ flowchart LR
     end
 
     op -- "issues, labels,<br/>comments, reviews" --> gh
-    op -. "once per org / repo" .-> warp
-    warp -. "labels, settings,<br/>ruleset" .-> gh
+    op -. "once per org / repo" .-> repo-setup
+    repo-setup -. "labels, settings,<br/>ruleset" .-> gh
     op -. "when planning config changes" .-> planning
     planning -. "issue types,<br/>Loom Project" .-> gh
     callers -- "uses: @main" --> agents
-    callers -- "uses: @main" --> batten
+    callers -- "uses: @main" --> merge
     agents -- "claude-code-action" --> claude
     agents -- "OIDC → App token" --> app
     app -- "push, open PR" --> gh
-    batten -- "GITHUB_TOKEN:<br/>merge, labels" --> gh
-    gh -- "pull_request" --> reed
+    merge -- "GITHUB_TOKEN:<br/>merge, labels" --> gh
+    gh -- "pull_request" --> ci
 ```
 
 Events (labels, CI results, reviews, comments) start the callers in the product repo, which run
@@ -76,107 +76,107 @@ the workflow from Loom. The next two diagrams show which event starts which agen
 
 | Component | Kind | Runs Claude | Started by |
 |---|---|---|---|
-| shuttle | reusable workflow | yes | `issues: labeled` with `weft:queued` |
-| darner | reusable workflow | yes | `workflow_run`: reed failed on a `shuttle/*` PR |
-| needle | reusable workflow | yes | `@claude` in an issue comment, PR comment or review |
-| batten | reusable workflow | no | operator approval, reed passing, or a manual merge |
-| reed | product repo's own CI | no | `pull_request`, `push` to the default branch |
-| warp | `workflow_dispatch` workflow running `scripts/warp.sh` | no | the operator, once per org and per repo ([setup.md](setup.md)) |
+| implement | reusable workflow | yes | `issues: labeled` with `loom:queued` |
+| fix | reusable workflow | yes | `workflow_run`: ci failed on a `implement/*` PR |
+| chat | reusable workflow | yes | `@claude` in an issue comment, PR comment or review |
+| merge | reusable workflow | no | operator approval, ci passing, or a manual merge |
+| ci | product repo's own CI | no | `pull_request`, `push` to the default branch |
+| repo-setup | `workflow_dispatch` workflow running `scripts/repo-setup.sh` | no | the operator, once per org and per repo ([setup.md](setup.md)) |
 | planning | `workflow_dispatch` workflow running `scripts/planning.sh` | no | the operator, after changing `config/planning.json` (ADR 0008) |
 
 ## The main flow
 
-From issue to merged pull request, including one CI failure that darner fixes.
+From issue to merged pull request, including one CI failure that the fix agent fixes.
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Op as Operator
     participant GH as GitHub (issue / PR)
-    participant S as shuttle
-    participant R as reed
-    participant D as darner
-    participant B as batten
+    participant S as implement
+    participant R as ci
+    participant D as fix
+    participant B as merge
 
-    Op->>GH: write issue, add weft:queued
+    Op->>GH: write issue, add loom:queued
     GH->>S: issues labeled
-    S->>GH: weft:queued → weft:weaving, run link in "Loom runs" comment
-    S->>GH: push shuttle/N-slug, open PR "Closes N" (as claude[bot])
+    S->>GH: loom:queued → loom:working, run link in "Loom runs" comment
+    S->>GH: push implement/N-slug, open PR "Closes N" (as claude[bot])
     GH->>R: pull_request
     R-->>GH: failure
-    GH->>D: workflow_run (reed failed)
+    GH->>D: workflow_run (ci failed)
     D->>GH: attempt comment, run link in "Loom runs", read failed logs
     D->>GH: push fix (as claude[bot])
     GH->>R: pull_request (synchronize)
     R-->>GH: success
-    GH->>B: workflow_run (reed passed)
+    GH->>B: workflow_run (ci passed)
     B-->>B: no approval yet, skip
     Op->>GH: approve PR
     GH->>B: pull_request_review (approved)
-    B->>B: approval on head commit? reed green on it?
-    B->>GH: merge PR, close issue, clear weft labels, delete branch
+    B->>B: approval on head commit? ci green on it?
+    B->>GH: merge PR, close issue, clear loom:* labels, delete branch
 ```
 
-batten checks on both events because either can come last: the operator may approve before or
-after reed finishes. Any push after approval (darner, needle, the operator) moves the head commit,
-so batten waits for a new approval.
+merge checks on both events because either can come last: the operator may approve before or
+after ci finishes. Any push after approval (fix, chat, the operator) moves the head commit,
+so merge waits for a new approval.
 
 ## Ticket states
 
-The `weft:*` labels on the issue. Only the operator can move a ticket out of `weft:snagged`.
+The `loom:*` labels on the issue. Only the operator can move a ticket out of `loom:stuck`.
 
 ```mermaid
 stateDiagram-v2
-    state "weft:queued" as queued
-    state "weft:weaving" as weaving
-    state "weft:snagged" as snagged
-    state "closed, no weft label" as done
+    state "loom:queued" as queued
+    state "loom:working" as working
+    state "loom:stuck" as stuck
+    state "closed, no loom label" as done
 
     [*] --> queued: operator adds label
-    queued --> weaving: shuttle starts
-    weaving --> weaving: reed fails, darner pushes a fix
-    weaving --> snagged: shuttle opened no PR
-    weaving --> snagged: darner pushed nothing or used all attempts
-    weaving --> done: batten merges (or operator merges by hand)
-    snagged --> queued: operator removes snagged, re-adds queued
-    snagged --> done: operator fixes, approves, batten merges
+    queued --> working: implement starts
+    working --> working: ci fails, fix pushes a fix
+    working --> stuck: implement opened no PR
+    working --> stuck: fix pushed nothing or used all attempts
+    working --> done: the merge agent merges (or operator merges by hand)
+    stuck --> queued: operator removes stuck, re-adds queued
+    stuck --> done: operator fixes, approves, the merge agent merges
     done --> [*]
 ```
 
-While an issue is `weft:weaving`, darner may act on its PR. Removing the label turns darner off
-for that ticket; batten does not look at labels at all, only at approval and reed.
+While an issue is `loom:working`, fix may act on its PR. Removing the label turns fix off
+for that ticket; merge does not look at labels at all, only at approval and ci.
 
-## Fixing CI: darner's loop
+## Fixing CI: fix's loop
 
 ```mermaid
 flowchart TD
-    start([reed run completed]) --> c1{"failed on a<br/>shuttle/* PR<br/>in this repo?"}
+    start([ci run completed]) --> c1{"failed on a<br/>implement/* PR<br/>in this repo?"}
     c1 -- no --> skip([skip])
-    c1 -- yes --> c2{"issue is<br/>weft:weaving?"}
+    c1 -- yes --> c2{"issue is<br/>loom:working?"}
     c2 -- no --> skip
     c2 -- yes --> c3{"failed commit<br/>is branch tip?"}
     c3 -- no --> skip
     c3 -- yes --> c4{"attempts<br/>left?"}
-    c4 -- no --> snag(["weft:snagged<br/>comment on PR and issue"])
+    c4 -- no --> stuck(["loom:stuck<br/>comment on PR and issue"])
     c4 -- yes --> run["post attempt comment<br/>fetch failed logs<br/>run Claude"]
     run --> c5{"pushed a<br/>commit?"}
-    c5 -- no --> snag
-    c5 -- yes --> reed([reed runs again on the push])
+    c5 -- no --> stuck
+    c5 -- yes --> ci([ci runs again on the push])
 ```
 
-"In this repo" also means the reed run came from a `pull_request` (not a fork) started by the
+"In this repo" also means the ci run came from a `pull_request` (not a fork) started by the
 operator or claude[bot]. Attempts (default 3) are counted from comments carrying a hidden marker, written by github-actions[bot] so
 nobody else can forge or reset them from a comment.
 
-## Chat: needle
+## Chat: chat
 
 ```mermaid
 sequenceDiagram
     actor Op as Operator
     participant GH as GitHub
-    participant N as needle
-    participant R as reed
-    participant B as batten
+    participant N as chat
+    participant R as ci
+    participant B as merge
 
     Op->>GH: "@claude ..." on an issue, PR, inline comment or review
     GH->>N: issue_comment / review event
@@ -185,16 +185,16 @@ sequenceDiagram
     alt on a pull request
         N->>GH: answer, and commit to the PR branch if asked
         GH->>R: pull_request (synchronize)
-        Note over B: head moved, batten needs a new approval
+        Note over B: head moved, merge needs a new approval
     else on an issue
-        N->>GH: answer, and commit to needle/issue-N-... if asked
-        N->>GH: "create PR" link (needle never opens PRs)
+        N->>GH: answer, and commit to chat/issue-N-... if asked
+        N->>GH: "create PR" link (chat never opens PRs)
     end
 ```
 
 ## Trust model
 
-Who can cause an agent run, and what each one checks. darner and batten's reed path run on
+Who can cause an agent run, and what each one checks. fix and merge's ci path run on
 `workflow_run`, where the actor is claude[bot], so they cannot use the usual operator check and
 are tied to the operator another way.
 
@@ -203,35 +203,35 @@ flowchart LR
     op(["Operator<br/>(Admin or Maintain role)"])
     bot(["claude[bot]"])
 
-    op -- "adds weft:queued<br/>(actor is Admin/Maintain)" --> shuttle
-    op -- "@claude comment<br/>(actor is Admin/Maintain)" --> needle
-    op -- "approves<br/>(reviewer is Admin/Maintain)" --> batten
-    op -- "merges by hand<br/>(actor is Admin/Maintain)" --> tidy["batten: tidy"]
+    op -- "adds loom:queued<br/>(actor is Admin/Maintain)" --> implement
+    op -- "@claude comment<br/>(actor is Admin/Maintain)" --> chat
+    op -- "approves<br/>(reviewer is Admin/Maintain)" --> merge
+    op -- "merges by hand<br/>(actor is Admin/Maintain)" --> tidy["merge: tidy"]
 
-    shuttle -- "push" --> bot
-    darner -- "push" --> bot
-    needle -- "push" --> bot
-    bot -- "reed run" --> darner
-    bot -- "reed run" --> batten
+    implement -- "push" --> bot
+    fix -- "push" --> bot
+    chat -- "push" --> bot
+    bot -- "ci run" --> fix
+    bot -- "ci run" --> merge
 
-    darner -. "gate: weft:weaving last added by shuttle<br/>(after an operator's label) or an operator" .- op
-    batten -. "gate: an operator's latest review<br/>approves the head commit" .- op
+    fix -. "gate: loom:working last added by implement<br/>(after an operator's label) or an operator" .- op
+    merge -. "gate: an operator's latest review<br/>approves the head commit" .- op
 ```
 
 All agents also: refuse forks, never use `pull_request_target`, run one job per ticket
 (`concurrency:`), and have `timeout-minutes` and `--max-turns`. claude-code-action's own
-write-access check stays on; needle and shuttle list no `allowed_bots`, so claude[bot] can never
+write-access check stays on; chat and implement list no `allowed_bots`, so claude[bot] can never
 start them.
 
 ## Known limits
 
 | Limit | Why | Workaround |
 |---|---|---|
-| batten's merge commit starts no `push` workflow (reed on main, deploys) | merges by github-actions[bot] start no workflows | merge with an App token if a product needs deploy-on-merge (ADR 0005) |
-| `Closes #N` does not close the issue on batten's merge | same reason | batten closes the issue itself |
-| needle can't run tests or package managers on shuttle PRs | claude-code-action treats bot-authored PRs as untrusted (`restrict_untrusted_prs`) | reed tests needle's push; loosening it is forbidden by CLAUDE.md |
-| needle on an issue only pushes a `needle/*` branch | needle never opens PRs; batten only lands `shuttle/*` | open the PR from the link, review and merge by hand |
-| darner gives up after 3 attempts per PR | attempt limit | fix by hand or with `@claude`, then approve (see usage.md) |
+| merge's merge commit starts no `push` workflow (ci on main, deploys) | merges by github-actions[bot] start no workflows | merge with an App token if a product needs deploy-on-merge (ADR 0005) |
+| `Closes #N` does not close the issue on merge's merge | same reason | merge closes the issue itself |
+| chat can't run tests or package managers on implement PRs | claude-code-action treats bot-authored PRs as untrusted (`restrict_untrusted_prs`) | ci tests chat's push; loosening it is forbidden by CLAUDE.md |
+| chat on an issue only pushes a `chat/*` branch | chat never opens PRs; merge only lands `implement/*` | open the PR from the link, review and merge by hand |
+| fix gives up after 3 attempts per PR | attempt limit | fix by hand or with `@claude`, then approve (see usage.md) |
 | A broken change on Loom `main` breaks every repo | callers use `@main` | test on `tunnel49/loom-e2e` first; pin to `@v1` later (roadmap) |
 | Factory runs share the operator's Max limits | one OAuth token (ADR 0003) | pause the factory during heavy interactive use |
 | Everything is public, including Actions logs | free minutes need public repos (ADR 0002) | no secrets or private data in factory repos |

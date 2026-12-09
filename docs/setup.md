@@ -4,35 +4,36 @@ How the `tunnel49` org and every Loom repo are configured, so a new product repo
 org) can be set up from this page alone, and agents know what to expect.
 
 Loom is cloud-only: nothing here needs a local checkout. Repo settings are applied by the
-**warp** workflow in this repo (Actions → warp → Run workflow, then Approve the run), which runs
-`scripts/warp.sh` and is safe to re-run:
+**repo-setup** workflow in this repo (Actions → repo-setup → Run workflow, then Approve the run), which runs
+`scripts/repo-setup.sh` and is safe to re-run:
 
 | Task | What it does |
 |---|---|
-| Set up a repo + repo name (default `loom`) | Warps that repo: `loom` gets the control profile (PR required, no approval, no reed); any other repo, `draft` included, the product profile |
-| Create a new repo from draft + repo name | Creates a public product repo from `tunnel49/draft`, then warps it |
+| Set up a repo + repo name (default `loom`) | Sets up that repo: `loom` gets the control profile (PR required, no approval, no ci); any other repo, `loom-template` included, the product profile |
+| Create a new repo from the template + repo name | Creates a public product repo from `tunnel49/loom-template`, then sets it up |
 
 Only an operator (Admin or Maintain on `loom`, ADR 0007) can run it. Org settings change rarely and are clicked
 by hand ([Org settings, by hand](#org-settings-by-hand)). Everything on this page works from a
-phone browser; when a machine is at hand, `scripts/warp.sh` can also be run directly with an
-org owner's `gh` login, including `scripts/warp.sh --org tunnel49` for the org settings.
+phone browser; when a machine is at hand, `scripts/repo-setup.sh` can also be run directly with an
+org owner's `gh` login, including `scripts/repo-setup.sh --org tunnel49` for the org settings.
 
 ### Privileged flows (ADR 0006)
 
-warp is the first **privileged flow**: a `workflow_dispatch` workflow in loom that needs more
+repo-setup is the first **privileged flow**: a `workflow_dispatch` workflow in loom that needs more
 than `GITHUB_TOKEN`. Each flow `<flow>` has its own GitHub App `tunnel49-loom-<flow>` with only the
 permissions it needs, and its own environment `<flow>` that only `main` can use and where every
 run waits for the operator's Approve. The shared steps are in `.github/workflows/ops.yml`.
 
 | Flow | App | Repository permissions | Changes |
 |---|---|---|---|
-| warp | `tunnel49-loom-warp` | Administration, Contents, Issues: read and write | repo settings, labels, rulesets; creates repos from `draft` |
+| repo-setup | `tunnel49-loom-repo-setup` | Administration, Contents, Issues: read and write | repo settings, labels, rulesets; creates repos from `loom-template` |
 | planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Projects: read and write (ADR 0008) | org issue types and the Loom Project, from `config/planning.json` |
 
-Setting up a flow, here for warp (once; works in a phone browser):
+Setting up a flow by hand, here for repo-setup (once; works in a phone browser). Prefer
+[Creating an App from its manifest](#creating-an-app-from-its-manifest-adr-0009), which does steps 1, 2 and 4 for you:
 
 1. **Create the App**: Org → Settings → Developer settings → GitHub Apps → New GitHub App.
-   - Name `tunnel49-loom-warp`, homepage `https://github.com/tunnel49/loom`.
+   - Name `tunnel49-loom-repo-setup`, homepage `https://github.com/tunnel49/loom`.
    - Webhook: untick Active.
    - Repository permissions: as in the table (Metadata read is added automatically).
      No organization or account permissions.
@@ -41,7 +42,7 @@ Setting up a flow, here for warp (once; works in a phone browser):
    (a `.pem` file downloads).
 3. **Install**: the App's page → Install App → `tunnel49` → All repositories.
 4. **Environment**: `tunnel49/loom` → Settings → Environments (left sidebar) → New
-   environment → Name `warp` → Configure environment. On the page that opens:
+   environment → Name `repo-setup` → Configure environment. On the page that opens:
    - Tick **Required reviewers**, add yourself, leave **Prevent self-review** unticked (you
      approve the runs you start) → **Save protection rules**.
    - **Deployment branches and tags**: choose **Selected branches and tags** → **Add deployment
@@ -51,11 +52,11 @@ Setting up a flow, here for warp (once; works in a phone browser):
      **Add secret**. Then delete the downloaded file.
    - **Environment variables** → **Add Variable**: name `APP_CLIENT_ID`, value = the Client ID →
      **Add variable**.
-5. **Run**: Actions → warp → **Run workflow**. Pick a **Task**: "Set up a repo" (Repo name is
-   `loom` by default; change it for another repo) or "Create a new repo from draft" (type the
+5. **Run**: Actions → repo-setup → **Run workflow**. Pick a **Task**: "Set up a repo" (Repo name is
+   `loom` by default; change it for another repo) or "Create a new repo from the template" (type the
    repo name, e.g. `loom-e2e`) → **Run workflow**. The run is named after the task, e.g.
-   "warp: Set up a repo (loom-e2e)".
-   Open the run: it waits at "Waiting for review" → **Review deployments** → tick `warp` →
+   "repo-setup: Set up a repo (loom-e2e)".
+   Open the run: it waits at "Waiting for review" → **Review deployments** → tick `repo-setup` →
    **Approve and deploy**.
 
 On a phone, use the browser (the GitHub mobile app has no repo or org settings); if a settings
@@ -96,7 +97,7 @@ replace the secret. App keys don't expire; the tokens they mint last an hour.
 Free vs Team decides one thing: org-level rulesets are a Team/Enterprise feature
 ([About rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)).
 Repo rulesets work on public repos on GitHub Free. Loom therefore uses **repo rulesets applied by
-warp**, which works on either plan. Moving them to one org ruleset is only worth it on Team.
+repo-setup**, which works on either plan. Moving them to one org ruleset is only worth it on Team.
 
 Current plan: **TODO, check** Org → Settings → Billing and licensing.
 
@@ -104,16 +105,16 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 
 | Setting | Level | Applied by | Plan |
 |---|---|---|---|
-| Default `GITHUB_TOKEN` permissions = read | org | manual (or `warp.sh --org` locally) | any |
-| Actions may create or approve PRs = **off** | org | manual (or `warp.sh --org` locally) | any |
-| Fork PR workflows: approval for all outside contributors | org | manual (or `warp.sh --org` locally) | any |
-| Allowed actions: GitHub-owned, `anthropics/*`, `tunnel49/*`, `oven-sh/setup-bun@*` | org | manual (or `warp.sh --org` locally) | any |
-| Base member permission = read; members can't create repos | org | manual (or `warp.sh --org` locally) | any |
+| Default `GITHUB_TOKEN` permissions = read | org | manual (or `repo-setup.sh --org` locally) | any |
+| Actions may create or approve PRs = **off** | org | manual (or `repo-setup.sh --org` locally) | any |
+| Fork PR workflows: approval for all outside contributors | org | manual (or `repo-setup.sh --org` locally) | any |
+| Allowed actions: GitHub-owned, `anthropics/*`, `tunnel49/*`, `oven-sh/setup-bun@*` | org | manual (or `repo-setup.sh --org` locally) | any |
+| Base member permission = read; members can't create repos | org | manual (or `repo-setup.sh --org` locally) | any |
 | Secret `CLAUDE_CODE_OAUTH_TOKEN` (ADR 0003) | org | manual | any |
 | Operators: Admin or Maintain role on each repo (ADR 0007); org owners have Admin | org / repo | manual (owner: nothing to do) | any |
 | Claude GitHub App installed on all repos | org | manual | any |
 | Require 2FA | org | manual | any |
-| App `tunnel49-loom-warp` + environment `warp` (ADR 0006) | org + `loom` | manual | any |
+| App `tunnel49-loom-repo-setup` + environment `repo-setup` (ADR 0006) | org + `loom` | `app-setup` from `apps/repo-setup.json` (ADR 0009) | any |
 | App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | `app-setup` from `apps/planning.json` (ADR 0009) | any |
 | App `tunnel49-loom-app-setup` (keyless; device flow) | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages for loom from `main` `/docs` (bootstrap page) | `loom` | manual, once | any |
@@ -121,24 +122,24 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Issue types Theme, Proposal, Story, Bug, Change; Task and Feature off | org | `planning` (`config/planning.json`) | any |
 | Project "Loom": linked repos, views, open issues added | org | `planning` | any |
 | Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` reports drift | any |
-| Public repo, from the `draft` template | repo | warp "Create a new repo from draft" | any |
-| Caller workflows, `reed`, `CLAUDE.md` stub | template | `tunnel49/draft` | any |
-| PRs: collaborators only (ADR 0002) | repo | `warp` | any |
+| Public repo, from the `loom-template` template | repo | repo-setup "Create a new repo from the template" | any |
+| Caller workflows, `ci`, `CLAUDE.md` stub | template | `tunnel49/loom-template` | any |
+| PRs: collaborators only (ADR 0002) | repo | `repo-setup` | any |
 | Issues: collaborators only (ADR 0002) | — | not available, see below | — |
-| Delete branch on merge; wiki off | repo | `warp` | any |
-| Merge: squash only, PR title/body; auto-merge off (ADR 0005) | repo (product) | `warp` | any |
-| Labels `weft:queued`, `weft:weaving`, `weft:snagged` | repo | `warp` | any |
-| Ruleset `loom-main` on the default branch | repo | `warp` | Free: public repos only |
+| Delete branch on merge; wiki off | repo | `repo-setup` | any |
+| Merge: squash only, PR title/body; auto-merge off (ADR 0005) | repo (product) | `repo-setup` | any |
+| Labels `loom:queued`, `loom:working`, `loom:stuck` | repo | `repo-setup` | any |
+| Ruleset `loom-main` on the default branch | repo | `repo-setup` | Free: public repos only |
 | Org-level ruleset instead of per-repo | org | not used | Team+ |
 | Required workflows | org | not used | Team+ (via rulesets) |
 
 Nothing here has an org-level default that new repos inherit, apart from the org settings
-themselves: repo settings, labels and rulesets must be applied per repo, which is why warp runs
-for every new repo (warp "Create a new repo from draft" does both).
+themselves: repo settings, labels and rulesets must be applied per repo, which is why repo-setup runs
+for every new repo (repo-setup "Create a new repo from the template" does both).
 
 ### Org settings, by hand
 
-The parts warp does not set. Each is a one-time step in the GitHub UI.
+The parts repo-setup does not set. Each is a one-time step in the GitHub UI.
 
 1. **Plan**: Org → Settings → Billing and licensing. Record it under [Plan](#plan).
 2. **Claude token**: run `claude setup-token` wherever Claude Code is signed in to the
@@ -161,16 +162,16 @@ The parts warp does not set. Each is a one-time step in the GitHub UI.
      "Allow GitHub Actions to create and approve pull requests".
 7. **Members**: Org → Settings → Member privileges → Base permissions: Read; Repository
    creation: untick Public and Private.
-8. **warp**: create the `tunnel49-loom-warp` App and `warp` environment, see
+8. **repo-setup**: create the `tunnel49-loom-repo-setup` App and `repo-setup` environment, see
    [Privileged flows](#privileged-flows-adr-0006).
 
-Why **Actions may create or approve PRs is off**: Loom never needs it. shuttle opens PRs with
-the Claude App token and batten only merges. With it on, any workflow could approve a PR with
+Why **Actions may create or approve PRs is off**: Loom never needs it. implement opens PRs with
+the Claude App token and merge only merges. With it on, any workflow could approve a PR with
 `GITHUB_TOKEN` and meet the ruleset's review requirement.
 
 Why **oven-sh/setup-bun** is allowed: `anthropics/claude-code-action` is a composite action that
 calls it, and nested actions are checked against the allow list too. If an agent run fails with
-"action is not allowed", add the named action to the list (step 6 above, and `scripts/warp.sh --org`).
+"action is not allowed", add the named action to the list (step 6 above, and `scripts/repo-setup.sh --org`).
 
 ### Issues from strangers
 
@@ -188,8 +189,8 @@ prior contributors or collaborators.
 
 ## Branch rules: the `loom-main` ruleset
 
-warp creates or updates (by name) one repo ruleset, `loom-main`, targeting `~DEFAULT_BRANCH`.
-Branches such as `shuttle/*` and `needle/*` are not covered, so agents push there freely.
+repo-setup creates or updates (by name) one repo ruleset, `loom-main`, targeting `~DEFAULT_BRANCH`.
+Branches such as `implement/*` and `chat/*` are not covered, so agents push there freely.
 
 | Rule | Product repo | `loom` (`--control`) |
 |---|---|---|
@@ -197,7 +198,7 @@ Branches such as `shuttle/*` and `needle/*` are not covered, so agents push ther
 | Block force pushes | yes | yes |
 | Require a pull request | yes | yes |
 | Required approvals | 1, stale approvals dismissed on push | 0 |
-| Required check | `reed`, from GitHub Actions (app id 15368) | none (`loom` has no reed) |
+| Required check | `ci`, from GitHub Actions (app id 15368) | none (`loom` has no ci) |
 
 Bypass list (issue #6, ADR 0007): the repository roles **Maintain** and **Admin**
 (`RepositoryRole` ids 2 and 5) in bypass mode `pull_request`. Operators can't approve their own PRs, so this lets them land PRs they
@@ -206,42 +207,42 @@ directly**.
 
 GitHub Actions is **not** on the list, although the operator asked for it on 2026-12-09: GitHub
 rejects it on a repo ruleset ("Actor GitHub Actions integration must be part of the ruleset
-source or owner organization", HTTP 422). batten doesn't need it, see below.
+source or owner organization", HTTP 422). merge doesn't need it, see below.
 
 Notes:
-- batten merges with `GITHUB_TOKEN` and goes through the rules like any merge. It merges only
-  when an operator's latest review approves the head commit and the latest `reed` on it passed
-  (ADR 0005), which is exactly what the rules require. If a rule is ever added that batten
-  can't meet, batten's merge fails and the operator merges by hand (bypass) instead.
+- the merge agent merges with `GITHUB_TOKEN` and goes through the rules like any merge. It merges only
+  when an operator's latest review approves the head commit and the latest `ci` on it passed
+  (ADR 0005), which is exactly what the rules require. If a rule is ever added that merge
+  can't meet, merge's merge fails and the operator merges by hand (bypass) instead.
 - Without an Actions bypass, no workflow's `GITHUB_TOKEN` can merge a PR early either.
-- Pinning `reed` to app id 15368 means only a check from GitHub Actions counts; a commit status
-  named `reed` posted by another app or token does not.
-- The check name must match the `reed` job's name in `draft`'s `reed.yml`.
-- 15368 is the GitHub Actions app on github.com, confirmed from `reed` check runs on
+- Pinning `ci` to app id 15368 means only a check from GitHub Actions counts; a commit status
+  named `ci` posted by another app or token does not.
+- The check name must match the `ci` job's name in `loom-template`'s `ci.yml`.
+- 15368 is the GitHub Actions app on github.com, confirmed from `ci` check runs on
   `tunnel49/loom-e2e` (2026-12-09).
 
 To check it: Repo → Settings → Rules → Rulesets → `loom-main`.
 
 ## Creating a product repo
 
-1. Actions → warp → Run workflow: task "Create a new repo from draft", Repo name = the new name. This creates the public
-   repo from `draft` and applies settings, labels and the ruleset.
+1. Actions → repo-setup → Run workflow: task "Create a new repo from the template", Repo name = the new name. This creates the public
+   repo from `loom-template` and applies settings, labels and the ruleset.
 2. Edit `CLAUDE.md` (what the product is, stack, layout) and the README through a PR, e.g. from
    a Claude Code session on the new repo.
-3. Write the first issue and add `weft:queued`.
+3. Write the first issue and add `loom:queued`.
 
 A template copies files only. Settings, labels, rulesets, secrets and the collaborator-only PR
-setting are not copied, which is why warp runs straight after. Org secrets and variables apply to the
+setting are not copied, which is why repo-setup runs straight after. Org secrets and variables apply to the
 new repo automatically.
 
-### The `draft` template
+### The `loom-template` template
 
-`tunnel49/draft` (public; warp "Set up a repo" on `draft` turns on Settings → General → Template repository) contains:
+`tunnel49/loom-template` (public; repo-setup "Set up a repo" on `loom-template` turns on Settings → General → Template repository) contains:
 
-- Caller workflows `shuttle.yml`, `darner.yml`, `needle.yml`, `batten.yml` (ADR 0004), each
+- Caller workflows `implement.yml`, `fix.yml`, `chat.yml`, `merge.yml` (ADR 0004), each
   calling `tunnel49/loom/.github/workflows/<name>.yml@main` with the `permissions:` block from
   that workflow's header. Callers pin `@main` until the roadmap's `@v1` item is done.
-- `reed.yml`: Python 3.12 + `pytest -q`, job name `reed` (the ruleset's required check).
+- `ci.yml`: Python 3.12 + `pytest -q`, job name `ci` (the ruleset's required check).
 - A smoke test (pytest fails when it collects no tests), `CLAUDE.md` stub, `.gitignore`, README.
 
-For a different stack, change `reed.yml` in the new repo and keep the job named `reed`.
+For a different stack, change `ci.yml` in the new repo and keep the job named `ci`.

@@ -3,7 +3,7 @@
 Date: 2026-12-09 · Status: accepted (operator chose one App per flow, 2026-12-09)
 
 ## Context
-Some jobs need more than `GITHUB_TOKEN` can do: warp changes repo settings and rulesets and
+Some jobs need more than `GITHUB_TOKEN` can do: repo-setup changes repo settings and rulesets and
 creates repos, and more flows like it will follow (e.g. archiving a product repo, rotating
 labels across repos, bootstrapping jacquard). They must run from a phone (no local checkout),
 but a long-lived admin token sitting in a pipeline is a large target: whoever can make a
@@ -39,15 +39,15 @@ Every privileged flow `<flow>` follows one pattern:
    repositories when the flow knows them. The token expires after an hour and is revoked when
    the job ends.
 4. **No organization permissions** by default: org settings change rarely and stay manual
-   (click paths in `docs/setup.md`, or `scripts/warp.sh --org` run locally).
+   (click paths in `docs/setup.md`, or `scripts/repo-setup.sh --org` run locally).
 5. **Shared steps**: the gate, token minting and script run live in one reusable workflow,
    `.github/workflows/ops.yml` (`on: workflow_call`), so each flow is a short caller and can't
    forget the gate. Because the variable and secret have the same names in every environment,
    `ops.yml` only needs the environment name.
 6. **Docs**: each flow is listed in `docs/setup.md` with its App's permissions and what it changes.
 
-warp is the first flow: App `tunnel49-loom-warp` with repository permissions Administration, Contents
-and Issues (read and write), environment `warp`. Its `org` action is dropped from the workflow.
+repo-setup is the first flow: App `tunnel49-loom-repo-setup` with repository permissions Administration, Contents
+and Issues (read and write), environment `repo-setup`. Its `org` action is dropped from the workflow.
 
 ## Consequences
 - Running a flow from a phone: Actions → flow → Run workflow → Approve.

@@ -1,0 +1,128 @@
+# chat — chat agent (reusable)
+#
+# Caller (in a product repo, e.g. .github/workflows/chat.yml from tunnel49/loom-template):
+#
+#   on:
+#     issue_comment:
+#       types: [created]
+#     pull_request_review_comment:
+#       types: [created]
+#     pull_request_review:
+#       types: [submitted]
+#   permissions:            # a called workflow can only keep or reduce these
+#     contents: write
+#     issues: write
+#     pull-requests: write
+#     actions: read         # lets Claude read CI runs on a PR ("@claude why did ci fail?")
+#     id-token: write       # OIDC → Claude GitHub App token
+#   jobs:
+#     chat:
+#       uses: tunnel49/loom/.github/workflows/chat.yml@main
+#       secrets: inherit
+#
+# An operator (Admin or Maintain on the repo, ADR 0007) writes "@claude …" in an issue comment,
+# a PR comment, an inline review comment or a review body. chat answers in a tracking
+# comment and, if asked to change code:
+# - on a PR, commits to the PR's branch (an implement PR then needs a new approval before merge
+#   merges it, and ci runs again on the push);
+# - on an issue, commits to a new `chat/issue-<n>-…` branch and links a "create PR" page.
+#   chat never opens PRs itself; merge and fix leave `chat/*` branches alone.
+#
+# Inputs checked against anthropics/claude-code-action@v1 docs (docs/usage.md,
+# docs/security.md, action.yml) and source (src/modes, src/github/operations) on 2026-12-09:
+# - No `prompt` on a comment/review event → tag mode: the action checks for the trigger phrase
+#   itself, posts a tracking comment, checks out the PR head (or a new branch for an issue),
+#   and runs in auto permission mode. Its own commit/push wrappers can only push that branch.
+# - The action refuses non-write actors and bots (no `allowed_bots` here, so claude[bot]'s own
+#   comments can never start chat) and fork PRs (`allow_fork_prs` defaults to false).
+#   The `if:` below only filters the event; the first step (operator action) narrows it to
+#   an operator before anything else runs.
+# - `restrict_untrusted_prs` stays at its default (true). Bots count as authors without
+#   write access, so on an implement PR (author claude[bot]) Claude can read, edit, commit and
+#   push but not run tests or package managers; ci tests the push. Loosening this would
+#   weaken the action's write-access check, which CLAUDE.md forbids.
+# - `include_comments_by_actor` keeps comments from anyone but the asking operator and Loom's bots
+#   out of Claude's context (defence in depth on public repos, ADR 0002).
+# - No `github_token` input: the action swaps the OIDC token for a Claude App token, so pushes
+#   are made by claude[bot] and trigger ci. `max_turns` is deprecated; it goes in `claude_args`.
+name: chat
+
+on:
+  workflow_call:
+    # Set exactly one org secret (ADR 0003). If both are set, Claude Code uses the API key.
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      ANTHROPIC_API_KEY:
+        required: false
+
+jobs:
+  stitch:
+    # Fork PRs: the action refuses them; the head-repo check refuses them for review events too
+    # (issue_comment payloads don't carry the PR head).
+    # Bots (sender.type == 'Bot', any App) never trigger chat; claude[bot]'s replies may quote "@claude".
+    if: >-
+      github.event.sender.type != 'Bot' &&
+      (
+        (github.event_name == 'issue_comment' &&
+         github.event.action == 'created' &&
+         contains(github.event.comment.body, '@claude')) ||
+        (github.event_name == 'pull_request_review_comment' &&
+         github.event.action == 'created' &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         contains(github.event.comment.body, '@claude')) ||
+        (github.event_name == 'pull_request_review' &&
+         github.event.action == 'submitted' &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         contains(github.event.review.body, '@claude'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # One chat per issue/PR. GitHub keeps at most one run waiting per group: a third
+    # mention while one runs and one waits cancels the waiting one.
+    concurrency:
+      group: chat-${{ github.repository }}-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read
+      id-token: write
+    steps:
+      - name: Operator check (ADR 0007)
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
+      - uses: actions/checkout@v6
+        with:
+          # Without this, checkout's GITHUB_TOKEN header can win over the App token the action
+          # sets up, and pushes go out as github-actions[bot], which starts no ci run (seen
+          # with fix). Tag mode fetches the PR branch before it sets up its own credentials,
+          # so this relies on the repo being public (ADR 0002).
+          persist-credentials: false
+
+      - name: Run Claude
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          trigger_phrase: "@claude"
+          branch_prefix: "chat/"
+          include_comments_by_actor: "${{ github.actor }},claude[bot],github-actions[bot]"
+          additional_permissions: |
+            actions: read
+          claude_args: |
+            --max-turns 40
+
+      - name: Show Claude's error
+        # The action hides Claude's output (public logs). Print only the final result text,
+        # which carries errors such as an expired or invalid token (ADR 0003: alert on 401).
+        if: failure() && steps.claude.conclusion == 'failure'
+        env:
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}
+        run: |
+          jq -r '[.[] | select(.type == "result")] | last | "is_error=\(.is_error) subtype=\(.subtype)\n\(.result // "(no result text)")"' "$EXEC_FILE" \
+            | tee -a "$GITHUB_STEP_SUMMARY" || true

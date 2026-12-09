@@ -9,68 +9,68 @@ All agents: never run on forks or `pull_request_target`, one job per ticket (`co
 `timeout-minutes` on every job, and Claude's output kept out of the public logs (only its final
 error is printed).
 
-## shuttle: implement
+## implement: implement
 
-[`.github/workflows/shuttle.yml`](../.github/workflows/shuttle.yml)
+[`.github/workflows/implement.yml`](../.github/workflows/implement.yml)
 
 | | |
 |---|---|
-| Does | Implements an issue on `shuttle/<issue>-<slug>`, runs the tests, opens a PR with `Closes #<issue>` |
-| Trigger | `issues: labeled` with `weft:queued` |
+| Does | Implements an issue on `implement/<issue>-<slug>`, runs the tests, opens a PR with `Closes #<issue>` |
+| Trigger | `issues: labeled` with `loom:queued` |
 | Operator check | First step: whoever added the label has the Admin or Maintain role (operator action, ADR 0007); the job `if:` only filters on the label and skips bots |
 | Caller permissions | `contents`, `issues`, `pull-requests`: write; `id-token: write` |
 | Secrets | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` (one of them, ADR 0003) |
 | Inputs | none |
 | Limits | 60 min, `--max-turns 60` |
-| Labels | `weft:queued` → `weft:weaving` |
-| Issue comments | Adds "shuttle is weaving" with the run link, then the outcome, to the issue's "Loom runs" comment (created on first use) |
-| Fails to | `weft:snagged` with a comment, when no PR is open at the end (Claude failed, or stopped to ask questions) |
+| Labels | `loom:queued` → `loom:working` |
+| Issue comments | Adds "implement started" with the run link, then the outcome, to the issue's "Loom runs" comment (created on first use) |
+| Fails to | `loom:stuck` with a comment, when no PR is open at the end (Claude failed, or stopped to ask questions) |
 
-## darner: fix CI
+## fix: fix CI
 
-[`.github/workflows/darner.yml`](../.github/workflows/darner.yml)
+[`.github/workflows/fix.yml`](../.github/workflows/fix.yml)
 
 | | |
 |---|---|
-| Does | Reads reed's failed logs, pushes a fix to the shuttle PR's branch |
-| Trigger | `workflow_run` of `reed`, conclusion `failure`, on a `pull_request` from a `shuttle/*` branch |
-| Operator check | **Exception:** the actor is claude[bot]. Instead the gate step requires the PR to be opened by claude[bot], the issue to be `weft:weaving`, last added by shuttle (github-actions[bot]) or an operator; the reed run started by claude[bot] or an operator; and the failed commit still the branch tip. Uses `allowed_bots: claude[bot]` |
+| Does | Reads ci's failed logs, pushes a fix to the implement PR's branch |
+| Trigger | `workflow_run` of `ci`, conclusion `failure`, on a `pull_request` from a `implement/*` branch |
+| Operator check | **Exception:** the actor is claude[bot]. Instead the gate step requires the PR to be opened by claude[bot], the issue to be `loom:working`, last added by implement (github-actions[bot]) or an operator; the ci run started by claude[bot] or an operator; and the failed commit still the branch tip. Uses `allowed_bots: claude[bot]` |
 | Caller permissions | `contents`, `issues`, `pull-requests`: write; `actions: read`; `id-token: write` |
-| Secrets | as shuttle |
+| Secrets | as implement |
 | Inputs | `max_attempts` (default 3) |
 | Limits | 45 min, `--max-turns 40`; may not touch `.github/workflows` or weaken tests |
-| Labels | `weft:weaving` → `weft:snagged` on give-up |
+| Labels | `loom:working` → `loom:stuck` on give-up |
 | Issue comments | Adds each attempt with its run link, then the outcome, to the issue's "Loom runs" comment; the attempt-count comment goes on the PR |
-| Fails to | `weft:snagged` when attempts are used up or a run pushes nothing (comment on PR and issue) |
+| Fails to | `loom:stuck` when attempts are used up or a run pushes nothing (comment on PR and issue) |
 
-## needle: chat
+## chat: chat
 
-[`.github/workflows/needle.yml`](../.github/workflows/needle.yml)
+[`.github/workflows/chat.yml`](../.github/workflows/chat.yml)
 
 | | |
 |---|---|
-| Does | Answers `@claude` in a tracking comment; on request commits to the PR branch, or to a new `needle/issue-<n>-*` branch with a "create PR" link |
+| Does | Answers `@claude` in a tracking comment; on request commits to the PR branch, or to a new `chat/issue-<n>-*` branch with a "create PR" link |
 | Trigger | `issue_comment`, `pull_request_review_comment` (created), `pull_request_review` (submitted) containing `@claude` |
 | Operator check | First step: the commenter has the Admin or Maintain role (operator action, ADR 0007), else the run fails; `if:` skips bots, and no `allowed_bots`, so claude[bot] can't trigger it; only comments by the asking operator and Loom's bots reach Claude's context |
 | Caller permissions | `contents`, `issues`, `pull-requests`: write; `actions: read`; `id-token: write` |
-| Secrets | as shuttle |
+| Secrets | as implement |
 | Inputs | none |
-| Limits | 45 min, `--max-turns 40`. On shuttle PRs (bot-authored) Claude can edit and push but not run tests or package managers; reed tests the push. Never opens PRs |
+| Limits | 45 min, `--max-turns 40`. On implement PRs (bot-authored) Claude can edit and push but not run tests or package managers; ci tests the push. Never opens PRs |
 | Labels | none |
 | Fails to | the tracking comment shows the error; no label change |
 
-## batten: land and tidy
+## merge: land and tidy
 
-[`.github/workflows/batten.yml`](../.github/workflows/batten.yml) · ADR 0005
+[`.github/workflows/merge.yml`](../.github/workflows/merge.yml) · ADR 0005
 
 | | |
 |---|---|
-| Does | Merges a `shuttle/*` PR when an operator's latest review approves the head commit (and no operator requested changes) and reed passed on it; then closes the issue, clears `weft:*`, deletes the branch. `tidy` job clears labels after a manual merge |
-| Trigger | `pull_request_review` (submitted), `workflow_run` of `reed` (completed), `pull_request` (closed) |
+| Does | Merges a `implement/*` PR when an operator's latest review approves the head commit (and no operator requested changes) and ci passed on it; then closes the issue, clears `loom:*`, deletes the branch. `tidy` job clears labels after a manual merge |
+| Trigger | `pull_request_review` (submitted), `workflow_run` of `ci` (completed), `pull_request` (closed) |
 | Operator check | Roles checked in the job's steps (ADR 0007). Review: the reviewer is an operator. **Exception** on `workflow_run`: actor is claude[bot] (or an operator), so authority comes from an operator's approval of the exact head commit. Manual merge: the merger is an operator |
 | Caller permissions | `contents`, `pull-requests`, `issues`: write; `checks: read` |
 | Secrets | none (runs no model) |
-| Inputs | `merge_method` (default `squash`), `reed_check` (default `reed`) |
-| Limits | 10 min. Merge is by github-actions[bot]: no `push` workflows run for it and `Closes #` doesn't fire (batten closes the issue itself). Skips drafts and non-`shuttle/*` branches |
-| Labels | removes `weft:queued`, `weft:weaving`, `weft:snagged` |
+| Inputs | `merge_method` (default `squash`), `ci_check` (default `ci`) |
+| Limits | 10 min. Merge is by github-actions[bot]: no `push` workflows run for it and `Closes #` doesn't fire (merge closes the issue itself). Skips drafts and non-`implement/*` branches |
+| Labels | removes `loom:queued`, `loom:working`, `loom:stuck` |
 | Fails to | nothing: every unmet condition is a skip, with the reason in the run summary |

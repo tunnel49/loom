@@ -3,8 +3,8 @@
 Date: 2026-12-09 · Status: accepted
 
 ## Decision
-shuttle, darner, needle and batten (added in ADR 0005) are reusable workflows
-(`on: workflow_call`) in `tunnel49/loom`. Product repos (created from `tunnel49/draft`) contain
+implement, fix, chat and merge (added in ADR 0005) are reusable workflows
+(`on: workflow_call`) in `tunnel49/loom`. Product repos (created from `tunnel49/loom-template`) contain
 only thin caller workflows, for example:
 
 ```yaml
@@ -14,13 +14,13 @@ permissions:        # a called workflow can only keep or reduce the caller's per
   pull-requests: write
   id-token: write   # claude-code-action swaps the OIDC token for a Claude App token
 jobs:
-  shuttle:
-    uses: tunnel49/loom/.github/workflows/shuttle.yml@main
+  implement:
+    uses: tunnel49/loom/.github/workflows/implement.yml@main
     secrets: inherit
 ```
 
-Each agent needs a slightly different trigger and permission list (darner and needle add
-`actions: read`; batten needs `checks: read` and no secrets). The full set of callers is in
+Each agent needs a slightly different trigger and permission list (fix and chat add
+`actions: read`; merge needs `checks: read` and no secrets). The full set of callers is in
 `docs/usage.md`, and each workflow's header carries its own.
 
 ## Consequences

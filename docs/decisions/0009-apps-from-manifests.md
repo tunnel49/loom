@@ -41,6 +41,6 @@ nothing records what the App's permissions should be. GitHub offers:
 - Changing permissions stays a manual step (edit the manifest in a PR, then change the App to
   match on its settings page); app-drift makes any difference visible within a week.
 - An App can't be recreated under its existing name: delete it first. The existing
-  `tunnel49-loom-warp` App is renamed to `tunnel49-loom-repo-setup` in the wider rename (#39).
+  `tunnel49-loom-repo-setup` App is renamed to `tunnel49-loom-repo-setup` in the wider rename (#39).
 - The device-flow token can't be revoked without a client secret, which loom doesn't keep; it
   never leaves the job and GitHub expires it after eight hours.
