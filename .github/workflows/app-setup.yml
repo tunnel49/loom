@@ -2,9 +2,9 @@
 #
 # Start on the bootstrap page (https://tunnel49.github.io/loom/apps/): it creates the App from
 # apps/<flow>.json and shows a one-time code. Then Actions → "Setup · Create an App" → Run workflow and paste
-# the code; the run works out which App it is from the code. Open the run: the steps named
-# "Hold: …" wait for you, and the running one's log shows what to do (sign in at
-# github.com/login/device with the code shown, then install the App from the link shown).
+# the code; the run works out which App it is from the code. Open the run and its job: the step
+# that waits for you is named "Waiting for you: …" and says what to do (install link, sign-in
+# code). Nothing needs a log.
 #
 # No environment and no stored secret: the job holds only what it converts from the code and
 # the operator's short device-flow sign-in, which must be the same account that started the
@@ -42,8 +42,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # Each step is one phase of scripts/app-setup.sh. The "Hold" steps wait for you: open the
-      # running one, its log shows the link (and code) and it continues when you're done.
+      # Each step is one phase of scripts/app-setup.sh. What you must do is never only in a log:
+      # a short step works out the link or code, and the step that waits for you says it in its
+      # name, which the job's step list shows while it runs (a running step's log, notices and
+      # summary may not show until it ends).
       - name: Convert the code
         id: convert
         env: &env
@@ -55,12 +57,23 @@ jobs:
         # The flow is taken from the App the code created.
         run: scripts/app-setup.sh convert
 
-      - name: "Hold: enable Device Flow and install app-setup (links in this step)"
+      - name: Get the links
+        id: prep
+        if: steps.convert.outputs.flow == 'app-setup'
+        env: *env
+        run: scripts/app-setup.sh prepare-show
+
+      - name: "Waiting for you: tick Enable Device Flow at ${{ steps.prep.outputs.settings }} and install at ${{ steps.prep.outputs.install }} (loom only)"
         if: steps.convert.outputs.flow == 'app-setup'
         env: *env
         run: scripts/app-setup.sh prepare
 
-      - name: "Hold: sign in at github.com/login/device (code in this step)"
+      - name: Get a sign-in code
+        id: show
+        env: *env
+        run: scripts/app-setup.sh show
+
+      - name: "Waiting for you: ${{ steps.convert.outputs.flow != 'app-setup' && format('install at {0}, then ', steps.show.outputs.install) || '' }}enter ${{ steps.show.outputs.code }} at github.com/login/device"
         env: *env
         run: scripts/app-setup.sh signin
 
@@ -68,7 +81,7 @@ jobs:
         env: *env
         run: scripts/app-setup.sh store
 
-      - name: "Hold: install the new App (link in this step)"
+      - name: "Waiting for you: install at ${{ steps.show.outputs.install }}"
         if: steps.convert.outputs.flow != 'app-setup'
         env: *env
         run: scripts/app-setup.sh install
