@@ -150,15 +150,21 @@ jobs:
             [.check_runs[] | .conclusion] | if length == 0 then "missing" elif all(. == "success") then "success" else "pending-or-failed" end')
           [ "$ci" = "success" ] || skip "PR #$pr: $CI_CHECK on $head is $ci"
 
-          # The commit message is generated here, not taken from the PR description (ADR 0011):
-          # one "Closes #N" line per issue the PR is linked to ("owner/repo#N" for other repos).
-          message=$(gh api graphql -F owner="${GH_REPO%%/*}" -F name="${GH_REPO#*/}" -F pr="$pr" -f query='
+          # The commit message is the PR description (ADR 0011), the same as GitHub's squash default
+          # in the UI, plus a "Closes #N" line for each linked issue it doesn't already name
+          # ("owner/repo#N" for other repos), so links made under Development reach the commit too.
+          closes=$(gh api graphql -F owner="${GH_REPO%%/*}" -F name="${GH_REPO#*/}" -F pr="$pr" -f query='
             query($owner: String!, $name: String!, $pr: Int!) {
               repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
                 closingIssuesReferences(first: 50) { nodes { number repository { nameWithOwner } } } } } }' \
             --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[]
               | "Closes " + (if .repository.nameWithOwner == env.GH_REPO then "" else .repository.nameWithOwner end)
                 + "#" + (.number | tostring)')
+          message=$(gh api "repos/$GH_REPO/pulls/$pr" --jq '.body // ""')
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            grep -qiwF "$line" <<<"$message" || message=$(printf '%s\n\n%s' "$message" "$line")
+          done <<<"$closes"
           gh api -X PUT "repos/$GH_REPO/pulls/$pr/merge" \
             -f merge_method="$MERGE_METHOD" -f sha="$head" -f commit_title="$title (#$pr)" \
             -f commit_message="$message" >/dev/null

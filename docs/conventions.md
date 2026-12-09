@@ -21,8 +21,9 @@ source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
     `fix(merge): close the issue after merging`, `docs: setup steps for a new repo`.
 - **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes:
   write `Closes #12` in the description, or link it under Development. As many as needed.
-- **The description is free-form.** It is for the reviewer and for talking to the agents, and
-  it does not become the commit message: say what changed, why and how it was tested.
+- **The description becomes the commit message.** Start with the `Closes #N` lines, then say
+  what changed, why and how it was tested. Keep it current while the PR is open; conversation
+  with the reviewer or the agents goes in comments, not in the description.
 - **Retitle when the change moves.** If the scope changes while the PR is open, update the title
   to match before it merges.
 
@@ -43,12 +44,12 @@ after doing that.
 
 - **Squash merge only**, enforced by the `loom-main` ruleset (allowed merge method: squash;
   linear history). `main` reads as one commit per PR: the PR title plus ` (#PR)`.
-- **The commit message is generated at merge time**, not taken from the description: one
-  `Closes #N` line per linked issue (`owner/repo#N` for another repo). The merge agent writes
-  it through the merge API. The repo's default squash message is "Pull request title" (blank
-  body), for squash and merge commits alike, so a merge in the GitHub UI gets the title only, and its `(#PR)` still leads to the
-  issues. Add the `Closes` lines in the merge box if you want them in the commit.
+- **The commit message is set automatically from the description.** The repo's default is
+  "Pull request title and description", for squash and merge commits alike, so a merge in the
+  GitHub UI is filled in with nothing to type. The merge agent sends the same text through the
+  merge API and adds a `Closes #N` line (`owner/repo#N` for another repo) for each linked issue
+  the description doesn't name, such as one linked under Development.
 - Only `main` is limited to squash, by its ruleset. Branches inside a flow may be merged any
-  way; their merge commits get the same PR-title default. `repo-setup` sets all of this on every
+  way; their merge commits get the same title-and-description default. `repo-setup` sets all of this on every
   repo.
 - Nothing merges without the operator's approval (ADR 0005).

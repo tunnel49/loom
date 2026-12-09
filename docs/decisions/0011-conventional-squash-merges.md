@@ -1,6 +1,7 @@
 # 0011 — Squash merges with Conventional Commit titles
 
-Date: 2026-12-09 · Status: accepted (Pontus approved, 2026-12-09)
+Date: 2026-12-09 · Status: accepted (Pontus approved, 2026-12-09); amended 2026-12-09: the
+commit message is the PR description, so a merge in the GitHub UI is filled in too
 
 ## Context
 On its first day loom collected 80 commits on main for 25 PRs: merge commits titled
@@ -13,15 +14,18 @@ knows Conventional Commits with Jira links from work.
 - **Squash merges into main.** The `loom-main` ruleset allows only the squash method on the
   default branch and requires linear history. The repo itself keeps all merge methods, since
   branches inside a flow may be merged into each other. Squash and merge commits both default
-  to "Pull request title" (title, blank body); head branches are deleted on merge.
+  to "Pull request title and description"; head branches are deleted on merge.
 - **The PR title is a Conventional Commit header**, `type(scope): outcome`. In loom the scope
   is Loom's role name (ADR 0010). The merge appends ` (#PR)`.
-- **Issues are linked, and the commit message is generated.** Every PR except `chore` and
-  `docs` is linked to an issue (`Closes #N` in the description, or under Development). At merge
-  time the merge agent writes the commit message itself: one `Closes #N` line per linked issue,
-  from the PR's closing references. GitHub issues play the part of Jira links.
-- **The PR description is free-form.** It is also how the operator talks to the agents, so it
-  is not reused as the commit message and has no format to keep.
+- **Issues are linked, and the commit message is set automatically.** Every PR except `chore`
+  and `docs` is linked to an issue (`Closes #N` in the description, or under Development). The
+  commit message is the PR description, however the PR is merged: GitHub's squash default fills
+  it in the UI, and the merge agent uses the same text and adds a `Closes #N` line for each
+  linked issue the description doesn't name. GitHub issues play the part of Jira links.
+- **The PR description is the commit message.** It says what changed and why, starting with the
+  `Closes` lines. Conversation with the reviewer or the agents goes in comments, not in the
+  description. (Before the amendment the body was left blank in the UI; the operator expected
+  it to be filled automatically.)
 - **One source.** `docs/conventions.md` holds the rules. Claude sessions reach it via
   `CLAUDE.md`; implement, fix and chat get it through the `conventions` action, so they follow
   the same rules in every repo.
@@ -34,8 +38,8 @@ knows Conventional Commits with Jira links from work.
 - Local branches don't show as merged after a squash. Delete them after the merge.
 - Each product repo needs a `pr-title` caller (in `loom-template` for new repos). repo-setup
   warns and doesn't require the check until the caller is there, so merges aren't blocked.
-- A merge in the GitHub UI gets the title only, unless the operator adds the `Closes` lines;
-  the `(#PR)` in the title still leads to the issues.
+- A merge in the GitHub UI gets the title and the description, with no typing in the merge
+  box. Edit the description before merging if it no longer matches the change.
 - Linking an issue under Development fires no PR event; re-run `pr-title` after doing that.
 - Work without an issue must be `chore` or `docs`, or get an issue first. That's intended:
   features and fixes are tracked work.
