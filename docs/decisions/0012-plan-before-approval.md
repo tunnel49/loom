@@ -19,13 +19,13 @@ the owner approved without seeing what the run would change.
 - The scripts put every write behind `change "<what>" <command>` (`scripts/lib/plan.sh`) and
   read the current state first, so plan and apply share one code path and only differences
   are written.
-- The read-only token comes from one more App, `tunnel49-loom-plan` (`apps/plan.json`):
+- The read-only token comes from one more App, `tunnel49-loom-readonly` (`apps/readonly.json`):
   read access to administration, contents, issues, issue types and org projects. Its key is in
-  environment `plan`, which is limited to `main` and has no reviewer. A leaked plan key shows
+  environment `readonly`, which is limited to `main` and has no reviewer. A leaked readonly key shows
   only settings the owner can already see; it can't change anything.
 
 ## Consequences
-- Until the plan App exists, Plan says it can't show a plan and Apply runs as before.
-- The plan App's permissions must cover every read the flows do, or plan and apply would see
+- Until the readonly App exists, Plan says it can't show a plan and Apply runs as before.
+- The readonly App's permissions must cover every read the flows do, or plan and apply would see
   different states and Apply would refuse. app-drift checks the App against its manifest.
 - `--org` (local only) has no plan mode.

@@ -183,8 +183,8 @@ store)
     say "Done. app-setup is keyless; its key is discarded. Create the other Apps from the bootstrap page."
     exit 0
   fi
-  if [ "$FLOW" = plan ]; then
-    # The plan App is read-only and runs before approval (ADR 0012): main only, no reviewer.
+  if [ "$FLOW" = readonly ]; then
+    # The readonly App is read-only and runs before approval (ADR 0012): main only, no reviewer.
     say "Environment $FLOW: no reviewer (read-only App), main only"
     jq -nc '{reviewers: [], deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
       gh api -X PUT "repos/$REPO/environments/$FLOW" --input - >/dev/null

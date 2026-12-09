@@ -59,7 +59,7 @@ Setting up a flow by hand, here for repo-setup (once; works in a phone browser).
    Open the run. The **Plan** job lists exactly what the run will change (or "No changes", and
    then there is nothing to approve). Read it on the run page, then **Review deployments** →
    tick `repo-setup` → **Approve and deploy**. Apply checks that nothing changed since the plan
-   (ADR 0012). Without the `tunnel49-loom-plan` App the plan says it's unavailable.
+   (ADR 0012). Without the `tunnel49-loom-readonly` App the plan says it's unavailable.
 
 On a phone, use the browser (the GitHub mobile app has no repo or org settings); if a settings
 page is cramped, switch the browser to its desktop site. The `.pem` step is easiest where the
@@ -124,7 +124,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Require 2FA | org | manual | any |
 | App `tunnel49-loom-repo-setup` + environment `repo-setup` (ADR 0006) | org + `loom` | `app-setup` from `apps/repo-setup.json` (ADR 0009) | any |
 | App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | `app-setup` from `apps/planning.json` (ADR 0009) | any |
-| App `tunnel49-loom-plan` + environment `plan`, no reviewer: read-only token for the Plan step (ADR 0012) | org + `loom` | `app-setup` from `apps/plan.json` (ADR 0009) | any |
+| App `tunnel49-loom-readonly` + environment `readonly`, no reviewer: read-only token for the Plan step (ADR 0012) | org + `loom` | `app-setup` from `apps/readonly.json` (ADR 0009) | any |
 | App `tunnel49-loom-app-setup` (keyless; device flow) | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | checked weekly by `app-drift` | any |

@@ -9,7 +9,7 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 
 
 ## Plan before approval (ADR 0012)
-- [ ] Operator: create `tunnel49-loom-plan` from the bootstrap page + app-setup (environment `plan`, no reviewer)
+- [ ] Operator: create `tunnel49-loom-readonly` from the bootstrap page + app-setup (environment `readonly`, no reviewer)
 - [ ] Run repo-setup and planning once and check the plan on the run page
 
 ## Conventional squash merges (ADR 0011)
