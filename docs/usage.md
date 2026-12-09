@@ -181,6 +181,10 @@ still count. To restart darner anyway, delete those "darner attempt" comments, s
 
 ## Checking on things
 
+- Each ticket has one **"Loom runs"** comment on the issue, posted when shuttle starts weaving.
+  shuttle and darner add a line to it per run, with a link to the Actions run and then the
+  outcome (PR opened, fix pushed, snagged). Tap the link to watch a run live. GitHub sends a
+  notification when the comment is created, not when a line is added.
 - Each run writes a short summary on its Actions run page (why it skipped, what it pushed, or
   Claude's final error such as an expired token).
 - Claude's full transcript is not printed, because Actions logs are public.
