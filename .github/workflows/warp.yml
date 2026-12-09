@@ -2,14 +2,15 @@
 #
 # Actions → warp → Run workflow, then Approve the run (the `warp` environment requires it).
 # Task (shown as plain sentences in the form, mapped to warp.sh modes in the plan job):
-#   Set up loom (this repo)       --control: ruleset without a required check
-#   Set up an existing repo       product repo settings, labels, ruleset with reed; also `draft`
+#   Set up a repo                 the repo named in Repo name (default: loom). loom itself gets
+#                                 --control (PR required, no approval, no reed); any other repo,
+#                                 `draft` included, the product profile (ruleset with reed)
 #   Create a new repo from draft  --new: create from tunnel49/draft, then warp it
 #
 # Runs as the tunnel49-loom-warp GitHub App (repo Administration, Contents, Issues), through ops.yml.
 # Org settings are not automated here: docs/setup.md, or `scripts/warp.sh --org` run locally.
 name: warp
-run-name: "warp: ${{ inputs.action }}${{ inputs.repo && format(' ({0})', inputs.repo) || '' }}"
+run-name: "warp: ${{ inputs.action }} (${{ inputs.repo }})"
 
 on:
   workflow_dispatch:
@@ -18,14 +19,14 @@ on:
         description: Task
         type: choice
         options:
-          - Set up loom (this repo)
-          - Set up an existing repo
+          - Set up a repo
           - Create a new repo from draft
-        default: Set up loom (this repo)
+        default: Set up a repo
       repo:
-        description: Repo name, e.g. loom-e2e (not needed for loom)
+        description: Repo name, e.g. loom or loom-e2e
         type: string
-        required: false
+        required: true
+        default: loom
 
 permissions:
   contents: read
@@ -51,24 +52,23 @@ jobs:
           SELF: ${{ github.event.repository.name }}
         run: |
           case "$ACTION" in
-            "Set up loom (this repo)")      ACTION=control ;;
-            "Set up an existing repo")      ACTION=repo ;;
+            "Set up a repo")                ACTION=repo ;;
             "Create a new repo from draft") ACTION=new ;;
             *) echo "::error::Unknown task: $ACTION"; exit 1 ;;
           esac
           NAME="${NAME//[[:space:]]/}"   # phone keyboards add stray spaces
           NAME="${NAME#*/}"   # accept tunnel49/<name> too
-          case "$ACTION" in
-            control) args=$(jq -nc --arg r "$GITHUB_REPOSITORY" '["--control", $r]'); repos="$SELF" ;;
-            repo|new)
-              [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::This task needs a repo name in the Repo name box, e.g. loom-e2e"; exit 1; }
-              if [ "$ACTION" = new ]; then
-                # The repo doesn't exist yet, so the token can't be narrowed to it.
-                args=$(jq -nc --arg r "$ORG/$NAME" '["--new", $r]'); repos=""
-              else
-                args=$(jq -nc --arg r "$ORG/$NAME" '[$r]'); repos="$NAME"
-              fi ;;
-          esac
+          [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Type a repo name in the Repo name box, e.g. loom or loom-e2e"; exit 1; }
+          if [ "$ACTION" = new ]; then
+            [ "${NAME,,}" != "${SELF,,}" ] || { echo "::error::$NAME already exists; use Set up a repo"; exit 1; }
+            # The repo doesn't exist yet, so the token can't be narrowed to it.
+            args=$(jq -nc --arg r "$ORG/$NAME" '["--new", $r]'); repos=""
+          elif [ "${NAME,,}" = "${SELF,,}" ]; then
+            # The control repo: PR required, no approval, no reed.
+            args=$(jq -nc --arg r "$ORG/$SELF" '["--control", $r]'); repos="$SELF"
+          else
+            args=$(jq -nc --arg r "$ORG/$NAME" '[$r]'); repos="$NAME"
+          fi
           echo "args=$args" >> "$GITHUB_OUTPUT"
           echo "repositories=$repos" >> "$GITHUB_OUTPUT"
 

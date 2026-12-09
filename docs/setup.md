@@ -9,9 +9,8 @@ Loom is cloud-only: nothing here needs a local checkout. Repo settings are appli
 
 | Task | What it does |
 |---|---|
-| Set up loom (this repo) | `tunnel49/loom` itself |
+| Set up a repo + repo name (default `loom`) | Warps that repo: `loom` gets the control profile (PR required, no approval, no reed); any other repo, `draft` included, the product profile |
 | Create a new repo from draft + repo name | Creates a public product repo from `tunnel49/draft`, then warps it |
-| Set up an existing repo + repo name | Warps an existing product repo (also `draft` itself) |
 
 Only an operator (Admin or Maintain on `loom`, ADR 0007) can run it. Org settings change rarely and are clicked
 by hand ([Org settings, by hand](#org-settings-by-hand)). Everything on this page works from a
@@ -51,10 +50,10 @@ Setting up a flow, here for warp (once; works in a phone browser):
      **Add secret**. Then delete the downloaded file.
    - **Environment variables** → **Add Variable**: name `APP_CLIENT_ID`, value = the Client ID →
      **Add variable**.
-5. **Run**: Actions → warp → **Run workflow**. Pick a **Task**: "Set up loom (this repo)"
-   (leave Repo name empty), "Set up an existing repo" or "Create a new repo from draft" (type the
+5. **Run**: Actions → warp → **Run workflow**. Pick a **Task**: "Set up a repo" (Repo name is
+   `loom` by default; change it for another repo) or "Create a new repo from draft" (type the
    repo name, e.g. `loom-e2e`) → **Run workflow**. The run is named after the task, e.g.
-   "warp: Set up an existing repo (loom-e2e)".
+   "warp: Set up a repo (loom-e2e)".
    Open the run: it waits at "Waiting for review" → **Review deployments** → tick `warp` →
    **Approve and deploy**.
 
@@ -203,7 +202,7 @@ new repo automatically.
 
 ### The `draft` template
 
-`tunnel49/draft` (public; warp "Set up an existing repo" on `draft` turns on Settings → General → Template repository) contains:
+`tunnel49/draft` (public; warp "Set up a repo" on `draft` turns on Settings → General → Template repository) contains:
 
 - Caller workflows `shuttle.yml`, `darner.yml`, `needle.yml`, `batten.yml` (ADR 0004), each
   calling `tunnel49/loom/.github/workflows/<name>.yml@main` with the `permissions:` block from
