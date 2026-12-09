@@ -1,0 +1,60 @@
+# Loom
+
+Loom is a personal, cloud-only "AI factory": GitHub issues go in, reviewed pull requests come out.
+Claude (via Claude Code / `claude-code-action`) does the work; GitHub is the orchestrator, the
+artifact store and the ticket system. There are no external users. Owner: `tunnel49`.
+
+This repo is the **control repo**. It holds the reusable workflows, setup tooling and the
+decision records. Product repos call Loom's workflows instead of copying them.
+
+Read `docs/decisions/` before changing architecture. Open items live in `docs/roadmap.md`.
+
+## Vocabulary (weaving theme)
+
+| Name | What it is |
+|---|---|
+| **loom** | This control repo |
+| **draft** | The template repo new product repos are created from (`tunnel49/draft`) |
+| **shuttle** | Implement agent: issue labelled `weft:queued` → branch → PR |
+| **darner** | Fix agent: CI failed on a shuttle branch → reads logs → pushes a fix (max 3 attempts) |
+| **needle** | Chat agent: responds to `@claude` comments from the operator |
+| **reed** | The CI gate in each product repo (build + tests). Must pass before merge |
+| **warp** | `scripts/warp.sh` — applies repo settings, labels and rulesets to a repo |
+| **jacquard** | Future durable orchestrator (Temporal Cloud + worker). Not built yet — see ADR 0001 |
+| **weft:\*** | Issue state labels: `weft:queued`, `weft:weaving`, `weft:snagged` |
+
+Spare names for new components: bobbin, spindle, treadle, heddle, skein, selvedge, batten,
+twill, tabby, pirn, beam, shed.
+
+## Flow
+
+1. Operator writes an issue and adds `weft:queued`.
+2. **shuttle** sets `weft:weaving`, implements on branch `shuttle/<issue>-<slug>`, opens a PR
+   (`Closes #<issue>`).
+3. **reed** (CI) runs on the PR. On failure, **darner** fixes it; after 3 failed attempts the
+   issue gets `weft:snagged` and waits for the operator.
+4. Operator reviews; on approval, auto-merge lands it.
+
+## Guardrails (every agent workflow, no exceptions)
+
+- Only the operator triggers agents: `if: github.actor == vars.LOOM_OPERATOR` (or a label only
+  writers can apply). Never weaken `claude-code-action`'s default write-access check.
+- Never trigger on `pull_request_target` or on PRs from forks.
+- `concurrency:` group per issue/PR — one agent per ticket.
+- `timeout-minutes:` on every job and `--max-turns` in `claude_args`.
+- Explicit, minimal `permissions:` per workflow.
+- PRs are opened with an **app token** (Claude GitHub App), not `GITHUB_TOKEN`, so CI triggers.
+- Everything in public repos is public, including Actions logs. No secrets, `.env` files or
+  private data in factory repos.
+
+## Credentials
+
+- `CLAUDE_CODE_OAUTH_TOKEN` — org secret, generated with `claude setup-token` on the operator's
+  Max plan. Kept in one place so it can be swapped for a Console API key (ADR 0003).
+- `vars.LOOM_OPERATOR` — org variable holding the operator's GitHub username.
+
+## Conventions
+
+- Workflows: `.github/workflows/<name>.yml`, reusable ones use `on: workflow_call`.
+- Decision records: `docs/decisions/NNNN-short-title.md` (Context / Decision / Consequences).
+- Keep this file short and current; it is the first thing every agent reads.

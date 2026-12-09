@@ -1,0 +1,54 @@
+# darner — fix agent (reusable)
+# Called from a product repo on: workflow_run: workflows: [reed] types: [completed]
+# STUB: attempt counting and log retrieval need finishing.
+name: darner
+
+on:
+  workflow_call:
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+
+jobs:
+  mend:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      startsWith(github.event.workflow_run.head_branch, 'shuttle/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: darner-${{ github.repository }}-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+
+      # TODO: count previous darner attempts (e.g. labels darn:1..3 on the PR or commit
+      # trailers "Darner-Attempt: N"). If >= 3: label the issue weft:snagged and exit.
+
+      - name: Fetch failing logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run view ${{ github.event.workflow_run.id }} --log-failed > /tmp/reed-failure.log || true
+          tail -c 60000 /tmp/reed-failure.log > /tmp/reed-tail.log
+
+      - name: Run Claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: "--max-turns 40"
+          prompt: |
+            Read CLAUDE.md first.
+            CI (reed) failed on branch ${{ github.event.workflow_run.head_branch }}.
+            The failing log tail is in /tmp/reed-tail.log.
+            Find the root cause, fix it on this same branch, run the tests, and push.
+            Add the commit trailer "Darner-Attempt: <n>".
+            Do not disable or skip tests to make CI pass.

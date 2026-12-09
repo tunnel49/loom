@@ -1,0 +1,23 @@
+# Roadmap
+
+## Bootstrap (operator, one-time)
+- [x] Create org `tunnel49`
+- [ ] Org → Actions: allow GitHub Actions to create and approve pull requests
+- [ ] Org → Actions: require approval for fork PR workflows from all outside collaborators
+- [ ] Org → Actions: default workflow permissions = read
+- [ ] `claude setup-token` → org secret `CLAUDE_CODE_OAUTH_TOKEN` (available to public repos)
+- [ ] Org variable `LOOM_OPERATOR` = your GitHub username
+- [ ] Install the Claude GitHub App on the org (https://github.com/apps/claude)
+
+## Build
+- [ ] Finish `shuttle.yml` — verify `claude-code-action@v1` inputs against current docs
+- [ ] Finish `darner.yml` — attempt counting (max 3) and `weft:snagged` escalation
+- [ ] Finish `needle.yml`
+- [ ] Finish `scripts/warp.sh` — verify the API fields for collaborator-only PRs/issues
+- [ ] Create `tunnel49/draft` template repo: callers + `reed.yml` CI for the chosen stack
+- [ ] End-to-end test on a throwaway repo: "add a /health endpoint with a test"
+
+## Later
+- [ ] Pin callers to `@v1`
+- [ ] Per-run cost/turn reporting as a PR comment
+- [ ] jacquard (see ADR 0001 for triggers)
