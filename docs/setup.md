@@ -165,24 +165,21 @@ Branches such as `shuttle/*` and `needle/*` are not covered, so agents push ther
 | Required approvals | 1, stale approvals dismissed on push | 0 |
 | Required check | `reed`, from GitHub Actions (app id 15368) | none (`loom` has no reed) |
 
-Bypass list (decided by the operator, 2026-12-09, issue #6). Both entries use bypass mode
-`pull_request`: they may merge a PR that doesn't meet the rules, but **never push to `main`
+Bypass list (issue #6): the operator only, as `User` (id from `LOOM_OPERATOR`) in bypass mode
+`pull_request`. The operator can't approve their own PRs, so this lets them land PRs they
+authored; it allows merging a PR that doesn't meet the rules, but **never pushing to `main`
 directly**.
 
-| Actor | Why |
-|---|---|
-| The operator (`User`, id from `LOOM_OPERATOR`) | The operator can't approve their own PRs; this lets them land PRs they authored. |
-| GitHub Actions (`Integration` 15368) | batten merges with `GITHUB_TOKEN`; the bypass keeps a rule batten can't meet from blocking it. |
+GitHub Actions is **not** on the list, although the operator asked for it on 2026-12-09: GitHub
+rejects it on a repo ruleset ("Actor GitHub Actions integration must be part of the ruleset
+source or owner organization", HTTP 422). batten doesn't need it, see below.
 
 Notes:
-- batten does not rely on the bypass. It merges only when the operator's latest review approves
-  the head commit and the latest `reed` on it passed (ADR 0005), which already meets the rules.
-- The Actions bypass applies to every workflow's `GITHUB_TOKEN`, not just batten's. With
-  `pull_request` mode that token can merge a PR early but can't push to `main`. Claude pushes
-  and runs `gh` with the Claude App token, and its allowed tools can't call the merge API.
-  Keep it that way, and drop the Actions bypass if an agent step ever gets `GITHUB_TOKEN`.
-  (shuttle's checkout still persists `GITHUB_TOKEN` in `.git/config`; `persist-credentials: false`
-  there, as in darner and needle, would close that off.)
+- batten merges with `GITHUB_TOKEN` and goes through the rules like any merge. It merges only
+  when the operator's latest review approves the head commit and the latest `reed` on it passed
+  (ADR 0005), which is exactly what the rules require. If a rule is ever added that batten
+  can't meet, batten's merge fails and the operator merges by hand (bypass) instead.
+- Without an Actions bypass, no workflow's `GITHUB_TOKEN` can merge a PR early either.
 - Pinning `reed` to app id 15368 means only a check from GitHub Actions counts; a commit status
   named `reed` posted by another app or token does not.
 - The check name must match the `reed` job's name in `draft`'s `reed.yml`.

@@ -36,7 +36,7 @@ case "${1:-}" in
 esac
 TARGET="${1:-}"; [ -n "$TARGET" ] || usage
 
-# GitHub Actions app (the actor behind GITHUB_TOKEN, which batten merges with). The id is the
+# GitHub Actions app (the source reed's check runs must come from). The id is the
 # same for every repo on github.com; confirmed from check runs on tunnel49/loom-e2e (2026-12-09).
 ACTIONS_APP_ID=15368
 
@@ -133,8 +133,10 @@ create_label "weft:snagged"  "d93f0b" "Agent stuck; needs the operator"
 echo "==> Ruleset loom-main on the default branch"
 # Product repos: PR with 1 approval (stale approvals dismissed on push) and a green reed from
 # GitHub Actions. Control repo: PR required, no check (loom has no reed).
-# Bypass, PR merges only (never direct pushes): the operator, so they can land their own PRs,
-# and GitHub Actions, so batten can always merge (decided 2026-12-09, issue #6).
+# Bypass, PR merges only (never direct pushes): the operator, so they can land their own PRs.
+# GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
+# integration must be part of the ruleset source or owner organization", 2026-12-09); batten
+# meets the rules itself (operator approval + green reed), see docs/setup.md.
 if [ "$MODE" = product ]; then
   approvals=1
   checks=$(jq -n --argjson app "$ACTIONS_APP_ID" '[{
@@ -149,15 +151,14 @@ else
   checks='[]'
 fi
 
-ruleset=$(jq -n --argjson op "$OPERATOR_ID" --argjson app "$ACTIONS_APP_ID" \
+ruleset=$(jq -n --argjson op "$OPERATOR_ID" \
   --argjson approvals "$approvals" --argjson checks "$checks" '{
   name: "loom-main",
   target: "branch",
   enforcement: "active",
   conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
   bypass_actors: [
-    { actor_type: "User",        actor_id: $op,  bypass_mode: "pull_request" },
-    { actor_type: "Integration", actor_id: $app, bypass_mode: "pull_request" }
+    { actor_type: "User", actor_id: $op, bypass_mode: "pull_request" }
   ],
   rules: ([
     { type: "deletion" },
