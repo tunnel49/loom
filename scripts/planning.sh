@@ -113,11 +113,10 @@ NUMBER=$(jq -r '.number // "new"' <<<"$project")
 echo "    #$NUMBER: https://github.com/orgs/$ORG/projects/$NUMBER"
 
 load_state() {
-  [ -n "$PID" ] || { echo '{"shortDescription":null,"repositories":{"nodes":[]},"fields":{"nodes":[]},"workflows":{"nodes":[]},"views":{"nodes":[]}}'; return; }
+  [ -n "$PID" ] || { echo '{"shortDescription":null,"repositories":{"nodes":[]},"fields":{"nodes":[]},"views":{"nodes":[]}}'; return; }
   gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 { shortDescription
     repositories(first: 100) { nodes { name } }
     fields(first: 50) { nodes { ... on ProjectV2FieldCommon { name databaseId dataType } } }
-    workflows(first: 50) { nodes { name enabled } }
     views(first: 50) { nodes { id name layout filter
       groupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { name } } }
       verticalGroupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { name } } } } } } } }' \
@@ -306,8 +305,22 @@ done < <(jq -r --argjson declared "$(cfg '[.project.views[].name]')" \
   '.views.nodes[] | select(.name as $n | $declared | index($n) | not) | [.id, .name] | @tsv' <<<"$state")
 
 echo "==> Built-in workflows (compare only; the API can't switch them)"
-while IFS=$'\t' read -r wname want; do
-  got=$(jq -r --arg n "$wname" '[.workflows.nodes[] | select(.name == $n) | .enabled] | if length == 0 then false else .[0] end' <<<"$state")
+# Asked for on their own: GitHub only shows a project's workflows to a token that can write the
+# project, so the read-only plan token gets FORBIDDEN here. Then the plan says so, in GitHub's
+# words, instead of failing.
+workflows='{"nodes":[]}'
+if [ -n "$PID" ]; then
+  if out=$(gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 {
+        workflows(first: 50) { nodes { name enabled } } } } }' -f id="$PID" 2>&1); then
+    workflows=$(jq -c .data.node.workflows <<<"$out")
+  else
+    echo "    GitHub refused to show the workflows: $out"
+    plan_note "built-in workflows not compared: GitHub said \"${out##*gh: }\" (only a token that can write the project may see them)"
+    workflows=""
+  fi
+fi
+[ -z "$workflows" ] || while IFS=$'\t' read -r wname want; do
+  got=$(jq -r --arg n "$wname" '[.nodes[] | select(.name == $n) | .enabled] | if length == 0 then false else .[0] end' <<<"$workflows")
   # A workflow that GitHub doesn't list (such as Auto-add before it's set up) is off.
   if [ "$got" = "$want" ]; then
     echo "    $wname: enabled=$got, as configured"
