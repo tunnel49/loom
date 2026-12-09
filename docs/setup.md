@@ -27,7 +27,7 @@ run waits for the operator's Approve. The shared steps are in `.github/workflows
 | Flow | App | Repository permissions | Changes |
 |---|---|---|---|
 | warp | `tunnel49-loom-warp` | Administration, Contents, Issues: read and write | repo settings, labels, rulesets; creates repos from `draft` |
-| heddle | `tunnel49-loom-heddle` | Issues: read. **Organization**: Issue types, Projects: read and write (ADR 0008) | org issue types and the Loom Project, from `config/planning.json` |
+| planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Projects: read and write (ADR 0008) | org issue types and the Loom Project, from `config/planning.json` |
 
 Setting up a flow, here for warp (once; works in a phone browser):
 
@@ -62,9 +62,9 @@ On a phone, use the browser (the GitHub mobile app has no repo or org settings);
 page is cramped, switch the browser to its desktop site. The `.pem` step is easiest where the
 file downloaded: open it in a text viewer, select all, copy, paste into the secret.
 
-**heddle** is set up the same way, with name `tunnel49-loom-heddle`, the permissions in the
+**planning** is set up the same way, with name `tunnel49-loom-planning`, the permissions in the
 table (its organization permissions are the exception to "no organization permissions") and
-environment `heddle`. Run it from Actions → heddle → **Run workflow** → Approve. It applies
+environment `planning`. Run it from Actions → planning → **Run workflow** → Approve. It applies
 `config/planning.json`: creates or updates the issue types, creates the Loom Project if missing,
 links its repos, creates missing views and adds the repos' open issues. What the API can't
 change (existing views, the Project's built-in workflows such as auto-add) is listed as drift
@@ -96,10 +96,10 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Claude GitHub App installed on all repos | org | manual | any |
 | Require 2FA | org | manual | any |
 | App `tunnel49-loom-warp` + environment `warp` (ADR 0006) | org + `loom` | manual | any |
-| App `tunnel49-loom-heddle` + environment `heddle` (ADR 0008) | org + `loom` | manual | any |
-| Issue types Theme, Proposal, Story, Bug, Change; Task and Feature off | org | `heddle` (`config/planning.json`) | any |
-| Project "Loom": linked repos, views, open issues added | org | `heddle` | any |
-| Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `heddle` reports drift | any |
+| App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | manual | any |
+| Issue types Theme, Proposal, Story, Bug, Change; Task and Feature off | org | `planning` (`config/planning.json`) | any |
+| Project "Loom": linked repos, views, open issues added | org | `planning` | any |
+| Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` reports drift | any |
 | Public repo, from the `draft` template | repo | warp "Create a new repo from draft" | any |
 | Caller workflows, `reed`, `CLAUDE.md` stub | template | `tunnel49/draft` | any |
 | PRs: collaborators only (ADR 0002) | repo | `warp` | any |

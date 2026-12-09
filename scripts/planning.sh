@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # GraphQL variables live in single-quoted queries
-# heddle — apply config/planning.json: the org's issue types and the Loom GitHub Project.
+# planning — apply config/planning.json: the org's issue types and the Loom GitHub Project.
 # Safe to re-run: every step finds by name and creates or updates in place. ADR 0008.
 #
-#   scripts/heddle.sh tunnel49
+#   scripts/planning.sh tunnel49
 #
-# Normally run by the heddle workflow (Actions → heddle → Run workflow, then Approve) as the
-# tunnel49-loom-heddle App: org Issue types and Projects (read and write), repo Issues (read).
+# Normally run by the planning workflow (Actions → planning → Run workflow, then Approve) as the
+# tunnel49-loom-planning App: org Issue types and Projects (read and write), repo Issues (read).
 # Locally it needs an org owner's gh login with the `project` and `admin:org` scopes.
 #
 # What the API can't do, so this script only reports it as drift (a warning, not a failure):
