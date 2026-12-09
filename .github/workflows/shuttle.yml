@@ -108,6 +108,16 @@ jobs:
             questions with `gh issue comment ${{ github.event.issue.number }}` and stop
             without opening a pull request.
 
+      - name: Show Claude's error
+        # The action hides Claude's output (public logs). Print only the final result text,
+        # which carries errors such as an expired or invalid token (ADR 0003: alert on 401).
+        if: failure() && steps.claude.conclusion == 'failure'
+        env:
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}
+        run: |
+          jq -r '[.[] | select(.type == "result")] | last | "is_error=\(.is_error) subtype=\(.subtype)\n\(.result // "(no result text)")"' "$EXEC_FILE" \
+            | tee -a "$GITHUB_STEP_SUMMARY" || true
+
       - name: Check for a pull request
         id: pr
         env:
