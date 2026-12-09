@@ -1,6 +1,6 @@
 # 0007 — Operators are a repository role, not a username
 
-Date: 2026-12-09 · Status: proposed
+Date: 2026-12-09 · Status: accepted (operator chose the role, not a team, 2026-12-09)
 
 ## Context
 Authority in Loom is one person: the org variable `LOOM_OPERATOR` holds a GitHub login, every
@@ -43,8 +43,8 @@ Option C. **An operator is anyone with the Admin or Maintain role on the repo.**
    No extra job, nothing before it. The step is shared as a small composite action in loom
    (`.github/actions/operator`), input `user`, so every workflow uses the same rule.
 3. **Who holds the role:** org owners have Admin on every repo; the org's base permission is
-   read (setup.md). Adding an operator = give them Maintain (or Admin) on the repo, or create a
-   team, e.g. `loom-operators`, with Maintain on the factory repos. Nobody's name is in config.
+   read (setup.md). Adding an operator = give them Maintain (or Admin) on the repo, or give a team
+   Maintain on the factory repos if there are ever several. Nobody's name is in config.
    This also matches what the role already allows: an Admin or Maintainer can edit the
    workflows anyway, so the guard gives them no new power.
 4. **Per agent:**
@@ -67,9 +67,9 @@ Option C. **An operator is anyone with the Admin or Maintain role on the repo.**
 5. **Ruleset bypass:** warp sets `bypass_actors` to `RepositoryRole` Maintain and Admin
    (`actor_id` 2 and 5), `bypass_mode: pull_request`. The ids are confirmed on loom-e2e when
    implementing. No user id lookup, no org permission for the warp App.
-6. **Environment reviewer** (`warp`, future flows): roles aren't allowed there. Use a team
-   (`loom-operators`, owner as only member) or keep the owner as a user. The team only exists for
-   this; recommended if no personal names in settings matters.
+6. **Environment reviewer** (`warp`, future flows): roles aren't allowed there and no team is
+   created, so the owner stays the required reviewer as a user. It is a GitHub setting, not repo
+   config, and it only gates the privileged flows.
 7. **Removal:** `LOOM_OPERATOR` and every reference are deleted once the workflows are switched;
    warp no longer reads it.
 
