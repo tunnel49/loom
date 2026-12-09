@@ -23,6 +23,7 @@ error is printed).
 | Inputs | none |
 | Limits | 60 min, `--max-turns 60` |
 | Labels | `weft:queued` → `weft:weaving` |
+| Issue comments | Adds "shuttle is weaving" with the run link, then the outcome, to the issue's "Loom runs" comment (created on first use) |
 | Fails to | `weft:snagged` with a comment, when no PR is open at the end (Claude failed, or stopped to ask questions) |
 
 ## darner: fix CI
@@ -39,6 +40,7 @@ error is printed).
 | Inputs | `max_attempts` (default 3) |
 | Limits | 45 min, `--max-turns 40`; may not touch `.github/workflows` or weaken tests |
 | Labels | `weft:weaving` → `weft:snagged` on give-up |
+| Issue comments | Adds each attempt with its run link, then the outcome, to the issue's "Loom runs" comment; the attempt-count comment goes on the PR |
 | Fails to | `weft:snagged` when attempts are used up or a run pushes nothing (comment on PR and issue) |
 
 ## needle: chat
