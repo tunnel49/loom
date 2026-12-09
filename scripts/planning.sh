@@ -7,14 +7,15 @@
 #   scripts/planning.sh --plan tunnel49    list what would change; change nothing (ADR 0012)
 #
 # Normally run by the planning workflow (Actions → "Setup · Issue types and project" → Run workflow, then Approve) as the
-# tunnel49-loom-planning App: org Issue types and Projects (read and write), repo Issues (read).
+# tunnel49-loom-planning App: org Issue types and Projects (read and write), repo Issues and
+# Contents (read; GitHub asks for Contents to link a project to a repository).
 # Locally it needs an org owner's gh login with the `project` and `admin:org` scopes.
 #
 # What the API (or the App) can't do is collected as steps to do by hand and reported as one
 # warning at the end, not a failure:
-#   - change or delete an existing view: views are created when missing, compared otherwise;
 #   - switch a project's built-in workflows on or off: compared with config only;
-#   - link a repository to the project: the App is refused, so it's linked from the repo.
+#   - a view whose group-by field isn't on the project yet (it is replaced on a later run).
+# Views follow the config exactly: a view that differs is deleted and made again.
 # Requires: gh (GH_TOKEN or a gh login), jq.
 set -euo pipefail
 
@@ -117,7 +118,7 @@ load_state() {
     repositories(first: 100) { nodes { name } }
     fields(first: 50) { nodes { ... on ProjectV2FieldCommon { name databaseId dataType } } }
     workflows(first: 50) { nodes { name enabled } }
-    views(first: 50) { nodes { name layout filter
+    views(first: 50) { nodes { id name layout filter
       groupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { name } } }
       verticalGroupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { name } } } } } } } }' \
   -f id="$PID" | jq -c .data.node; }
@@ -130,14 +131,23 @@ if [ "$(jq -r '.shortDescription // ""' <<<"$state")" != "$want_desc" ]; then
     -f id="$PID" -f d="$want_desc" >/dev/null
 fi
 
+# Linking needs the repo's Contents permission as well as org Projects. Adding the repo's issues
+# below doesn't depend on the link, so a refusal is reported, not fatal.
+link_repo() {
+  local repo_id
+  repo_id=$(api "repos/$ORG/$1" --jq .node_id)
+  gql -f query='mutation($p: ID!, $r: ID!) {
+      linkProjectV2ToRepository(input: {projectId: $p, repositoryId: $r}) { repository { id } } }' \
+    -f p="$PID" -f r="$repo_id" >/dev/null 2>&1 ||
+    drift "could not link $1 to the project: give tunnel49-loom-planning Contents (read) on $1, as in apps/planning.json"
+}
+
 echo "==> Linked repositories"
 while IFS= read -r repo; do
   if jq -e --arg r "$repo" '.repositories.nodes | any(.name == $r)' <<<"$state" >/dev/null; then
     echo "    $repo: linked"
   else
-    # The planning App can't link (GitHub answers "Resource not accessible by integration"), and
-    # adding the repo's issues below doesn't depend on the link, so this is a step by hand.
-    manual "link $repo: in $repo, Projects tab, Link a project, $TITLE"
+    change "link \`$repo\` to the project" link_repo "$repo"
   fi
 done < <(jq -r '.project.repositories[]' "$CONFIG")
 
@@ -192,6 +202,44 @@ field_id() {
 }
 layout_enum() { case "$1" in table) echo TABLE_LAYOUT ;; board) echo BOARD_LAYOUT ;; roadmap) echo ROADMAP_LAYOUT ;; esac; }
 
+# Create a view from its config entry. Returns 1 if a group-by field doesn't exist yet, so the
+# view was made without it (it is replaced on a later run, once the field is there).
+create_view() {
+  local v=$1 name layout filter body pair key fname fid complete=0
+  name=$(jq -r .name <<<"$v"); layout=$(jq -r .layout <<<"$v"); filter=$(jq -r '.filter // ""' <<<"$v")
+  body=$(jq -nc --arg name "$name" --arg layout "$layout" --arg filter "$filter" '{name: $name, layout: $layout}
+    + (if $filter != "" then {filter: $filter} else {} end)')
+  for pair in "group_by:$(jq -r '.group_by // ""' <<<"$v")" "vertical_group_by:$(jq -r '.vertical_group_by // ""' <<<"$v")"; do
+    key="${pair%%:*}"; fname="${pair#*:}"
+    [ -n "$fname" ] || continue
+    fid=$(field_id "$fname")
+    if [ -z "$fid" ]; then complete=1; continue; fi
+    body=$(jq -c --arg k "$key" --argjson id "$fid" '. + {($k): [$id]}' <<<"$body")
+  done
+  api -X POST -H "X-GitHub-Api-Version: $VIEWS_API_VERSION" \
+    "orgs/$ORG/projectsV2/$NUMBER/views" --input - <<<"$body" >/dev/null
+  [ "$complete" = 0 ] || manual "view '$name': made without its grouping, because the field isn't on the project yet (the next run replaces it)"
+}
+# GraphQL deleteProjectV2View (added 2026-07-28). A view holds no data, only how items are shown.
+delete_view() {
+  gql -f query='mutation($v: ID!) { deleteProjectV2View(input: {viewId: $v}) { clientMutationId } }' \
+    -f v="$1" >/dev/null
+}
+replace_view() { delete_view "$1" && create_view "$2"; }
+fields_ready() {  # all of a view's group-by fields exist on the project
+  local f
+  for f in $(jq -r '[.group_by, .vertical_group_by] | map(select(. != null and . != "")) | .[]' <<<"$1"); do
+    [ -n "$(field_id "$f")" ] || return 1
+  done
+}
+describe_view() {
+  jq -r '"\(.layout)" + (if (.filter // "") != "" then ", filter \(.filter)" else "" end)
+    + (if .group_by then ", grouped by \(.group_by)" else "" end)
+    + (if .vertical_group_by then ", columns by \(.vertical_group_by)" else "" end)' <<<"$1"
+}
+
+# The config is the source of truth for views: a view that differs is deleted and made again
+# (REST can create a view with its grouping; GraphQL can delete one), so nothing is left by hand.
 while IFS= read -r v; do
   name=$(jq -r .name <<<"$v")
   layout=$(jq -r .layout <<<"$v")
@@ -200,44 +248,44 @@ while IFS= read -r v; do
   vgroup=$(jq -r '.vertical_group_by // ""' <<<"$v")
   actual=$(jq -c --arg n "$name" '.views.nodes[] | select(.name == $n)' <<<"$state" | head -n1)
   if [ -z "$actual" ]; then
-    body=$(jq -nc --arg name "$name" --arg layout "$layout" --arg filter "$filter" '{name: $name, layout: $layout}
-      + (if $filter != "" then {filter: $filter} else {} end)')
-    for pair in "group_by:$group" "vertical_group_by:$vgroup"; do
-      key="${pair%%:*}"; fname="${pair#*:}"
-      [ -n "$fname" ] || continue
-      fid=$(field_id "$fname")
-      if [ -z "$fid" ]; then
-        [ "$PLAN_MODE" = plan ] && [ "$(jq length <<<"$missing")" -gt 0 ] ||
-          manual "view '$name': set $key to $fname (the field isn't on the project yet)"
-        continue
-      fi
-      body=$(jq -c --arg k "$key" --argjson id "$fid" '. + {($k): [$id]}' <<<"$body")
-    done
-    change "view \`$name\`: create ($layout$([ -z "$filter" ] || echo ", filter $filter")$([ -z "$group" ] || echo ", grouped by $group")$([ -z "$vgroup" ] || echo ", columns by $vgroup"))" \
-      api -X POST -H "X-GitHub-Api-Version: $VIEWS_API_VERSION" \
-        "orgs/$ORG/projectsV2/$NUMBER/views" --input - <<<"$body" >/dev/null
+    change "view \`$name\`: create ($(describe_view "$v"))" create_view "$v"
     continue
   fi
-  # Exists: compare only (the API can't update views).
   a_layout=$(jq -r .layout <<<"$actual")
   a_filter=$(jq -r '.filter // ""' <<<"$actual")
   a_group=$(jq -r '[.groupByFields.nodes[].name] | join(",")' <<<"$actual")
   a_vgroup=$(jq -r '[.verticalGroupByFields.nodes[].name] | join(",")' <<<"$actual")
-  [ "$a_layout" = "$(layout_enum "$layout")" ] || manual "view '$name': layout is $a_layout, set it to $layout"
-  [ "$a_filter" = "$filter" ] || manual "view '$name': filter is '$a_filter', set it to '$filter'"
+  diffs=()
+  [ "$a_layout" = "$(layout_enum "$layout")" ] || diffs+=("layout $a_layout")
+  [ "$a_filter" = "$filter" ] || diffs+=("filter '$a_filter'")
   if [ -n "$group$a_group" ] && [ "${a_group,,}" != "${group,,}" ] && ! { [ "${group,,}" = type ] && [ "${a_group,,}" = "issue type" ]; }; then
-    manual "view '$name': grouped by '${a_group:-nothing}', group it by $group"
+    diffs+=("grouped by '${a_group:-nothing}'")
   fi
   if [ -n "$vgroup$a_vgroup" ] && [ "${a_vgroup,,}" != "${vgroup,,}" ]; then
-    manual "view '$name': columns by '${a_vgroup:-nothing}', set columns to $vgroup"
+    diffs+=("columns by '${a_vgroup:-nothing}'")
   fi
-  echo "    view '$name': exists (compared)"
+  if [ "${#diffs[@]}" -eq 0 ]; then
+    echo "    view '$name': ok"
+  elif ! fields_ready "$v"; then
+    manual "view '$name': differs ($(IFS=,; echo "${diffs[*]}")), but its group-by field isn't on the project yet"
+  else
+    change "view \`$name\`: replace (now $(IFS=,; echo "${diffs[*]}"); becomes $(describe_view "$v"))" \
+      replace_view "$(jq -r .id <<<"$actual")" "$v"
+  fi
 done < <(jq -c '.project.views[]' "$CONFIG")
 
-while IFS= read -r extra; do
-  manual "view '$extra' is not in config: delete it, or add it to config/planning.json"
+# Views not in the config: "unlisted_views": "delete" removes them (such as GitHub's default
+# "View 1"); anything else only reports them.
+unlisted=$(jq -r '.project.unlisted_views // "report"' "$CONFIG")
+while IFS=$'\t' read -r vid extra; do
+  [ -n "$vid" ] || continue
+  if [ "$unlisted" = delete ]; then
+    change "view \`$extra\`: delete (not in config/planning.json)" delete_view "$vid"
+  else
+    manual "view '$extra' is not in config: delete it, or add it to config/planning.json"
+  fi
 done < <(jq -r --argjson declared "$(cfg '[.project.views[].name]')" \
-  '.views.nodes[].name | select(. as $n | $declared | index($n) | not)' <<<"$state")
+  '.views.nodes[] | select(.name as $n | $declared | index($n) | not) | [.id, .name] | @tsv' <<<"$state")
 
 echo "==> Built-in workflows (compare only; the API can't switch them)"
 while IFS=$'\t' read -r wname want; do

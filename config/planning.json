@@ -17,6 +17,8 @@
       { "name": "By type", "layout": "table", "filter": "is:open", "group_by": "Type" },
       { "name": "Board",   "layout": "board", "filter": "",        "vertical_group_by": "Status" }
     ],
+    "_unlisted_views": "delete: views not listed above are removed, such as GitHub's default \"View 1\". report: only listed as steps by hand.",
+    "unlisted_views": "delete",
     "workflows": {
       "Item closed": true,
       "Pull request merged": true,
