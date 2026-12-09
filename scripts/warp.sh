@@ -14,6 +14,17 @@
 # environment to override, and LOOM_OPERATOR_ID to skip the user lookup.
 set -euo pipefail
 
+# gh api that shows GitHub's error body (e.g. a 422's "errors" list) instead of only the status.
+api() {
+  local out
+  if ! out=$(gh api "$@" 2>&1); then
+    echo "$out" >&2
+    echo "    failed: gh api $*" >&2
+    return 1
+  fi
+  printf '%s' "$out"
+}
+
 usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 MODE=product
@@ -74,7 +85,7 @@ REPO="$TARGET"
 if [ "$MODE" = new ]; then
   [ "${REPO#*/}" != draft ] || { echo "draft is the template itself; create it on github.com/new" >&2; exit 2; }
   echo "==> Create $REPO from ${REPO%%/*}/draft (public)"
-  gh api -X POST "repos/${REPO%%/*}/draft/generate" \
+  api -X POST "repos/${REPO%%/*}/draft/generate" \
     -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F private=false >/dev/null
   # Generation is asynchronous: wait for the default branch before setting rules on it.
   for _ in $(seq 30); do
@@ -93,14 +104,14 @@ echo "==> Operator: $LOOM_OPERATOR ($OPERATOR_ID)"
 echo "==> Repo settings: PRs from collaborators only, delete branch on merge, no wiki"
 # Issues can't be limited to collaborators (no such setting as of 2026-12); agents only act on
 # the operator's labels and comments, see ADR 0002 and docs/setup.md.
-gh api -X PATCH "repos/$REPO" \
+api -X PATCH "repos/$REPO" \
   -f pull_request_creation_policy=collaborators_only \
   -F delete_branch_on_merge=true \
   -F has_wiki=false >/dev/null
 
 if [ "$MODE" = product ]; then
   echo "==> Merge options: squash only (batten's default), PR title as commit title"
-  gh api -X PATCH "repos/$REPO" \
+  api -X PATCH "repos/$REPO" \
     -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
     -F allow_auto_merge=false \
     -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY >/dev/null
@@ -108,7 +119,7 @@ fi
 
 if [ "${REPO#*/}" = draft ]; then
   echo "==> Template repository: on"
-  gh api -X PATCH "repos/$REPO" -F is_template=true >/dev/null
+  api -X PATCH "repos/$REPO" -F is_template=true >/dev/null
 fi
 
 echo "==> Labels"
@@ -164,10 +175,11 @@ ruleset=$(jq -n --argjson op "$OPERATOR_ID" --argjson app "$ACTIONS_APP_ID" \
 
 id=$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name == "loom-main") | .id' | head -n1)
 if [ -n "$id" ]; then
-  gh api -X PUT "repos/$REPO/rulesets/$id" --input - >/dev/null <<<"$ruleset"
+  api -X PUT "repos/$REPO/rulesets/$id" --input - >/dev/null <<<"$ruleset"
   echo "    updated ruleset $id"
 else
-  id=$(gh api -X POST "repos/$REPO/rulesets" --input - --jq .id <<<"$ruleset")
+  echo "$ruleset" | jq -c . | sed 's/^/    payload: /'
+  id=$(api -X POST "repos/$REPO/rulesets" --input - --jq .id <<<"$ruleset")
   echo "    created ruleset $id"
 fi
 
