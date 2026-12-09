@@ -6,9 +6,14 @@
 #                                 --control (PR required, no approval, no reed); any other repo,
 #                                 `draft` included, the product profile (ruleset with reed)
 #   Create a new repo from draft  --new: create from tunnel49/draft, then warp it
+#   Apply planning                --planning: the org's issue types and the Loom Project, from
+#                                 config/planning.json (scripts/planning.sh, ADR 0008). Repo name
+#                                 is ignored.
 #
-# Runs as the tunnel49-loom-warp GitHub App (repo Administration, Contents, Issues), through ops.yml.
-# Org settings are not automated here: docs/setup.md, or `scripts/warp.sh --org` run locally.
+# Runs as the tunnel49-loom-warp GitHub App through ops.yml: repo Administration, Contents, Issues;
+# org Issue types and Projects (ADR 0008). Repo tasks get a token narrowed to the three repo
+# permissions, so only "Apply planning" can use the org ones.
+# Other org settings are not automated here: docs/setup.md, or `scripts/warp.sh --org` run locally.
 name: warp
 run-name: "warp: ${{ inputs.action }} (${{ inputs.repo }})"
 
@@ -21,6 +26,7 @@ on:
         options:
           - Set up a repo
           - Create a new repo from draft
+          - Apply planning
         default: Set up a repo
       repo:
         description: Repo name, e.g. loom or loom-e2e
@@ -38,6 +44,7 @@ jobs:
     outputs:
       args: ${{ steps.p.outputs.args }}
       repositories: ${{ steps.p.outputs.repositories }}
+      org_permissions: ${{ steps.p.outputs.org_permissions }}
     steps:
       - name: Operator check (ADR 0007)
         uses: tunnel49/loom/.github/actions/operator@main
@@ -54,8 +61,17 @@ jobs:
           case "$ACTION" in
             "Set up a repo")                ACTION=repo ;;
             "Create a new repo from draft") ACTION=new ;;
+            "Apply planning")               ACTION=planning ;;
             *) echo "::error::Unknown task: $ACTION"; exit 1 ;;
           esac
+          if [ "$ACTION" = planning ]; then
+            # Org-level: issue types and the Project. The token covers every installed repo, since
+            # config/planning.json may list product repos whose issues go on the Project.
+            echo 'args=["--planning","'"$ORG"'"]' >> "$GITHUB_OUTPUT"
+            echo "repositories=" >> "$GITHUB_OUTPUT"
+            echo "org_permissions=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           NAME="${NAME//[[:space:]]/}"   # phone keyboards add stray spaces
           NAME="${NAME#*/}"   # accept tunnel49/<name> too
           [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Type a repo name in the Repo name box, e.g. loom or loom-e2e"; exit 1; }
@@ -71,6 +87,7 @@ jobs:
           fi
           echo "args=$args" >> "$GITHUB_OUTPUT"
           echo "repositories=$repos" >> "$GITHUB_OUTPUT"
+          echo "org_permissions=false" >> "$GITHUB_OUTPUT"
 
   warp:
     needs: plan
@@ -80,6 +97,7 @@ jobs:
       script: warp.sh
       args: ${{ needs.plan.outputs.args }}
       repositories: ${{ needs.plan.outputs.repositories }}
+      org_permissions: ${{ needs.plan.outputs.org_permissions == 'true' }}
     # Required for ops.yml's job to see the `warp` environment's secrets: without it a called
     # workflow gets environment variables but not environment secrets (seen 2026-12-09:
     # APP_CLIENT_ID set, APP_PRIVATE_KEY empty). ops.yml only reads APP_PRIVATE_KEY.

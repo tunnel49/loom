@@ -58,7 +58,7 @@ flowchart LR
 
     op -- "issues, labels,<br/>comments, reviews" --> gh
     op -. "once per org / repo" .-> warp
-    warp -. "labels, settings,<br/>ruleset" .-> gh
+    warp -. "labels, settings,<br/>ruleset, issue types,<br/>Project" .-> gh
     callers -- "uses: @main" --> agents
     callers -- "uses: @main" --> batten
     agents -- "claude-code-action" --> claude

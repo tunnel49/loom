@@ -11,6 +11,7 @@ Loom is cloud-only: nothing here needs a local checkout. Repo settings are appli
 |---|---|
 | Set up a repo + repo name (default `loom`) | Warps that repo: `loom` gets the control profile (PR required, no approval, no reed); any other repo, `draft` included, the product profile |
 | Create a new repo from draft + repo name | Creates a public product repo from `tunnel49/draft`, then warps it |
+| Apply planning | Applies `config/planning.json`: org issue types and the Loom Project, its views and items; reports drift the API can't fix (ADR 0008) |
 
 Only an operator (Admin or Maintain on `loom`, ADR 0007) can run it. Org settings change rarely and are clicked
 by hand ([Org settings, by hand](#org-settings-by-hand)). Everything on this page works from a
@@ -24,9 +25,9 @@ than `GITHUB_TOKEN`. Each flow `<flow>` has its own GitHub App `tunnel49-loom-<f
 permissions it needs, and its own environment `<flow>` that only `main` can use and where every
 run waits for the operator's Approve. The shared steps are in `.github/workflows/ops.yml`.
 
-| Flow | App | Repository permissions | Changes |
+| Flow | App | Permissions (read and write) | Changes |
 |---|---|---|---|
-| warp | `tunnel49-loom-warp` | Administration, Contents, Issues: read and write | repo settings, labels, rulesets; creates repos from `draft` |
+| warp | `tunnel49-loom-warp` | Repository: Administration, Contents, Issues. Organization: Issue types, Projects (ADR 0008) | repo settings, labels, rulesets; creates repos from `draft`; org issue types and the Loom Project |
 
 Setting up a flow, here for warp (once; works in a phone browser):
 
@@ -34,7 +35,7 @@ Setting up a flow, here for warp (once; works in a phone browser):
    - Name `tunnel49-loom-warp`, homepage `https://github.com/tunnel49/loom`.
    - Webhook: untick Active.
    - Repository permissions: as in the table (Metadata read is added automatically).
-     No organization or account permissions.
+     Organization permissions: Issue types and Projects, read and write. No account permissions.
    - Where can this App be installed: Only on this account. Create.
 2. **Key**: on the App's page, note the **Client ID**, then Private keys → Generate a private key
    (a `.pem` file downloads).
@@ -60,6 +61,14 @@ Setting up a flow, here for warp (once; works in a phone browser):
 On a phone, use the browser (the GitHub mobile app has no repo or org settings); if a settings
 page is cramped, switch the browser to its desktop site. The `.pem` step is easiest where the
 file downloaded: open it in a text viewer, select all, copy, paste into the secret.
+
+**Adding permissions to an existing App** (e.g. warp's org permissions for Apply planning, ADR
+0008), in a phone browser:
+1. `github.com/organizations/tunnel49/settings/apps` → the App → **Permissions & events** →
+   Organization permissions: **Issue types** = Read and write, **Projects** = Read and write →
+   **Save changes**.
+2. `github.com/organizations/tunnel49/settings/installations` → the App → **Configure** →
+   **Review request** → **Accept new permissions**. Until then tokens don't get them.
 
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
@@ -87,6 +96,9 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Claude GitHub App installed on all repos | org | manual | any |
 | Require 2FA | org | manual | any |
 | App `tunnel49-loom-warp` + environment `warp` (ADR 0006) | org + `loom` | manual | any |
+| Issue types Theme, Proposal, Story, Bug, Change; Task and Feature off | org | warp "Apply planning" (`config/planning.json`) | any |
+| Project "Loom": linked repos, views, open issues added | org | warp "Apply planning" | any |
+| Project built-in workflows (auto-add, closed → Done) | org | not settable by API; Apply planning reports drift | any |
 | Public repo, from the `draft` template | repo | warp "Create a new repo from draft" | any |
 | Caller workflows, `reed`, `CLAUDE.md` stub | template | `tunnel49/draft` | any |
 | PRs: collaborators only (ADR 0002) | repo | `warp` | any |
