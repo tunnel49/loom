@@ -29,7 +29,7 @@
 <script>
 const ORG = "tunnel49", REPO = "loom";
 // Order matters on a fresh org: app-setup first, it stores the other Apps' keys.
-const FLOWS = ["app-setup", "planning", "repo-setup", "plan"];
+const FLOWS = ["app-setup", "planning", "repo-setup", "readonly"];
 const RAW = `https://raw.githubusercontent.com/${ORG}/${REPO}/main/apps/`;
 const APP_SETUP = `https://github.com/${ORG}/${REPO}/actions/workflows/app-setup.yml`;
 const main = document.getElementById("main");

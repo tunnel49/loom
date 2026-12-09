@@ -1,5 +1,5 @@
 {
-  "name": "tunnel49-loom-plan",
+  "name": "tunnel49-loom-readonly",
   "url": "https://github.com/tunnel49/loom",
   "description": "Loom privileged flows, plan step: read-only view of repo settings, rulesets, labels, issue types and the Loom Project, so each run shows what it will change before approval (ADR 0012)",
   "public": false,
