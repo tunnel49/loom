@@ -1,6 +1,31 @@
 # shuttle — implement agent (reusable)
-# Called from a product repo on: issues: types: [labeled]
-# STUB: verify claude-code-action@v1 inputs against current docs before relying on this.
+#
+# Caller (in a product repo, e.g. .github/workflows/shuttle.yml from tunnel49/draft):
+#
+#   on:
+#     issues:
+#       types: [labeled]
+#   permissions:            # a called workflow can only keep or reduce these
+#     contents: write
+#     issues: write
+#     pull-requests: write
+#     id-token: write       # OIDC → Claude GitHub App token
+#   jobs:
+#     shuttle:
+#       uses: tunnel49/loom/.github/workflows/shuttle.yml@main
+#       secrets: inherit
+#
+# Inputs checked against anthropics/claude-code-action@v1 docs (docs/usage.md, action.yml)
+# on 2026-12-09:
+# - `prompt` on an `issues` event → agent (automation) mode: no tracking comment, Claude
+#   gets the prompt as-is, and runs in auto permission mode by default.
+# - No `github_token` input: the action swaps the job's OIDC token for a Claude GitHub App
+#   token (needs `id-token: write` and the app installed on the repo). That token is put in
+#   GH_TOKEN and the git credential helper for Claude, so the push and the PR are made by
+#   claude[bot] and do trigger reed. GITHUB_TOKEN is only used for label bookkeeping here.
+# - `max_turns` / `allowed_tools` are deprecated; both go in `claude_args`.
+# - The action itself refuses fork events and non-write actors; the `if:` below narrows
+#   that to the operator.
 name: shuttle
 
 on:
@@ -12,6 +37,8 @@ on:
 jobs:
   weave:
     if: >-
+      github.event_name == 'issues' &&
+      github.event.action == 'labeled' &&
       github.event.label.name == 'weft:queued' &&
       github.actor == vars.LOOM_OPERATOR
     runs-on: ubuntu-latest
@@ -24,39 +51,77 @@ jobs:
       issues: write
       pull-requests: write
       id-token: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Mark weaving
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh issue edit ${{ github.event.issue.number }} \
-            --remove-label weft:queued --add-label weft:weaving
+        run: gh issue edit "$ISSUE" --remove-label weft:queued --add-label weft:weaving
 
       - name: Run Claude
+        id: claude
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          claude_args: "--max-turns 60"
+          # Narrow allow rules skip auto mode's safety review for the steps every run needs;
+          # anything else (installing deps, running tests) still goes through the review.
+          claude_args: |
+            --max-turns 60
+            --allowedTools "Bash(git checkout:*),Bash(git switch:*),Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git push:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh issue view:*),Bash(gh issue comment:*)"
           prompt: |
-            Read CLAUDE.md first.
-            Implement issue #${{ github.event.issue.number }} in ${{ github.repository }}:
+            You are shuttle, Loom's implement agent, running unattended in GitHub Actions.
+            Repository: ${{ github.repository }}. Default branch: ${{ github.event.repository.default_branch }}.
 
+            Implement issue #${{ github.event.issue.number }}:
+
+            <issue_title>
             ${{ github.event.issue.title }}
-
+            </issue_title>
+            <issue_body>
             ${{ github.event.issue.body }}
+            </issue_body>
 
-            Work on a new branch named shuttle/${{ github.event.issue.number }}-<short-slug>.
-            Add or update tests. Run the project's tests locally before pushing.
-            Open a pull request whose body contains "Closes #${{ github.event.issue.number }}"
-            and a short summary of what changed and how it was tested.
-            If the issue is ambiguous, comment on the issue with your questions instead of guessing.
+            Steps:
+            1. Read CLAUDE.md (if present) and follow its conventions.
+            2. Create and switch to a new branch named
+               shuttle/${{ github.event.issue.number }}-<short-kebab-slug>
+               from the default branch. Do all work there; never push to the default branch.
+            3. Implement the change. Add or update tests that cover it.
+            4. Run the project's tests and make sure they pass before pushing.
+            5. Commit, then `git push -u origin <branch>`.
+            6. Open a pull request against the default branch with `gh pr create`. The body
+               must contain the line "Closes #${{ github.event.issue.number }}", a short
+               summary of what changed, and how it was tested.
+
+            If the issue is too ambiguous to implement safely, do not guess: post your
+            questions with `gh issue comment ${{ github.event.issue.number }}` and stop
+            without opening a pull request.
+
+      - name: Check for a pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh pr list --state open --json headRefName,url \
+            --jq "[.[] | select(.headRefName | startswith(\"shuttle/${ISSUE}-\"))][0].url // empty")
+          if [ -z "$url" ]; then
+            echo "::warning::shuttle finished without opening a pull request for #${ISSUE}"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Pull request: $url" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Mark snagged on failure
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh issue edit ${{ github.event.issue.number }} \
-            --remove-label weft:weaving --add-label weft:snagged
+          gh issue edit "$ISSUE" --remove-label weft:weaving --add-label weft:snagged
+          gh issue comment "$ISSUE" --body "shuttle snagged: no pull request was opened. See the issue comments (if any) or the run log: $RUN_URL"
