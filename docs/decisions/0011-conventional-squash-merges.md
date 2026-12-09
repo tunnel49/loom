@@ -1,7 +1,8 @@
 # 0011 — Squash merges with Conventional Commit titles
 
 Date: 2026-12-09 · Status: accepted (Pontus approved, 2026-12-09); amended 2026-12-09: the
-commit message is the PR description, so a merge in the GitHub UI is filled in too
+commit message is a full Conventional Commit, its body and footers taken from the PR description,
+so a merge in the GitHub UI is filled in too
 
 ## Context
 On its first day loom collected 80 commits on main for 25 PRs: merge commits titled
@@ -22,15 +23,16 @@ knows Conventional Commits with Jira links from work.
   commit message is the PR description, however the PR is merged: GitHub's squash default fills
   it in the UI, and the merge agent uses the same text and adds a `Closes #N` line for each
   linked issue the description doesn't name. GitHub issues play the part of Jira links.
-- **The PR description is the commit message.** It says what changed and why, starting with the
-  `Closes` lines. Conversation with the reviewer or the agents goes in comments, not in the
-  description. (Before the amendment the body was left blank in the UI; the operator expected
+- **The commit is a full Conventional Commit.** Header = PR title + ` (#PR)`; body and footers =
+  the PR description: what changed and why, then a last paragraph of footers (`Closes #N`,
+  `Refs #N`, `BREAKING CHANGE: …`). `pr-title` checks the footer paragraph and that it names the
+  issue. Conversation with the reviewer or the agents goes in comments, not in the description. (Before the amendment the body was left blank in the UI; the operator expected
   it to be filled automatically.)
 - **One source.** `docs/conventions.md` holds the rules. Claude sessions reach it via
   `CLAUDE.md`; implement, fix and chat get it through the `conventions` action, so they follow
   the same rules in every repo.
-- **Enforced by a check.** The reusable `pr-title` workflow checks the title and that the PR
-  is linked to an issue (read-only token). repo-setup makes it a required check once a repo has
+- **Enforced by a check.** The reusable `pr-title` workflow checks the title, the description's
+  footers and that the PR is linked to an issue (read-only token). repo-setup makes it a required check once a repo has
   it.
 
 ## Consequences

@@ -1,5 +1,6 @@
-# pr-title — checks that a PR's title follows docs/conventions.md and that the PR is linked to an
-# issue (except chore and docs), because the squash commit on main is built from them (ADR 0011).
+# pr-title — checks that a PR's title and description follow docs/conventions.md and that the PR is
+# linked to an issue (except chore and docs), because the squash commit on main is built from them:
+# title = header, description = body and footers (Conventional Commits; ADR 0011).
 #
 # Runs on loom's own PRs (check `pr-title`) and is reusable by product repos (check
 # `pr-title / pr-title`). repo-setup makes it a required check in the loom-main ruleset when the
@@ -40,9 +41,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Check title and linked issue
+      - name: Check title, description and linked issue
         env:
           TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
           PR: ${{ github.event.pull_request.number }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
@@ -61,6 +63,17 @@ jobs:
             err "No issue or PR numbers in the title: the merge adds (#PR). Link issues with 'Closes #N' in the description."
           fi
 
+          # The description is the commit message's body and footers (Conventional Commits 1.0):
+          # free text, then one blank line, then a last paragraph of footers only, one per line:
+          # "Token: value" or "Token #value" (Closes #12, Refs #7, BREAKING CHANGE: …).
+          body=$(printf '%s' "$BODY" | tr -d '\r' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+          last=$(printf '%s\n' "$body" | awk 'BEGIN{RS=""} {p=$0} END{print p}')
+          footer_re='^([A-Za-z][A-Za-z-]*|BREAKING CHANGE)(: .+| ([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)?#[0-9]+)$'
+          [ -n "$body" ] || err "The description is empty. It becomes the commit message: say what changed and why, then end with a footer paragraph such as 'Closes #12'."
+          if [[ "$TITLE" =~ ^[a-z]+(\([a-z0-9-]+\))?! ]] && ! grep -qE '^BREAKING[ -]CHANGE: ' <<<"$last"; then
+            err "The title marks a breaking change (!): add a 'BREAKING CHANGE: …' footer saying what breaks."
+          fi
+
           type="${TITLE%%[(:!]*}"
           case "$type" in
             chore|docs) ;;
@@ -72,7 +85,13 @@ jobs:
                   repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
                     closingIssuesReferences(first: 1) { totalCount } } } }' \
                 --jq .data.repository.pullRequest.closingIssuesReferences.totalCount)
-              [ "${linked:-0}" -gt 0 ] || err "A $type PR must be linked to an issue: write 'Closes #N' in the description, or link one under Development and re-run this check." ;;
+              [ "${linked:-0}" -gt 0 ] || err "A $type PR must be linked to an issue: write 'Closes #N' in the description, or link one under Development and re-run this check."
+              # Its description ends with footers that name the issue (chore and docs may have none).
+              if bad=$(grep -vE "$footer_re" <<<"$last" | head -n1); [ -n "$bad" ]; then
+                err "End the description with a footer paragraph after a blank line, one per line: 'Closes #12', 'Refs #7', 'BREAKING CHANGE: …'. Not a footer: $bad"
+              elif ! grep -qiE '^(close[sd]?|fix(e[sd])?|resolve[sd]?) ([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)?#[0-9]+$' <<<"$last"; then
+                err "Name the issue this $type closes in the footer paragraph: 'Closes #N'."
+              fi ;;
           esac
 
           [ "$fail" = 0 ] && echo "OK: $TITLE" >> "$GITHUB_STEP_SUMMARY"

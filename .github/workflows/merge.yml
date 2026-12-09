@@ -160,10 +160,18 @@ jobs:
             --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[]
               | "Closes " + (if .repository.nameWithOwner == env.GH_REPO then "" else .repository.nameWithOwner end)
                 + "#" + (.number | tostring)')
-          message=$(gh api "repos/$GH_REPO/pulls/$pr" --jq '.body // ""')
+          # Conventional Commits: the description is body + a last paragraph of footers (pr-title
+          # checks it); missing Closes lines join that footer paragraph, or start one.
+          message=$(gh api "repos/$GH_REPO/pulls/$pr" --jq '.body // ""' | tr -d '\r' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+          last=$(printf '%s\n' "$message" | awk 'BEGIN{RS=""} {p=$0} END{print p}')
+          footer_re='^([A-Za-z][A-Za-z-]*|BREAKING CHANGE)(: .+| ([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)?#[0-9]+)$'
+          sep=$'\n\n'
+          [ -n "$last" ] && ! grep -qvE "$footer_re" <<<"$last" && sep=$'\n'
+          [ -n "$message" ] || sep=""
           while IFS= read -r line; do
             [ -n "$line" ] || continue
-            grep -qiwF "$line" <<<"$message" || message=$(printf '%s\n\n%s' "$message" "$line")
+            grep -qiwF "$line" <<<"$message" && continue
+            message="$message$sep$line"; sep=$'\n'
           done <<<"$closes"
           gh api -X PUT "repos/$GH_REPO/pulls/$pr/merge" \
             -f merge_method="$MERGE_METHOD" -f sha="$head" -f commit_title="$title (#$pr)" \
