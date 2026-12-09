@@ -17,7 +17,7 @@ error is printed).
 |---|---|
 | Does | Implements an issue on `shuttle/<issue>-<slug>`, runs the tests, opens a PR with `Closes #<issue>` |
 | Trigger | `issues: labeled` with `weft:queued` |
-| Operator check | `github.actor == vars.LOOM_OPERATOR` (who added the label) |
+| Operator check | First step: whoever added the label has the Admin or Maintain role (operator action, ADR 0007); the job `if:` only filters on the label and skips bots |
 | Caller permissions | `contents`, `issues`, `pull-requests`: write; `id-token: write` |
 | Secrets | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` (one of them, ADR 0003) |
 | Inputs | none |
@@ -34,7 +34,7 @@ error is printed).
 |---|---|
 | Does | Reads reed's failed logs, pushes a fix to the shuttle PR's branch |
 | Trigger | `workflow_run` of `reed`, conclusion `failure`, on a `pull_request` from a `shuttle/*` branch |
-| Operator check | **Exception:** the actor is claude[bot]. Instead requires the issue to be `weft:weaving` (only shuttle sets it, after the operator's label), the reed run started by the operator or claude[bot], and the failed commit still the branch tip. Uses `allowed_bots: claude[bot]` |
+| Operator check | **Exception:** the actor is claude[bot]. Instead the gate step requires the PR to be opened by claude[bot], the issue to be `weft:weaving`, last added by shuttle (github-actions[bot]) or an operator; the reed run started by claude[bot] or an operator; and the failed commit still the branch tip. Uses `allowed_bots: claude[bot]` |
 | Caller permissions | `contents`, `issues`, `pull-requests`: write; `actions: read`; `id-token: write` |
 | Secrets | as shuttle |
 | Inputs | `max_attempts` (default 3) |
@@ -51,7 +51,7 @@ error is printed).
 |---|---|
 | Does | Answers `@claude` in a tracking comment; on request commits to the PR branch, or to a new `needle/issue-<n>-*` branch with a "create PR" link |
 | Trigger | `issue_comment`, `pull_request_review_comment` (created), `pull_request_review` (submitted) containing `@claude` |
-| Operator check | `github.actor == vars.LOOM_OPERATOR`; no `allowed_bots`, so claude[bot] can't trigger it; only comments by the operator and Loom's bots reach Claude's context |
+| Operator check | First step: the commenter has the Admin or Maintain role (operator action, ADR 0007), else the run fails; `if:` skips bots, and no `allowed_bots`, so claude[bot] can't trigger it; only comments by the asking operator and Loom's bots reach Claude's context |
 | Caller permissions | `contents`, `issues`, `pull-requests`: write; `actions: read`; `id-token: write` |
 | Secrets | as shuttle |
 | Inputs | none |
@@ -65,9 +65,9 @@ error is printed).
 
 | | |
 |---|---|
-| Does | Merges a `shuttle/*` PR when the operator's latest review approves the head commit and reed passed on it; then closes the issue, clears `weft:*`, deletes the branch. `tidy` job clears labels after a manual merge |
+| Does | Merges a `shuttle/*` PR when an operator's latest review approves the head commit (and no operator requested changes) and reed passed on it; then closes the issue, clears `weft:*`, deletes the branch. `tidy` job clears labels after a manual merge |
 | Trigger | `pull_request_review` (submitted), `workflow_run` of `reed` (completed), `pull_request` (closed) |
-| Operator check | Review: reviewer and actor are the operator. **Exception** on `workflow_run`: actor is claude[bot], so authority comes from the operator's approval of the exact head commit. Manual merge: actor is the operator |
+| Operator check | Roles checked in the job's steps (ADR 0007). Review: the reviewer is an operator. **Exception** on `workflow_run`: actor is claude[bot] (or an operator), so authority comes from an operator's approval of the exact head commit. Manual merge: the merger is an operator |
 | Caller permissions | `contents`, `pull-requests`, `issues`: write; `checks: read` |
 | Secrets | none (runs no model) |
 | Inputs | `merge_method` (default `squash`), `reed_check` (default `reed`) |
