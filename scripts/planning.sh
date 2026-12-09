@@ -5,7 +5,7 @@
 #
 #   scripts/planning.sh tunnel49
 #
-# Normally run by the planning workflow (Actions → planning → Run workflow, then Approve) as the
+# Normally run by the planning workflow (Actions → "Setup · Issue types and project" → Run workflow, then Approve) as the
 # tunnel49-loom-planning App: org Issue types and Projects (read and write), repo Issues (read).
 # Locally it needs an org owner's gh login with the `project` and `admin:org` scopes.
 #
@@ -91,7 +91,7 @@ NUMBER=$(jq -r .number <<<"$project")
 echo "    #$NUMBER: https://github.com/orgs/$ORG/projects/$NUMBER"
 
 gql -f query='mutation($id: ID!, $d: String!) {
-    updateProjectV2(input: {projectId: $id, shortDescription: $d, public: false}) { projectV2 { id } } }' \
+    updateProjectV2(input: {projectId: $id, shortDescription: $d}) { projectV2 { id } } }' \
   -f id="$PID" -f d="$(jq -r '.project.short_description // ""' "$CONFIG")" >/dev/null
 
 state=$(gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 {

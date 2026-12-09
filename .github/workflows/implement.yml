@@ -2,6 +2,7 @@
 #
 # Caller (in a product repo, e.g. .github/workflows/implement.yml from tunnel49/loom-template):
 #
+#   name: "Agent · Implement queued issue"
 #   on:
 #     issues:
 #       types: [labeled]
@@ -32,7 +33,7 @@
 # "Loom runs" comment on the issue (created on first use, found again by STATUS_MARKER and
 # its author github-actions[bot]), and a second line with the outcome. fix appends to the
 # same comment, so the issue shows every run without a new comment per attempt.
-name: implement
+name: "Agent · Implement queued issue (reusable)"
 
 on:
   workflow_call:

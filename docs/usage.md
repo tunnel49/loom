@@ -12,12 +12,12 @@ Once per repo, from a phone or a browser:
 
 ```mermaid
 flowchart LR
-    a["Actions → repo-setup → Run workflow<br/>task: Create a new repo from the template"] --> b["Repo created from tunnel49/loom-template<br/>settings, loom:* labels, ruleset"]
+    a["Actions → Setup · Repo settings → Run workflow<br/>task: Create a new repo from the template"] --> b["Repo created from tunnel49/loom-template<br/>settings, loom:* labels, ruleset"]
     b --> c["Edit CLAUDE.md for the product"]
     c --> d["Smoke test: a tiny issue<br/>labelled loom:queued"]
 ```
 
-1. In `tunnel49/loom`, run Actions → repo-setup → Run workflow with task "Create a new repo from the template" and the repo name,
+1. In `tunnel49/loom`, run Actions → "Setup · Repo settings" → Run workflow with task "Create a new repo from the template" and the repo name,
    then Approve the run.
    It creates the public repo from `tunnel49/loom-template` (callers + `ci`) and applies PRs from
    collaborators only, the `loom:*` labels and the `loom-main` ruleset (PR required, one

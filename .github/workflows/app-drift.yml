@@ -5,7 +5,7 @@
 # page. When everything matches again, the issue is closed. Reads each App with GITHUB_TOKEN
 # (GET /apps/{slug}); no App key is used here. What each installation has accepted is checked in
 # every privileged run instead (ops.yml), where the App's own key is available.
-name: app-drift
+name: "Check · Apps match manifests"
 
 on:
   schedule:

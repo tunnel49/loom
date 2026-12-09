@@ -6,7 +6,7 @@
 #   scripts/repo-setup.sh --control tunnel49/loom     the control repo: ruleset without a required check
 #   scripts/repo-setup.sh --org tunnel49              org-level Actions and member settings
 #
-# Normally run by the repo-setup workflow (Actions → repo-setup → Run workflow; ADR 0006) as the tunnel49-loom-repo-setup
+# Normally run by the repo-setup workflow (Actions → "Setup · Repo settings" → Run workflow; ADR 0006) as the tunnel49-loom-repo-setup
 # App, which has no org permissions, so --org only works locally with an org owner's gh login.
 # What each step sets, and why, is in docs/setup.md. Keep them in sync.
 # Requires: gh (GH_TOKEN or a gh login), jq.
@@ -209,14 +209,38 @@ ruleset=$(jq -n \
   ] + $checks)
 }')
 
-id=$(gh api "repos/$REPO/rulesets" --jq '.[] | select(.name == "loom-main") | .id' | head -n1)
-if [ -n "$id" ]; then
-  api -X PUT "repos/$REPO/rulesets/$id" --input - >/dev/null <<<"$ruleset"
-  echo "    updated ruleset $id"
-else
-  echo "$ruleset" | jq -c . | sed 's/^/    payload: /'
-  id=$(api -X POST "repos/$REPO/rulesets" --input - --jq .id <<<"$ruleset")
-  echo "    created ruleset $id"
-fi
+# Create or update a repo ruleset by name (stdin: the ruleset JSON).
+apply_ruleset() {
+  local name="$1" body id
+  body=$(cat)
+  id=$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id" | head -n1)
+  if [ -n "$id" ]; then
+    api -X PUT "repos/$REPO/rulesets/$id" --input - >/dev/null <<<"$body"
+    echo "    updated ruleset $name ($id)"
+  else
+    echo "$body" | jq -c . | sed 's/^/    payload: /'
+    id=$(api -X POST "repos/$REPO/rulesets" --input - --jq .id <<<"$body")
+    echo "    created ruleset $name ($id)"
+  fi
+}
+
+apply_ruleset loom-main <<<"$ruleset"
+
+echo "==> Ruleset backup on backup/*: read-only, can't be deleted, no bypass"
+# Backups of an old main (e.g. backup/main-2026-12-09, kept when main's history was rebuilt)
+# stay exactly as they were. To remove one, delete this ruleset's target first, on purpose.
+apply_ruleset backup <<'JSON'
+{
+  "name": "backup",
+  "target": "branch",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["refs/heads/backup/*"], "exclude": [] } },
+  "bypass_actors": [],
+  "rules": [
+    { "type": "update", "parameters": { "update_allows_fetch_and_merge": false } },
+    { "type": "deletion" }
+  ]
+}
+JSON
 
 echo "==> Done: $REPO is set up."

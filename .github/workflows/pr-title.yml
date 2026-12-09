@@ -5,7 +5,7 @@
 # `pr-title / pr-title`). repo-setup makes it a required check in the loom-main ruleset when the
 # repo has .github/workflows/pr-title.yml. A product repo's caller:
 #
-#   name: pr-title
+#   name: "Check · PR title"
 #   on:
 #     pull_request:
 #       types: [opened, edited, synchronize, reopened]
@@ -20,7 +20,7 @@
 # Reads the event payload and the PR's linked issues (read-only token, no checkout), so it is
 # safe on any PR. Not pull_request_target (guardrails). Linking an issue under Development fires
 # no PR event: re-run the check after doing that.
-name: pr-title
+name: "Check · PR title"
 
 on:
   pull_request:

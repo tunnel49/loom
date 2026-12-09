@@ -42,8 +42,10 @@ if [ "${1:-}" = --self ]; then
   p=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$APP_CLIENT_ID" | b64url)
   s=$(printf '%s.%s' "$h" "$p" | openssl dgst -sha256 -sign "$key" | b64url)
   jwt="$h.$p.$s"; echo "::add-mask::$jwt"
-  app=$(GH_TOKEN="$jwt" gh api app)
-  inst=$(GH_TOKEN="$jwt" gh api app/installations --jq "[.[] | select(.account.login == \"$ORG\")][0] // {}")
+  # GitHub only accepts an App JWT as "Bearer"; gh sends "token", so use curl.
+  jwt_api() { curl -fsS -H "Authorization: Bearer $jwt" -H "Accept: application/vnd.github+json" "https://api.github.com/$1"; }
+  app=$(jwt_api app)
+  inst=$(jwt_api app/installations | jq -c --arg org "$ORG" '[.[] | select(.account.login == $org)][0] // {}')
   slug=$(jq -r .slug <<<"$app")
   report=$(
     diff_perms "App permission" "$(jq -c .default_permissions "$m")" "$(jq -c .permissions <<<"$app")"
