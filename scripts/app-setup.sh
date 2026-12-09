@@ -43,11 +43,14 @@ app_jwt() {
   h=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
   p=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$CLIENT_ID" | b64url)
   s=$(printf '%s.%s' "$h" "$p" | openssl dgst -sha256 -sign "$STATE/key.pem" | b64url)
-  echo "::add-mask::$h.$p.$s"
   printf '%s.%s.%s' "$h" "$p" "$s"
 }
+# GitHub only accepts an App JWT as "Bearer"; gh sends "token", so use curl.
 installed() {
-  GH_TOKEN="$(app_jwt)" gh api app/installations --jq "any(.[]; .account.login == \"$ORG\")" 2>/dev/null | grep -q true
+  local jwt; jwt=$(app_jwt); echo "::add-mask::$jwt"
+  curl -fsS -H "Authorization: Bearer $jwt" -H "Accept: application/vnd.github+json" \
+      https://api.github.com/app/installations 2>/dev/null \
+    | jq -e --arg org "$ORG" 'any(.[]; .account.login == $org)' >/dev/null
 }
 
 if [ "$PHASE" != convert ] && [ "$PHASE" != cleanup ]; then
