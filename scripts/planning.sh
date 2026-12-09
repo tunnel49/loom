@@ -91,7 +91,7 @@ NUMBER=$(jq -r .number <<<"$project")
 echo "    #$NUMBER: https://github.com/orgs/$ORG/projects/$NUMBER"
 
 gql -f query='mutation($id: ID!, $d: String!) {
-    updateProjectV2(input: {projectId: $id, shortDescription: $d, public: false}) { projectV2 { id } } }' \
+    updateProjectV2(input: {projectId: $id, shortDescription: $d}) { projectV2 { id } } }' \
   -f id="$PID" -f d="$(jq -r '.project.short_description // ""' "$CONFIG")" >/dev/null
 
 state=$(gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 {
