@@ -30,9 +30,13 @@ name: shuttle
 
 on:
   workflow_call:
+    # Set exactly one org secret (ADR 0003): the Max OAuth token from `claude setup-token`,
+    # or a Console API key. If both are set, Claude Code uses the API key.
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
-        required: true
+        required: false
+      ANTHROPIC_API_KEY:
+        required: false
 
 jobs:
   weave:
@@ -69,6 +73,7 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           # Narrow allow rules skip auto mode's safety review for the steps every run needs;
           # anything else (installing deps, running tests) still goes through the review.
           claude_args: |
