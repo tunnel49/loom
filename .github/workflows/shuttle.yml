@@ -1,43 +1,10 @@
-# shuttle — implement agent (reusable)
-#
-# Caller (in a product repo, e.g. .github/workflows/shuttle.yml from tunnel49/draft):
-#
-#   on:
-#     issues:
-#       types: [labeled]
-#   permissions:            # a called workflow can only keep or reduce these
-#     contents: write
-#     issues: write
-#     pull-requests: write
-#     id-token: write       # OIDC → Claude GitHub App token
-#   jobs:
-#     shuttle:
-#       uses: tunnel49/loom/.github/workflows/shuttle.yml@main
-#       secrets: inherit
-#
-# Inputs checked against anthropics/claude-code-action@v1 docs (docs/usage.md, action.yml)
-# on 2026-12-09:
-# - `prompt` on an `issues` event → agent (automation) mode: no tracking comment, Claude
-#   gets the prompt as-is, and runs in auto permission mode by default.
-# - No `github_token` input: the action swaps the job's OIDC token for a Claude GitHub App
-#   token (needs `id-token: write` and the app installed on the repo). That token is put in
-#   GH_TOKEN and the git credential helper for Claude, so the push and the PR are made by
-#   claude[bot] and do trigger reed. GITHUB_TOKEN is only used for label bookkeeping here.
-# - `max_turns` / `allowed_tools` are deprecated; both go in `claude_args`.
-# - The action itself refuses fork events and non-write actors. The `if:` below only filters
-#   the event; the job's first step narrows it to an operator (Admin or Maintain, ADR 0007)
-#   before the label changes or Claude runs. Triage can add labels, so the label is not enough.
-#
-# Run log: when shuttle marks an issue weft:weaving it adds a line with this run's link to one
-# "Loom runs" comment on the issue (created on first use, found again by STATUS_MARKER and
-# its author github-actions[bot]), and a second line with the outcome. darner appends to the
-# same comment, so the issue shows every run without a new comment per attempt.
+# shuttle — renamed to implement (#39). Kept for the transition so product repos that still call
+# shuttle.yml@main keep working; it only forwards to implement.yml. Remove once loom-e2e and
+# loom-template call implement.yml (docs/roadmap.md).
 name: shuttle
 
 on:
   workflow_call:
-    # Set exactly one org secret (ADR 0003): the Max OAuth token from `claude setup-token`,
-    # or a Console API key. If both are set, Claude Code uses the API key.
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: false
@@ -45,138 +12,7 @@ on:
         required: false
 
 jobs:
-  weave:
-    if: >-
-      github.event_name == 'issues' &&
-      github.event.action == 'labeled' &&
-      github.event.label.name == 'weft:queued' &&
-      github.event.sender.type != 'Bot'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    concurrency:
-      group: shuttle-${{ github.repository }}-${{ github.event.issue.number }}
-      cancel-in-progress: false
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-      id-token: write
-    env:
-      GH_REPO: ${{ github.repository }}
-      ISSUE: ${{ github.event.issue.number }}
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      STATUS_MARKER: "<!-- loom:run-log -->"
-    steps:
-      - name: Operator check (ADR 0007)
-        uses: tunnel49/loom/.github/actions/operator@main
-        with:
-          user: ${{ github.actor }}
-
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - name: Mark weaving
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh issue edit "$ISSUE" --remove-label weft:queued --add-label weft:weaving
-          # Same helper in darner.yml: keep the two in step.
-          cat > "$RUNNER_TEMP/run-log.sh" <<'SH'
-          # Append one line to the issue's "Loom runs" comment, creating it on first use.
-          # Best-effort: a failure here only warns, it never fails the run.
-          run_log() {
-            local line="- $(date -u '+%Y-%m-%d %H:%M') UTC · $1" id body
-            id=$(gh api --paginate "repos/$GH_REPO/issues/$ISSUE/comments?per_page=100" \
-              --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$STATUS_MARKER\"))) | .id") \
-              || { echo "::warning::could not read the comments on #$ISSUE"; return 0; }
-            id=${id%%$'\n'*}   # first match; no `head`, which could break the pipe under pipefail
-            if [ -z "$id" ]; then
-              body="$STATUS_MARKER"$'\n'"**Loom runs for this issue**"$'\n\n'"$line"
-              gh api "repos/$GH_REPO/issues/$ISSUE/comments" -f body="$body" > /dev/null
-            else
-              body=$(gh api "repos/$GH_REPO/issues/comments/$id" --jq .body)
-              gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$body"$'\n'"$line" > /dev/null
-            fi || echo "::warning::could not update the run log comment on #$ISSUE"
-          }
-          SH
-          . "$RUNNER_TEMP/run-log.sh"
-          run_log "shuttle is weaving: [run]($RUN_URL)"
-
-      - name: Run Claude
-        id: claude
-        uses: anthropics/claude-code-action@v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          # Narrow allow rules skip auto mode's safety review for the steps every run needs;
-          # anything else (installing deps, running tests) still goes through the review.
-          claude_args: |
-            --max-turns 60
-            --allowedTools "Bash(git checkout:*),Bash(git switch:*),Bash(git add:*),Bash(git commit:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git push:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh issue view:*),Bash(gh issue comment:*)"
-          prompt: |
-            You are shuttle, Loom's implement agent, running unattended in GitHub Actions.
-            Repository: ${{ github.repository }}. Default branch: ${{ github.event.repository.default_branch }}.
-
-            Implement issue #${{ github.event.issue.number }}:
-
-            <issue_title>
-            ${{ github.event.issue.title }}
-            </issue_title>
-            <issue_body>
-            ${{ github.event.issue.body }}
-            </issue_body>
-
-            Steps:
-            1. Read CLAUDE.md (if present) and follow its conventions.
-            2. Create and switch to a new branch named
-               shuttle/${{ github.event.issue.number }}-<short-kebab-slug>
-               from the default branch. Do all work there; never push to the default branch.
-            3. Implement the change. Add or update tests that cover it.
-            4. Run the project's tests and make sure they pass before pushing.
-            5. Commit, then `git push -u origin <branch>`.
-            6. Open a pull request against the default branch with `gh pr create`. The body
-               must contain the line "Closes #${{ github.event.issue.number }}", a short
-               summary of what changed, and how it was tested.
-
-            If the issue is too ambiguous to implement safely, do not guess: post your
-            questions with `gh issue comment ${{ github.event.issue.number }}` and stop
-            without opening a pull request.
-
-      - name: Show Claude's error
-        # The action hides Claude's output (public logs). Print only the final result text,
-        # which carries errors such as an expired or invalid token (ADR 0003: alert on 401).
-        if: failure() && steps.claude.conclusion == 'failure'
-        env:
-          EXEC_FILE: ${{ steps.claude.outputs.execution_file || format('{0}/claude-execution-output.json', runner.temp) }}
-        run: |
-          jq -r '[.[] | select(.type == "result")] | last | "is_error=\(.is_error) subtype=\(.subtype)\n\(.result // "(no result text)")"' "$EXEC_FILE" \
-            | tee -a "$GITHUB_STEP_SUMMARY" || true
-
-      - name: Check for a pull request
-        id: pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          url=$(gh pr list --state open --json headRefName,url \
-            --jq "[.[] | select(.headRefName | startswith(\"shuttle/${ISSUE}-\"))][0].url // empty")
-          if [ -z "$url" ]; then
-            echo "::warning::shuttle finished without opening a pull request for #${ISSUE}"
-            exit 1
-          fi
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "Pull request: $url" >> "$GITHUB_STEP_SUMMARY"
-          . "$RUNNER_TEMP/run-log.sh"
-          run_log "shuttle opened $url"
-
-      - name: Mark snagged on failure
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh issue edit "$ISSUE" --remove-label weft:weaving --add-label weft:snagged
-          gh issue comment "$ISSUE" --body "shuttle snagged: no pull request was opened. See the issue comments (if any) or the run log: $RUN_URL"
-          if [ -f "$RUNNER_TEMP/run-log.sh" ]; then
-            . "$RUNNER_TEMP/run-log.sh"
-            run_log "shuttle snagged: no pull request opened"
-          fi
+  implement:
+    # Full ref: inside a called workflow, ./ would resolve against the product repo.
+    uses: tunnel49/loom/.github/workflows/implement.yml@main
+    secrets: inherit

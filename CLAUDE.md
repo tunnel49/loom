@@ -12,45 +12,47 @@ Org and repo settings, rulesets and new-repo steps: `docs/setup.md`.
 How it fits together: `docs/design.md`; per-agent reference: `docs/agents.md`. Update them
 when you change an agent's trigger, permissions, labels or limits.
 
-## Vocabulary (weaving theme)
+## Names (ADR 0010)
+
+**Loom** is the product; everything inside it is named by its role, the way `docker run` is.
+One role name per thing, used everywhere: workflow `<role>.yml`, script `scripts/<role>.sh`,
+environment `<role>`, App `tunnel49-loom-<role>`, branch prefix `<role>/`. A separate future
+component gets its own product name.
 
 | Name | What it is |
 |---|---|
 | **loom** | This control repo |
-| **draft** | The template repo new product repos are created from (`tunnel49/draft`) |
-| **shuttle** | Implement agent: issue labelled `weft:queued` → branch → PR |
-| **darner** | Fix agent: CI failed on a shuttle branch → reads logs → pushes a fix (max 3 attempts) |
-| **needle** | Chat agent: responds to `@claude` comments from the operator |
-| **batten** | Lands a shuttle PR once the operator approved its head commit and reed passed; clears `weft:*` labels after a merge (ADR 0005) |
-| **reed** | The CI gate in each product repo (build + tests). Must pass before merge |
-| **warp** | `scripts/warp.sh`, run by the `warp` workflow — applies org settings, and repo settings, labels and rulesets to a repo |
+| **loom-template** | The template repo new product repos are created from (`tunnel49/loom-template`) |
+| **implement** | Implement agent: issue labelled `loom:queued` → branch → PR |
+| **fix** | Fix agent: CI failed on an implement branch → reads logs → pushes a fix (max 3 attempts) |
+| **chat** | Chat agent: responds to `@claude` comments from the operator |
+| **merge** | Lands an implement PR once the operator approved its head commit and ci passed; clears `loom:*` labels after a merge (ADR 0005) |
+| **ci** | The CI gate in each product repo (build + tests): workflow and job `ci`, the ruleset's required check. Must pass before merge |
+| **repo-setup** | `scripts/repo-setup.sh`, run by the `repo-setup` workflow — applies repo settings, labels and rulesets to a repo; creates repos from `loom-template` |
 | **planning** | `scripts/planning.sh`, run by the `planning` workflow — applies org issue types and the Loom Project from `config/planning.json` (ADR 0008) |
 | **app-setup** | `scripts/app-setup.sh`, run by the `app-setup` workflow — finishes creating a flow App from `apps/<flow>.json` and stores its key (ADR 0009) |
 | **app-drift** | Weekly check that each App matches its manifest in `apps/` (ADR 0009) |
-| **jacquard** | Future durable orchestrator (Temporal Cloud + worker). Not built yet — see ADR 0001 |
-| **weft:\*** | Issue state labels: `weft:queued`, `weft:weaving`, `weft:snagged` |
-
-Spare names for new components: bobbin, spindle, treadle, skein, selvedge,
-twill, tabby, pirn, beam, shed.
+| **jacquard** | Placeholder for the future durable orchestrator (Temporal Cloud + worker), a separate component with its own product name. Not built yet — see ADR 0001 |
+| **loom:\*** | Issue state labels: `loom:queued`, `loom:working`, `loom:stuck` |
 
 ## Flow
 
-1. Operator writes an issue and adds `weft:queued`.
-2. **shuttle** sets `weft:weaving`, implements on branch `shuttle/<issue>-<slug>`, opens a PR
+1. Operator writes an issue and adds `loom:queued`.
+2. **implement** sets `loom:working`, implements on branch `implement/<issue>-<slug>`, opens a PR
    (`Closes #<issue>`).
-3. **reed** (CI) runs on the PR. On failure, **darner** fixes it; after 3 failed attempts the
-   issue gets `weft:snagged` and waits for the operator. shuttle also snags an issue when it
+3. **ci** runs on the PR. On failure, the **fix** agent pushes a fix; after 3 failed attempts the
+   issue gets `loom:stuck` and waits for the operator. implement also marks an issue stuck when it
    opens no PR. How to recover: `docs/usage.md`.
-4. Operator reviews and approves; **batten** merges once reed is green on the approved commit,
-   then closes the issue and clears its `weft:*` labels.
+4. Operator reviews and approves; the **merge** agent merges once `ci` is green on the approved commit,
+   then closes the issue and clears its `loom:*` labels.
 
 ## Guardrails (every agent workflow, no exceptions)
 
 - Only an operator triggers agents. Operator = Admin or Maintain role on the repo (ADR 0007),
   checked by the first step of the agent job with `tunnel49/loom/.github/actions/operator`
   (the job `if:` only filters the event; a label alone is not authority). Two exceptions run on
-  `workflow_run`, where the actor is claude[bot]: darner is tied to an operator through the
-  `weft:weaving` label (added by shuttle), and batten through an operator's approval of the
+  `workflow_run`, where the actor is claude[bot]: fix is tied to an operator through the
+  `loom:working` label (added by implement), and merge through an operator's approval of the
   exact head commit (see each workflow's header).
   Never weaken `claude-code-action`'s default write-access check.
 - Never trigger on `pull_request_target` or on PRs from forks.

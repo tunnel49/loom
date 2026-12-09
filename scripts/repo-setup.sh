@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# warp — apply Loom's GitHub settings. Safe to re-run: every step sets a value or updates in place.
+# repo-setup — apply Loom's GitHub settings. Safe to re-run: every step sets a value or updates in place.
 #
-#   scripts/warp.sh tunnel49/<repo>             product repo: settings, labels, ruleset with reed
-#   scripts/warp.sh --new tunnel49/<repo>       create a product repo from tunnel49/draft, then warp it
-#   scripts/warp.sh --control tunnel49/loom     the control repo: ruleset without a required check
-#   scripts/warp.sh --org tunnel49              org-level Actions and member settings
+#   scripts/repo-setup.sh tunnel49/<repo>             product repo: settings, labels, ruleset with ci
+#   scripts/repo-setup.sh --new tunnel49/<repo>       create a product repo from tunnel49/loom-template, then set it up
+#   scripts/repo-setup.sh --control tunnel49/loom     the control repo: ruleset without a required check
+#   scripts/repo-setup.sh --org tunnel49              org-level Actions and member settings
 #
-# Normally run by the warp workflow (Actions → warp → Run workflow; ADR 0006) as the tunnel49-loom-warp
+# Normally run by the repo-setup workflow (Actions → repo-setup → Run workflow; ADR 0006) as the tunnel49-loom-repo-setup
 # App, which has no org permissions, so --org only works locally with an org owner's gh login.
 # What each step sets, and why, is in docs/setup.md. Keep them in sync.
 # Requires: gh (GH_TOKEN or a gh login), jq.
@@ -34,7 +34,7 @@ case "${1:-}" in
 esac
 TARGET="${1:-}"; [ -n "$TARGET" ] || usage
 
-# GitHub Actions app (the source reed's check runs must come from). The id is the
+# GitHub Actions app (the source ci's check runs must come from). The id is the
 # same for every repo on github.com; confirmed from check runs on tunnel49/loom-e2e (2026-12-09).
 ACTIONS_APP_ID=15368
 
@@ -43,8 +43,8 @@ if [ "$MODE" = org ]; then
   ORG="$TARGET"
 
   echo "==> Actions: default GITHUB_TOKEN = read; Actions may NOT create or approve PRs"
-  # Loom never creates or approves PRs with GITHUB_TOKEN (shuttle opens them with the Claude App
-  # token; batten only merges). Allowing it would let any workflow approve a PR and meet the
+  # Loom never creates or approves PRs with GITHUB_TOKEN (implement opens them with the Claude App
+  # token; merge only merges). Allowing it would let any workflow approve a PR and meet the
   # ruleset's review requirement.
   gh api -X PUT "orgs/$ORG/actions/permissions/workflow" \
     -f default_workflow_permissions=read \
@@ -73,7 +73,7 @@ JSON
     -F members_can_create_repositories=false >/dev/null
 
   echo "==> Check by hand (no API): see docs/setup.md, 'Manual org steps'"
-  echo "==> Done: org $ORG is warped."
+  echo "==> Done: org $ORG is set up."
   exit 0
 fi
 
@@ -81,9 +81,9 @@ fi
 REPO="$TARGET"
 
 if [ "$MODE" = new ]; then
-  [ "${REPO#*/}" != draft ] || { echo "draft is the template itself; create it on github.com/new" >&2; exit 2; }
-  echo "==> Create $REPO from ${REPO%%/*}/draft (public)"
-  api -X POST "repos/${REPO%%/*}/draft/generate" \
+  [ "${REPO#*/}" != loom-template ] || { echo "loom-template is the template itself; create it on github.com/new" >&2; exit 2; }
+  echo "==> Create $REPO from ${REPO%%/*}/loom-template (public)"
+  api -X POST "repos/${REPO%%/*}/loom-template/generate" \
     -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F private=false >/dev/null
   # Generation is asynchronous: wait for the default branch before setting rules on it.
   for _ in $(seq 30); do
@@ -102,14 +102,14 @@ api -X PATCH "repos/$REPO" \
   -F has_wiki=false >/dev/null
 
 if [ "$MODE" = product ]; then
-  echo "==> Merge options: squash only (batten's default), PR title as commit title"
+  echo "==> Merge options: squash only (merge's default), PR title as commit title"
   api -X PATCH "repos/$REPO" \
     -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
     -F allow_auto_merge=false \
     -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY >/dev/null
 fi
 
-if [ "${REPO#*/}" = draft ]; then
+if [ "${REPO#*/}" = loom-template ]; then
   echo "==> Template repository: on"
   api -X PATCH "repos/$REPO" -F is_template=true >/dev/null
 fi
@@ -118,26 +118,45 @@ echo "==> Labels"
 create_label() {
   gh label create "$1" --repo "$REPO" --color "$2" --description "$3" --force >/dev/null
 }
-create_label "weft:queued"   "0e8a16" "Ready for shuttle"
-create_label "weft:weaving"  "fbca04" "Shuttle is working on it"
-create_label "weft:snagged"  "d93f0b" "Agent stuck; needs the operator"
+# Role names (#39): the old weft:* labels are renamed in place, so they stay on their issues.
+rename_label() {
+  if gh api "repos/$REPO/labels/${1//:/%3A}" >/dev/null 2>&1 &&
+     ! gh api "repos/$REPO/labels/${2//:/%3A}" >/dev/null 2>&1; then
+    echo "    rename $1 → $2"
+    api -X PATCH "repos/$REPO/labels/${1//:/%3A}" -f new_name="$2" >/dev/null
+  fi
+}
+rename_label "weft:queued"  "loom:queued"
+rename_label "weft:weaving" "loom:working"
+rename_label "weft:snagged" "loom:stuck"
+create_label "loom:queued"   "0e8a16" "Ready for the implement agent"
+create_label "loom:working"  "fbca04" "An agent is working on it"
+create_label "loom:stuck"    "d93f0b" "Agent stuck; needs the operator"
 
 echo "==> Ruleset loom-main on the default branch"
-# Product repos: PR with 1 approval (stale approvals dismissed on push) and a green reed from
-# GitHub Actions. Control repo: PR required, no check (loom has no reed).
+# Product repos: PR with 1 approval (stale approvals dismissed on push) and a green ci from
+# GitHub Actions. Control repo: PR required, no check (loom has no ci).
 # Bypass, PR merges only (never direct pushes): operators, i.e. the repository roles Maintain
 # and Admin (ADR 0007), so they can land their own PRs. Role ids: 2 = Maintain, 5 = Admin.
 # GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
-# integration must be part of the ruleset source or owner organization", 2026-12-09); batten
-# meets the rules itself (operator approval + green reed), see docs/setup.md.
+# integration must be part of the ruleset source or owner organization", 2026-12-09); merge
+# meets the rules itself (operator approval + green ci), see docs/setup.md.
 if [ "$MODE" = product ]; then
   approvals=1
-  checks=$(jq -n --argjson app "$ACTIONS_APP_ID" '[{
+  # The required check is the CI job's name: `ci`, or `reed` in a repo that still has its
+  # pre-#39 reed.yml (and no ci.yml), so setting it up again doesn't block its merges.
+  check=ci
+  if ! gh api "repos/$REPO/contents/.github/workflows/ci.yml" >/dev/null 2>&1 &&
+     gh api "repos/$REPO/contents/.github/workflows/reed.yml" >/dev/null 2>&1; then
+    check=reed
+    echo "::warning::$REPO still has reed.yml: requiring check 'reed'. Rename it to ci.yml (job ci) and run Set up a repo again."
+  fi
+  checks=$(jq -n --argjson app "$ACTIONS_APP_ID" --arg check "$check" '[{
     type: "required_status_checks",
     parameters: {
       strict_required_status_checks_policy: false,
       do_not_enforce_on_create: false,
-      required_status_checks: [ { context: "reed", integration_id: $app } ]
+      required_status_checks: [ { context: $check, integration_id: $app } ]
     } }]')
 else
   approvals=0
@@ -178,4 +197,4 @@ else
   echo "    created ruleset $id"
 fi
 
-echo "==> Done: $REPO is warped."
+echo "==> Done: $REPO is set up."
