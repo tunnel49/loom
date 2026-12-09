@@ -1,0 +1,31 @@
+# 0012 — Show the plan before approval
+
+Date: 2026-12-09 · Status: proposed
+
+## Context
+Privileged flows (repo-setup, planning; ADR 0006) wait for the owner's approval of their
+environment. GitHub's approval dialog only names the environment and can't be customised, so
+the owner approved without seeing what the run would change.
+
+## Decision
+- Every privileged flow runs as **Plan**, then **Apply** (`ops.yml`).
+- **Plan** has no approval. It runs `scripts/<flow>.sh --plan` with a read-only installation
+  token and writes exactly what would change to the run page: one line per change, then what
+  it can't change (drift the API can't fix, values it can't read back). With no changes it
+  says "No changes" and Apply is skipped, so there is nothing to approve.
+- **Apply** runs in the flow's environment, so it waits for approval while the plan is on the
+  page. It plans again with the flow's own token first and stops without changing anything if
+  the result differs from what was shown (`EXPECT_PLAN_SHA`).
+- The scripts put every write behind `change "<what>" <command>` (`scripts/lib/plan.sh`) and
+  read the current state first, so plan and apply share one code path and only differences
+  are written.
+- The read-only token comes from one more App, `tunnel49-loom-plan` (`apps/plan.json`):
+  read access to administration, contents, issues, issue types and org projects. Its key is in
+  environment `plan`, which is limited to `main` and has no reviewer. A leaked plan key shows
+  only settings the owner can already see; it can't change anything.
+
+## Consequences
+- Until the plan App exists, Plan says it can't show a plan and Apply runs as before.
+- The plan App's permissions must cover every read the flows do, or plan and apply would see
+  different states and Apply would refuse. app-drift checks the App against its manifest.
+- `--org` (local only) has no plan mode.

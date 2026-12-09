@@ -5,8 +5,15 @@
 #   - deployment branches: main only
 #   - required reviewer: the owner (every run waits for Approve)
 #   - variable APP_CLIENT_ID and secret APP_PRIVATE_KEY of the flow's own App, tunnel49-loom-<flow>
-# The job mints a one-hour installation token for that App and runs scripts/<script> with it
-# in GH_TOKEN, after checking the actor is an operator (Admin or Maintain on loom, ADR 0007).
+# Two jobs (ADR 0012):
+#   Plan  — no approval. Runs scripts/<script> --plan with a read-only token from the
+#           tunnel49-loom-plan App (environment `plan`, no reviewer) and writes exactly what would
+#           change to the run page. With no changes it says so, and Apply is skipped.
+#   Apply — environment <flow>, so it waits for the owner's Approve while the plan is on screen.
+#           Mints a one-hour installation token for the flow's App and runs scripts/<script>
+#           with EXPECT_PLAN_SHA: the script plans again and stops if anything changed since.
+# Both check that the actor is an operator (Admin or Maintain on loom, ADR 0007).
+# Without the plan App (environment `plan` not set up) Plan says so and Apply runs as before.
 # Arguments come in as a JSON array (no shell parsing of inputs).
 # Callers must pass `secrets: inherit`, or the environment's secrets are empty here.
 name: "Setup · Privileged flow gate (reusable)"
@@ -37,7 +44,70 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    name: "Plan: what this run will change"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: plan
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      - name: Operator check (ADR 0007)
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Read-only token (tunnel49-loom-plan)
+        id: token
+        if: vars.APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.repositories }}
+
+      - name: Work out what would change
+        id: plan
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          SCRIPT: ${{ inputs.script }}
+          ARGS: ${{ inputs.args }}
+          FLOW: ${{ inputs.environment }}
+        run: |
+          [[ "$SCRIPT" =~ ^[a-z0-9-]+\.sh$ ]] || { echo "::error::bad script name"; exit 1; }
+          if [ -z "$GH_TOKEN" ]; then
+            {
+              echo "## Plan not available"
+              echo "The read-only plan App isn't set up (environment \`plan\`), so this run can't show what it will change."
+              echo "Create **tunnel49-loom-plan** from the bootstrap page (docs/setup.md). Approving **Apply** runs $FLOW as before."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "changes=unknown" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mapfile -t argv < <(jq -r '.[]' <<<"$ARGS")
+          PLAN_FILE="$RUNNER_TEMP/plan.md" "scripts/$SCRIPT" --plan "${argv[@]}" | tee "$RUNNER_TEMP/plan.log"
+          sha=$(sed -n 's/^PLAN_SHA=//p' "$RUNNER_TEMP/plan.log" | tail -n1)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if grep -q '^No changes' "$RUNNER_TEMP/plan.md"; then
+            echo "changes=false" >> "$GITHUB_OUTPUT"
+            next="Nothing to approve: **Apply** is skipped."
+          else
+            echo "changes=true" >> "$GITHUB_OUTPUT"
+            next="To make these changes, open **Review deployments** at the top of this page and approve **$FLOW**. Apply checks first that nothing changed since this plan."
+          fi
+          { echo "## What $FLOW will change"; echo; cat "$RUNNER_TEMP/plan.md"; echo; echo "$next"; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Plan::$(head -c 300 "$RUNNER_TEMP/plan.md" | tr '\n' ' ')"
+
   run:
+    name: "Apply the plan (waits for your approval)"
+    needs: plan
+    if: needs.plan.outputs.changes != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ${{ inputs.environment }}
@@ -88,6 +158,7 @@ jobs:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           SCRIPT: ${{ inputs.script }}
           ARGS: ${{ inputs.args }}
+          EXPECT_PLAN_SHA: ${{ needs.plan.outputs.sha }}
         run: |
           [[ "$SCRIPT" =~ ^[a-z0-9-]+\.sh$ ]] || { echo "::error::bad script name"; exit 1; }
           mapfile -t argv < <(jq -r '.[]' <<<"$ARGS")

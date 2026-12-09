@@ -183,12 +183,19 @@ store)
     say "Done. app-setup is keyless; its key is discarded. Create the other Apps from the bootstrap page."
     exit 0
   fi
-  say "Environment $FLOW: required reviewer $ACTOR, main only"
-  actor_id=$(gh api "users/$ACTOR" --jq .id)
-  jq -nc --argjson id "$actor_id" '{
-    reviewers: [{type: "User", id: $id}], prevent_self_review: false,
-    deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
-    gh api -X PUT "repos/$REPO/environments/$FLOW" --input - >/dev/null
+  if [ "$FLOW" = plan ]; then
+    # The plan App is read-only and runs before approval (ADR 0012): main only, no reviewer.
+    say "Environment $FLOW: no reviewer (read-only App), main only"
+    jq -nc '{reviewers: [], deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
+      gh api -X PUT "repos/$REPO/environments/$FLOW" --input - >/dev/null
+  else
+    say "Environment $FLOW: required reviewer $ACTOR, main only"
+    actor_id=$(gh api "users/$ACTOR" --jq .id)
+    jq -nc --argjson id "$actor_id" '{
+      reviewers: [{type: "User", id: $id}], prevent_self_review: false,
+      deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
+      gh api -X PUT "repos/$REPO/environments/$FLOW" --input - >/dev/null
+  fi
   if ! gh api "repos/$REPO/environments/$FLOW/deployment-branch-policies" \
        --jq '.branch_policies[] | select(.name == "main" and .type == "branch") | .id' | grep -q .; then
     gh api -X POST "repos/$REPO/environments/$FLOW/deployment-branch-policies" \

@@ -32,7 +32,8 @@ permissions:
   contents: read
 
 jobs:
-  plan:
+  inputs:
+    name: Check the inputs
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
@@ -73,13 +74,13 @@ jobs:
           echo "repositories=$repos" >> "$GITHUB_OUTPUT"
 
   repo-setup:
-    needs: plan
+    needs: inputs
     uses: ./.github/workflows/ops.yml
     with:
       environment: repo-setup
       script: repo-setup.sh
-      args: ${{ needs.plan.outputs.args }}
-      repositories: ${{ needs.plan.outputs.repositories }}
+      args: ${{ needs.inputs.outputs.args }}
+      repositories: ${{ needs.inputs.outputs.repositories }}
     # Required for ops.yml's job to see the `repo-setup` environment's secrets: without it a called
     # workflow gets environment variables but not environment secrets (seen 2026-12-09:
     # APP_CLIENT_ID set, APP_PRIVATE_KEY empty). ops.yml only reads APP_PRIVATE_KEY.

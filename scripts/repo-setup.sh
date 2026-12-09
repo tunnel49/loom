@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# repo-setup — apply Loom's GitHub settings. Safe to re-run: every step sets a value or updates in place.
+# repo-setup — apply Loom's GitHub settings. Safe to re-run: every step reads the current value and
+# changes only what differs.
 #
 #   scripts/repo-setup.sh tunnel49/<repo>             product repo: settings, labels, ruleset with ci
 #   scripts/repo-setup.sh --new tunnel49/<repo>       create a product repo from tunnel49/loom-template, then set it up
 #   scripts/repo-setup.sh --control tunnel49/loom     the control repo: ruleset without a required check
 #   scripts/repo-setup.sh --org tunnel49              org-level Actions and member settings
+#   scripts/repo-setup.sh --plan <any of the above>   list what would change; change nothing
+#                                                     (not for --org)
 #
 # Normally run by the repo-setup workflow (Actions → "Setup · Repo settings" → Run workflow; ADR 0006) as the tunnel49-loom-repo-setup
 # App, which has no org permissions, so --org only works locally with an org owner's gh login.
@@ -23,7 +26,11 @@ api() {
   printf '%s' "$out"
 }
 
-usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+# --plan first: list what would change, change nothing (scripts/lib/plan.sh, ADR 0012).
+. "$(dirname "$0")/lib/plan.sh"
+set -- "${PLAN_ARGS[@]}"
 
 MODE=product
 case "${1:-}" in
@@ -40,6 +47,7 @@ ACTIONS_APP_ID=15368
 
 # ---------------------------------------------------------------------------- org
 if [ "$MODE" = org ]; then
+  [ "$PLAN_MODE" = apply ] || { echo "--plan is not supported with --org" >&2; exit 2; }
   ORG="$TARGET"
 
   echo "==> Actions: default GITHUB_TOKEN = read; Actions may NOT create or approve PRs"
@@ -80,9 +88,139 @@ fi
 # ---------------------------------------------------------------------------- repo
 REPO="$TARGET"
 
-if [ "$MODE" = new ]; then
-  [ "${REPO#*/}" != loom-template ] || { echo "loom-template is the template itself; create it on github.com/new" >&2; exit 2; }
-  echo "==> Create $REPO from ${REPO%%/*}/loom-template (public)"
+# want_settings <description> <json>: PATCH the repo with the keys of <json> that differ from what
+# GitHub returns. A key GitHub doesn't return can't be compared: it is set on every apply run and
+# noted in the plan.
+CURRENT_REPO='{}'
+want_settings() {
+  local what="$1" want="$2" diff unread
+  if [ "$CURRENT_REPO" = '{}' ]; then   # repo not created yet (plan for --new)
+    change "$what: set $(jq -r 'to_entries | map("`\(.key)` \(.value | tostring)") | join(", ")' <<<"$want")" \
+      api -X PATCH "repos/$REPO" --input - <<<"$want" >/dev/null
+    return
+  fi
+  diff=$(jq -c --argjson cur "$CURRENT_REPO" 'with_entries(select(.key as $k | ($cur | has($k)) and $cur[$k] != .value))' <<<"$want")
+  unread=$(jq -c --argjson cur "$CURRENT_REPO" 'with_entries(select(.key as $k | $cur | has($k) | not))' <<<"$want")
+  if [ "$diff" != '{}' ]; then
+    change "$what: $(jq -r --argjson cur "$CURRENT_REPO" 'to_entries | map("`\(.key)` \($cur[.key] | tostring) → \(.value | tostring)") | join(", ")' <<<"$diff")" \
+      api -X PATCH "repos/$REPO" --input - <<<"$diff" >/dev/null
+  else
+    echo "    $what: as configured"
+  fi
+  if [ "$unread" != '{}' ]; then
+    plan_note "$what: GitHub doesn't show $(jq -r 'keys | map("`\(.)`") | join(", ")' <<<"$unread") to this token, so they are set again on every run"
+    [ "$PLAN_MODE" = plan ] || api -X PATCH "repos/$REPO" --input - <<<"$unread" >/dev/null
+  fi
+}
+
+# sub(a; b): every value configured in a is in b (GitHub adds defaults of its own); arrays match
+# element by element. norm sorts what GitHub may return in another order.
+RULESET_SUB='
+  def sub($a; $b): if ($a | type) == "object" then ($b | type) == "object" and all($a | keys[]; . as $k | sub($a[$k]; $b[$k]))
+                   elif ($a | type) == "array" then ($b | type) == "array" and ($a | length) == ($b | length) and all(range(0; $a | length); . as $i | sub($a[$i]; $b[$i]))
+                   else $a == $b end;
+  def norm: .rules |= sort_by(.type)
+    | (.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks) |= sort_by(.context)
+    | .bypass_actors |= sort_by(.actor_id);
+'
+
+# apply_ruleset <name>, ruleset JSON on stdin: create it, or update it if any configured value
+# differs (values GitHub adds itself are ignored).
+apply_ruleset() {
+  local name="$1" body id cur
+  body=$(cat)
+  id=$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id" 2>/dev/null | head -n1 || true)
+  if [ -z "$id" ]; then
+    change "ruleset \`$name\`: create ($(jq -r '[.rules[].type] | join(", ")' <<<"$body"))" \
+      api -X POST "repos/$REPO/rulesets" --input - <<<"$body" >/dev/null
+    return
+  fi
+  cur=$(api "repos/$REPO/rulesets/$id")
+  # Subset match: every configured value is present in GitHub's copy; rules compared by type.
+  if jq -e --argjson cur "$cur" "$RULESET_SUB"'
+      sub(norm | {enforcement, conditions, bypass_actors, rules}; $cur | norm)' <<<"$body" >/dev/null; then
+    echo "    ruleset $name: as configured"
+  else
+    local what
+    what=$(jq -rn --argjson want "$body" --argjson cur "$cur" "$RULESET_SUB"'
+      ($want.rules | map(.type)) as $w | ($cur.rules | map(.type)) as $c
+      | [($w - $c)[] | "add rule \(.)"] + [($c - $w)[] | "remove rule \(.)"]
+      + [$want.rules[] as $r | $cur.rules[] | select(.type == $r.type and (sub($r; .) | not)) | "change \(.type)"]
+      + (if $want.enforcement != $cur.enforcement then ["enforcement \($cur.enforcement) → \($want.enforcement)"] else [] end)
+      + (if sub($want.conditions; $cur.conditions) | not then ["change target branches"] else [] end)
+      + (if sub($want.bypass_actors; $cur.bypass_actors) | not then ["change bypass list"] else [] end)
+      | if length == 0 then "update" else join(", ") end')
+    change "ruleset \`$name\`: $what" api -X PUT "repos/$REPO/rulesets/$id" --input - <<<"$body" >/dev/null
+  fi
+}
+
+setup_repo() {
+  local mode="$MODE"
+  if [ "$mode" = new ]; then
+    [ "${REPO#*/}" != loom-template ] || { echo "loom-template is the template itself; create it on github.com/new" >&2; exit 2; }
+    if gh api "repos/$REPO" >/dev/null 2>&1; then
+      echo "::error::$REPO already exists; use Set up a repo" >&2; exit 1
+    fi
+    echo "==> Create $REPO"
+    change "create \`$REPO\` from \`${REPO%%/*}/loom-template\` (public), then set it up as below" create_repo
+    mode=product
+  fi
+  if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ]; then
+    CURRENT_REPO='{}'
+  else
+    CURRENT_REPO=$(api "repos/$REPO")
+  fi
+
+  echo "==> Repo settings: PRs from collaborators only, delete branch on merge, no wiki"
+  # Issues can't be limited to collaborators (no such setting as of 2026-12); agents only act on
+  # the operator's labels and comments, see ADR 0002 and docs/setup.md.
+  want_settings "repo settings" '{"delete_branch_on_merge": true, "has_wiki": false, "pull_request_creation_policy": "collaborators_only"}'
+
+  echo "==> Merge options: all methods on; default commit = PR title, blank message (ADR 0011)"
+  # Only the loom-main ruleset limits main to squash. Other branches (merges inside a flow) may use
+  # any method, and get the same PR-title commit.
+  want_settings "merge options" '{"allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true,
+    "allow_auto_merge": false, "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "BLANK",
+    "merge_commit_title": "PR_TITLE", "merge_commit_message": "BLANK"}'
+
+  if [ "${REPO#*/}" = loom-template ]; then
+    echo "==> Template repository: on"
+    want_settings "template repository" '{"is_template": true}'
+  fi
+
+  echo "==> Labels"
+  local labels='[]'
+  [ "$CURRENT_REPO" = '{}' ] || labels=$(api "repos/$REPO/labels?per_page=100")
+  label_has() { jq -e --arg n "$1" 'any(.[]; .name == $n)' <<<"$labels" >/dev/null; }
+  # Role names (#39): the old weft:* labels are renamed in place, so they stay on their issues.
+  rename_label() {
+    if label_has "$1" && ! label_has "$2"; then
+      change "label \`$1\` → \`$2\` (renamed, stays on its issues)" \
+        api -X PATCH "repos/$REPO/labels/${1//:/%3A}" -f new_name="$2" >/dev/null
+      labels=$(jq -c --arg a "$1" --arg b "$2" 'map(if .name == $a then .name = $b else . end)' <<<"$labels")
+    fi
+  }
+  want_label() {
+    local cur; cur=$(jq -c --arg n "$1" '[.[] | select(.name == $n)][0] // empty' <<<"$labels")
+    if [ -z "$cur" ]; then
+      change "label \`$1\`: create" gh label create "$1" --repo "$REPO" --color "$2" --description "$3" --force
+    elif [ "$(jq -r '"\(.color)|\(.description // "")"' <<<"$cur")" != "$2|$3" ]; then
+      change "label \`$1\`: update colour or description" gh label create "$1" --repo "$REPO" --color "$2" --description "$3" --force
+    else
+      echo "    label $1: as configured"
+    fi
+  }
+  rename_label "weft:queued"  "loom:queued"
+  rename_label "weft:weaving" "loom:working"
+  rename_label "weft:snagged" "loom:stuck"
+  want_label "loom:queued"   "0e8a16" "Ready for the implement agent"
+  want_label "loom:working"  "fbca04" "An agent is working on it"
+  want_label "loom:stuck"    "d93f0b" "Agent stuck; needs the operator"
+
+  rulesets "$mode"
+}
+
+create_repo() {
   api -X POST "repos/${REPO%%/*}/loom-template/generate" \
     -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F private=false >/dev/null
   # Generation is asynchronous: wait for the default branch before setting rules on it.
@@ -90,157 +228,104 @@ if [ "$MODE" = new ]; then
     gh api "repos/$REPO/branches/main" >/dev/null 2>&1 && break
     sleep 2
   done
-  MODE=product
-fi
-
-echo "==> Repo settings: PRs from collaborators only, delete branch on merge, no wiki"
-# Issues can't be limited to collaborators (no such setting as of 2026-12); agents only act on
-# the operator's labels and comments, see ADR 0002 and docs/setup.md.
-api -X PATCH "repos/$REPO" \
-  -f pull_request_creation_policy=collaborators_only \
-  -F delete_branch_on_merge=true \
-  -F has_wiki=false >/dev/null
-
-echo "==> Merge options: all methods on; default commit = PR title, blank message (ADR 0011)"
-# Only the loom-main ruleset limits main to squash. Other branches (merges inside a flow) may use
-# any method, and get the same PR-title commit.
-api -X PATCH "repos/$REPO" \
-  -F allow_squash_merge=true -F allow_merge_commit=true -F allow_rebase_merge=true \
-  -F allow_auto_merge=false \
-  -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=BLANK \
-  -f merge_commit_title=PR_TITLE -f merge_commit_message=BLANK >/dev/null
-
-if [ "${REPO#*/}" = loom-template ]; then
-  echo "==> Template repository: on"
-  api -X PATCH "repos/$REPO" -F is_template=true >/dev/null
-fi
-
-echo "==> Labels"
-create_label() {
-  gh label create "$1" --repo "$REPO" --color "$2" --description "$3" --force >/dev/null
 }
-# Role names (#39): the old weft:* labels are renamed in place, so they stay on their issues.
-rename_label() {
-  if gh api "repos/$REPO/labels/${1//:/%3A}" >/dev/null 2>&1 &&
-     ! gh api "repos/$REPO/labels/${2//:/%3A}" >/dev/null 2>&1; then
-    echo "    rename $1 → $2"
-    api -X PATCH "repos/$REPO/labels/${1//:/%3A}" -f new_name="$2" >/dev/null
-  fi
-}
-rename_label "weft:queued"  "loom:queued"
-rename_label "weft:weaving" "loom:working"
-rename_label "weft:snagged" "loom:stuck"
-create_label "loom:queued"   "0e8a16" "Ready for the implement agent"
-create_label "loom:working"  "fbca04" "An agent is working on it"
-create_label "loom:stuck"    "d93f0b" "Agent stuck; needs the operator"
 
-echo "==> Ruleset loom-main on the default branch"
-# Every repo: PR required, squash merges only, linear history (ADR 0011), and the pr-title check
-# once the repo has its pr-title caller. Product repos add 1 approval (stale approvals dismissed
-# on push) and a green ci from GitHub Actions. Control repo: no approval, no ci (loom has none).
-# Bypass, PR merges only (never direct pushes): operators, i.e. the repository roles Maintain
-# and Admin (ADR 0007), so they can land their own PRs. Role ids: 2 = Maintain, 5 = Admin.
-# GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
-# integration must be part of the ruleset source or owner organization", 2026-12-09); merge
-# meets the rules itself (operator approval + green ci), see docs/setup.md.
-if [ "$MODE" = product ]; then
-  approvals=1
-  # The required check is the CI job's name: `ci`, or `reed` in a repo that still has its
-  # pre-#39 reed.yml (and no ci.yml), so setting it up again doesn't block its merges.
-  check=ci
-  if ! gh api "repos/$REPO/contents/.github/workflows/ci.yml" >/dev/null 2>&1 &&
-     gh api "repos/$REPO/contents/.github/workflows/reed.yml" >/dev/null 2>&1; then
-    check=reed
-    echo "::warning::$REPO still has reed.yml: requiring check 'reed'. Rename it to ci.yml (job ci) and run Set up a repo again."
-  fi
-  checks=$(jq -n --argjson app "$ACTIONS_APP_ID" --arg check "$check" '[{
-    type: "required_status_checks",
-    parameters: {
-      strict_required_status_checks_policy: false,
-      do_not_enforce_on_create: false,
-      required_status_checks: [ { context: $check, integration_id: $app } ]
-    } }]')
-else
-  approvals=0
-  checks='[]'
-fi
-
-# pr-title (ADR 0011): loom runs it directly (check `pr-title`); a product repo through its caller
-# (`pr-title / pr-title`). Required only once the workflow is on the default branch, so setting
-# up a repo without it doesn't block every merge.
-if gh api "repos/$REPO/contents/.github/workflows/pr-title.yml" >/dev/null 2>&1; then
-  if [ "$MODE" = product ]; then title_check="pr-title / pr-title"; else title_check=pr-title; fi
-  checks=$(jq -n --argjson checks "$checks" --argjson app "$ACTIONS_APP_ID" --arg c "$title_check" '
-    { context: $c, integration_id: $app } as $new
-    | if any($checks[]; .type == "required_status_checks")
-      then $checks | map(if .type == "required_status_checks"
-                         then .parameters.required_status_checks += [$new] else . end)
-      else $checks + [{ type: "required_status_checks", parameters: {
-             strict_required_status_checks_policy: false, do_not_enforce_on_create: false,
-             required_status_checks: [$new] } }]
-      end')
-else
-  echo "::warning::$REPO has no .github/workflows/pr-title.yml: the PR title check is not required yet. Add the caller (see loom's pr-title.yml) and run Set up a repo again."
-fi
-
-ruleset=$(jq -n \
-  --argjson approvals "$approvals" --argjson checks "$checks" '{
-  name: "loom-main",
-  target: "branch",
-  enforcement: "active",
-  conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
-  bypass_actors: [
-    { actor_type: "RepositoryRole", actor_id: 2, bypass_mode: "pull_request" },
-    { actor_type: "RepositoryRole", actor_id: 5, bypass_mode: "pull_request" }
-  ],
-  rules: ([
-    { type: "deletion" },
-    { type: "non_fast_forward" },
-    { type: "required_linear_history" },
-    { type: "pull_request",
+rulesets() {
+  local mode="$1"
+  echo "==> Ruleset loom-main on the default branch"
+  # Every repo: PR required, squash merges only, linear history (ADR 0011), and the pr-title check
+  # once the repo has its pr-title caller. Product repos add 1 approval (stale approvals dismissed
+  # on push) and a green ci from GitHub Actions. Control repo: no approval, no ci (loom has none).
+  # Bypass, PR merges only (never direct pushes): operators, i.e. the repository roles Maintain
+  # and Admin (ADR 0007), so they can land their own PRs. Role ids: 2 = Maintain, 5 = Admin.
+  # GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
+  # integration must be part of the ruleset source or owner organization", 2026-12-09); merge
+  # meets the rules itself (operator approval + green ci), see docs/setup.md.
+  if [ "$mode" = product ]; then
+    approvals=1
+    # The required check is the CI job's name: `ci`, or `reed` in a repo that still has its
+    # pre-#39 reed.yml (and no ci.yml), so setting it up again doesn't block its merges.
+    check=ci
+    if ! gh api "repos/$REPO/contents/.github/workflows/ci.yml" >/dev/null 2>&1 &&
+       gh api "repos/$REPO/contents/.github/workflows/reed.yml" >/dev/null 2>&1; then
+      check=reed
+      plan_note "$REPO still has reed.yml, so the required check stays \`reed\`. Rename it to ci.yml (job ci) and run Set up a repo again."
+    fi
+    checks=$(jq -n --argjson app "$ACTIONS_APP_ID" --arg check "$check" '[{
+      type: "required_status_checks",
       parameters: {
-        allowed_merge_methods: ["squash"],
-        required_approving_review_count: $approvals,
-        dismiss_stale_reviews_on_push: true,
-        require_code_owner_review: false,
-        require_last_push_approval: false,
-        required_review_thread_resolution: false
-      } }
-  ] + $checks)
-}')
-
-# Create or update a repo ruleset by name (stdin: the ruleset JSON).
-apply_ruleset() {
-  local name="$1" body id
-  body=$(cat)
-  id=$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id" | head -n1)
-  if [ -n "$id" ]; then
-    api -X PUT "repos/$REPO/rulesets/$id" --input - >/dev/null <<<"$body"
-    echo "    updated ruleset $name ($id)"
+        strict_required_status_checks_policy: false,
+        do_not_enforce_on_create: false,
+        required_status_checks: [ { context: $check, integration_id: $app } ]
+      } }]')
   else
-    echo "$body" | jq -c . | sed 's/^/    payload: /'
-    id=$(api -X POST "repos/$REPO/rulesets" --input - --jq .id <<<"$body")
-    echo "    created ruleset $name ($id)"
+    approvals=0
+    checks='[]'
   fi
-}
 
-apply_ruleset loom-main <<<"$ruleset"
+  # pr-title (ADR 0011): loom runs it directly (check `pr-title`); a product repo through its caller
+  # (`pr-title / pr-title`). Required only once the workflow is on the default branch, so setting
+  # up a repo without it doesn't block every merge.
+  if gh api "repos/$REPO/contents/.github/workflows/pr-title.yml" >/dev/null 2>&1; then
+    if [ "$mode" = product ]; then title_check="pr-title / pr-title"; else title_check=pr-title; fi
+    checks=$(jq -n --argjson checks "$checks" --argjson app "$ACTIONS_APP_ID" --arg c "$title_check" '
+      { context: $c, integration_id: $app } as $new
+      | if any($checks[]; .type == "required_status_checks")
+        then $checks | map(if .type == "required_status_checks"
+                           then .parameters.required_status_checks += [$new] else . end)
+        else $checks + [{ type: "required_status_checks", parameters: {
+               strict_required_status_checks_policy: false, do_not_enforce_on_create: false,
+               required_status_checks: [$new] } }]
+        end')
+  else
+    plan_note "$REPO has no .github/workflows/pr-title.yml, so the PR title check isn't required yet. Add the caller (see loom's pr-title.yml) and run Set up a repo again."
+  fi
 
-echo "==> Ruleset backup on backup/*: read-only, can't be deleted, no bypass"
-# Backups of an old main (e.g. backup/main-2026-12-09, kept when main's history was rebuilt)
-# stay exactly as they were. To remove one, delete this ruleset's target first, on purpose.
-apply_ruleset backup <<'JSON'
-{
-  "name": "backup",
-  "target": "branch",
-  "enforcement": "active",
-  "conditions": { "ref_name": { "include": ["refs/heads/backup/*"], "exclude": [] } },
-  "bypass_actors": [],
-  "rules": [
-    { "type": "update", "parameters": { "update_allows_fetch_and_merge": false } },
-    { "type": "deletion" }
-  ]
-}
+  ruleset=$(jq -n \
+    --argjson approvals "$approvals" --argjson checks "$checks" '{
+    name: "loom-main",
+    target: "branch",
+    enforcement: "active",
+    conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
+    bypass_actors: [
+      { actor_type: "RepositoryRole", actor_id: 2, bypass_mode: "pull_request" },
+      { actor_type: "RepositoryRole", actor_id: 5, bypass_mode: "pull_request" }
+    ],
+    rules: ([
+      { type: "deletion" },
+      { type: "non_fast_forward" },
+      { type: "required_linear_history" },
+      { type: "pull_request",
+        parameters: {
+          allowed_merge_methods: ["squash"],
+          required_approving_review_count: $approvals,
+          dismiss_stale_reviews_on_push: true,
+          require_code_owner_review: false,
+          require_last_push_approval: false,
+          required_review_thread_resolution: false
+        } }
+    ] + $checks)
+  }')
+
+  apply_ruleset loom-main <<<"$ruleset"
+
+  echo "==> Ruleset backup on backup/*: read-only, can't be deleted, no bypass"
+  # Backups of an old main (e.g. backup/main-2026-12-09, kept when main's history was rebuilt)
+  # stay exactly as they were. To remove one, delete this ruleset's target first, on purpose.
+  apply_ruleset backup <<'JSON'
+  {
+    "name": "backup",
+    "target": "branch",
+    "enforcement": "active",
+    "conditions": { "ref_name": { "include": ["refs/heads/backup/*"], "exclude": [] } },
+    "bypass_actors": [],
+    "rules": [
+      { "type": "update", "parameters": { "update_allows_fetch_and_merge": false } },
+      { "type": "deletion" }
+    ]
+  }
 JSON
+}
 
-echo "==> Done: $REPO is set up."
+plan_run setup_repo
+[ "$PLAN_MODE" = plan ] || echo "==> Done: $REPO is set up."
