@@ -1,26 +1,26 @@
 #!/usr/bin/env bash
-# treadle — finish creating a flow App from its manifest (ADR 0009). Run by the treadle workflow.
+# app-setup — finish creating a flow App from its manifest (ADR 0009). Run by the app-setup workflow.
 #
-#   FLOW=<flow> CODE=<code from the bootstrap page> scripts/treadle.sh
+#   FLOW=<flow> CODE=<code from the bootstrap page> scripts/app-setup.sh
 #
 # 1. Converts the one-time manifest code into the new App's id, client id and private key.
 #    Nothing secret is printed; the key only exists in a temp file until step 3 stores it.
-# 2. Signs the operator in with GitHub's device flow, through the keyless tunnel49-loom-treadle
-#    App (or the new App itself, when FLOW is treadle). The log shows a code to enter at
+# 2. Signs the operator in with GitHub's device flow, through the keyless tunnel49-loom-app-setup
+#    App (or the new App itself, when FLOW is app-setup). The log shows a code to enter at
 #    github.com/login/device. The token must belong to the actor who started the run.
 # 3. With that token: creates the `<flow>` environment (operator as required reviewer, `main`
-#    only) and stores APP_PRIVATE_KEY and APP_CLIENT_ID in it. For treadle itself it only sets
-#    the repo variable TREADLE_CLIENT_ID; its key is discarded, it never needs one.
+#    only) and stores APP_PRIVATE_KEY and APP_CLIENT_ID in it. For app-setup itself it only sets
+#    the repo variable APP_SETUP_CLIENT_ID; its key is discarded, it never needs one.
 # 4. Prints the link to install the new App.
 #
-# Env: FLOW, CODE, ACTOR (github.actor), REPO (owner/name of loom), TREADLE_CLIENT_ID (repo
-# variable; empty on a fresh org, which must create treadle first).
+# Env: FLOW, CODE, ACTOR (github.actor), REPO (owner/name of loom), APP_SETUP_CLIENT_ID (repo
+# variable; empty on a fresh org, which must create app-setup first).
 set -euo pipefail
 
 : "${FLOW:?}" "${CODE:?}" "${ACTOR:?}" "${REPO:?}"
 ORG="${REPO%%/*}"
 MANIFEST="$(dirname "$0")/../apps/$FLOW.json"
-[[ "$FLOW" =~ ^[a-z]+$ && -f "$MANIFEST" ]] || { echo "::error::No manifest apps/$FLOW.json"; exit 1; }
+[[ "$FLOW" =~ ^[a-z][a-z-]*$ && -f "$MANIFEST" ]] || { echo "::error::No manifest apps/$FLOW.json"; exit 1; }
 [[ "$CODE" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "::error::That doesn't look like a manifest code; copy it from the bootstrap page"; exit 1; }
 echo "::add-mask::$CODE"
 
@@ -55,12 +55,12 @@ SETTINGS="https://github.com/organizations/$ORG/settings/apps/$SLUG"
 INSTALL="https://github.com/apps/$SLUG/installations/new"
 
 # ----------------------------------------------------------------------- 2. sign in
-if [ "$FLOW" = treadle ]; then
+if [ "$FLOW" = app-setup ]; then
   SIGNIN_CLIENT="$CLIENT_ID"
   banner "Before signing in: on $SETTINGS tick 'Enable Device Flow' and Save; then install it on $REPO only: $INSTALL"
 else
-  SIGNIN_CLIENT="${TREADLE_CLIENT_ID:-}"
-  [ -n "$SIGNIN_CLIENT" ] || { echo "::error::Repo variable TREADLE_CLIENT_ID is empty: create tunnel49-loom-treadle first (bootstrap page, Flow treadle). The new App $SLUG exists; its key is lost with this run, so delete it at $SETTINGS/advanced and create it again afterwards."; exit 1; }
+  SIGNIN_CLIENT="${APP_SETUP_CLIENT_ID:-}"
+  [ -n "$SIGNIN_CLIENT" ] || { echo "::error::Repo variable APP_SETUP_CLIENT_ID is empty: create tunnel49-loom-app-setup first (bootstrap page, Flow app-setup). The new App $SLUG exists; its key is lost with this run, so delete it at $SETTINGS/advanced and create it again afterwards."; exit 1; }
 fi
 
 say "Requesting a device code"
@@ -85,7 +85,7 @@ banner "Open https://github.com/login/device and enter  $USER_CODE  (signed in a
 
 while :; do
   sleep "$interval"
-  [ "$SECONDS" -lt "$expires" ] || { echo "::error::The device code expired; run treadle again."; exit 1; }
+  [ "$SECONDS" -lt "$expires" ] || { echo "::error::The device code expired; run app-setup again."; exit 1; }
   curl -sS -X POST -H "Accept: application/json" https://github.com/login/oauth/access_token \
     -d client_id="$SIGNIN_CLIENT" -d device_code="$DEVICE_CODE" \
     -d grant_type=urn:ietf:params:oauth:grant-type:device_code > "$work/token.json"
@@ -109,17 +109,17 @@ retry() {
   local i
   for i in $(seq 40); do
     "$@" && return 0
-    [ "$i" = 1 ] && echo "    waiting for $([ "$FLOW" = treadle ] && echo "$SLUG" || echo tunnel49-loom-treadle) to be installed on $REPO…"
+    [ "$i" = 1 ] && echo "    waiting for $([ "$FLOW" = app-setup ] && echo "$SLUG" || echo tunnel49-loom-app-setup) to be installed on $REPO…"
     sleep 15
   done
   return 1
 }
 
 # --------------------------------------------------------------------------- 3. store
-if [ "$FLOW" = treadle ]; then
-  say "Repo variable TREADLE_CLIENT_ID"
-  retry gh variable set TREADLE_CLIENT_ID --repo "$REPO" --body "$CLIENT_ID"
-  say "Done. treadle is keyless; its private key was discarded. Create the other Apps from the bootstrap page."
+if [ "$FLOW" = app-setup ]; then
+  say "Repo variable APP_SETUP_CLIENT_ID"
+  retry gh variable set APP_SETUP_CLIENT_ID --repo "$REPO" --body "$CLIENT_ID"
+  say "Done. app-setup is keyless; its private key was discarded. Create the other Apps from the bootstrap page."
   exit 0
 fi
 

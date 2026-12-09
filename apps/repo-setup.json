@@ -1,7 +1,7 @@
 {
-  "name": "tunnel49-loom-warp",
+  "name": "tunnel49-loom-repo-setup",
   "url": "https://github.com/tunnel49/loom",
-  "description": "Loom privileged flow: repo settings, labels and rulesets (ADR 0006)",
+  "description": "Loom privileged flow repo-setup: repo settings, labels and rulesets (ADR 0006)",
   "public": false,
   "default_permissions": { "administration": "write", "contents": "write", "issues": "write", "metadata": "read" },
   "default_events": []

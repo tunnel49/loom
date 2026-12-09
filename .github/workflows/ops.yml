@@ -73,6 +73,15 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ inputs.repositories }}
 
+      - name: Check the App against its manifest (warnings only, ADR 0009)
+        continue-on-error: true
+        env:
+          APP_CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+          ORG: ${{ github.repository_owner }}
+          FLOW: ${{ inputs.environment }}
+        run: scripts/app-drift.sh --self "$FLOW"
+
       - name: Run scripts/${{ inputs.script }}
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# apps-drift — compare Loom's GitHub Apps with their manifests in apps/<flow>.json (ADR 0009).
+# app-drift — compare Loom's GitHub Apps with their manifests in apps/<flow>.json (ADR 0009).
 # GitHub has no API to change an App's permissions, so drift is reported, and fixed by hand on
 # the App's permissions page (linked in the report).
 #
-#   scripts/apps-drift.sh                 every manifest: the App's permissions and events, read
+#   scripts/app-drift.sh                 every manifest: the App's permissions and events, read
 #                                         with GH_TOKEN (GET /apps/{slug}); prints a Markdown report
-#   scripts/apps-drift.sh --self <flow>   one App, as itself (APP_CLIENT_ID, APP_PRIVATE_KEY in
+#   scripts/app-drift.sh --self <flow>   one App, as itself (APP_CLIENT_ID, APP_PRIVATE_KEY in
 #                                         env): also what its tunnel49 installation has accepted.
 #                                         Used by ops.yml in every privileged run; warnings only.
 #

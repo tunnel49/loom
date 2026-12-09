@@ -25,6 +25,8 @@ when you change an agent's trigger, permissions, labels or limits.
 | **reed** | The CI gate in each product repo (build + tests). Must pass before merge |
 | **warp** | `scripts/warp.sh`, run by the `warp` workflow — applies org settings, and repo settings, labels and rulesets to a repo |
 | **planning** | `scripts/planning.sh`, run by the `planning` workflow — applies org issue types and the Loom Project from `config/planning.json` (ADR 0008) |
+| **app-setup** | `scripts/app-setup.sh`, run by the `app-setup` workflow — finishes creating a flow App from `apps/<flow>.json` and stores its key (ADR 0009) |
+| **app-drift** | Weekly check that each App matches its manifest in `apps/` (ADR 0009) |
 | **jacquard** | Future durable orchestrator (Temporal Cloud + worker). Not built yet — see ADR 0001 |
 | **weft:\*** | Issue state labels: `weft:queued`, `weft:weaving`, `weft:snagged` |
 

@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!-- Loom App bootstrap page (ADR 0009). Served by GitHub Pages from loom's docs/ folder.
      Posts a manifest from apps/<flow>.json to GitHub's "create App from manifest" page, then
-     shows the one-time code GitHub sends back, for the treadle workflow to convert. No secrets
-     pass through this page: the code is single-use, expires in an hour, and treadle converts it
+     shows the one-time code GitHub sends back, for the app-setup workflow to convert. No secrets
+     pass through this page: the code is single-use, expires in an hour, and app-setup converts it
      seconds after you start the run. -->
 <html lang="en">
 <head>
@@ -24,10 +24,10 @@
 <div id="main">Loading…</div>
 <script>
 const ORG = "tunnel49", REPO = "loom";
-// Order matters on a fresh org: treadle first, it stores the other Apps' keys.
-const FLOWS = ["treadle", "heddle", "warp"];
+// Order matters on a fresh org: app-setup first, it stores the other Apps' keys.
+const FLOWS = ["app-setup", "planning", "repo-setup"];
 const RAW = `https://raw.githubusercontent.com/${ORG}/${REPO}/main/apps/`;
-const TREADLE = `https://github.com/${ORG}/${REPO}/actions/workflows/treadle.yml`;
+const APP_SETUP = `https://github.com/${ORG}/${REPO}/actions/workflows/app-setup.yml`;
 const main = document.getElementById("main");
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
@@ -63,11 +63,11 @@ if (code) {
       <ol>
         <li>Copy the code: <code id="code">${esc(code)}</code>
           <button class="secondary" id="copy">Copy code</button></li>
-        <li><a class="btn" href="${TREADLE}" target="_blank" rel="noopener">Open treadle</a>
+        <li><a class="btn" href="${APP_SETUP}" target="_blank" rel="noopener">Open app-setup</a>
           Run workflow → Flow <b>${esc(flow)}</b>, paste the code → Run workflow.</li>
         <li>Open the run and follow its summary: sign in with the device code it shows, then install the App.</li>
       </ol>
-      <p><small>The code is single-use; treadle turns it into the App's key seconds after the run starts.</small></p>`;
+      <p><small>The code is single-use; app-setup turns it into the App's key seconds after the run starts.</small></p>`;
     document.getElementById("copy").onclick = () => navigator.clipboard.writeText(code)
       .then(() => document.getElementById("copy").textContent = "Copied");
   }
