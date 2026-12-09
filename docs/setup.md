@@ -3,17 +3,40 @@
 How the `tunnel49` org and every Loom repo are configured, so a new product repo (or a rebuilt
 org) can be set up from this page alone, and agents know what to expect.
 
-Most of it is applied by `scripts/warp.sh`, which is safe to re-run:
+Loom is cloud-only: nothing here needs a local checkout. Most settings are applied by the
+**warp** workflow in this repo (Actions → warp → Run workflow), which runs `scripts/warp.sh`
+and is safe to re-run:
 
-```sh
-scripts/warp.sh --org tunnel49              # org-level Actions and member settings
-scripts/warp.sh --control tunnel49/loom     # this repo
-scripts/warp.sh tunnel49/<product>          # each product repo
-```
+| Action | What it does |
+|---|---|
+| `org` | Org-level Actions and member settings |
+| `control` | `tunnel49/loom` itself |
+| `new` + repo name | Creates a public product repo from `tunnel49/draft`, then warps it |
+| `repo` + repo name | Warps an existing product repo (also `draft` itself) |
 
-warp needs `gh` signed in as an org owner, and `jq`. It reads the operator from the org variable
-`LOOM_OPERATOR`; set `LOOM_OPERATOR` (and optionally `LOOM_OPERATOR_ID`) in the environment to
-override.
+Only the operator (`vars.LOOM_OPERATOR`) can run it. The rest are one-time clicks in the
+GitHub UI, listed under [Org settings, by hand](#org-settings-by-hand).
+
+### The warp token
+
+`GITHUB_TOKEN` can't change org settings or other repos, so warp uses a fine-grained personal
+access token, kept in a `warp` environment that only `main` can use. One-time setup:
+
+1. github.com → your avatar → Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token.
+   - Name `loom-warp`, resource owner `tunnel49`, expiration up to a year (note the date).
+   - Repository access: All repositories.
+   - Repository permissions: Administration **read and write**, Contents **read and write**
+     (to create repos from the template), Issues **read and write** (labels), Metadata read.
+   - Organization permissions: Administration **read and write**.
+2. `tunnel49/loom` → Settings → Environments → New environment `warp`.
+   - Deployment branches and tags: Selected branches → add `main`.
+   - Environment secrets → Add secret `WARP_TOKEN` = the token.
+3. When the token expires, warp fails with "Bad credentials": generate a new one and replace the
+   secret.
+
+The token is admin over the org, which is why it lives in an environment limited to `main`
+rather than as an org secret: product repos and agent workflows never see it.
 
 ## Plan
 
@@ -37,7 +60,8 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Variable `LOOM_OPERATOR` | org | manual | any |
 | Claude GitHub App installed on all repos | org | manual | any |
 | Require 2FA | org | manual | any |
-| Public repo, from the `draft` template | repo | `gh repo create` | any |
+| `WARP_TOKEN` in the `warp` environment of `loom` | repo (`loom`) | manual | any |
+| Public repo, from the `draft` template | repo | warp `new` | any |
 | Caller workflows, `reed`, `CLAUDE.md` stub | template | `tunnel49/draft` | any |
 | PRs: collaborators only (ADR 0002) | repo | `warp` | any |
 | Issues: collaborators only (ADR 0002) | — | not available, see below | — |
@@ -50,22 +74,23 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 
 Nothing here has an org-level default that new repos inherit, apart from the org settings
 themselves: repo settings, labels and rulesets must be applied per repo, which is why warp runs
-after every `gh repo create`.
+for every new repo (warp `new` does both).
 
 ### Org settings, by hand
 
-The parts warp does not set. Each is a one-time step.
+The parts warp does not set. Each is a one-time step in the GitHub UI.
 
 1. **Plan**: Org → Settings → Billing and licensing. Record it under [Plan](#plan).
-2. **Claude token**: run `claude setup-token`, then
-   `gh secret set CLAUDE_CODE_OAUTH_TOKEN --org tunnel49 --visibility all`
-   (or Org → Settings → Secrets and variables → Actions → New organization secret,
-   repository access: all repositories). Regenerate it when runs fail with 401.
-3. **Operator**: `gh variable set LOOM_OPERATOR --org tunnel49 --visibility all --body <login>`
-   (Org → Settings → Secrets and variables → Actions → Variables).
+2. **Claude token**: run `claude setup-token` wherever Claude Code is signed in to the
+   operator's Max plan (this is the one step that needs the Claude CLI), then Org → Settings →
+   Secrets and variables → Actions → New organization secret: `CLAUDE_CODE_OAUTH_TOKEN`,
+   repository access: All repositories. Regenerate it when runs fail with 401.
+3. **Operator**: Org → Settings → Secrets and variables → Actions → Variables → New
+   organization variable: `LOOM_OPERATOR` = the operator's GitHub login, all repositories.
 4. **Claude GitHub App**: https://github.com/apps/claude → Configure → `tunnel49` →
    All repositories.
 5. **2FA**: Org → Settings → Authentication security → Require two-factor authentication.
+6. **warp token**: see [The warp token](#the-warp-token).
 
 To check warp's org settings in the UI: Org → Settings → Actions → General (allowed actions,
 fork PR approval, workflow permissions) and Org → Settings → Member privileges.
@@ -88,9 +113,9 @@ shuttle only starts on a `weft:queued` label (writers only), needle and the othe
 `github.actor == vars.LOOM_OPERATOR`. Issue text still reaches an agent if the operator queues an
 issue a stranger wrote, so only queue issues you wrote or have read.
 
-To shut strangers out for a while (e.g. if a repo gets spam), use an interaction limit, which
-expires after at most six months:
-`gh api -X PUT orgs/tunnel49/interaction-limits -f limit=collaborators_only -f expiry=six_months`.
+To shut strangers out for a while (e.g. if a repo gets spam), set an interaction limit, which
+expires after at most six months: Org → Settings → Moderation → Interaction limits → Limit to
+prior contributors or collaborators.
 
 ## Branch rules: the `loom-main` ruleset
 
@@ -129,24 +154,23 @@ Notes:
 - 15368 is the GitHub Actions app on github.com, confirmed from `reed` check runs on
   `tunnel49/loom-e2e` (2026-12-09).
 
-To check it: Repo → Settings → Rules → Rulesets → `loom-main`, or
-`gh api repos/tunnel49/<repo>/rules/branches/main`.
+To check it: Repo → Settings → Rules → Rulesets → `loom-main`.
 
 ## Creating a product repo
 
-1. Create it from the template, public:
-   `gh repo create tunnel49/<name> --template tunnel49/draft --public --clone`
-2. From a checkout of `tunnel49/loom`: `scripts/warp.sh tunnel49/<name>`.
-3. Edit `CLAUDE.md` (what the product is, stack, layout) and the README. Commit them through a PR.
-4. Write the first issue and add `weft:queued`.
+1. Actions → warp → Run workflow: action `new`, repo = the new name. This creates the public
+   repo from `draft` and applies settings, labels and the ruleset.
+2. Edit `CLAUDE.md` (what the product is, stack, layout) and the README through a PR, e.g. from
+   a Claude Code session on the new repo.
+3. Write the first issue and add `weft:queued`.
 
 A template copies files only. Settings, labels, rulesets, secrets and the collaborator-only PR
-setting are not copied, which is why step 2 is required. Org secrets and variables apply to the
+setting are not copied, which is why warp runs straight after. Org secrets and variables apply to the
 new repo automatically.
 
 ### The `draft` template
 
-`tunnel49/draft` (public, Settings → General → Template repository) contains:
+`tunnel49/draft` (public; warp `repo` on `draft` turns on Settings → General → Template repository) contains:
 
 - Caller workflows `shuttle.yml`, `darner.yml`, `needle.yml`, `batten.yml` (ADR 0004), each
   calling `tunnel49/loom/.github/workflows/<name>.yml@main` with the `permissions:` block from

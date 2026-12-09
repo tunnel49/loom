@@ -21,7 +21,7 @@ Org and repo settings, rulesets and new-repo steps: `docs/setup.md`.
 | **needle** | Chat agent: responds to `@claude` comments from the operator |
 | **batten** | Lands a shuttle PR once the operator approved its head commit and reed passed; clears `weft:*` labels after a merge (ADR 0005) |
 | **reed** | The CI gate in each product repo (build + tests). Must pass before merge |
-| **warp** | `scripts/warp.sh` — applies repo settings, labels and rulesets to a repo |
+| **warp** | `scripts/warp.sh`, run by the `warp` workflow — applies org settings, and repo settings, labels and rulesets to a repo |
 | **jacquard** | Future durable orchestrator (Temporal Cloud + worker). Not built yet — see ADR 0001 |
 | **weft:\*** | Issue state labels: `weft:queued`, `weft:weaving`, `weft:snagged` |
 

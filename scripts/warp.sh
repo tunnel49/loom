@@ -2,21 +2,24 @@
 # warp — apply Loom's GitHub settings. Safe to re-run: every step sets a value or updates in place.
 #
 #   scripts/warp.sh tunnel49/<repo>             product repo: settings, labels, ruleset with reed
+#   scripts/warp.sh --new tunnel49/<repo>       create a product repo from tunnel49/draft, then warp it
 #   scripts/warp.sh --control tunnel49/loom     the control repo: ruleset without a required check
 #   scripts/warp.sh --org tunnel49              org-level Actions and member settings
 #
-# What each step sets, and why, is in docs/setup.md. Keep the two in sync.
-# Requires: gh (authenticated as an org owner), jq.
+# Normally run by the warp workflow (.github/workflows/warp.yml, Actions → warp → Run workflow);
+# no local checkout needed. What each step sets, and why, is in docs/setup.md. Keep them in sync.
+# Requires: gh with an org-admin token in GH_TOKEN (the WARP_TOKEN secret), jq.
 # The operator is read from the org variable LOOM_OPERATOR; set LOOM_OPERATOR in the
 # environment to override, and LOOM_OPERATOR_ID to skip the user lookup.
 set -euo pipefail
 
-usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 MODE=product
 case "${1:-}" in
   --org)     MODE=org;     shift ;;
   --control) MODE=control; shift ;;
+  --new)     MODE=new;     shift ;;
   -h|--help|"") usage ;;
 esac
 TARGET="${1:-}"; [ -n "$TARGET" ] || usage
@@ -67,6 +70,19 @@ fi
 # ---------------------------------------------------------------------------- repo
 REPO="$TARGET"
 
+if [ "$MODE" = new ]; then
+  [ "${REPO#*/}" != draft ] || { echo "draft is the template itself; create it on github.com/new" >&2; exit 2; }
+  echo "==> Create $REPO from ${REPO%%/*}/draft (public)"
+  gh api -X POST "repos/${REPO%%/*}/draft/generate" \
+    -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F private=false >/dev/null
+  # Generation is asynchronous: wait for the default branch before setting rules on it.
+  for _ in $(seq 30); do
+    gh api "repos/$REPO/branches/main" >/dev/null 2>&1 && break
+    sleep 2
+  done
+  MODE=product
+fi
+
 if [ -z "${LOOM_OPERATOR:-}" ]; then
   LOOM_OPERATOR=$(gh variable get LOOM_OPERATOR --org "${REPO%%/*}")
 fi
@@ -87,6 +103,11 @@ if [ "$MODE" = product ]; then
     -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
     -F allow_auto_merge=false \
     -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY >/dev/null
+fi
+
+if [ "${REPO#*/}" = draft ]; then
+  echo "==> Template repository: on"
+  gh api -X PATCH "repos/$REPO" -F is_template=true >/dev/null
 fi
 
 echo "==> Labels"

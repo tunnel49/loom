@@ -1,0 +1,61 @@
+# warp — apply Loom's GitHub settings from the Actions tab (no local checkout).
+#
+# Actions → warp → Run workflow, pick what to do:
+#   repo     warp an existing product repo (settings, labels, ruleset with reed)
+#   new      create a product repo from tunnel49/draft, then warp it
+#   control  warp tunnel49/loom itself (ruleset without a required check)
+#   org      org-level Actions and member settings
+#
+# It needs an org-admin token, which GITHUB_TOKEN is not: the WARP_TOKEN secret lives in the
+# `warp` environment of this repo (only main may use it). How to create it: docs/setup.md.
+# Only the operator can run it; the script is scripts/warp.sh.
+name: warp
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to warp
+        type: choice
+        options: [repo, new, control, org]
+        default: repo
+      repo:
+        description: Repo name without the owner (for repo and new)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warp
+  cancel-in-progress: false
+
+jobs:
+  warp:
+    if: github.actor == vars.LOOM_OPERATOR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: warp
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Run warp
+        env:
+          GH_TOKEN: ${{ secrets.WARP_TOKEN }}
+          LOOM_OPERATOR: ${{ vars.LOOM_OPERATOR }}
+          ORG: ${{ github.repository_owner }}
+          ACTION: ${{ inputs.action }}
+          NAME: ${{ inputs.repo }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::WARP_TOKEN is not set in the warp environment (docs/setup.md)"; exit 1; }
+          case "$ACTION" in
+            org)     scripts/warp.sh --org "$ORG" ;;
+            control) scripts/warp.sh --control "$GITHUB_REPOSITORY" ;;
+            repo|new)
+              [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Give a repo name, e.g. my-app"; exit 1; }
+              [ "$ACTION" = new ] && flag=--new || flag=
+              scripts/warp.sh $flag "$ORG/$NAME" ;;
+          esac
