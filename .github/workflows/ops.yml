@@ -9,8 +9,9 @@
 #   Plan  — no approval. Runs scripts/<script> --plan with a read-only token from the
 #           tunnel49-loom-readonly App (environment `readonly`, no reviewer) and writes exactly what would
 #           change to the run page. With no changes it says so, and Apply is skipped.
-#           If a read is refused, the plan says it is incomplete, where it stopped and what GitHub
-#           said, lists what it found before that, and Apply is offered without the check below.
+#           The Plan job never fails because of the plan: "Plan not available", "Plan incomplete"
+#           (expected refusals, explained) or "Unexpected error during planning"; Apply is still
+#           offered, without the plan check below (ADR 0012).
 #   Apply — environment <flow>, so it waits for the owner's Approve while the plan is on screen.
 #           Mints a one-hour installation token for the flow's App and runs scripts/<script>
 #           with EXPECT_PLAN_SHA: the script plans again and stops if anything changed since.
@@ -67,6 +68,8 @@ jobs:
       - name: Read-only token (tunnel49-loom-readonly)
         id: token
         if: vars.APP_CLIENT_ID != ''
+        # A failure here is reported by the next step (plan not available), not the end of the run.
+        continue-on-error: true
         uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
@@ -81,35 +84,64 @@ jobs:
           SCRIPT: ${{ inputs.script }}
           ARGS: ${{ inputs.args }}
           FLOW: ${{ inputs.environment }}
+          TOKEN_OUTCOME: ${{ steps.token.outcome }}
         run: |
           [[ "$SCRIPT" =~ ^[a-z0-9-]+\.sh$ ]] || { echo "::error::bad script name"; exit 1; }
+          # This step never fails because of the plan: whatever happens, the operator gets a
+          # summary saying what is known, and Apply still waits for their approval.
+          LOG_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          report() {  # report <heading> <body file or -> <next>
+            { echo "## $1"; echo; cat "$2"; echo; echo "$3"; } >> "$GITHUB_STEP_SUMMARY"
+          }
+          approve_blind="If you still want to run **$FLOW**, open **Review deployments** at the top of this page and approve it; Apply's log lists each change it makes."
           if [ -z "$GH_TOKEN" ]; then
-            {
-              echo "## Plan not available"
-              echo "The readonly App isn't set up (environment \`readonly\`), so this run can't show what it will change."
-              echo "Create **tunnel49-loom-readonly** from the bootstrap page (docs/setup.md). Approving **Apply** runs $FLOW as before."
-            } >> "$GITHUB_STEP_SUMMARY"
             echo "changes=unknown" >> "$GITHUB_OUTPUT"
+            if [ "$TOKEN_OUTCOME" = skipped ]; then
+              report "Plan not available" - "$approve_blind" <<EOF
+          The readonly App isn't set up (environment \`readonly\`), so this run can't show what it will change.
+          Create **tunnel49-loom-readonly** from the bootstrap page (docs/setup.md, Creating an App).
+          EOF
+            else
+              report "Plan not available" - "$approve_blind" <<EOF
+          The readonly App's token couldn't be made (step **Read-only token** in [the Plan job]($LOG_URL)).
+          Usually the App isn't installed on $GITHUB_REPOSITORY_OWNER (install it on all repositories), or the key in environment \`readonly\` is wrong (create the App again, docs/setup.md).
+          EOF
+            fi
+            echo "::warning title=Plan not available::See the run summary."
             exit 0
           fi
           mapfile -t argv < <(jq -r '.[]' <<<"$ARGS")
-          # A plan never fails this job (scripts/lib/plan.sh): a refused read makes it incomplete,
-          # and the operator still decides. Only a script that couldn't start at all fails here.
-          PLAN_FILE="$RUNNER_TEMP/plan.md" "scripts/$SCRIPT" --plan "${argv[@]}" 2>&1 | tee "$RUNNER_TEMP/plan.log"
+          rc=0
+          PLAN_FILE="$RUNNER_TEMP/plan.md" "scripts/$SCRIPT" --plan "${argv[@]}" > "$RUNNER_TEMP/plan.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/plan.log"
           sha=$(sed -n 's/^PLAN_SHA=//p' "$RUNNER_TEMP/plan.log" | tail -n1)
+          if [ "$rc" != 0 ] || [ ! -s "$RUNNER_TEMP/plan.md" ] || grep -q '^PLAN_FAILED=1' "$RUNNER_TEMP/plan.log"; then
+            echo "changes=unknown" >> "$GITHUB_OUTPUT"
+            {
+              echo "Something went wrong that the plan doesn't know how to explain, so it may be missing or wrong. Details: step **Work out what would change** in [the Plan job]($LOG_URL)."
+              echo
+              if [ -s "$RUNNER_TEMP/plan.md" ]; then cat "$RUNNER_TEMP/plan.md"
+              else echo "Last lines of the log:"; echo '```'; tail -n 15 "$RUNNER_TEMP/plan.log"; echo '```'; fi
+            } > "$RUNNER_TEMP/report.md"
+            report "⚠ Unexpected error during planning: proceed only if you know what you are doing" "$RUNNER_TEMP/report.md" "$approve_blind"
+            echo "::warning title=Unexpected error during planning::Proceed only if you know what you are doing. See the run summary."
+            exit 0
+          fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           if grep -q '^PLAN_INCOMPLETE=1' "$RUNNER_TEMP/plan.log"; then
             echo "changes=unknown" >> "$GITHUB_OUTPUT"
-            next="Because the plan is incomplete, **Apply** can't check it against this plan. If you still want to run $FLOW, open **Review deployments** at the top of this page and approve **$FLOW**; Apply's log lists each change it makes."
-            echo "::warning title=Plan incomplete::$(head -n1 "$RUNNER_TEMP/plan.md" | tr -d '*') See the run summary."
-          elif grep -q '^No changes' "$RUNNER_TEMP/plan.md"; then
+            report "Plan incomplete: what $FLOW will change, where it could look" "$RUNNER_TEMP/plan.md" "Because the plan is incomplete, Apply can't hold the run to it. $approve_blind"
+            echo "::warning title=Plan incomplete::Some sections weren't compared. See the run summary."
+            exit 0
+          fi
+          if grep -q '^No changes' "$RUNNER_TEMP/plan.md"; then
             echo "changes=false" >> "$GITHUB_OUTPUT"
             next="Nothing to approve: **Apply** is skipped."
           else
             echo "changes=true" >> "$GITHUB_OUTPUT"
             next="To make these changes, open **Review deployments** at the top of this page and approve **$FLOW**. Apply checks first that nothing changed since this plan."
           fi
-          { echo "## What $FLOW will change"; echo; cat "$RUNNER_TEMP/plan.md"; echo; echo "$next"; } >> "$GITHUB_STEP_SUMMARY"
+          report "What $FLOW will change" "$RUNNER_TEMP/plan.md" "$next"
           echo "::notice title=Plan::$(head -c 300 "$RUNNER_TEMP/plan.md" | tr '\n' ' ')"
 
   run:

@@ -45,7 +45,7 @@ cfg() { jq -c "$@" "$CONFIG"; }
 setup_planning() {
 MANUAL=()
 # ------------------------------------------------------------------------ issue types
-section "Issue types"
+plan_issue_types() {
 existing=$(api "orgs/$ORG/issue-types")
 while IFS= read -r t; do
   name=$(jq -r .name <<<"$t")
@@ -77,6 +77,8 @@ while IFS= read -r extra; do
   drift "issue type '$extra' exists on $ORG but is not in config/planning.json"
 done < <(jq -r --argjson declared "$(cfg '[.issue_types[].name | ascii_downcase]')" \
   '.[] | select((.name | ascii_downcase) as $n | $declared | index($n) | not) | .name' <<<"$existing")
+}
+plan_section "Issue types" plan_issue_types
 
 # --------------------------------------------------------------------------- project
 TITLE=$(jq -r .project.title "$CONFIG")
@@ -127,20 +129,25 @@ fi
 topic=$(jq -r '.project.repositories_topic // empty' "$CONFIG")
 REPOS=$( {
   jq -r '.project.repositories // [] | .[]' "$CONFIG"
-  [ -z "$topic" ] || api "search/repositories?q=org:$ORG+topic:$topic&per_page=100" --jq '.items[].name'
+  if [ -n "$topic" ] && ! api "search/repositories?q=org:$ORG+topic:$topic&per_page=100" --jq '.items[].name'; then
+    plan_note "repos with topic \`$topic\` not found: $(plan_explain || echo "GitHub said: $(cat "$PLAN_ERROR")"); only the repos listed in config/planning.json are used" >&2
+  fi
 } | sort -u)
 section "Repositories (topic ${topic:-none}): $(echo $REPOS)"
 
-section "Linked repositories (linked by Setup · Repo settings, which has the repo rights)"
+plan_linked() {
 while IFS= read -r repo; do
+  [ -n "$repo" ] || continue
   if jq -e --arg r "$repo" '.repositories.nodes | any(.name == $r)' <<<"$state" >/dev/null; then
     echo "    $repo: linked"
   else
     plan_note "$repo isn't linked to the project yet: run Setup · Repo settings for $repo"
   fi
 done <<<"$REPOS"
+}
+plan_section "Linked repositories (linked by Setup · Repo settings, which has the repo rights)" plan_linked
 
-section "Items: open issues of the configured repositories"
+plan_items() {
 # Issues already on the project, so only missing ones are listed and added.
 on_project='[]'
 if [ -n "$PID" ]; then
@@ -156,6 +163,7 @@ if [ -n "$PID" ]; then
 fi
 missing='[]'
 while IFS= read -r repo; do
+  [ -n "$repo" ] || continue
   pg=1
   while :; do
     batch=$(api "repos/$ORG/$repo/issues?state=open&per_page=100&page=$pg")
@@ -183,8 +191,10 @@ else
 fi
 # Fields such as Type can appear only once items are on the project, so read them again.
 [ "$PLAN_MODE" = plan ] || state=$(load_state)
+}
+plan_section "Items: open issues of the configured repositories" plan_items
 
-section "Views"
+plan_views() {
 # Field ids for the REST views endpoint. The issue type field may be called "Type" or "Issue type".
 # For messages: the fields the project has, with their types, so a missing one can be diagnosed.
 # GraphQL doesn't list the issue Type field (checked 2026-12-09: Title, Assignees, Status, …, no
@@ -295,8 +305,10 @@ while IFS=$'\t' read -r vid extra; do
   fi
 done < <(jq -r --argjson declared "$(cfg '[.project.views[].name]')" \
   '.views.nodes[] | select(.name as $n | $declared | index($n) | not) | [.id, .name] | @tsv' <<<"$state")
+}
+plan_section "Views" plan_views
 
-section "Built-in workflows (compare only; the API can't switch them)"
+plan_workflows() {
 # Asked for on their own: GitHub only shows a project's workflows to a token that can write the
 # project, so the read-only plan token gets FORBIDDEN here. Then the plan says so, in GitHub's
 # words, instead of failing.
@@ -307,7 +319,7 @@ if [ -n "$PID" ]; then
     workflows=$(jq -c .data.node.workflows <<<"$out")
   else
     echo "    GitHub refused to show the workflows: $out"
-    plan_note "built-in workflows not compared: GitHub said \"${out##*gh: }\" (only a token that can write the project may see them)"
+    plan_note "built-in workflows not compared: only a token that can edit the project may see them — check them on the project's Workflows page. GitHub said: \"$(grep -o 'gh: .*' <<<"$out" | head -n1 | sed 's/^gh: //')\""
     workflows=""
   fi
 fi
@@ -320,6 +332,8 @@ fi
     manual "workflow '$wname': turn it $([ "$want" = true ] && echo on || echo off) under Workflows"
   fi
 done < <(jq -r '.project.workflows | to_entries[] | [.key, (.value | tostring)] | @tsv' "$CONFIG")
+}
+plan_section "Built-in workflows (compare only; the API can't switch them)" plan_workflows
 
 if [ "$PLAN_MODE" = apply ] && [ "${#MANUAL[@]}" -gt 0 ]; then
   # One warning for everything the API can't do, with the steps; the log has the same list.

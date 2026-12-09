@@ -163,24 +163,23 @@ setup_repo() {
     CURRENT_REPO=$(api "repos/$REPO")
   fi
 
-  section "Repo settings: PRs from collaborators only, delete branch on merge, no wiki"
   # Issues can't be limited to collaborators (no such setting as of 2026-12); agents only act on
   # the operator's labels and comments, see ADR 0002 and docs/setup.md.
-  want_settings "repo settings" '{"delete_branch_on_merge": true, "has_wiki": false, "pull_request_creation_policy": "collaborators_only"}'
+  plan_section "Repo settings: PRs from collaborators only, delete branch on merge, no wiki" \
+    want_settings "repo settings" '{"delete_branch_on_merge": true, "has_wiki": false, "pull_request_creation_policy": "collaborators_only"}'
 
-  section "Merge options: all methods on; default commit = PR title, blank message (ADR 0011)"
   # Only the loom-main ruleset limits main to squash. Other branches (merges inside a flow) may use
   # any method, and get the same PR-title commit.
-  want_settings "merge options" '{"allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true,
+  plan_section "Merge options: all methods on; default commit = PR title, blank message (ADR 0011)" \
+    want_settings "merge options" '{"allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true,
     "allow_auto_merge": false, "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "BLANK",
     "merge_commit_title": "PR_TITLE", "merge_commit_message": "BLANK"}'
 
   if [ "${REPO#*/}" = loom-template ]; then
-    section "Template repository: on"
-    want_settings "template repository" '{"is_template": true}'
+    plan_section "Template repository: on" want_settings "template repository" '{"is_template": true}'
   fi
 
-  section "Topic loom: marks a Loom repo, so planning and other setup can find it"
+  plan_topic() {
   # A topic, not an org custom property: works on the Free plan, needs no extra App permission
   # (Administration covers topics) and is searchable without one: org:<org> topic:loom.
   local topics
@@ -191,8 +190,10 @@ setup_repo() {
     change "topic \`loom\`: add" \
       api -X PUT "repos/$REPO/topics" --input - <<<"$(jq -c '{names: (. + ["loom"] | unique)}' <<<"$topics")" >/dev/null
   fi
+  }
+  plan_section "Topic loom: marks a Loom repo, so planning and other setup can find it" plan_topic
 
-  section "Labels"
+  plan_labels() {
   local labels='[]'
   [ "$CURRENT_REPO" = '{}' ] || labels=$(api "repos/$REPO/labels?per_page=100")
   label_has() { jq -e --arg n "$1" 'any(.[]; .name == $n)' <<<"$labels" >/dev/null; }
@@ -220,6 +221,8 @@ setup_repo() {
   want_label "loom:queued"   "0e8a16" "Ready for the implement agent"
   want_label "loom:working"  "fbca04" "An agent is working on it"
   want_label "loom:stuck"    "d93f0b" "Agent stuck; needs the operator"
+  }
+  plan_section "Labels" plan_labels
 
   link_project
   rulesets "$mode"
@@ -247,7 +250,7 @@ link_project() {
     return
   fi
   if ! project=$(find_project "$title"); then
-    plan_note "couldn't read the org's projects, so $REPO isn't linked to $title (GitHub's error is in the log above)"
+    plan_note "couldn't read the org's projects, so $REPO isn't linked to $title: $(plan_explain || echo "GitHub said: $(cat "$PLAN_ERROR")")"
     return
   fi
   if [ -z "$project" ]; then
@@ -279,7 +282,6 @@ link_repo_to_project() {
 
 rulesets() {
   local mode="$1"
-  section "Ruleset loom-main on the default branch"
   # Every repo: PR required, squash merges only, linear history (ADR 0011), and the pr-title check
   # once the repo has its pr-title caller. Product repos add 1 approval (stale approvals dismissed
   # on push) and a green ci from GitHub Actions. Control repo: no approval, no ci (loom has none).
@@ -354,12 +356,11 @@ rulesets() {
     ] + $checks)
   }')
 
-  apply_ruleset loom-main <<<"$ruleset"
+  plan_section "Ruleset loom-main on the default branch" apply_ruleset loom-main <<<"$ruleset"
 
-  section "Ruleset backup on backup/*: read-only, can't be deleted, no bypass"
   # Backups of an old main (e.g. backup/main-2026-12-09, kept when main's history was rebuilt)
   # stay exactly as they were. To remove one, delete this ruleset's target first, on purpose.
-  apply_ruleset backup <<'JSON'
+  plan_section "Ruleset backup on backup/*: read-only, can't be deleted, no bypass" apply_ruleset backup <<'JSON'
   {
     "name": "backup",
     "target": "branch",

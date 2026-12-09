@@ -29,9 +29,14 @@ the owner approved without seeing what the run would change.
 - The readonly App's permissions must cover every read the flows do, or plan and apply would see
   different states and Apply would refuse. app-drift checks the App against its manifest.
 - `--org` (local only) has no plan mode.
-- A plan never fails its job. If a read is refused (GitHub hides some things from read-only
-  tokens, such as a project's built-in workflows), the plan is marked **incomplete**: it names
-  the section it stopped in and GitHub's answer, lists what it found before that, and Apply is
-  still offered behind approval, without the plan check. Sections share lookups (the project id,
-  the repo's state), so the plan stops at the first refusal instead of guessing past it; a read
-  that is known to be refused, like the workflows, is skipped with a note instead.
+- A plan never fails its job, and Apply is always still offered behind approval:
+  - **Plan not available**: the readonly App isn't set up, or its token couldn't be made (not
+    installed, bad key). The summary says which and what to do.
+  - **Plan incomplete**: an expected refusal (permission refused, not found, rate limit, bad
+    token) is explained with what to do. Independent sections (`plan_section`) are marked "not
+    compared" and the rest is still planned; a refusal in a shared lookup that later sections
+    need stops the plan there. A refusal known in advance, like a project's built-in workflows
+    (only shown to a token that can edit the project), is skipped with a note.
+  - **⚠ Unexpected error during planning: proceed only if you know what you are doing**:
+    anything else, with the error and a link to the step.
+  Only a complete plan has a hash, so only then does Apply check that nothing changed since.
