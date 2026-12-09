@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # Markdown backticks in single-quoted printf formats
 # app-setup — finish creating a flow App from its manifest (ADR 0009). Run by the app-setup workflow,
-# one phase per step, so the steps that wait for the operator are named steps on the run page:
+# one phase per step. A step's log only shows once the step ends, so each wait is two steps: a
+# short "*-show" step that prints the link or code (and a notice on the run page), then the hold:
 #
 #   scripts/app-setup.sh convert    convert the one-time code; the flow comes from the App's name
-#   scripts/app-setup.sh prepare    (app-setup only) HOLD until Device Flow is on and it's installed
-#   scripts/app-setup.sh signin     HOLD until the operator signs in at github.com/login/device
+#   scripts/app-setup.sh prepare-show / prepare
+#                                   (app-setup only) show the links; HOLD until Device Flow is on
+#                                   and it's installed
+#   scripts/app-setup.sh signin-show / signin
+#                                   show the device code; HOLD until the operator signs in
 #   scripts/app-setup.sh store      environment + APP_PRIVATE_KEY/APP_CLIENT_ID (or, for app-setup
 #                                   itself, the repo variable APP_SETUP_CLIENT_ID)
-#   scripts/app-setup.sh install    (other flows) HOLD until the new App is installed
+#   scripts/app-setup.sh install-show / install
+#                                   (other flows) show the install link; HOLD until it's installed
 #   scripts/app-setup.sh cleanup    delete the state (key, token)
 #
 # Only the code is needed: it identifies the App GitHub just created, and the flow is read from
@@ -119,13 +124,15 @@ convert)
   ;;
 
 # ---------------------------------------------------------------------------- prepare
-prepare)  # app-setup itself: its sign-in needs Device Flow on, and its token needs it installed
-  banner "WAITING FOR YOU (up to 15 minutes)" \
+prepare-show)  # app-setup itself: its sign-in needs Device Flow on, and its token needs it installed
+  banner "DO THIS NOW (the next step waits up to 15 minutes)" \
          "1. Open $SETTINGS" \
          "   tick 'Enable Device Flow' and Save." \
          "2. Install it on $REPO only:" \
          "   $INSTALL"
-  echo "::notice title=Waiting for you::Enable Device Flow on $SLUG and install it on $REPO (links in the 'Hold' step's log)"
+  echo "::notice title=Do this now::1. Enable Device Flow on $SETTINGS  2. Install it on $REPO only: $INSTALL"
+  ;;
+prepare)
   deadline=$((SECONDS + HOLD)); flow_on=""; inst=""
   while [ "$SECONDS" -lt "$deadline" ]; do
     if [ -z "$flow_on" ]; then
@@ -141,7 +148,7 @@ prepare)  # app-setup itself: its sign-in needs Device Flow on, and its token ne
   ;;
 
 # ----------------------------------------------------------------------------- signin
-signin)
+signin-show)
   curl -sS -X POST -H "Accept: application/json" https://github.com/login/device/code \
     -d client_id="$SIGNIN_CLIENT" > "$STATE/device.json"
   jq -e .device_code "$STATE/device.json" >/dev/null ||
@@ -150,16 +157,22 @@ signin)
   echo "::add-mask::$DEVICE_CODE"
   USER_CODE=$(jq -r .user_code "$STATE/device.json")
   interval=$(jq -r '.interval // 5' "$STATE/device.json")
-  expires=$((SECONDS + $(jq -r '.expires_in // 900' "$STATE/device.json")))
+  printf 'DEVICE_CODE=%q\nINTERVAL=%q\nEXPIRES_AT=%q\n' "$DEVICE_CODE" "$interval" \
+    "$(( $(date +%s) + $(jq -r '.expires_in // 900' "$STATE/device.json") ))" > "$STATE/device.env"
   rm -f "$STATE/device.json"
-  banner "WAITING FOR YOU (up to 15 minutes)" \
+  banner "DO THIS NOW (the next step waits up to 15 minutes)" \
          "Open  https://github.com/login/device" \
          "Enter $USER_CODE" \
          "Sign in as $ACTOR. Anyone else's sign-in is rejected and nothing is stored."
-  echo "::notice title=Sign in::Open https://github.com/login/device and enter $USER_CODE"
+  echo "::notice title=Sign in now::Open https://github.com/login/device and enter $USER_CODE (as $ACTOR)"
+  ;;
+signin)
+  # shellcheck source=/dev/null
+  . "$STATE/device.env"; rm -f "$STATE/device.env"
+  interval=$INTERVAL
   while :; do
     sleep "$interval"
-    [ "$SECONDS" -lt "$expires" ] || lost "Nobody signed in within 15 minutes."
+    [ "$(date +%s)" -lt "$EXPIRES_AT" ] || lost "Nobody signed in within 15 minutes."
     curl -sS -X POST -H "Accept: application/json" https://github.com/login/oauth/access_token \
       -d client_id="$SIGNIN_CLIENT" -d device_code="$DEVICE_CODE" \
       -d grant_type=urn:ietf:params:oauth:grant-type:device_code > "$STATE/token.json"
@@ -215,11 +228,13 @@ store)
   ;;
 
 # ---------------------------------------------------------------------------- install
-install)
-  banner "WAITING FOR YOU (up to 15 minutes)" \
+install-show)
+  banner "DO THIS NOW (the next step waits up to 15 minutes)" \
          "Install $SLUG on $ORG:" \
          "$INSTALL"
-  echo "::notice title=Install::Install $SLUG: $INSTALL"
+  echo "::notice title=Install now::Install $SLUG: $INSTALL"
+  ;;
+install)
   deadline=$((SECONDS + HOLD))
   until installed; do
     [ "$SECONDS" -lt "$deadline" ] || { echo "::error::Not installed after 15 minutes (last check: $LAST_INSTALL_CHECK). The key is stored, so just install it: $INSTALL"; exit 1; }

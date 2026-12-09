@@ -2,9 +2,11 @@
 #
 # Start on the bootstrap page (https://tunnel49.github.io/loom/apps/): it creates the App from
 # apps/<flow>.json and shows a one-time code. Then Actions → "Setup · Create an App" → Run workflow and paste
-# the code; the run works out which App it is from the code. Open the run: the steps named
-# "Hold: …" wait for you, and the running one's log shows what to do (sign in at
-# github.com/login/device with the code shown, then install the App from the link shown).
+# the code; the run works out which App it is from the code. Open the run: each "Do this: …"
+# step shows what to do (also as a notice at the top of the run page), and the "Hold: …" step
+# after it waits until you have (sign in at github.com/login/device with the code shown, then
+# install the App from the link shown). A running step's log only appears once it ends, so the
+# links and codes are printed by the short "Do this" steps, not by the waits.
 #
 # No environment and no stored secret: the job holds only what it converts from the code and
 # the operator's short device-flow sign-in, which must be the same account that started the
@@ -42,8 +44,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # Each step is one phase of scripts/app-setup.sh. The "Hold" steps wait for you: open the
-      # running one, its log shows the link (and code) and it continues when you're done.
+      # Each step is one phase of scripts/app-setup.sh. Open the finished "Do this" step for the
+      # link or code; the "Hold" step after it continues when you're done.
       - name: Convert the code
         id: convert
         env: &env
@@ -55,12 +57,21 @@ jobs:
         # The flow is taken from the App the code created.
         run: scripts/app-setup.sh convert
 
-      - name: "Hold: enable Device Flow and install app-setup (links in this step)"
+      - name: "Do this: enable Device Flow and install app-setup (links here)"
+        if: steps.convert.outputs.flow == 'app-setup'
+        env: *env
+        run: scripts/app-setup.sh prepare-show
+
+      - name: "Hold: waiting for Device Flow and the install"
         if: steps.convert.outputs.flow == 'app-setup'
         env: *env
         run: scripts/app-setup.sh prepare
 
-      - name: "Hold: sign in at github.com/login/device (code in this step)"
+      - name: "Do this: sign in at github.com/login/device (code here)"
+        env: *env
+        run: scripts/app-setup.sh signin-show
+
+      - name: "Hold: waiting for your sign-in"
         env: *env
         run: scripts/app-setup.sh signin
 
@@ -68,7 +79,12 @@ jobs:
         env: *env
         run: scripts/app-setup.sh store
 
-      - name: "Hold: install the new App (link in this step)"
+      - name: "Do this: install the new App (link here)"
+        if: steps.convert.outputs.flow != 'app-setup'
+        env: *env
+        run: scripts/app-setup.sh install-show
+
+      - name: "Hold: waiting for the install"
         if: steps.convert.outputs.flow != 'app-setup'
         env: *env
         run: scripts/app-setup.sh install
