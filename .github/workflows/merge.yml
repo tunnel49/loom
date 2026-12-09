@@ -150,8 +150,18 @@ jobs:
             [.check_runs[] | .conclusion] | if length == 0 then "missing" elif all(. == "success") then "success" else "pending-or-failed" end')
           [ "$ci" = "success" ] || skip "PR #$pr: $CI_CHECK on $head is $ci"
 
+          # The commit message is generated here, not taken from the PR description (ADR 0011):
+          # one "Closes #N" line per issue the PR is linked to ("owner/repo#N" for other repos).
+          message=$(gh api graphql -F owner="${GH_REPO%%/*}" -F name="${GH_REPO#*/}" -F pr="$pr" -f query='
+            query($owner: String!, $name: String!, $pr: Int!) {
+              repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
+                closingIssuesReferences(first: 50) { nodes { number repository { nameWithOwner } } } } } }' \
+            --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[]
+              | "Closes " + (if .repository.nameWithOwner == env.GH_REPO then "" else .repository.nameWithOwner end)
+                + "#" + (.number | tostring)')
           gh api -X PUT "repos/$GH_REPO/pulls/$pr/merge" \
-            -f merge_method="$MERGE_METHOD" -f sha="$head" -f commit_title="$title (#$pr)" >/dev/null
+            -f merge_method="$MERGE_METHOD" -f sha="$head" -f commit_title="$title (#$pr)" \
+            -f commit_message="$message" >/dev/null
           echo "merged=true" >> "$GITHUB_OUTPUT"
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
           echo "Merged PR #$pr ($head): approved by an operator, $CI_CHECK green." | tee -a "$GITHUB_STEP_SUMMARY"

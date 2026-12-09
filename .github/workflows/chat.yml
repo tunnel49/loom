@@ -121,7 +121,7 @@ jobs:
           claude_args: |
             --max-turns 40
             --add-dir ${{ steps.conventions.outputs.dir }}
-            --append-system-prompt "Follow Loom's change conventions in ${{ steps.conventions.outputs.file }} (one PR per change, Conventional Commit titles, Closes/Refs trailers) for any branch, commit or PR you make."
+            --append-system-prompt "Follow Loom's change conventions in ${{ steps.conventions.outputs.file }} (one PR per change, Conventional Commit titles, PRs linked to an issue) for any branch, commit or PR you make."
 
       - name: Show Claude's error
         # The action hides Claude's output (public logs). Print only the final result text,

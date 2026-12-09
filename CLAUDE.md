@@ -31,7 +31,7 @@ component gets its own product name.
 | **repo-setup** | `scripts/repo-setup.sh`, run by the `repo-setup` workflow — applies repo settings, labels and rulesets to a repo; creates repos from `loom-template` |
 | **planning** | `scripts/planning.sh`, run by the `planning` workflow — applies org issue types and the Loom Project from `config/planning.json` (ADR 0008) |
 | **app-setup** | `scripts/app-setup.sh`, run by the `app-setup` workflow — finishes creating a flow App from `apps/<flow>.json` and stores its key (ADR 0009) |
-| **pr-title** | Check that a PR's title and trailers follow `docs/conventions.md` (ADR 0011); required by the `loom-main` ruleset |
+| **pr-title** | Check that a PR's title and linked issue follow `docs/conventions.md` (ADR 0011); required by the `loom-main` ruleset |
 | **app-drift** | Weekly check that each App matches its manifest in `apps/` (ADR 0009) |
 | **jacquard** | Placeholder for the future durable orchestrator (Temporal Cloud + worker), a separate component with its own product name. Not built yet — see ADR 0001 |
 | **loom:\*** | Issue state labels: `loom:queued`, `loom:working`, `loom:stuck` |
@@ -72,7 +72,7 @@ component gets its own product name.
 ## Conventions
 
 - PRs, branches and merges: `docs/conventions.md` (one PR per change, Conventional Commit
-  titles `type(scope): outcome`, `Closes #N` trailers, squash merges; ADR 0011). Loom's agents read the same file through `.github/actions/conventions`.
+  titles `type(scope): outcome`, PRs linked to an issue, squash merges; ADR 0011). Loom's agents read the same file through `.github/actions/conventions`.
 - Workflows: `.github/workflows/<name>.yml`, reusable ones use `on: workflow_call`.
 - Decision records: `docs/decisions/NNNN-short-title.md` (Context / Decision / Consequences).
 - Keep this file short and current; it is the first thing every agent reads.

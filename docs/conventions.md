@@ -19,17 +19,16 @@ source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
   - No issue or PR numbers in the title. The squash merge adds ` (#PR)`.
   - Examples: `feat(app-setup): derive the App from the manifest code`,
     `fix(merge): close the issue after merging`, `docs: setup steps for a new repo`.
-- **Issues go in trailers**, at the end of the description, one per line:
-  `Closes #12` (the merge closes it) or `Refs #12` (related, stays open). As many as needed.
-  Required for every type except `chore` and `docs`. No other spellings (`Fixes`, `closes`,
-  `Closes #1, #2`).
-- **Keep the description short:** what changed and why, how it was tested, then the trailers.
-  It becomes the commit message on main.
+- **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes:
+  write `Closes #12` in the description, or link it under Development. As many as needed.
+- **The description is free-form.** It is for the reviewer and for talking to the agents, and
+  it does not become the commit message: say what changed, why and how it was tested.
 - **Retitle when the change moves.** If the scope changes while the PR is open, update the title
   to match before it merges.
 
-The `pr-title` check enforces the title and trailer rules on every PR, and the `loom-main`
-ruleset requires it.
+The `pr-title` check enforces the title and the linked issue on every PR, and the `loom-main`
+ruleset requires it. Linking an issue under Development fires no PR event, so re-run the check
+after doing that.
 
 ## Branches
 
@@ -43,7 +42,11 @@ ruleset requires it.
 ## Merging
 
 - **Squash merge only**, enforced by the `loom-main` ruleset (allowed merge method: squash;
-  linear history). `main` reads as one commit per PR: the PR title plus ` (#PR)`, with the PR
-  description as the message. `repo-setup` sets this on every repo, and turns merge commits
-  and rebase merges off.
+  linear history). `main` reads as one commit per PR: the PR title plus ` (#PR)`.
+- **The commit message is generated at merge time**, not taken from the description: one
+  `Closes #N` line per linked issue (`owner/repo#N` for another repo). The merge agent writes
+  it through the merge API. The repo's default squash message is "Pull request title" (blank
+  body), so a merge in the GitHub UI gets the title only, and its `(#PR)` still leads to the
+  issues. Add the `Closes` lines in the merge box if you want them in the commit.
+- `repo-setup` sets all of this on every repo, and turns merge commits and rebase merges off.
 - Nothing merges without the operator's approval (ADR 0005).
