@@ -12,16 +12,16 @@ Once per repo, from a phone or a browser:
 
 ```mermaid
 flowchart LR
-    a["Actions → warp → Run workflow<br/>action: new, repo: name"] --> b["Repo created from tunnel49/draft<br/>settings, weft labels, ruleset"]
+    a["Actions → warp → Run workflow<br/>task: Create a new repo from draft"] --> b["Repo created from tunnel49/draft<br/>settings, weft labels, ruleset"]
     b --> c["Edit CLAUDE.md for the product"]
     c --> d["Smoke test: a tiny issue<br/>labelled weft:queued"]
 ```
 
-1. In `tunnel49/loom`, run Actions → warp → Run workflow with action `new` and the repo name,
+1. In `tunnel49/loom`, run Actions → warp → Run workflow with task "Create a new repo from draft" and the repo name,
    then Approve the run.
    It creates the public repo from `tunnel49/draft` (callers + `reed`) and applies PRs from
    collaborators only, the `weft:*` labels and the `loom-main` ruleset (PR required, one
-   approval, `reed` must pass). For an existing repo use action `repo` and add the workflows
+   approval, `reed` must pass). For an existing repo use the task "Set up an existing repo" and add the workflows
    below to its default branch.
 2. Details, and what can't be automated: [setup.md](setup.md).
 3. `workflow_run` triggers only fire from files on the default branch, so darner and batten do
