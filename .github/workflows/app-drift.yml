@@ -1,0 +1,66 @@
+# app-drift — weekly check that Loom's GitHub Apps match their manifests in apps/ (ADR 0009).
+#
+# GitHub has no API to change an App's permissions, so a mismatch opens (or updates) one issue,
+# "Apps differ from their manifests", with the differences and a link to each App's permissions
+# page. When everything matches again, the issue is closed. Reads each App with GITHUB_TOKEN
+# (GET /apps/{slug}); no App key is used here. What each installation has accepted is checked in
+# every privileged run instead (ops.yml), where the App's own key is available.
+name: app-drift
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: app-drift
+  cancel-in-progress: false
+
+jobs:
+  app-drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Operator check (ADR 0007)
+        if: github.event_name == 'workflow_dispatch'
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Compare and report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ORG: ${{ github.repository_owner }}
+          TITLE: Apps differ from their manifests
+        run: |
+          set +e
+          report=$(scripts/app-drift.sh); rc=$?
+          set -e
+          printf '%s\n' "$report" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || [ "$rc" = 3 ] || exit "$rc"
+          issue=$(gh api "repos/$REPO/issues?state=open&creator=app/github-actions&per_page=100" \
+            --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ "$rc" = 3 ]; then
+            body=$(printf '%s\n\nFound by the [app-drift run](%s). Close this issue once fixed; the next run reopens a new one if not.\n' \
+              "$report" "$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID")
+            if [ -n "$issue" ]; then
+              jq -n --arg b "$body" '{body: $b}' | gh api -X PATCH "repos/$REPO/issues/$issue" --input - >/dev/null
+              echo "Updated #$issue"
+            else
+              jq -n --arg t "$TITLE" --arg b "$body" '{title: $t, body: $b}' \
+                | gh api "repos/$REPO/issues" --input - --jq '"Opened #\(.number)"'
+            fi
+          elif [ -n "$issue" ]; then
+            gh api "repos/$REPO/issues/$issue/comments" -f body="Every App matches its manifest again ([run]($GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID))." >/dev/null
+            gh api -X PATCH "repos/$REPO/issues/$issue" -f state=closed >/dev/null
+            echo "Closed #$issue"
+          fi

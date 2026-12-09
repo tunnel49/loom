@@ -70,6 +70,24 @@ links its repos, creates missing views and adds the repos' open issues. What the
 change (existing views, the Project's built-in workflows such as auto-add) is listed as drift
 in the run summary.
 
+### Creating an App from its manifest (ADR 0009)
+
+The manifests in `apps/` define every flow App. To create one (phone browser):
+
+1. Once per org: loom → Settings → **Pages** → Source **Deploy from a branch**, branch `main`,
+   folder `/docs` → Save. The page is https://tunnel49.github.io/loom/apps/.
+2. Once per org, first: on that page tap **Create tunnel49-loom-app-setup** → **Create GitHub
+   App**, copy the code, then Actions → **app-setup** → Run workflow, Flow `app-setup`, paste the
+   code. Open the run's log and follow it: tick **Enable Device Flow** on the App's page, install
+   it on **loom only**, then enter the device code at github.com/login/device.
+3. Per flow App: on the page tap **Create tunnel49-loom-<flow>**, then app-setup with that flow
+   and the code. Enter the device code from the log, then tap the **Install** link it prints.
+4. Run the flow.
+
+app-drift (Actions → app-drift, weekly) compares each App with its manifest and opens an issue
+when they differ. To change an App's permissions: change `apps/<flow>.json` in a PR, then the
+App's settings → Permissions & events → Save, then accept on Org → Settings → GitHub Apps.
+
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
 
@@ -96,7 +114,10 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Claude GitHub App installed on all repos | org | manual | any |
 | Require 2FA | org | manual | any |
 | App `tunnel49-loom-warp` + environment `warp` (ADR 0006) | org + `loom` | manual | any |
-| App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | manual | any |
+| App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | `app-setup` from `apps/planning.json` (ADR 0009) | any |
+| App `tunnel49-loom-app-setup` (keyless; device flow) | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
+| GitHub Pages for loom from `main` `/docs` (bootstrap page) | `loom` | manual, once | any |
+| Apps match `apps/*.json` | org | checked weekly by `app-drift` | any |
 | Issue types Theme, Proposal, Story, Bug, Change; Task and Feature off | org | `planning` (`config/planning.json`) | any |
 | Project "Loom": linked repos, views, open issues added | org | `planning` | any |
 | Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` reports drift | any |

@@ -5,8 +5,7 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 - [ ] Operator: manual org steps in setup.md (incl. the `tunnel49-loom-warp` App and `warp` environment); record the org's plan
 - [ ] Operator: run the warp workflow: "Set up a repo" with `loom`, then with `loom-e2e`
 - [ ] Verify the ruleset on `loom-e2e` (issue #6)
-- [ ] Operator: create the `tunnel49-loom-planning` App and `planning` environment (setup.md), then run planning (ADR 0008)
-- [ ] App manifests in loom, manifest + device-flow bootstrap, scheduled App permission drift check
+- [ ] Operator: enable Pages, create `tunnel49-loom-app-setup` then `tunnel49-loom-planning` from the bootstrap page (setup.md, ADR 0009), then run planning (ADR 0008)
 
 ## Build
 - [x] Finish `shuttle.yml` — inputs verified against `claude-code-action@v1` (2026-12-09); e2e passed on `tunnel49/loom-e2e` (issue #1 → PR #2, reed green)
