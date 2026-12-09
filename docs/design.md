@@ -18,8 +18,10 @@ trigger, permissions and limits, see [agents.md](agents.md).
   operator costs nothing.
 - **Labels are the state.** `weft:queued` → `weft:weaving` → closed, or `weft:snagged` when an
   agent gives up. Agents read the label to decide whether they may act.
-- **The operator is the only source of authority.** Every agent run traces back to something
-  only the operator can do: apply a label, write a comment, approve a review. Repos are public
+- **Operators are the only source of authority.** An operator is anyone with the Admin or
+  Maintain role on the repo (ADR 0007); in practice the owner. Every agent run traces back to
+  an operator's label, comment or review, and the agent job's first step checks that role
+  (a label alone isn't enough: Triage can add labels). Repos are public
   but collaborator-only (ADR 0002).
 - **Two identities.** Claude's pushes and PRs use the Claude GitHub App token (claude[bot]), so
   they start reed. Bookkeeping (labels, attempt comments, merges) uses `GITHUB_TOKEN`
@@ -35,7 +37,7 @@ trigger, permissions and limits, see [agents.md](agents.md).
 
 ```mermaid
 flowchart LR
-    op([Operator])
+    op(["Operator<br/>(Admin or Maintain role)"])
 
     subgraph product["product repo (from tunnel49/draft)"]
         callers["caller workflows<br/>shuttle, darner,<br/>needle, batten"]
@@ -174,7 +176,7 @@ sequenceDiagram
 
     Op->>GH: "@claude ..." on an issue, PR, inline comment or review
     GH->>N: issue_comment / review event
-    N->>N: actor is operator? phrase present? not a fork?
+    N->>N: phrase present? not a fork? not a bot? then first step: actor is Admin/Maintain?
     N->>GH: tracking comment (as claude[bot])
     alt on a pull request
         N->>GH: answer, and commit to the PR branch if asked
@@ -194,13 +196,13 @@ are tied to the operator another way.
 
 ```mermaid
 flowchart LR
-    op([Operator])
+    op(["Operator<br/>(Admin or Maintain role)"])
     bot(["claude[bot]"])
 
-    op -- "adds weft:queued<br/>(actor == operator)" --> shuttle
-    op -- "@claude comment<br/>(actor == operator)" --> needle
-    op -- "approves<br/>(reviewer == operator)" --> batten
-    op -- "merges by hand<br/>(actor == operator)" --> tidy["batten: tidy"]
+    op -- "adds weft:queued<br/>(actor is Admin/Maintain)" --> shuttle
+    op -- "@claude comment<br/>(actor is Admin/Maintain)" --> needle
+    op -- "approves<br/>(reviewer is Admin/Maintain)" --> batten
+    op -- "merges by hand<br/>(actor is Admin/Maintain)" --> tidy["batten: tidy"]
 
     shuttle -- "push" --> bot
     darner -- "push" --> bot
@@ -208,8 +210,8 @@ flowchart LR
     bot -- "reed run" --> darner
     bot -- "reed run" --> batten
 
-    darner -. "gate: issue is weft:weaving<br/>(only shuttle sets it, after the operator's label)" .- op
-    batten -. "gate: operator's latest review<br/>approves the head commit" .- op
+    darner -. "gate: weft:weaving last added by shuttle<br/>(after an operator's label) or an operator" .- op
+    batten -. "gate: an operator's latest review<br/>approves the head commit" .- op
 ```
 
 All agents also: refuse forks, never use `pull_request_target`, run one job per ticket

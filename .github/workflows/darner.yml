@@ -21,12 +21,13 @@
 #
 # Who may start darner. On `workflow_run`, github.actor is whoever started the reed run: on a
 # shuttle PR that is claude[bot] (shuttle pushes with the Claude App token), so the usual
-# `github.actor == vars.LOOM_OPERATOR` check can't be used as is. darner instead requires all of:
+# operator check (ADR 0007) can't be used as is. darner instead requires all of:
 # - the reed run came from a pull_request in this repo (never a fork) on a `shuttle/<issue>-*`
-#   branch, started by the operator or claude[bot];
-# - the issue is labelled `weft:weaving`, which only shuttle sets, and only after the operator
-#   applied `weft:queued`. Removing `weft:weaving` (or `weft:snagged` being set) turns darner
-#   off for that ticket;
+#   branch, started by claude[bot] or an operator (Admin or Maintain);
+# - the issue is labelled `weft:weaving`, and the latest time that label was added it was by
+#   shuttle (github-actions[bot], only after an operator's `weft:queued`) or by an operator by
+#   hand (Triage can add labels too, so the label alone isn't enough). Removing `weft:weaving`
+#   (or `weft:snagged` being set) turns darner off for that ticket;
 # - the failed run is still the tip of the branch (a newer push gets its own reed run).
 #
 # Attempts: every darner run posts a PR comment carrying ATTEMPT_MARKER, made with
@@ -71,9 +72,7 @@ jobs:
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      startsWith(github.event.workflow_run.head_branch, 'shuttle/') &&
-      (github.event.workflow_run.actor.login == vars.LOOM_OPERATOR ||
-       github.event.workflow_run.actor.login == 'claude[bot]')
+      startsWith(github.event.workflow_run.head_branch, 'shuttle/')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
@@ -96,13 +95,25 @@ jobs:
       ATTEMPT_MARKER: "<!-- loom:darner-attempt -->"
       STATUS_MARKER: "<!-- loom:run-log -->"
     steps:
+      - name: Operator check on the reed run's starter (ADR 0007)
+        id: operator
+        if: github.event.workflow_run.actor.login != 'claude[bot]'
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.event.workflow_run.actor.login }}
+          fail: "false"
+
       - name: Gate and count attempts
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
+          STARTER: ${{ github.event.workflow_run.actor.login }}
+          STARTER_OK: ${{ steps.operator.outputs.ok }}
         run: |
           set -euo pipefail
           skip() { echo "::notice::darner skipped: $1"; echo "proceed=false" >> "$GITHUB_OUTPUT"; exit 0; }
+
+          [ "$STARTER" = "claude[bot]" ] || [ "$STARTER_OK" = "true" ] || skip "reed run started by $STARTER, not claude[bot] or an operator"
 
           [[ "$BRANCH" =~ ^shuttle/([0-9]+)- ]] || skip "branch $BRANCH is not shuttle/<issue>-<slug>"
           issue="${BASH_REMATCH[1]}"
@@ -112,6 +123,15 @@ jobs:
 
           weaving=$(gh issue view "$issue" --json labels --jq 'any(.labels[]; .name == "weft:weaving")')
           [ "$weaving" = "true" ] || skip "issue #$issue is not weft:weaving"
+          # Who added weft:weaving last: shuttle (GITHUB_TOKEN → github-actions[bot]) or an operator
+          # by hand (docs/usage.md, restarting darner). Same role rule as the operator action.
+          labeller=$(gh api --paginate "repos/$GH_REPO/issues/$issue/events?per_page=100" \
+            --jq '.[] | select(.event == "labeled" and .label.name == "weft:weaving") | .actor.login' | tail -n1)
+          if [ "$labeller" != "github-actions[bot]" ]; then
+            role=none
+            [[ "$labeller" =~ ^[A-Za-z0-9-]+$ ]] && role=$(gh api "repos/$GH_REPO/collaborators/$labeller/permission" --jq .role_name 2>/dev/null || echo none)
+            case "$role" in admin|maintain) ;; *) skip "weft:weaving on #$issue was added by ${labeller:-nobody}, not shuttle or an operator" ;; esac
+          fi
 
           tip=$(gh api "repos/$GH_REPO/branches/$BRANCH" --jq .commit.sha)
           [ "$tip" = "$HEAD_SHA" ] || skip "$BRANCH moved on to $tip since the failed run; its own reed run decides"
@@ -193,7 +213,7 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           # The reed run that triggered this was started by claude[bot] (shuttle's or darner's
-          # push); the job `if:` and the gate step have already tied it to the operator.
+          # push); the gate step has already tied it to an operator.
           allowed_bots: "claude[bot]"
           claude_args: |
             --permission-mode auto

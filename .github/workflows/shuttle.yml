@@ -24,8 +24,9 @@
 #   GH_TOKEN and the git credential helper for Claude, so the push and the PR are made by
 #   claude[bot] and do trigger reed. GITHUB_TOKEN is only used for label bookkeeping here.
 # - `max_turns` / `allowed_tools` are deprecated; both go in `claude_args`.
-# - The action itself refuses fork events and non-write actors; the `if:` below narrows
-#   that to the operator.
+# - The action itself refuses fork events and non-write actors. The `if:` below only filters
+#   the event; the job's first step narrows it to an operator (Admin or Maintain, ADR 0007)
+#   before the label changes or Claude runs. Triage can add labels, so the label is not enough.
 #
 # Run log: when shuttle marks an issue weft:weaving it adds a line with this run's link to one
 # "Loom runs" comment on the issue (created on first use, found again by STATUS_MARKER and
@@ -49,7 +50,7 @@ jobs:
       github.event_name == 'issues' &&
       github.event.action == 'labeled' &&
       github.event.label.name == 'weft:queued' &&
-      github.actor == vars.LOOM_OPERATOR
+      !endsWith(github.actor, '[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -66,6 +67,11 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       STATUS_MARKER: "<!-- loom:run-log -->"
     steps:
+      - name: Operator check (ADR 0007)
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
