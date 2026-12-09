@@ -33,7 +33,11 @@
     "workflows": {
       "Item closed": true,
       "Pull request merged": true,
-      "Auto-add to project": false
+      "Auto-add to project": false,
+      "Auto-add sub-issues to project": true,
+      "Auto-close issue": true,
+      "Item added to project": true,
+      "Pull request linked to issue": true
     }
   }
 }
