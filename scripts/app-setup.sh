@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # Markdown backticks in single-quoted printf formats
 # app-setup — finish creating a flow App from its manifest (ADR 0009). Run by the app-setup workflow,
-# one phase per step. A step's log only shows once the step ends, so each wait is two steps: a
-# short "*-show" step that prints the link or code (and a notice on the run page), then the hold:
+# one phase per step. Whatever the operator must do is never only in a log: a short step works
+# out the link or code, and the step that waits for the operator carries it in its name:
 #
 #   scripts/app-setup.sh convert    convert the one-time code; the flow comes from the App's name
 #   scripts/app-setup.sh prepare-show / prepare
 #                                   (app-setup only) show the links; HOLD until Device Flow is on
 #                                   and it's installed
-#   scripts/app-setup.sh signin-show / signin
-#                                   show the device code; HOLD until the operator signs in
+#   scripts/app-setup.sh show       show the install link (other flows) and the device code
+#   scripts/app-setup.sh signin     HOLD until the operator signs in
 #   scripts/app-setup.sh store      environment + APP_PRIVATE_KEY/APP_CLIENT_ID (or, for app-setup
 #                                   itself, the repo variable APP_SETUP_CLIENT_ID)
-#   scripts/app-setup.sh install-show / install
-#                                   (other flows) show the install link; HOLD until it's installed
+#   scripts/app-setup.sh install    (other flows) HOLD until the new App is installed (the link
+#                                   was shown with the sign-in, so this usually passes at once)
 #   scripts/app-setup.sh cleanup    delete the state (key, token)
 #
 # Only the code is needed: it identifies the App GitHub just created, and the flow is read from
@@ -36,6 +36,26 @@ banner() {  # first argument is the heading, the rest are lines
   printf '\n############################################################\n## %s\n##\n' "$1"; shift
   printf '##   %s\n' "$@"
   printf '############################################################\n\n'
+}
+# What the operator must do, without opening a log. The workflow puts it in the waiting step's
+# own name (shown live in the job's step list), from the outputs set here; ask() also adds
+# notices and the run summary, which GitHub shows once it has them. Lines are Markdown.
+ask() {  # first argument is the heading, the rest are the numbered actions
+  local title="$1" i=0 line; shift
+  banner "DO THIS NOW: $title (the next step waits up to 15 minutes)" "$@"
+  [ -z "${GITHUB_OUTPUT:-}" ] || printf 'install=%s\nsettings=%s\n' "${INSTALL#https://}" "${SETTINGS#https://}" >> "$GITHUB_OUTPUT"
+  for line in "$@"; do
+    i=$((i + 1))
+    echo "::notice title=Do this now ($i of $#)::$(tr -d '`*' <<<"$line")"
+  done
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    { printf '## Do this now: %s
+The run waits up to 15 minutes, then gives up.
+
+' "$title"
+      i=0; for line in "$@"; do i=$((i + 1)); printf '%d. %s\n' "$i" "$line"; done; echo
+    } >> "$GITHUB_STEP_SUMMARY"
+  fi
 }
 # Waits up to 15 minutes for the operator.
 HOLD=900
@@ -125,12 +145,9 @@ convert)
 
 # ---------------------------------------------------------------------------- prepare
 prepare-show)  # app-setup itself: its sign-in needs Device Flow on, and its token needs it installed
-  banner "DO THIS NOW (the next step waits up to 15 minutes)" \
-         "1. Open $SETTINGS" \
-         "   tick 'Enable Device Flow' and Save." \
-         "2. Install it on $REPO only:" \
-         "   $INSTALL"
-  echo "::notice title=Do this now::1. Enable Device Flow on $SETTINGS  2. Install it on $REPO only: $INSTALL"
+  ask "set up $SLUG" \
+      "Open $SETTINGS , tick **Enable Device Flow** and Save." \
+      "Install it on **$REPO only**: $INSTALL"
   ;;
 prepare)
   deadline=$((SECONDS + HOLD)); flow_on=""; inst=""
@@ -148,7 +165,7 @@ prepare)
   ;;
 
 # ----------------------------------------------------------------------------- signin
-signin-show)
+show)  # one stop for the operator: install the new App (other flows) and sign in
   curl -sS -X POST -H "Accept: application/json" https://github.com/login/device/code \
     -d client_id="$SIGNIN_CLIENT" > "$STATE/device.json"
   jq -e .device_code "$STATE/device.json" >/dev/null ||
@@ -160,11 +177,13 @@ signin-show)
   printf 'DEVICE_CODE=%q\nINTERVAL=%q\nEXPIRES_AT=%q\n' "$DEVICE_CODE" "$interval" \
     "$(( $(date +%s) + $(jq -r '.expires_in // 900' "$STATE/device.json") ))" > "$STATE/device.env"
   rm -f "$STATE/device.json"
-  banner "DO THIS NOW (the next step waits up to 15 minutes)" \
-         "Open  https://github.com/login/device" \
-         "Enter $USER_CODE" \
-         "Sign in as $ACTOR. Anyone else's sign-in is rejected and nothing is stored."
-  echo "::notice title=Sign in now::Open https://github.com/login/device and enter $USER_CODE (as $ACTOR)"
+  [ -z "${GITHUB_OUTPUT:-}" ] || echo "code=$USER_CODE" >> "$GITHUB_OUTPUT"
+  signin="Sign in: open https://github.com/login/device and enter **$USER_CODE** (as $ACTOR; anyone else's sign-in is rejected)."
+  if [ "$FLOW" = app-setup ]; then
+    ask "sign in" "$signin"
+  else
+    ask "install $SLUG and sign in" "Install $SLUG on $ORG: $INSTALL" "$signin"
+  fi
   ;;
 signin)
   # shellcheck source=/dev/null
@@ -228,20 +247,15 @@ store)
   ;;
 
 # ---------------------------------------------------------------------------- install
-install-show)
-  banner "DO THIS NOW (the next step waits up to 15 minutes)" \
-         "Install $SLUG on $ORG:" \
-         "$INSTALL"
-  echo "::notice title=Install now::Install $SLUG: $INSTALL"
-  ;;
-install)
+install)  # the link was shown by "show", with the sign-in
   deadline=$((SECONDS + HOLD))
   until installed; do
     [ "$SECONDS" -lt "$deadline" ] || { echo "::error::Not installed after 15 minutes (last check: $LAST_INSTALL_CHECK). The key is stored, so just install it: $INSTALL"; exit 1; }
     sleep 10
   done
   echo "    ✓ installed"
-  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '### %s is ready\nRun the `%s` workflow.\n' "$SLUG" "$FLOW" >> "$GITHUB_STEP_SUMMARY"
+  echo "::notice title=Done::$SLUG is ready. Run the $FLOW workflow."
+  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '## Done: %s is ready\nRun the `%s` workflow.\n' "$SLUG" "$FLOW" >> "$GITHUB_STEP_SUMMARY"
   ;;
 
 cleanup) rm -rf "$STATE" ;;
