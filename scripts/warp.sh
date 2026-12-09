@@ -10,8 +10,6 @@
 # App, which has no org permissions, so --org only works locally with an org owner's gh login.
 # What each step sets, and why, is in docs/setup.md. Keep them in sync.
 # Requires: gh (GH_TOKEN or a gh login), jq.
-# The operator is read from the org variable LOOM_OPERATOR; set LOOM_OPERATOR in the
-# environment to override, and LOOM_OPERATOR_ID to skip the user lookup.
 set -euo pipefail
 
 # gh api that shows GitHub's error body (e.g. a 422's "errors" list) instead of only the status.
@@ -95,12 +93,6 @@ if [ "$MODE" = new ]; then
   MODE=product
 fi
 
-if [ -z "${LOOM_OPERATOR:-}" ]; then
-  LOOM_OPERATOR=$(gh variable get LOOM_OPERATOR --org "${REPO%%/*}")
-fi
-OPERATOR_ID="${LOOM_OPERATOR_ID:-$(gh api "users/$LOOM_OPERATOR" --jq .id)}"
-echo "==> Operator: $LOOM_OPERATOR ($OPERATOR_ID)"
-
 echo "==> Repo settings: PRs from collaborators only, delete branch on merge, no wiki"
 # Issues can't be limited to collaborators (no such setting as of 2026-12); agents only act on
 # the operator's labels and comments, see ADR 0002 and docs/setup.md.
@@ -133,7 +125,8 @@ create_label "weft:snagged"  "d93f0b" "Agent stuck; needs the operator"
 echo "==> Ruleset loom-main on the default branch"
 # Product repos: PR with 1 approval (stale approvals dismissed on push) and a green reed from
 # GitHub Actions. Control repo: PR required, no check (loom has no reed).
-# Bypass, PR merges only (never direct pushes): the operator, so they can land their own PRs.
+# Bypass, PR merges only (never direct pushes): operators, i.e. the repository roles Maintain
+# and Admin (ADR 0007), so they can land their own PRs. Role ids: 2 = Maintain, 5 = Admin.
 # GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
 # integration must be part of the ruleset source or owner organization", 2026-12-09); batten
 # meets the rules itself (operator approval + green reed), see docs/setup.md.
@@ -151,14 +144,15 @@ else
   checks='[]'
 fi
 
-ruleset=$(jq -n --argjson op "$OPERATOR_ID" \
+ruleset=$(jq -n \
   --argjson approvals "$approvals" --argjson checks "$checks" '{
   name: "loom-main",
   target: "branch",
   enforcement: "active",
   conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
   bypass_actors: [
-    { actor_type: "User", actor_id: $op, bypass_mode: "pull_request" }
+    { actor_type: "RepositoryRole", actor_id: 2, bypass_mode: "pull_request" },
+    { actor_type: "RepositoryRole", actor_id: 5, bypass_mode: "pull_request" }
   ],
   rules: ([
     { type: "deletion" },

@@ -20,8 +20,9 @@
 #       uses: tunnel49/loom/.github/workflows/needle.yml@main
 #       secrets: inherit
 #
-# The operator writes "@claude …" in an issue comment, a PR comment, an inline review comment
-# or a review body. needle answers in a tracking comment and, if asked to change code:
+# An operator (Admin or Maintain on the repo, ADR 0007) writes "@claude …" in an issue comment,
+# a PR comment, an inline review comment or a review body. needle answers in a tracking
+# comment and, if asked to change code:
 # - on a PR, commits to the PR's branch (a shuttle PR then needs a new approval before batten
 #   merges it, and reed runs again on the push);
 # - on an issue, commits to a new `needle/issue-<n>-…` branch and links a "create PR" page.
@@ -34,12 +35,13 @@
 #   and runs in auto permission mode. Its own commit/push wrappers can only push that branch.
 # - The action refuses non-write actors and bots (no `allowed_bots` here, so claude[bot]'s own
 #   comments can never start needle) and fork PRs (`allow_fork_prs` defaults to false).
-#   The `if:` below narrows that to the operator.
+#   The `if:` below only filters the event; the first step (operator action) narrows it to
+#   an operator before anything else runs.
 # - `restrict_untrusted_prs` stays at its default (true). Bots count as authors without
 #   write access, so on a shuttle PR (author claude[bot]) Claude can read, edit, commit and
 #   push but not run tests or package managers; reed tests the push. Loosening this would
 #   weaken the action's write-access check, which CLAUDE.md forbids.
-# - `include_comments_by_actor` keeps comments from anyone but the operator and Loom's own bots
+# - `include_comments_by_actor` keeps comments from anyone but the asking operator and Loom's bots
 #   out of Claude's context (defence in depth on public repos, ADR 0002).
 # - No `github_token` input: the action swaps the OIDC token for a Claude App token, so pushes
 #   are made by claude[bot] and trigger reed. `max_turns` is deprecated; it goes in `claude_args`.
@@ -58,8 +60,9 @@ jobs:
   stitch:
     # Fork PRs: the action refuses them; the head-repo check refuses them for review events too
     # (issue_comment payloads don't carry the PR head).
+    # Bots never trigger needle (claude[bot]'s replies may quote "@claude").
     if: >-
-      github.actor == vars.LOOM_OPERATOR &&
+      !endsWith(github.actor, '[bot]') &&
       (
         (github.event_name == 'issue_comment' &&
          github.event.action == 'created' &&
@@ -87,6 +90,11 @@ jobs:
       actions: read
       id-token: write
     steps:
+      - name: Operator check (ADR 0007)
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
       - uses: actions/checkout@v6
         with:
           # Without this, checkout's GITHUB_TOKEN header can win over the App token the action
@@ -103,7 +111,7 @@ jobs:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           trigger_phrase: "@claude"
           branch_prefix: "needle/"
-          include_comments_by_actor: "${{ vars.LOOM_OPERATOR }},claude[bot],github-actions[bot]"
+          include_comments_by_actor: "${{ github.actor }},claude[bot],github-actions[bot]"
           additional_permissions: |
             actions: read
           claude_args: |

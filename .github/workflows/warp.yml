@@ -32,13 +32,17 @@ permissions:
 
 jobs:
   plan:
-    if: github.actor == vars.LOOM_OPERATOR
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
       args: ${{ steps.p.outputs.args }}
       repositories: ${{ steps.p.outputs.repositories }}
     steps:
+      - name: Operator check (ADR 0007)
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
       - id: p
         env:
           ACTION: ${{ inputs.action }}

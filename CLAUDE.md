@@ -43,10 +43,12 @@ twill, tabby, pirn, beam, shed.
 
 ## Guardrails (every agent workflow, no exceptions)
 
-- Only the operator triggers agents: `if: github.actor == vars.LOOM_OPERATOR` (or a label only
-  writers can apply). Two exceptions run on `workflow_run`, where the actor is claude[bot]:
-  darner is tied to the operator through the `weft:weaving` label, and batten through the
-  operator's approval of the exact head commit (see each workflow's header).
+- Only an operator triggers agents. Operator = Admin or Maintain role on the repo (ADR 0007),
+  checked by the first step of the agent job with `tunnel49/loom/.github/actions/operator`
+  (the job `if:` only filters the event; a label alone is not authority). Two exceptions run on
+  `workflow_run`, where the actor is claude[bot]: darner is tied to an operator through the
+  `weft:weaving` label (added by shuttle), and batten through an operator's approval of the
+  exact head commit (see each workflow's header).
   Never weaken `claude-code-action`'s default write-access check.
 - Never trigger on `pull_request_target` or on PRs from forks.
 - `concurrency:` group per issue/PR — one agent per ticket.
@@ -60,7 +62,6 @@ twill, tabby, pirn, beam, shed.
 
 - `CLAUDE_CODE_OAUTH_TOKEN` — org secret, generated with `claude setup-token` on the operator's
   Max plan. Kept in one place so it can be swapped for a Console API key (ADR 0003).
-- `vars.LOOM_OPERATOR` — org variable holding the operator's GitHub username.
 
 ## Conventions
 

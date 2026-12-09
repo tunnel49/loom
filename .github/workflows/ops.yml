@@ -3,10 +3,11 @@
 # A flow `<flow>` is a workflow_dispatch workflow in loom that calls this with
 # environment: <flow>. That environment (Settings → Environments) must have:
 #   - deployment branches: main only
-#   - required reviewer: the operator (every run waits for Approve)
+#   - required reviewer: the owner (every run waits for Approve)
 #   - variable APP_CLIENT_ID and secret APP_PRIVATE_KEY of the flow's own App, tunnel49-loom-<flow>
 # The job mints a one-hour installation token for that App and runs scripts/<script> with it
-# in GH_TOKEN. Arguments come in as a JSON array (no shell parsing of inputs).
+# in GH_TOKEN, after checking the actor is an operator (Admin or Maintain on loom, ADR 0007).
+# Arguments come in as a JSON array (no shell parsing of inputs).
 # Callers must pass `secrets: inherit`, or the environment's secrets are empty here.
 name: ops
 
@@ -37,7 +38,6 @@ permissions:
 
 jobs:
   run:
-    if: github.actor == vars.LOOM_OPERATOR
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ${{ inputs.environment }}
@@ -45,6 +45,11 @@ jobs:
       group: ops-${{ inputs.environment }}
       cancel-in-progress: false
     steps:
+      - name: Operator check (ADR 0007)
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
       - name: Check the environment is set up
         env:
           CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
@@ -71,7 +76,6 @@ jobs:
       - name: Run scripts/${{ inputs.script }}
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          LOOM_OPERATOR: ${{ vars.LOOM_OPERATOR }}
           SCRIPT: ${{ inputs.script }}
           ARGS: ${{ inputs.args }}
         run: |

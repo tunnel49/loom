@@ -29,19 +29,23 @@
 # itself, so it is safe even on a repo that warp has not set up.
 #
 # A shuttle PR is merged when, for its current head commit, all of these hold:
-# - the operator's latest review is an approval of that exact commit (a newer push, e.g. by
-#   darner, needs a new approval);
+# - an operator's latest review is an approval of that exact commit (a newer push, e.g. by
+#   darner, needs a new approval), and no operator's latest review requests changes;
+#   operator = Admin or Maintain role on the repo (ADR 0007);
 # - the latest `reed` check run on that commit succeeded;
 # - the PR is open, not a draft, from this repo (never a fork), on a `shuttle/<issue>-*` branch.
-# It is checked on both events that can complete the pair: the operator's approval
+# It is checked on both events that can complete the pair: an operator's approval
 # (pull_request_review) and reed finishing (workflow_run). Authority comes from the operator's
-# approval; on workflow_run the actor is claude[bot] (shuttle's or darner's push), as for darner.
+# approval; on workflow_run the actor is claude[bot] (shuttle's or darner's push) or an operator.
+# The role checks run in the job's first step (an `if:` can't call the API).
 # The merge goes through the branch rules like any other and meets them (approval + reed);
 # GitHub Actions can't be a bypass actor on a repo ruleset (docs/setup.md).
 #
 # After a merge, batten closes the linked issue (the PR's "Closes #<issue>" does not fire for a
 # merge made with GITHUB_TOKEN), removes its `weft:*` labels and deletes the branch. The `tidy` job does the same when the
 # operator merges a shuttle PR by hand.
+#
+# Needs `metadata: read` (always granted) to read roles; no extra caller permission.
 #
 # Known limit: the merge commit is pushed by github-actions[bot], so `push` workflows on the
 # default branch (e.g. reed's push trigger, a deploy) do not run for it.
@@ -66,17 +70,15 @@ jobs:
     if: >-
       (github.event_name == 'pull_request_review' &&
        github.event.review.state == 'approved' &&
-       github.event.review.user.login == vars.LOOM_OPERATOR &&
-       github.actor == vars.LOOM_OPERATOR &&
+       github.actor == github.event.review.user.login &&
+       !endsWith(github.actor, '[bot]') &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        startsWith(github.event.pull_request.head.ref, 'shuttle/')) ||
       (github.event_name == 'workflow_run' &&
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'pull_request' &&
        github.event.workflow_run.head_repository.full_name == github.repository &&
-       startsWith(github.event.workflow_run.head_branch, 'shuttle/') &&
-       (github.event.workflow_run.actor.login == vars.LOOM_OPERATOR ||
-        github.event.workflow_run.actor.login == 'claude[bot]'))
+       startsWith(github.event.workflow_run.head_branch, 'shuttle/'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -90,7 +92,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      OPERATOR: ${{ vars.LOOM_OPERATOR }}
+      # Who caused this event: the reviewer, or whoever started the reed run.
+      ACTOR: ${{ github.event.review.user.login || github.event.workflow_run.actor.login }}
       BRANCH: ${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}
       # On workflow_run: the commit reed passed on. On a review: the commit that was approved.
       EVENT_SHA: ${{ github.event.workflow_run.head_sha || github.event.review.commit_id }}
@@ -102,6 +105,17 @@ jobs:
         run: |
           set -euo pipefail
           skip() { echo "::notice::batten: not merging: $1"; echo "Not merging: $1" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          # Operator = Admin or Maintain on this repo (ADR 0007; same rule as the operator action).
+          is_operator() {
+            [[ "$1" =~ ^[A-Za-z0-9-]+$ ]] || return 1
+            case "$(gh api "repos/$GH_REPO/collaborators/$1/permission" --jq .role_name 2>/dev/null)" in
+              admin|maintain) return 0 ;; *) return 1 ;;
+            esac
+          }
+
+          # On a review the reviewer must be an operator; on reed finishing, reed was started by
+          # claude[bot] (shuttle's or darner's push) or by an operator.
+          [ "$ACTOR" = "claude[bot]" ] || is_operator "$ACTOR" || skip "$ACTOR is not an operator"
 
           [[ "$BRANCH" =~ ^shuttle/([0-9]+)- ]] || skip "branch $BRANCH is not shuttle/<issue>-<slug>"
           issue="${BASH_REMATCH[1]}"
@@ -116,11 +130,19 @@ jobs:
           [ "$draft" = "false" ] || skip "PR #$pr is a draft"
           [ "$head" = "$EVENT_SHA" ] || skip "PR #$pr moved on to $head since this event; its own events decide"
 
-          approved=$(gh api "repos/$GH_REPO/pulls/$pr/reviews?per_page=100" --jq "
-            [.[] | select(.user.login == \"$OPERATOR\" and
-                          (.state == \"APPROVED\" or .state == \"CHANGES_REQUESTED\" or .state == \"DISMISSED\"))]
-            | last | (.state == \"APPROVED\" and .commit_id == \"$head\")")
-          [ "$approved" = "true" ] || skip "PR #$pr: no approval from $OPERATOR on $head"
+          # Each reviewer's latest decisive review (approve, request changes, or dismissed).
+          # Merge only if some operator's latest review approves $head and no operator's latest
+          # review requests changes. With one operator this is "their latest review approves $head".
+          approvers=0
+          while IFS=$'\t' read -r who state commit; do
+            [ -n "$who" ] || continue
+            is_operator "$who" || continue
+            [ "$state" = CHANGES_REQUESTED ] && skip "PR #$pr: $who requested changes"
+            [ "$state" = APPROVED ] && [ "$commit" = "$head" ] && approvers=$((approvers + 1))
+          done < <(gh api "repos/$GH_REPO/pulls/$pr/reviews?per_page=100" --jq '
+            [.[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")]
+            | group_by(.user.login) | map(last) | .[] | [.user.login, .state, .commit_id] | @tsv')
+          [ "$approvers" -gt 0 ] || skip "PR #$pr: no operator approval on $head"
 
           # filter=latest (the default) keeps only the newest run per check name, so a re-run counts.
           reed=$(gh api "repos/$GH_REPO/commits/$head/check-runs?check_name=$REED_CHECK&per_page=100" --jq '
@@ -131,7 +153,7 @@ jobs:
             -f merge_method="$MERGE_METHOD" -f sha="$head" -f commit_title="$title (#$pr)" >/dev/null
           echo "merged=true" >> "$GITHUB_OUTPUT"
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
-          echo "Merged PR #$pr ($head): approved by $OPERATOR, $REED_CHECK green." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Merged PR #$pr ($head): approved by an operator, $REED_CHECK green." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Close the issue, clear weft labels and delete the branch
         if: steps.merge.outputs.merged == 'true'
@@ -156,7 +178,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'closed' &&
       github.event.pull_request.merged == true &&
-      github.actor == vars.LOOM_OPERATOR &&
+      !endsWith(github.actor, '[bot]') &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       startsWith(github.event.pull_request.head.ref, 'shuttle/')
     runs-on: ubuntu-latest
@@ -168,6 +190,11 @@ jobs:
       GH_REPO: ${{ github.repository }}
       BRANCH: ${{ github.event.pull_request.head.ref }}
     steps:
+      - name: Operator check (ADR 0007)
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
       - name: Clear weft labels
         run: |
           [[ "$BRANCH" =~ ^shuttle/([0-9]+)- ]] || { echo "::notice::$BRANCH is not shuttle/<issue>-<slug>"; exit 0; }

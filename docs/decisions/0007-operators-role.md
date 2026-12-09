@@ -39,7 +39,9 @@ Option C. **An operator is anyone with the Admin or Maintain role on the repo.**
 1. **Job `if:`** keeps only cheap event filters: label name `weft:queued` (shuttle), `@claude`
    in the comment (needle), branch prefix `shuttle/`, not a fork, and so on. No username.
 2. **First step of the agent job: guard.** With `GITHUB_TOKEN`, read the actor's `role_name`
-   on `github.repository`; continue only for `admin` or `maintain`, else stop with a notice.
+   on `github.repository`; continue only for `admin` or `maintain`, else fail the job, so a
+   refused attempt shows as a red run. darner and batten use it as a soft check in their own
+   gate (`fail: "false"`), since their skips are routine.
    No extra job, nothing before it. The step is shared as a small composite action in loom
    (`.github/actions/operator`), input `user`, so every workflow uses the same rule.
 3. **Who holds the role:** org owners have Admin on every repo; the org's base permission is
@@ -80,7 +82,7 @@ Option C. **An operator is anyone with the Admin or Maintain role on the repo.**
   could run the factory.
 - A stranger's `@claude` comment or a triager's label starts a runner that stops in the guard
   step after a few seconds. Free on public repos; no credits, no Claude step.
-- The check moves from `if:` into a step, so a refused run shows as a short green run with a
-  notice instead of a skipped job.
+- The check moves from `if:` into a step, so a refused run shows as a short failed run
+  instead of a skipped job. Bots are still filtered in `if:` (no runner).
 - needle no longer feeds other operators' comments into context, only the asker's and the bots'.
 - Rejected: A keeps a list of logins; B puts an App key in every agent run.

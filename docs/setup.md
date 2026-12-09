@@ -13,7 +13,7 @@ Loom is cloud-only: nothing here needs a local checkout. Repo settings are appli
 | Create a new repo from draft + repo name | Creates a public product repo from `tunnel49/draft`, then warps it |
 | Set up an existing repo + repo name | Warps an existing product repo (also `draft` itself) |
 
-Only the operator (`vars.LOOM_OPERATOR`) can run it. Org settings change rarely and are clicked
+Only an operator (Admin or Maintain on `loom`, ADR 0007) can run it. Org settings change rarely and are clicked
 by hand ([Org settings, by hand](#org-settings-by-hand)). Everything on this page works from a
 phone browser; when a machine is at hand, `scripts/warp.sh` can also be run directly with an
 org owner's `gh` login, including `scripts/warp.sh --org tunnel49` for the org settings.
@@ -84,7 +84,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Allowed actions: GitHub-owned, `anthropics/*`, `tunnel49/*`, `oven-sh/setup-bun@*` | org | manual (or `warp.sh --org` locally) | any |
 | Base member permission = read; members can't create repos | org | manual (or `warp.sh --org` locally) | any |
 | Secret `CLAUDE_CODE_OAUTH_TOKEN` (ADR 0003) | org | manual | any |
-| Variable `LOOM_OPERATOR` | org | manual | any |
+| Operators: Admin or Maintain role on each repo (ADR 0007); org owners have Admin | org / repo | manual (owner: nothing to do) | any |
 | Claude GitHub App installed on all repos | org | manual | any |
 | Require 2FA | org | manual | any |
 | App `tunnel49-loom-warp` + environment `warp` (ADR 0006) | org + `loom` | manual | any |
@@ -112,8 +112,9 @@ The parts warp does not set. Each is a one-time step in the GitHub UI.
    operator's Max plan (this is the one step that needs the Claude CLI), then Org → Settings →
    Secrets and variables → Actions → New organization secret: `CLAUDE_CODE_OAUTH_TOKEN`,
    repository access: All repositories. Regenerate it when runs fail with 401.
-3. **Operator**: Org → Settings → Secrets and variables → Actions → Variables → New
-   organization variable: `LOOM_OPERATOR` = the operator's GitHub login, all repositories.
+3. **Operators** (ADR 0007): an operator is anyone with the **Admin** or **Maintain** role on
+   the repo. Org owners have Admin everywhere, so the owner needs no step. To add one:
+   repo → Settings → Collaborators and teams → Add people → role **Maintain**. No variable.
 4. **Claude GitHub App**: https://github.com/apps/claude → Configure → `tunnel49` →
    All repositories.
 5. **2FA**: Org → Settings → Authentication security → Require two-factor authentication.
@@ -144,8 +145,8 @@ GitHub has a collaborators-only setting for pull requests (`pull_request_creatio
 not for issues (checked 2026-12-09 against the
 [repos REST API](https://docs.github.com/en/rest/repos/repos#update-a-repository)). Strangers can
 open issues and comment on public repos. That is acceptable because no agent acts on them:
-shuttle only starts on a `weft:queued` label (writers only), needle and the other agents check
-`github.actor == vars.LOOM_OPERATOR`. Issue text still reaches an agent if the operator queues an
+every agent's first step checks that whoever caused the event has the Admin or Maintain role
+(ADR 0007); a label alone isn't enough, since the Triage role can add labels. Issue text still reaches an agent if the operator queues an
 issue a stranger wrote, so only queue issues you wrote or have read.
 
 To shut strangers out for a while (e.g. if a repo gets spam), set an interaction limit, which
@@ -165,8 +166,8 @@ Branches such as `shuttle/*` and `needle/*` are not covered, so agents push ther
 | Required approvals | 1, stale approvals dismissed on push | 0 |
 | Required check | `reed`, from GitHub Actions (app id 15368) | none (`loom` has no reed) |
 
-Bypass list (issue #6): the operator only, as `User` (id from `LOOM_OPERATOR`) in bypass mode
-`pull_request`. The operator can't approve their own PRs, so this lets them land PRs they
+Bypass list (issue #6, ADR 0007): the repository roles **Maintain** and **Admin**
+(`RepositoryRole` ids 2 and 5) in bypass mode `pull_request`. Operators can't approve their own PRs, so this lets them land PRs they
 authored; it allows merging a PR that doesn't meet the rules, but **never pushing to `main`
 directly**.
 
@@ -176,7 +177,7 @@ source or owner organization", HTTP 422). batten doesn't need it, see below.
 
 Notes:
 - batten merges with `GITHUB_TOKEN` and goes through the rules like any merge. It merges only
-  when the operator's latest review approves the head commit and the latest `reed` on it passed
+  when an operator's latest review approves the head commit and the latest `reed` on it passed
   (ADR 0005), which is exactly what the rules require. If a rule is ever added that batten
   can't meet, batten's merge fails and the operator merges by hand (bypass) instead.
 - Without an Actions bypass, no workflow's `GITHUB_TOKEN` can merge a PR early either.
