@@ -3,8 +3,9 @@
 Date: 2026-12-09 · Status: accepted
 
 ## Decision
-shuttle, darner and needle are reusable workflows (`on: workflow_call`) in `tunnel49/loom`.
-Product repos (created from `tunnel49/draft`) contain only thin caller workflows:
+shuttle, darner, needle and batten (added in ADR 0005) are reusable workflows
+(`on: workflow_call`) in `tunnel49/loom`. Product repos (created from `tunnel49/draft`) contain
+only thin caller workflows, for example:
 
 ```yaml
 permissions:        # a called workflow can only keep or reduce the caller's permissions
@@ -17,6 +18,10 @@ jobs:
     uses: tunnel49/loom/.github/workflows/shuttle.yml@main
     secrets: inherit
 ```
+
+Each agent needs a slightly different trigger and permission list (darner and needle add
+`actions: read`; batten needs `checks: read` and no secrets). The full set of callers is in
+`docs/usage.md`, and each workflow's header carries its own.
 
 ## Consequences
 - Improving the factory updates every repo at once.

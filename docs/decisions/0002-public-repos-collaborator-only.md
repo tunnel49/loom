@@ -8,9 +8,13 @@ comment and send fork PRs — text that could reach an agent holding secrets (pr
 
 ## Decision
 Factory repos are public, locked down:
-- Repo settings: pull requests → **Collaborators only**; issues → **Collaborators only**.
+- Repo settings: pull requests → **Collaborators only** (set by warp). Issues have no such
+  setting (checked 2026-12-09); strangers' issues reach no agent unless the operator queues
+  them, see `docs/setup.md`.
 - Org: fork PR workflows require approval for all outside collaborators.
-- Every agent workflow checks `github.actor == vars.LOOM_OPERATOR`.
+- Every agent workflow checks `github.actor == vars.LOOM_OPERATOR`, except where the actor
+  is claude[bot] on `workflow_run`: darner requires the operator-started `weft:weaving` label,
+  batten the operator's approval of the head commit (updated 2026-12-09, see `docs/agents.md`).
 - No `pull_request_target`; no agent runs on fork PRs.
 
 ## Consequences
