@@ -111,6 +111,18 @@ test_repo_setup_control_requires_its_ci() {
   expect_no_changes "the plan after requiring ci"
 }
 
+test_repo_setup_control_requires_an_approval() {
+  # Every repo needs 1 approval, loom included: sessions open PRs as a machine user (#107) that
+  # the operator approves.
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh --control tunnel49/loom
+  jq -e '[.repos["tunnel49/loom"].rulesets[] | select(.name == "loom-main") | .rules[]
+          | select(.type == "pull_request") | .parameters
+          | (.required_approving_review_count == 1 and .dismiss_stale_reviews_on_push == true)] == [true]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "loom-main doesn't require 1 approval"
+}
+
 test_repo_setup_product_round_trip() {
   fresh
   setup planning.sh tunnel49

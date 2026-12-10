@@ -7,7 +7,7 @@
 #                                                     create a product repo from a template repo in
 #                                                     the org (default loom-template), or empty with
 #                                                     a README (none), then set it up
-#   scripts/repo-setup.sh --control tunnel49/loom     the control repo: no approval; ci required once it has ci.yaml
+#   scripts/repo-setup.sh --control tunnel49/loom     the control repo: 1 approval like every repo; ci required once it has ci.yaml
 #   scripts/repo-setup.sh --org tunnel49              org-level Actions and member settings
 #   --is-template (before the repo, any mode but --org): also mark the repo as a template
 #                                                     repository; without it, that setting is left as is
@@ -410,9 +410,10 @@ has_workflow() {
 
 rulesets() {
   local mode="$1"
-  # Every repo: PR required, squash merges only, linear history (ADR 0011), and the pr-title check
-  # once the repo has its pr-title caller. Product repos add 1 approval (stale approvals dismissed
-  # on push) and a green ci from GitHub Actions. Control repo: no approval; ci once loom has ci.yaml.
+  # Every repo: PR required, 1 approval (stale approvals dismissed on push), squash merges only,
+  # linear history (ADR 0011), and the pr-title check once the repo has its pr-title caller. loom
+  # too: sessions will open PRs as a machine user (#107), which the operator can approve. Product
+  # repos add a green ci from GitHub Actions; the control repo once loom has ci.yaml.
   # Bypass, PR merges only (never direct pushes): operators, i.e. the repository roles Maintain
   # and Admin (ADR 0007), so they can land their own PRs. Role ids: 2 = Maintain, 5 = Admin.
   # GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
@@ -421,8 +422,8 @@ rulesets() {
   # Which repo's workflow files to look at: a repo that doesn't exist yet gets them from its template.
   local files_repo="$REPO"
   if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ] && [ -n "$TEMPLATE" ]; then files_repo="$TEMPLATE"; fi
+  approvals=1
   if [ "$mode" = product ]; then
-    approvals=1
     # The required check is the CI job's name: `ci`, or `reed` in a repo that still has its
     # pre-#39 reed.yml (and no ci.yaml), so setting it up again doesn't block its merges.
     # Required only once the repo has a ci workflow, like pr-title below, so a repo that starts
@@ -446,7 +447,6 @@ rulesets() {
         required_status_checks: [ { context: $check, integration_id: $app } ]
       } }]')
   else
-    approvals=0
     checks='[]'
     # loom's own ci (#91): required once loom has ci.yaml, like pr-title below.
     if has_workflow "$files_repo" ci; then

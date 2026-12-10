@@ -3,7 +3,7 @@
 # scripts/repo-setup.sh through the same Plan / Apply job (ops.yaml) and App.
 #
 # Actions → "Setup · Repo settings" → Run workflow, then Approve the run (the `repo-setup`
-# environment requires it). loom itself gets --control (PR required, no approval, its own ci);
+# environment requires it). loom itself gets --control (its own ci once it has ci.yml);
 # any other repo, `loom-template` included, the product profile (ruleset with ci).
 # Template repository: also turn on the repo's "Template repository" setting (unticked: left as is).
 #
@@ -55,7 +55,7 @@ jobs:
           [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Type a repo name in the Repo name box, e.g. loom or loom-e2e"; exit 1; }
           flags='[]'; [ "$IS_TEMPLATE" != true ] || flags='["--is-template"]'
           if [ "${NAME,,}" = "${SELF,,}" ]; then
-            # The control repo: PR required, no approval, its own ci.
+            # The control repo: its own ci once it has ci.yml.
             args=$(jq -nc --arg r "$ORG/$SELF" --argjson f "$flags" '["--control"] + $f + [$r]'); repos="$SELF"
           else
             args=$(jq -nc --arg r "$ORG/$NAME" --argjson f "$flags" '$f + [$r]'); repos="$NAME"
