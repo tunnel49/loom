@@ -144,7 +144,9 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | `app-setup` from `apps/planning.json` (ADR 0009) | any |
 | App `tunnel49-loom-readonly` + environment `readonly`, no reviewer: read-only token for the Plan step (ADR 0012) | org + `loom` | `app-setup` from `apps/readonly.json` (ADR 0009) | any |
 | App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Loom Project (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
-| App `tunnel49-loom-app-setup` (keyless; device flow) | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
+| App `tunnel49-loom-audit-dispatch` + environment `audit-dispatch`, no reviewer: starts audits in temple; installed on `temple` only (Proposal #110) | org + `loom` | `app-setup` from `apps/audit-dispatch.json` (ADR 0009) | any |
+| App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check; installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
+| App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | checked weekly by `app-drift` | any |
 | Issue types Theme, Proposal, Story, Bug, Change; Task and Feature off | org | `planning` (`config/planning.json`) | any |
@@ -234,6 +236,7 @@ Branches such as `implement/*` and `chat/*` are not covered, so agents push ther
 | Require linear history | yes | yes |
 | Required approvals | 1, stale approvals dismissed on push | 0 |
 | Required checks, from GitHub Actions (app id 15368) | `ci`, and `pr-title / pr-title` once the repo has its `pr-title` caller | `pr-title`, and `ci` once `loom` has `ci.yml` (#91) |
+| Required check `audit`, from `tunnel49-temple-audit` only | once that App exists | once that App exists |
 
 Bypass list (issue #6, ADR 0007): the repository roles **Maintain** and **Admin**
 (`RepositoryRole` ids 2 and 5) in bypass mode `pull_request`. Operators can't approve their own PRs, so this lets them land PRs they
@@ -257,6 +260,38 @@ Notes:
   `tunnel49/loom-e2e` (2026-12-09).
 
 To check it: Repo → Settings → Rules → Rulesets → `loom-main`.
+
+## Governance audit (Proposal #110)
+
+Every PR to the default branch of a Loom repo needs a passing `audit` check from the
+`tunnel49-temple-audit` App. No repo needs a caller or a key for it:
+
+1. `audit-dispatch` in loom (every 5 minutes) lists the open PRs to main of every repo with the
+   `loom` topic, and for each head commit with no `audit` check from the audit App starts
+   `audit.yml` in `tunnel49/temple` (`workflow_dispatch`, as `tunnel49-loom-audit-dispatch`,
+   whose only permission is Actions write on temple).
+2. temple's `audit.yml` calls loom's reusable `audit.yml`, which posts the `audit` check run on
+   the PR's head commit as `tunnel49-temple-audit` (key in temple's `audit` environment).
+3. repo-setup adds `audit`, pinned to that App's id, to the `loom-main` ruleset of each repo it
+   sets up, once the App exists. A check or status named `audit` from anything else doesn't count.
+
+v0 is a stub: it passes unless the PR description has a line `audit-stub: fail`. To audit a PR
+again (after editing its description, or after a failed run): Actions → **Check · Request audits**
+→ Run workflow, PR `loom-e2e#12`. GitHub's "Re-run" button on the check does nothing, because
+the App has no webhook.
+
+Setting it up, once:
+1. Create `tunnel49/temple` (public): Setup · Repo settings → Create a new repo from the
+   template, `temple`, before `loom-template` exists (so it starts empty). Then merge temple's
+   `audit.yml` caller (the header of loom's `.github/workflows/audit.yml`) and its `ci.yml`.
+2. Add temple to `tunnel49-loom-app-setup`'s installation: org Settings → GitHub Apps →
+   Configure → Repository access.
+3. On the bootstrap page create **tunnel49-loom-audit-dispatch** and run app-setup; install it on
+   **temple only**.
+4. Create **tunnel49-temple-audit** and run app-setup (it stores the key in temple's `audit`
+   environment); install it on **All repositories**.
+5. Run Set up a repo for each repo (loom, loom-e2e, temple): the plan shows `audit` added to
+   the required checks.
 
 ## Creating a product repo
 

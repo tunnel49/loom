@@ -131,7 +131,8 @@ def repo(s, full):
 
 def repo_view(full, r):
     out = {"name": full.split("/")[1], "full_name": full, "node_id": r["node_id"],
-           "owner": {"login": full.split("/")[0]}, "topics": r.get("topics", [])}
+           "owner": {"login": full.split("/")[0]}, "topics": r.get("topics", []),
+           "default_branch": r.get("default_branch", "main")}
     out.update(r["settings"])
     if READONLY:
         for k in ADMIN_ONLY_REPO_FIELDS:
@@ -242,6 +243,36 @@ def rest_repo(s, method, full, rest, body, query):
                  "repository_url": f"https://api.github.com/repos/{full}",
                  **({"pull_request": {}} if i.get("pull_request") else {})}
                 for i in r.get("issues", []) if i.get("state", "open") == "open"]
+    # Pull requests, check runs and Actions runs, for audit-dispatch (Proposal #110). State:
+    # "pulls": [{number, head_sha, base, state}], "check_runs": {sha: [{name, app}]},
+    # "workflow_runs": {workflow: [{display_title, status}]}; dispatches are appended to "dispatches".
+    if rest == "pulls" and method == "GET":
+        base = query.get("base", [None])[0]
+        return [{"number": p["number"], "head": {"sha": p["head_sha"]}, "base": {"ref": p.get("base", "main")}}
+                for p in r.get("pulls", []) if p.get("state", "open") == "open"
+                and (base is None or p.get("base", "main") == base)]
+    m = re.fullmatch(r"pulls/([0-9]+)", rest)
+    if m and method == "GET":
+        p = next((x for x in r.get("pulls", []) if x["number"] == int(m.group(1))), None)
+        if p is None:
+            raise not_found()
+        return {"number": p["number"], "state": p.get("state", "open"), "head": {"sha": p["head_sha"]},
+                "base": {"ref": p.get("base", "main")}, "body": p.get("body", "")}
+    m = re.fullmatch(r"commits/([0-9a-f]+)/check-runs", rest)
+    if m and method == "GET":
+        name = query.get("check_name", [None])[0]
+        runs = [{"name": c["name"], "app": {"slug": c["app"]}} for c in r.get("check_runs", {}).get(m.group(1), [])
+                if name is None or c["name"] == name]
+        return {"total_count": len(runs), "check_runs": runs}
+    m = re.fullmatch(r"actions/workflows/([^/]+)/runs", rest)
+    if m and method == "GET":
+        status = query.get("status", [None])[0]
+        runs = [x for x in r.get("workflow_runs", {}).get(m.group(1), []) if status is None or x["status"] == status]
+        return {"total_count": len(runs), "workflow_runs": runs}
+    m = re.fullmatch(r"actions/workflows/([^/]+)/dispatches", rest)
+    if m and method == "POST":
+        r.setdefault("dispatches", []).append({"workflow": m.group(1), **body})
+        return {}
     raise Fail(404, f"Not Found (fake gh has no {method} repos/{full}/{rest})")
 
 

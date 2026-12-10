@@ -307,6 +307,19 @@ link_repo_to_project() {
     plan_note "GitHub refused to link $REPO to $1 (its error is in the log above)"
 }
 
+# require_check <context> <app id>: add a required check from that App to $checks (rulesets()).
+require_check() {
+  checks=$(jq -n --argjson checks "$checks" --argjson app "$2" --arg c "$1" '
+    { context: $c, integration_id: $app } as $new
+    | if any($checks[]; .type == "required_status_checks")
+      then $checks | map(if .type == "required_status_checks"
+                         then .parameters.required_status_checks += [$new] else . end)
+      else $checks + [{ type: "required_status_checks", parameters: {
+             strict_required_status_checks_policy: false, do_not_enforce_on_create: false,
+             required_status_checks: [$new] } }]
+      end')
+}
+
 rulesets() {
   local mode="$1"
   # Every repo: PR required, squash merges only, linear history (ADR 0011), and the pr-title check
@@ -357,17 +370,21 @@ rulesets() {
   # up a repo without it doesn't block every merge.
   if gh api "repos/$files_repo/contents/.github/workflows/pr-title.yml" >/dev/null 2>&1; then
     if [ "$mode" = product ]; then title_check="pr-title / pr-title"; else title_check=pr-title; fi
-    checks=$(jq -n --argjson checks "$checks" --argjson app "$ACTIONS_APP_ID" --arg c "$title_check" '
-      { context: $c, integration_id: $app } as $new
-      | if any($checks[]; .type == "required_status_checks")
-        then $checks | map(if .type == "required_status_checks"
-                           then .parameters.required_status_checks += [$new] else . end)
-        else $checks + [{ type: "required_status_checks", parameters: {
-               strict_required_status_checks_policy: false, do_not_enforce_on_create: false,
-               required_status_checks: [$new] } }]
-        end')
+    require_check "$title_check" "$ACTIONS_APP_ID"
   else
     plan_note "$files_repo has no .github/workflows/pr-title.yml, so the PR title check isn't required yet. Add the caller (see loom's pr-title.yml) and run Set up a repo again."
+  fi
+
+  # audit (Proposal #110): Temple's audit, on every PR to main. Pinned to the audit App's id, so a
+  # status or check named `audit` from anything else doesn't count. Required once that App exists:
+  # loom's audit-dispatch then starts an audit for every PR of every repo with the `loom` topic
+  # (set above), so no caller is needed in the repo.
+  local audit_app audit_id
+  audit_app="${REPO%%/*}-temple-audit"
+  if audit_id=$(gh api "apps/$audit_app" --jq .id 2>/dev/null) && [ -n "$audit_id" ]; then
+    require_check audit "$audit_id"
+  else
+    plan_note "The audit App $audit_app doesn't exist (or this token can't see it), so the \`audit\` check isn't required yet. Create it from the bootstrap page (docs/setup.md, Governance audit) and run Set up a repo again."
   fi
 
   ruleset=$(jq -n \

@@ -29,7 +29,10 @@
 <script>
 const ORG = "tunnel49", REPO = "loom";
 // Order matters on a fresh org: app-setup first, it stores the other Apps' keys.
-const FLOWS = ["app-setup", "planning", "repo-setup", "readonly", "intake"];
+const FLOWS = ["app-setup", "planning", "repo-setup", "readonly", "intake", "audit-dispatch", "audit"];
+// Temple's Apps are tunnel49-temple-<flow> (Proposal #110); the rest are Loom's.
+const TEMPLE = ["audit"];
+const appName = flow => `${ORG}-${TEMPLE.includes(flow) ? "temple" : "loom"}-${flow}`;
 const RAW = `https://raw.githubusercontent.com/${ORG}/${REPO}/main/apps/`;
 const APP_SETUP = `https://github.com/${ORG}/${REPO}/actions/workflows/app-setup.yml`;
 const main = document.getElementById("main");
@@ -75,7 +78,7 @@ if (code) {
   } else {
     history.replaceState(null, "", location.pathname);  // keep the code out of history and screenshots
     main.innerHTML = `
-      <p><b>tunnel49-loom-${esc(flow)}</b> is created. Within an hour:</p>
+      <p><b>${esc(appName(flow))}</b> is created. Within an hour:</p>
       <ol>
         <li>Copy the code: <code id="code">${esc(code)}</code>
           <button class="secondary" id="copy">Copy code</button></li>

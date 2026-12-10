@@ -28,6 +28,13 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 - [ ] Set up a repo again on `loom-e2e` (requires `ci` and `pr-title` instead of `reed`)
 - [x] Remove the transition callers `shuttle.yml`, `darner.yml`, `needle.yml`, `batten.yml` (#50)
 
+## Governance audit (Proposal #110)
+- [ ] Operator: create `tunnel49/temple` (public, Create a new repo from the template) and merge its audit caller and `ci.yml`
+- [ ] Operator: add temple to `tunnel49-loom-app-setup`'s installation; create `tunnel49-loom-audit-dispatch` (install on temple only) and `tunnel49-temple-audit` (install on all repositories) from the bootstrap page + app-setup
+- [ ] Prove it on `loom-e2e`: a PR passes `audit`; a PR with `audit-stub: fail` is blocked
+- [ ] Run Set up a repo on `loom`, `loom-e2e` and `temple`, so `loom-main` requires `audit`
+- [ ] Replace the stub with the Foundation and Vision passes
+
 ## Build
 - [x] Finish `implement.yml` — inputs verified against `claude-code-action@v1` (2026-12-09); e2e passed on `tunnel49/loom-e2e` (issue #1 → PR #2, ci green)
 - [x] Finish `fix.yml` — attempt counting (max 3) and `loom:stuck` escalation; e2e passed on `tunnel49/loom-e2e` (PR #4: broken commit → fix agent's commit pushed by claude[bot] → ci green)

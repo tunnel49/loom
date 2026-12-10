@@ -194,6 +194,74 @@ test_repo_setup_new_repo() {
   expect_no_changes "the plan after creating the repo"
 }
 
+test_repo_setup_requires_audit_from_its_app() {
+  # Proposal #110: `audit` is required once the audit App exists, pinned to that App's id so an
+  # `audit` from anything else doesn't count. Before it exists, the plan says why it isn't.
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh tunnel49/loom-e2e
+  expect_in "$T/summary.md" "tunnel49-temple-audit doesn't exist"
+  edit '.apps["tunnel49-temple-audit"] = {id: 4242, permissions: {checks: "write", pull_requests: "read", metadata: "read"}, events: []}'
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_in "$T/plan.md" "ruleset \`loom-main\`: change required_status_checks"
+  apply repo-setup.sh tunnel49/loom-e2e
+  expect_rc 0 "Apply"
+  jq -e '[.repos["tunnel49/loom-e2e"].rulesets[] | select(.name == "loom-main") | .rules[]
+          | select(.type == "required_status_checks") | .parameters.required_status_checks[]]
+         | any(.context == "audit" and .integration_id == 4242)' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom-main doesn't require audit from the audit App"
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_no_changes "the plan after requiring audit"
+  # loom itself too, as the control repo.
+  setup repo-setup.sh --control tunnel49/loom
+  jq -e '[.repos["tunnel49/loom"].rulesets[] | select(.name == "loom-main") | .rules[]
+          | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | index("audit")' \
+    "$FAKE_GH_STATE" >/dev/null || fail "loom's loom-main doesn't require audit"
+  expect_readonly_wrote_nothing
+}
+
+# audit_dispatch [<repo>#<pr>]: run audit-dispatch.sh as its workflow does. Log in $T/out.
+audit_dispatch() { GH_TOKEN=app DISPATCH_TOKEN=app "$LOOM_ROOT/scripts/audit-dispatch.sh" tunnel49 "$@" > "$T/out" 2>&1; RC=$?; }
+# open PRs on loom-e2e: #1 new, #2 audited by the audit App, #3 has an `audit` from someone
+# else, #4 is already queued in temple, #5 targets another branch, #6 is closed.
+audit_fixture() {
+  edit '.repos["tunnel49/loom-e2e"].topics = ["loom"]
+    | .repos["tunnel49/temple"] = {node_id: "R_t", settings: {}, topics: [], workflow_runs: {"audit.yml": [
+        {display_title: "audit loom-e2e#4 4444444444444444444444444444444444444444", status: "queued"},
+        {display_title: "audit loom-e2e#1 0000000000000000000000000000000000000000", status: "completed"}]}}
+    | .repos["tunnel49/loom-e2e"].pulls = [
+        {number: 1, head_sha: "1111111111111111111111111111111111111111"},
+        {number: 2, head_sha: "2222222222222222222222222222222222222222"},
+        {number: 3, head_sha: "3333333333333333333333333333333333333333"},
+        {number: 4, head_sha: "4444444444444444444444444444444444444444"},
+        {number: 5, head_sha: "5555555555555555555555555555555555555555", base: "feature"},
+        {number: 6, head_sha: "6666666666666666666666666666666666666666", state: "closed"}]
+    | .repos["tunnel49/loom-e2e"].check_runs = {
+        "2222222222222222222222222222222222222222": [{name: "audit", app: "tunnel49-temple-audit"}],
+        "3333333333333333333333333333333333333333": [{name: "audit", app: "github-actions"}]}'
+}
+dispatched() { jq -c '[.repos["tunnel49/temple"].dispatches // [] | .[] | "\(.inputs.repo)#\(.inputs.pr) \(.inputs.sha[0:7])"]' "$FAKE_GH_STATE"; }
+
+test_audit_dispatch_starts_missing_audits() {
+  fresh; audit_fixture
+  audit_dispatch
+  expect_rc 0 "audit-dispatch"
+  local got; got=$(dispatched)
+  # #3's `audit` isn't from the audit App, so it doesn't count.
+  [ "$got" = '["loom-e2e#1 1111111","loom-e2e#3 3333333"]' ] || { echo "$got" > "$T/got"; fail "dispatched the wrong PRs" "$T/got"; }
+  jq -e '.repos["tunnel49/temple"].dispatches | all(.ref == "main" and .workflow == "audit.yml")' "$FAKE_GH_STATE" >/dev/null ||
+    fail "not dispatched on temple's main audit.yml"
+}
+
+test_audit_dispatch_reruns_one_pr() {
+  fresh; audit_fixture
+  audit_dispatch "loom-e2e#2"
+  expect_rc 0 "audit-dispatch"
+  [ "$(dispatched)" = '["loom-e2e#2 2222222"]' ] || fail "didn't re-audit loom-e2e#2"
+  audit_dispatch 'loom-e2e; rm -rf /#2'
+  expect_rc 1 "audit-dispatch with a bad PR"
+}
+
 test_planning_round_trip() {
   fresh
   edit '.repos["tunnel49/loom"].topics = ["loom"]'

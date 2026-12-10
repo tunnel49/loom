@@ -63,7 +63,7 @@ jobs:
         env: *env
         run: scripts/app-setup.sh prepare-show
 
-      - name: "Waiting for you: tick Enable Device Flow at ${{ steps.prep.outputs.settings }} and install at ${{ steps.prep.outputs.install }} (loom only)"
+      - name: "Waiting for you: tick Enable Device Flow at ${{ steps.prep.outputs.settings }} and install at ${{ steps.prep.outputs.install }} (loom and temple only)"
         if: steps.convert.outputs.flow == 'app-setup'
         env: *env
         run: scripts/app-setup.sh prepare

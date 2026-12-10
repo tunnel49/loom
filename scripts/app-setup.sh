@@ -122,7 +122,12 @@ convert)
   echo "    App $SLUG (id $APP_ID, client id $CLIENT_ID)"
   SETTINGS="https://github.com/organizations/$ORG/settings/apps/$SLUG"
   # The flow comes from the App the code created, so a run can't be set up for the wrong one.
-  FLOW="${SLUG#"$ORG-loom-"}"
+  # Loom's Apps (tunnel49-loom-<flow>) keep their key in loom; Temple's (tunnel49-temple-<flow>,
+  # Proposal #110) in tunnel49/temple, where their runs are.
+  case "$SLUG" in
+    "$ORG-temple-"*) FLOW="${SLUG#"$ORG-temple-"}"; TARGET="$ORG/temple" ;;
+    *)               FLOW="${SLUG#"$ORG-loom-"}";   TARGET="$REPO" ;;
+  esac
   if [ "$FLOW" = "$SLUG" ] || [[ ! "$FLOW" =~ ^[a-z][a-z-]*$ ]] || [ ! -f "$APPS/$FLOW.json" ] ||
      [ "$(jq -r .name "$APPS/$FLOW.json")" != "$SLUG" ]; then
     echo "::error::$SLUG doesn't match any manifest in apps/ (GitHub may have renamed it because the name was taken). Nothing was stored. Delete it at $SETTINGS/advanced and create it again from the bootstrap page."
@@ -137,9 +142,9 @@ convert)
   fi
   {
     printf 'SLUG=%q\nCLIENT_ID=%q\nAPP_ID=%q\nFLOW=%q\nSIGNIN_CLIENT=%q\n' "$SLUG" "$CLIENT_ID" "$APP_ID" "$FLOW" "$SIGNIN_CLIENT"
-    printf 'SETTINGS=%q\nINSTALL=%q\n' "$SETTINGS" "https://github.com/apps/$SLUG/installations/new"
+    printf 'SETTINGS=%q\nINSTALL=%q\nTARGET=%q\n' "$SETTINGS" "https://github.com/apps/$SLUG/installations/new" "$TARGET"
   } > "$STATE/app.env"
-  echo "    flow: $FLOW (apps/$FLOW.json)"
+  echo "    flow: $FLOW (apps/$FLOW.json), key stored in $TARGET"
   [ -z "${GITHUB_OUTPUT:-}" ] || echo "flow=$FLOW" >> "$GITHUB_OUTPUT"
   ;;
 
@@ -147,7 +152,7 @@ convert)
 prepare-show)  # app-setup itself: its sign-in needs Device Flow on, and its token needs it installed
   ask "set up $SLUG" \
       "Open $SETTINGS , tick **Enable Device Flow** and Save." \
-      "Install it on **$REPO only**: $INSTALL"
+      "Install it on **$REPO and $ORG/temple only**: $INSTALL"
   ;;
 prepare)
   deadline=$((SECONDS + HOLD)); flow_on=""; inst=""
@@ -223,9 +228,22 @@ store)
     say "Done. app-setup is keyless; its key is discarded. Create the other Apps from the bootstrap page."
     exit 0
   fi
-  if [ "$FLOW" = readonly ] || [ "$FLOW" = intake ]; then
+  # The App's key goes into an environment of TARGET: loom, or tunnel49/temple for Temple's Apps.
+  # app-setup's token reaches only the repos app-setup is installed on, so wait for temple there.
+  if [ "$TARGET" != "$REPO" ] && ! gh api "repos/$TARGET" >/dev/null 2>&1; then
+    ask "let app-setup reach $TARGET" \
+        "Open https://github.com/organizations/$ORG/settings/installations , Configure **$ORG-loom-app-setup**, add **$TARGET** under Repository access and Save."
+    deadline=$((SECONDS + HOLD))
+    until gh api "repos/$TARGET" >/dev/null 2>&1; do
+      [ "$SECONDS" -lt "$deadline" ] || lost "app-setup still can't reach $TARGET after 15 minutes."
+      sleep 10
+    done
+  fi
+  REPO="$TARGET"
+  if [ "$FLOW" = readonly ] || [ "$FLOW" = intake ] || [ "$FLOW" = audit-dispatch ] || [ "$FLOW" = audit ]; then
     # readonly is read-only and runs before approval (ADR 0012); intake only adds issues to the
-    # project, on every new issue (ADR 0013). Both: main only, no reviewer.
+    # project, on every new issue (ADR 0013); audit-dispatch only starts audits, and audit only
+    # posts the audit check, on every PR (Proposal #110). All: main only, no reviewer.
     say "Environment $FLOW: no reviewer, main only"
     jq -nc '{reviewers: [], deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
       gh api -X PUT "repos/$REPO/environments/$FLOW" --input - >/dev/null

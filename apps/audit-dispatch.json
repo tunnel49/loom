@@ -1,0 +1,8 @@
+{
+  "name": "tunnel49-loom-audit-dispatch",
+  "url": "https://github.com/tunnel49/loom",
+  "description": "Loom audit-dispatch: starts Temple's audit run for each PR to main that has no audit yet. Installed on tunnel49/temple only; Actions write there is all it can do (Proposal #110)",
+  "public": false,
+  "default_permissions": { "actions": "write", "metadata": "read" },
+  "default_events": []
+}

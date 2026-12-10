@@ -86,6 +86,8 @@ the workflow from Loom. The next two diagrams show which event starts which agen
 | pr-title | check, reusable by product repos | no | every PR: title, description headings and footers, and linked issue (ADR 0011) |
 | app-setup | `workflow_dispatch` workflow running `scripts/app-setup.sh` | no | the operator, after creating an App on the bootstrap page (ADR 0009) |
 | intake | workflow in loom running `scripts/intake.sh` | no | an issue opened or reopened in loom, and every 15 minutes for every Loom repo: adds open issues to the Loom Project (ADR 0013) |
+| audit-dispatch | workflow in loom running `scripts/audit-dispatch.sh` | no | every 5 minutes: starts Temple's audit for each open PR to main in a Loom repo that has no `audit` check yet (Proposal #110) |
+| audit | reusable workflow, run in `tunnel49/temple` | no | started by audit-dispatch: posts the `audit` check on the PR's head commit as `tunnel49-temple-audit`; required by the `loom-main` ruleset. v0 is a stub with no rules (Proposal #110) |
 | app-drift | scheduled check running `scripts/app-drift.sh` | no | weekly: opens an issue when an App differs from `apps/<flow>.json` (ADR 0009) |
 
 repo-setup and planning are privileged flows: each run shows a Plan of what it will change
