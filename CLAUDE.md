@@ -79,5 +79,7 @@ component gets its own product name.
 - Workflows: `.github/workflows/<role>.yml`, reusable ones use `on: workflow_call`. Display
   `name:` is `Group · What it does` (groups: Agent, Setup, Check, Site), with ` (reusable)` on
   workflows that only other repos call; product repos' callers use the same name without it.
+- Setup scripts (`scripts/`): `tests/run.sh` tests them against a fake GitHub, no token
+  needed (docs/usage.md). Add a test for each bug you fix there; it should fail without the fix.
 - Decision records: `docs/decisions/NNNN-short-title.md` (Context / Decision / Consequences).
 - Keep this file short and current; it is the first thing every agent reads.

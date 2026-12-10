@@ -208,3 +208,19 @@ still count. To restart fix anyway, delete those "fix attempt" comments, swap
 - Claude's full transcript is not printed, because Actions logs are public.
 - An auth error (401) means the OAuth token expired: regenerate it with `claude setup-token` and
   update the org secret (ADR 0003).
+
+## Testing changes to the setup scripts
+
+`tests/run.sh` runs `repo-setup` and `planning` against a fake GitHub (`tests/fake-gh/gh`,
+serving `tests/fixtures/org.json`): no token, no network, under a minute. Each test plays a
+whole run: the Plan with the readonly token, which can't see a repo's merge settings or a
+ruleset's bypass list, then Apply with the flow App's token, held to the plan's `PLAN_SHA` as
+ops.yml does. Most also plan a second time and expect no changes.
+
+- `tests/run.sh` runs every test; `tests/run.sh <name>` runs one (the run lists the names).
+- `LOOM_ROOT=<other checkout> tests/run.sh` runs the same tests against older scripts, to check
+  that a new test fails without its fix.
+- The fake answers only the calls the scripts make. A new call fails with "fake gh has no …":
+  add it to `tests/fake-gh/gh`, the way GitHub answers it, and note where that was seen.
+- What the fake can't show: GitHub's own permission checks and validation beyond what it
+  copies (see the top of `tests/fake-gh/gh`). A real run still has the last word.

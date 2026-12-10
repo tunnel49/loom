@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# Tests for the setup scripts (repo-setup, planning) and their Plan → Apply check (ADR 0012),
+# against a fake GitHub: tests/fake-gh/gh, serving tests/fixtures/org.json. No token, no network.
+# Issue #79.
+#
+#   tests/run.sh                 every test
+#   tests/run.sh <name>…         only these (names as listed by the run)
+#   LOOM_ROOT=<dir> tests/run.sh run the tests against another checkout's scripts/ and config/,
+#                                such as one from before a fix, to see the test fail there
+#
+# Each test plays the two tokens of a real run: the Plan with the readonly App ("readonly": reads
+# only, and GitHub leaves out what only an admin may see) and Apply with the flow's App ("app"),
+# with EXPECT_PLAN_SHA from the plan, as ops.yml does. Requires: bash, jq, python3.
+set -uo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+LOOM_ROOT=$(cd "${LOOM_ROOT:-$HERE/..}" && pwd)
+export PATH="$HERE/fake-gh:$PATH"
+WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+
+T=""          # the current test's directory
+FAILED=()     # tests that failed
+PLAN_SHA=""   # from the last plan
+
+# fresh: a new fake GitHub for this test, from the fixture.
+fresh() {
+  T=$(mktemp -d "$WORK/t.XXXX")
+  export FAKE_GH_STATE="$T/state.json" FAKE_GH_LOG="$T/calls.jsonl"
+  jq 'del(._comment)' "$HERE/fixtures/org.json" > "$FAKE_GH_STATE"
+  : > "$FAKE_GH_LOG"
+}
+# edit <jq filter>: change the fake GitHub's state, as if someone changed a setting by hand.
+edit() { jq "$1" "$FAKE_GH_STATE" > "$T/state.tmp" && mv "$T/state.tmp" "$FAKE_GH_STATE"; }
+
+# plan <script> <args…>: the Plan job. Sets PLAN_SHA; the plan is in $T/plan.md, the log in $T/out.
+plan() {
+  local script="$1"; shift
+  : > "$T/plan.md"
+  GH_TOKEN=readonly PLAN_FILE="$T/plan.md" "$LOOM_ROOT/scripts/$script" --plan "$@" > "$T/out" 2>&1
+  RC=$?
+  PLAN_SHA=$(sed -n 's/^PLAN_SHA=//p' "$T/out" | tail -n1)
+}
+# apply <script> <args…>: the Apply job, held to the last plan's PLAN_SHA. Log in $T/out.
+apply() {
+  local script="$1"; shift
+  GH_TOKEN=app EXPECT_PLAN_SHA="$PLAN_SHA" "$LOOM_ROOT/scripts/$script" "$@" > "$T/out" 2>&1
+  RC=$?
+}
+# setup <script> <args…>: plan and apply, as a run with nothing in between; must succeed.
+setup() { plan "$@" && apply "$@" && expect_rc 0 "apply: $*"; }
+
+# ------------------------------------------------------------------------------ asserts
+fail() {
+  echo "    ✗ $1"
+  [ -z "${2:-}" ] || sed 's/^/      | /' "$2" | tail -n 25
+  OK=1
+}
+expect_rc() { [ "$RC" = "$1" ] || fail "${2:-the script} exited $RC, expected $1" "$T/out"; }
+expect_in() { grep -qF -- "$2" "$1" || fail "${3:-$(basename "$1")} doesn't say: $2" "$1"; }
+expect_not_in() { ! grep -qF -- "$2" "$1" || fail "${3:-$(basename "$1")} says: $2" "$1"; }
+expect_no_changes() {
+  [ "$RC" = 0 ] || { fail "plan exited $RC" "$T/out"; return; }
+  expect_in "$T/plan.md" "No changes: everything already matches." "${1:-the plan}"
+  [ -n "$PLAN_SHA" ] || fail "${1:-the plan} has no PLAN_SHA" "$T/out"
+}
+# writes: the write calls made so far, one JSON object per line; `writes_by readonly` only that token's.
+writes() { jq -c 'select(.method != "GET" and (.path != "graphql" or (.body.query | ltrimstr(" ") | startswith("mutation"))))' "$FAKE_GH_LOG"; }
+expect_readonly_wrote_nothing() {
+  local w; w=$(writes | jq -c 'select(.token == "readonly")')
+  [ -z "$w" ] || { echo "$w" > "$T/w"; fail "the readonly token was used to write" "$T/w"; }
+}
+
+# ------------------------------------------------------------------------------- tests
+# Each test is a function named test_<name>. Plans must never write.
+
+test_repo_setup_control_round_trip() {
+  # A plan, an Apply held to it, and then nothing left to do: the second plan is empty. Catches
+  # settings that never settle, like the backup ruleset's update_allows_fetch_and_merge (#74).
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh --control tunnel49/loom
+  expect_in "$T/out" "ruleset \`backup\`: create"
+  plan repo-setup.sh --control tunnel49/loom
+  expect_no_changes "the second plan"
+  expect_readonly_wrote_nothing
+}
+
+test_repo_setup_product_round_trip() {
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh tunnel49/loom-e2e
+  expect_in "$T/out" "label \`weft:queued\` → \`loom:queued\`"
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_no_changes "the second plan"
+  jq -e '.repos["tunnel49/loom-e2e"].rulesets[] | select(.name == "loom-main")
+         | .rules[] | select(.type == "required_status_checks")
+         | [.parameters.required_status_checks[].context] == ["ci", "pr-title / pr-title"]' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom-main doesn't require ci and pr-title / pr-title"
+  expect_readonly_wrote_nothing
+}
+
+test_repo_setup_hidden_settings_match_apply() {
+  # The readonly token doesn't see the merge settings, Apply's token does. Apply must hold the run
+  # to the plan without refusing it for what only Apply can see (#69, #73, #74).
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh --control tunnel49/loom
+  edit '.repos["tunnel49/loom"].settings.allow_rebase_merge = false'
+  plan repo-setup.sh --control tunnel49/loom
+  [[ "$PLAN_SHA" == *+*repo.allow_rebase_merge* ]] || fail "PLAN_SHA doesn't name the values the plan couldn't read: $PLAN_SHA" "$T/out"
+  apply repo-setup.sh --control tunnel49/loom
+  expect_rc 0 "Apply"
+  expect_not_in "$T/out" "Changed since the plan"
+  jq -e '.repos["tunnel49/loom"].settings.allow_rebase_merge == true' "$FAKE_GH_STATE" >/dev/null ||
+    fail "Apply didn't set allow_rebase_merge back"
+}
+
+test_repo_setup_commit_message_sent_with_title() {
+  # Only the squash commit message differs: GitHub refuses it without its title (422, #77).
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh --control tunnel49/loom
+  edit '.repos["tunnel49/loom"].settings.squash_merge_commit_message = "BLANK"'
+  plan repo-setup.sh --control tunnel49/loom
+  apply repo-setup.sh --control tunnel49/loom
+  expect_rc 0 "Apply"
+  expect_not_in "$T/out" "invalid_squash_commit_setting_combo"
+  writes | jq -e -s 'any(.[]; .method == "PATCH" and .path == "repos/tunnel49/loom"
+      and .body.squash_merge_commit_message == "PR_BODY" and .body.squash_merge_commit_title == "PR_TITLE")' >/dev/null ||
+    fail "Apply didn't send the squash commit message with its title"
+}
+
+test_repo_setup_refuses_a_stale_plan() {
+  # Something the plan could see changed between Plan and Apply: nothing is applied.
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh --control tunnel49/loom
+  plan repo-setup.sh --control tunnel49/loom
+  edit '.repos["tunnel49/loom"].settings.has_wiki = true'
+  : > "$FAKE_GH_LOG"
+  apply repo-setup.sh --control tunnel49/loom
+  expect_rc 1 "Apply"
+  expect_in "$T/out" "Changed since the plan"
+  [ -z "$(writes)" ] || fail "Apply wrote after refusing the plan"
+}
+
+test_repo_setup_new_repo() {
+  fresh
+  setup planning.sh tunnel49
+  plan repo-setup.sh --new tunnel49/loom-new
+  # The plan is complete before the repo exists: both rulesets created, the template's workflows
+  # found, no 404 blamed on the readonly App (#86). So Apply can hold the run to it.
+  [ -n "$PLAN_SHA" ] || fail "the plan for a new repo is incomplete" "$T/plan.md"
+  expect_in "$T/plan.md" "ruleset \`loom-main\`: create"
+  expect_in "$T/plan.md" "ruleset \`backup\`: create"
+  expect_not_in "$T/plan.md" "pr-title.yml"
+  apply repo-setup.sh --new tunnel49/loom-new
+  expect_rc 0 "Apply"
+  plan repo-setup.sh tunnel49/loom-new
+  expect_no_changes "the plan after creating the repo"
+}
+
+test_planning_round_trip() {
+  fresh
+  edit '.repos["tunnel49/loom"].topics = ["loom"]'
+  plan planning.sh tunnel49
+  expect_in "$T/plan.md" "project \`Loom\`: create"
+  expect_in "$T/plan.md" "issue type \`Theme\`: create"
+  expect_in "$T/plan.md" "project items: add 1 open issue(s): loom#1"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  plan planning.sh tunnel49
+  expect_no_changes "the second plan"
+  # The project's workflows can't be switched by the API, and the readonly token can't see them.
+  expect_in "$T/plan.md" "built-in workflows not compared"
+  jq -e '.orgs.tunnel49.projects[0] | (.views | map(.name)) == ["By type", "Board"] and .items == ["I_loom_1"]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "the project doesn't have the configured views and the open issue"
+  expect_readonly_wrote_nothing
+}
+
+# -------------------------------------------------------------------------------- run
+mapfile -t ALL < <(declare -F | sed -n 's/^declare -f test_//p')
+WANT=("$@"); [ "${#WANT[@]}" -gt 0 ] || WANT=("${ALL[@]}")
+echo "Testing the setup scripts in $LOOM_ROOT"
+for t in "${WANT[@]}"; do
+  declare -F "test_$t" >/dev/null || { echo "no test $t (have: ${ALL[*]})"; exit 2; }
+  OK=0
+  "test_$t"
+  if [ "$OK" = 0 ]; then echo "ok   $t"; else echo "FAIL $t"; FAILED+=("$t"); fi
+done
+if [ "${#FAILED[@]}" -gt 0 ]; then
+  echo "${#FAILED[@]} of ${#WANT[@]} failed: ${FAILED[*]}"
+  exit 1
+fi
+echo "All ${#WANT[@]} passed."
