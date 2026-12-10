@@ -3,7 +3,8 @@
 # scripts/repo-setup.sh through the same Plan / Apply job (ops.yml) and App.
 #
 # Actions → "Setup · Repo settings" → Run workflow, then Approve the run (the `repo-setup`
-# environment requires it). loom itself gets --control (PR required, no approval, its own ci);
+# environment requires it). Repo names: one, several separated by commas, or `all` for loom and
+# every repo with the `loom` topic; one plan and one approval cover them all. loom itself gets --control (PR required, no approval, its own ci);
 # any other repo, `loom-template` included, the product profile (ruleset with ci).
 # Template repository: also turn on the repo's "Template repository" setting (unticked: left as is).
 #
@@ -17,12 +18,12 @@ on:
   workflow_dispatch:
     inputs:
       repo:
-        description: Repo name, e.g. loom or loom-e2e
+        description: "Repo names, comma-separated (e.g. loom, loom-e2e), or all for every Loom repo"
         type: string
         required: true
         default: loom
       is_template:
-        description: "Template repository: other repos can be created from this one"
+        description: "Template repository: other repos can be created from this one (one repo only)"
         type: boolean
         default: false
 
@@ -45,23 +46,41 @@ jobs:
 
       - id: p
         env:
-          NAME: ${{ inputs.repo }}
+          NAMES: ${{ inputs.repo }}
           IS_TEMPLATE: ${{ inputs.is_template }}
           ORG: ${{ github.repository_owner }}
           SELF: ${{ github.event.repository.name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          NAME="${NAME//[[:space:]]/}"   # phone keyboards add stray spaces
-          NAME="${NAME#*/}"   # accept tunnel49/<name> too
-          [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Type a repo name in the Repo name box, e.g. loom or loom-e2e"; exit 1; }
-          flags='[]'; [ "$IS_TEMPLATE" != true ] || flags='["--is-template"]'
-          if [ "${NAME,,}" = "${SELF,,}" ]; then
-            # The control repo: PR required, no approval, its own ci.
-            args=$(jq -nc --arg r "$ORG/$SELF" --argjson f "$flags" '["--control"] + $f + [$r]'); repos="$SELF"
-          else
-            args=$(jq -nc --arg r "$ORG/$NAME" --argjson f "$flags" '$f + [$r]'); repos="$NAME"
+          set -f   # no globbing of the names
+          NAMES="${NAMES//,/ }"   # commas or spaces between names; phone keyboards add stray spaces
+          if [ "$(tr '[:upper:]' '[:lower:]' <<<"${NAMES// /}")" = all ]; then
+            # loom and every repo with the loom topic (repo-setup adds it; repos are public, so
+            # this run's own token can search them).
+            NAMES="$SELF $(gh api "search/repositories?q=org:$ORG+topic:loom&per_page=100" --jq '.items[].name' | sort | tr '\n' ' ')"
           fi
+          names=()
+          for n in $NAMES; do
+            n="${n#*/}"   # accept tunnel49/<name> too
+            [[ "$n" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Not a repo name: '$n'. Type names separated by commas, e.g. loom, loom-e2e, or all"; exit 1; }
+            [ "${n,,}" != "${SELF,,}" ] || n="$SELF"
+            [[ " ${names[*]} " == *" $n "* ]] || names+=("$n")
+          done
+          [ "${#names[@]}" -gt 0 ] || { echo "::error::Type a repo name in the Repo names box, e.g. loom or loom-e2e, or all"; exit 1; }
+          if [ "$IS_TEMPLATE" = true ] && [ "${#names[@]}" -gt 1 ]; then
+            echo "::error::Template repository applies to one repo: run it with that repo's name only"; exit 1
+          fi
+          args='[]'; [ "$IS_TEMPLATE" != true ] || args='["--is-template"]'
+          for n in "${names[@]}"; do
+            if [ "$n" = "$SELF" ]; then
+              # The control repo: PR required, no approval, its own ci.
+              args=$(jq -c --arg r "$ORG/$n" '. + ["--control", $r]' <<<"$args")
+            else
+              args=$(jq -c --arg r "$ORG/$n" '. + [$r]' <<<"$args")
+            fi
+          done
           echo "args=$args" >> "$GITHUB_OUTPUT"
-          echo "repositories=$repos" >> "$GITHUB_OUTPUT"
+          echo "repositories=$(IFS=,; echo "${names[*]}")" >> "$GITHUB_OUTPUT"
 
   repo-setup:
     needs: inputs

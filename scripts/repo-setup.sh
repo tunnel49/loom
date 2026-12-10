@@ -8,6 +8,9 @@
 #                                                     the org (default loom-template), or empty with
 #                                                     a README (none), then set it up
 #   scripts/repo-setup.sh --control tunnel49/loom     the control repo: no approval; ci required once it has ci.yml
+#   scripts/repo-setup.sh [--control] tunnel49/<a> [--control] tunnel49/<b> …
+#                                                     several repos in one plan (one approval); --control
+#                                                     marks the repo after it as the control repo
 #   scripts/repo-setup.sh --org tunnel49              org-level Actions and member settings
 #   --is-template (before the repo, any mode but --org): also mark the repo as a template
 #                                                     repository; without it, that setting is left as is
@@ -23,7 +26,7 @@ set -euo pipefail
 
 # api() is in lib/plan.sh: it shows GitHub's error body and keeps it for the plan.
 
-usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # --plan first: list what would change, change nothing (scripts/lib/plan.sh, ADR 0012).
 . "$(dirname "$0")/lib/plan.sh"
@@ -45,7 +48,18 @@ while :; do
     *) break ;;
   esac
 done
-TARGET="${1:-}"; [ -n "$TARGET" ] || usage
+# The repos, each with its mode: --control applies to the repo after it only.
+TARGETS=(); MODES=(); m="$MODE"
+while [ $# -gt 0 ]; do
+  if [ "$1" = --control ]; then
+    case "$MODE" in product|control) m=control; shift; continue ;; *) usage ;; esac
+  fi
+  TARGETS+=("$1"); MODES+=("$m"); shift
+  case "$MODE" in product|control) m=product ;; esac
+done
+[ "${#TARGETS[@]}" -gt 0 ] || usage
+case "$MODE" in org|new) [ "${#TARGETS[@]}" = 1 ] || usage ;; esac
+TARGET="${TARGETS[0]}"
 
 # GitHub Actions app (the source ci's check runs must come from). The id is the
 # same for every repo on github.com; confirmed from check runs on tunnel49/loom-e2e (2026-12-09).
@@ -518,5 +532,15 @@ rulesets() {
 JSON
 }
 
-plan_run setup_repo
-[ "$PLAN_MODE" = plan ] || section "Done: $REPO is set up."
+# setup_repos: each repo in turn. With several, every change, note and blind value names its repo
+# (lib/plan.sh's PLAN_SCOPE), so one plan and one approval cover them all.
+setup_repos() {
+  local i
+  for i in "${!TARGETS[@]}"; do
+    REPO="${TARGETS[$i]}"; MODE="${MODES[$i]}"
+    if [ "${#TARGETS[@]}" -gt 1 ]; then PLAN_SCOPE="$REPO"; section "Repo $REPO"; fi
+    setup_repo
+  done
+}
+plan_run setup_repos
+[ "$PLAN_MODE" = plan ] || section "Done: ${TARGETS[*]} set up."

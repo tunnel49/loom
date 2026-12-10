@@ -57,8 +57,9 @@ Setting up a flow by hand, here for repo-setup (once; works in a phone browser).
      **Add secret**. Then delete the downloaded file.
    - **Environment variables** → **Add Variable**: name `APP_CLIENT_ID`, value = the Client ID →
      **Add variable**.
-5. **Run**: Actions → "Setup · Repo settings" → **Run workflow** (Repo name is `loom` by default;
-   change it for another repo), or "Setup · Create a repo" for a new one (type its name, e.g.
+5. **Run**: Actions → "Setup · Repo settings" → **Run workflow** (Repo names is `loom` by default;
+   type another name, several separated by commas, e.g. `loom, loom-e2e`, or `all` for loom and
+   every repo with the `loom` topic: one plan, one approval, each line naming its repo), or "Setup · Create a repo" for a new one (type its name, e.g.
    `loom-e2e`) → **Run workflow**. The run is named after the repo, e.g. "repo-setup: loom-e2e".
    Open the run. The **Plan** job lists exactly what the run will change (or "No changes", and
    then there is nothing to approve). Read it on the run page, then **Review deployments** →
