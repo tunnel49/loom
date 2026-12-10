@@ -29,6 +29,7 @@ component gets its own product name.
 | **merge** | Lands an implement PR once the operator approved its head commit and ci passed; clears `loom:*` labels after a merge (ADR 0005) |
 | **ci** | The CI gate in each repo (build + tests): workflow and job `ci`, the ruleset's required check. Must pass before merge. loom's own ci runs actionlint, shellcheck and `tests/run.sh` |
 | **repo-setup** | `scripts/repo-setup.sh`, run by the `repo-setup` workflow — applies repo settings, labels, rulesets and the `loom` topic (how Loom finds its repos) to a repo; creates repos from `loom-template` |
+| **repo-create** | `.github/workflows/repo-create.yml` — creates a repo (from a template, or empty) and sets it up; runs `scripts/repo-setup.sh --new` with repo-setup's App and environment |
 | **planning** | `scripts/planning.sh`, run by the `planning` workflow — applies org issue types and the Loom Project from `config/planning.json` (ADR 0008) |
 | **app-setup** | `scripts/app-setup.sh`, run by the `app-setup` workflow — finishes creating a flow App from `apps/<flow>.json` and stores its key (ADR 0009) |
 | **ops** | `.github/workflows/ops.yml`, the shared Plan / Apply gate every privileged flow calls (ADR 0006, 0012) |
