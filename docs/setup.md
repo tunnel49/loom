@@ -10,7 +10,7 @@ Loom is cloud-only: nothing here needs a local checkout. Repo settings are appli
 | Task | What it does |
 |---|---|
 | Set up a repo + repo name (default `loom`) | Sets up that repo: `loom` gets the control profile (PR required, no approval, its own `ci` once it has `ci.yml`); any other repo, `loom-template` included, the product profile |
-| Create a new repo from the template + repo name | Creates a public product repo from `tunnel49/loom-template`, then sets it up. If the template doesn't exist (or isn't marked as one), the repo starts empty with a README; `ci` is required once it has `ci.yml`. `loom-template` itself is created this way too |
+| Create a new repo + repo name + template | Creates a public product repo from the template (default `loom-template`), then sets it up. Template `none`: the repo starts empty with a README, and `ci` is required once it has `ci.yml`; `loom-template` itself is created this way. A template that doesn't exist, or isn't marked as one, stops the plan |
 
 Only an operator (Admin or Maintain on `loom`, ADR 0007) can run it. Org settings change rarely and are clicked
 by hand ([Org settings, by hand](#org-settings-by-hand)). Everything on this page works from a
@@ -57,7 +57,7 @@ Setting up a flow by hand, here for repo-setup (once; works in a phone browser).
    - **Environment variables** → **Add Variable**: name `APP_CLIENT_ID`, value = the Client ID →
      **Add variable**.
 5. **Run**: Actions → "Setup · Repo settings" → **Run workflow**. Pick a **Task**: "Set up a repo" (Repo name is
-   `loom` by default; change it for another repo) or "Create a new repo from the template" (type the
+   `loom` by default; change it for another repo) or "Create a new repo" (type the
    repo name, e.g. `loom-e2e`) → **Run workflow**. The run is named after the task, e.g.
    "repo-setup: Set up a repo (loom-e2e)".
    Open the run. The **Plan** job lists exactly what the run will change (or "No changes", and
@@ -152,7 +152,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | New issues of `loom`-topic repos added to the Loom Project | org | `intake`: on open in loom, and every 15 minutes for every Loom repo (ADR 0013) | any |
 | Repos linked to the Loom Project | repo | `repo-setup` | any |
 | Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` compares them and lists steps by hand | any |
-| Public repo, from the `loom-template` template | repo | repo-setup "Create a new repo from the template" | any |
+| Public repo, from the `loom-template` template | repo | repo-setup "Create a new repo" | any |
 | Caller workflows, `ci`, `CLAUDE.md` stub | template | `tunnel49/loom-template` | any |
 | PRs: collaborators only (ADR 0002) | repo | `repo-setup` | any |
 | Issues: collaborators only (ADR 0002) | — | not available, see below | — |
@@ -168,7 +168,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 
 Nothing here has an org-level default that new repos inherit, apart from the org settings
 themselves: repo settings, labels and rulesets must be applied per repo, which is why repo-setup runs
-for every new repo (repo-setup "Create a new repo from the template" does both).
+for every new repo (repo-setup "Create a new repo" does both).
 
 ### Org settings, by hand
 
@@ -260,7 +260,7 @@ To check it: Repo → Settings → Rules → Rulesets → `loom-main`.
 
 ## Creating a product repo
 
-1. Actions → "Setup · Repo settings" → Run workflow: task "Create a new repo from the template", Repo name = the new name. This creates the public
+1. Actions → "Setup · Repo settings" → Run workflow: task "Create a new repo", Repo name = the new name. This creates the public
    repo from `loom-template` and applies settings, labels and the ruleset.
 2. Edit `CLAUDE.md` (what the product is, stack, layout) and the README through a PR, e.g. from
    a Claude Code session on the new repo.

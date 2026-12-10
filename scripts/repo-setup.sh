@@ -3,7 +3,10 @@
 # changes only what differs.
 #
 #   scripts/repo-setup.sh tunnel49/<repo>             product repo: settings, labels, ruleset with ci
-#   scripts/repo-setup.sh --new tunnel49/<repo>       create a product repo from tunnel49/loom-template (empty without it), then set it up
+#   scripts/repo-setup.sh --new [--template <name>|none] tunnel49/<repo>
+#                                                     create a product repo from a template repo in
+#                                                     the org (default loom-template), or empty with
+#                                                     a README (none), then set it up
 #   scripts/repo-setup.sh --control tunnel49/loom     the control repo: no approval; ci required once it has ci.yml
 #   scripts/repo-setup.sh --org tunnel49              org-level Actions and member settings
 #   scripts/repo-setup.sh --plan <any of the above>   list what would change; change nothing
@@ -18,7 +21,7 @@ set -euo pipefail
 
 # api() is in lib/plan.sh: it shows GitHub's error body and keeps it for the plan.
 
-usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # --plan first: list what would change, change nothing (scripts/lib/plan.sh, ADR 0012).
 . "$(dirname "$0")/lib/plan.sh"
@@ -31,13 +34,16 @@ case "${1:-}" in
   --new)     MODE=new;     shift ;;
   -h|--help|"") usage ;;
 esac
+TEMPLATE_NAME=loom-template
+if [ "$MODE" = new ] && [ "${1:-}" = --template ]; then TEMPLATE_NAME="${2:?template}"; shift 2; fi
 TARGET="${1:-}"; [ -n "$TARGET" ] || usage
 
 # GitHub Actions app (the source ci's check runs must come from). The id is the
 # same for every repo on github.com; confirmed from check runs on tunnel49/loom-e2e (2026-12-09).
 ACTIONS_APP_ID=15368
-TEMPLATE="${TARGET%%/*}/loom-template"
-FROM_TEMPLATE=""
+# The template to create a new repo from, or none (empty, with a README).
+TEMPLATE=""
+[ "$TEMPLATE_NAME" = none ] || TEMPLATE="${TARGET%%/*}/$TEMPLATE_NAME"
 
 # ---------------------------------------------------------------------------- org
 if [ "$MODE" = org ]; then
@@ -181,18 +187,22 @@ setup_repo() {
     if gh api "repos/$REPO" >/dev/null 2>&1; then
       echo "::error::$REPO already exists; use Set up a repo" >&2; exit 1
     fi
-    # From loom-template when it exists and is marked as a template; otherwise an empty public repo
-    # with a README (#113: loom-template didn't exist, and GitHub's generate call answered a bare
-    # 404 after the run was approved). Decided in the plan, the same way in Apply: the template is
-    # public, so the readonly token reads it as Apply's does.
-    if [ "$(gh api "repos/$TEMPLATE" --jq .is_template 2>/dev/null)" = true ]; then
-      FROM_TEMPLATE=1
-      section "Create $REPO"
+    section "Create $REPO"
+    if [ -n "$TEMPLATE" ]; then
+      # The template must exist and be marked as one; GitHub's generate call answers a bare 404
+      # otherwise, after the run was approved (#113: loom-template didn't exist). Checked in the
+      # plan too: the template is public, so the readonly token reads it as Apply's does.
+      local is_tpl
+      if ! is_tpl=$(gh api "repos/$TEMPLATE" --jq .is_template 2>/dev/null); then
+        echo "::error title=No template::$TEMPLATE doesn't exist (or this run's App can't see it), so $REPO can't be created from it. Pick another template, or none for an empty repo." >&2
+        exit 1
+      fi
+      if [ "$is_tpl" != true ]; then
+        echo "::error title=Not a template::$TEMPLATE isn't marked as a template repository, so $REPO can't be created from it. Turn on its Settings → General → Template repository (Set up a repo does that for loom-template), or pick none for an empty repo." >&2
+        exit 1
+      fi
       change "create \`$REPO\` from \`$TEMPLATE\` (public), then set it up as below" create_repo
     else
-      FROM_TEMPLATE=""
-      section "Create $REPO"
-      plan_note "$TEMPLATE doesn't exist or isn't marked as a template, so $REPO starts empty (a README only): add its ci.yml and callers, then run Set up a repo again."
       change "create \`$REPO\` (public, empty with a README), then set it up as below" create_empty_repo
     fi
     mode=product
@@ -338,9 +348,9 @@ rulesets() {
   # GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
   # integration must be part of the ruleset source or owner organization", 2026-12-09); merge
   # meets the rules itself (operator approval + green ci), see docs/setup.md.
-  # Which repo's workflow files to look at: a repo that doesn't exist yet gets them from loom-template.
+  # Which repo's workflow files to look at: a repo that doesn't exist yet gets them from its template.
   local files_repo="$REPO"
-  if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ] && [ -n "$FROM_TEMPLATE" ]; then files_repo="$TEMPLATE"; fi
+  if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ] && [ -n "$TEMPLATE" ]; then files_repo="$TEMPLATE"; fi
   if [ "$mode" = product ]; then
     approvals=1
     # The required check is the CI job's name: `ci`, or `reed` in a repo that still has its
