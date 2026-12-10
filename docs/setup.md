@@ -102,10 +102,7 @@ The manifests in `apps/` define every flow App. To create one (phone browser):
 3. Per flow App: on the page tap **Create tunnel49-loom-<flow>**, then app-setup with the code
    (nothing to choose: the run reads the flow from the App's name). The **Waiting for you** step
    then names the install link and the sign-in code (enter it at github.com/login/device); the
-   run finishes once you've signed in and it sees the installation. Install it on **All
-   repositories**: repo-setup can't create a repo from `loom-template` or set up a new one
-   otherwise (#113). To check an existing App: org Settings → GitHub Apps (under Third-party
-   Access) → Configure → Repository access.
+   run finishes once you've signed in and it sees the installation.
 4. Run the flow.
 
 If an app-setup run fails before it stores the key (for example nobody signed in within the 15

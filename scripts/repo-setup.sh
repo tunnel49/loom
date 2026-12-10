@@ -180,6 +180,18 @@ setup_repo() {
     if gh api "repos/$REPO" >/dev/null 2>&1; then
       echo "::error::$REPO already exists; use Set up a repo" >&2; exit 1
     fi
+    # The template must exist and be marked as one; GitHub's generate call answers a bare 404
+    # otherwise (#113: tunnel49/loom-template didn't exist). Checked in the plan too, so the run
+    # stops before anyone approves it. The readonly token can read it: the template is public.
+    local tpl="${REPO%%/*}/loom-template" is_tpl
+    if ! is_tpl=$(gh api "repos/$tpl" --jq .is_template 2>/dev/null); then
+      echo "::error title=No template::$tpl doesn't exist (or this run's App can't see it), so $REPO can't be created from it. Create $tpl first (docs/setup.md, The loom-template template), or create $REPO on github.com and use Set up a repo." >&2
+      exit 1
+    fi
+    if [ "$is_tpl" != true ]; then
+      echo "::error title=Not a template::$tpl isn't marked as a template repository, so $REPO can't be created from it. Run Set up a repo on loom-template first: it turns that on." >&2
+      exit 1
+    fi
     section "Create $REPO"
     change "create \`$REPO\` from \`${REPO%%/*}/loom-template\` (public), then set it up as below" create_repo
     mode=product
@@ -256,18 +268,8 @@ setup_repo() {
 }
 
 create_repo() {
-  # GitHub answers 404 both when the App can't see the template and when it may not create repos
-  # here, so tell the two apart first (#113: an installation without loom-template).
-  local tpl="${REPO%%/*}/loom-template" inst="https://github.com/organizations/${REPO%%/*}/settings/installations"
-  if ! gh api "repos/$tpl" >/dev/null 2>&1; then
-    echo "::error title=Can't see the template::This run's App can't read $tpl, so it can't create $REPO from it. Open $inst → Configure tunnel49-loom-repo-setup → Repository access: All repositories → Save, then run Create a new repo from the template again." >&2
-    return 1
-  fi
   api -X POST "repos/${REPO%%/*}/loom-template/generate" \
-    -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F private=false >/dev/null || {
-    echo "::error title=GitHub refused to create the repo::The App can read $tpl but GitHub refused to create $REPO from it (its answer is above). The App needs Administration: write and an installation on All repositories: check both at $inst → Configure tunnel49-loom-repo-setup." >&2
-    return 1
-  }
+    -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F private=false >/dev/null
   # Generation is asynchronous: wait for the default branch before setting rules on it.
   for _ in $(seq 30); do
     gh api "repos/$REPO/branches/main" >/dev/null 2>&1 && break
