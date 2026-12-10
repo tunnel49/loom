@@ -212,6 +212,37 @@ test_planning_round_trip() {
   expect_readonly_wrote_nothing
 }
 
+# intake: run intake.sh as the intake workflow does, with the intake App's token. Log in $T/out.
+intake() { GH_TOKEN=app "$LOOM_ROOT/scripts/intake.sh" "$@" > "$T/out" 2>&1; RC=$?; }
+
+test_intake_adds_new_issues() {
+  # Issues opened after planning's last run reach the project without it (ADR 0013).
+  fresh
+  edit '.repos["tunnel49/loom"].topics = ["loom"]'
+  setup planning.sh tunnel49
+  # A new issue in loom, and a repo that became a Loom repo after planning ran.
+  edit '.repos["tunnel49/loom"].issues += [{number: 4, node_id: "I_loom_4", title: "Opened later"}]
+        | .repos["tunnel49/loom-e2e"].topics = ["loom"]'
+  intake tunnel49 I_loom_4 loom#4
+  expect_rc 0 "intake for one issue"
+  expect_in "$T/out" "added loom#4"
+  intake tunnel49
+  expect_rc 0 "the sweep"
+  expect_in "$T/out" "added loom-e2e#5"
+  expect_not_in "$T/out" "added loom#"
+  intake tunnel49
+  expect_in "$T/out" "already on the project: every open issue"
+  jq -e '.orgs.tunnel49.projects[0].items | sort == ["I_e2e_5", "I_loom_1", "I_loom_4"]' "$FAKE_GH_STATE" >/dev/null ||
+    fail "the project doesn't have exactly the open issues"
+}
+
+test_intake_without_project_says_so() {
+  fresh
+  intake tunnel49
+  expect_rc 1 "intake"
+  expect_in "$T/out" "No open project named Loom in tunnel49"
+}
+
 # apps_as_manifests: the fake GitHub's Apps, each exactly as its apps/<flow>.json asks.
 apps_as_manifests() {
   local apps

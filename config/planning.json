@@ -33,7 +33,7 @@
     "_workflows": {
       "Item closed": "on: a closed issue or PR shows as Done",
       "Pull request merged": "on: a merged PR shows as Done",
-      "Auto-add to project": "off: planning adds the open issues of the loom-topic repos itself",
+      "Auto-add to project": "off: intake adds new issues of every Loom repo (ADR 0013); the Free plan allows only one Auto-add, for one repo",
       "Auto-add sub-issues to project": "on: a story's Change sub-issues belong on the board with it",
       "Auto-close issue": "on: Done on the board means the issue is closed, so the two never disagree",
       "Item added to project": "off: it forces Todo on every added item, and through the status sync onto the issue too; an issue's own status should decide",

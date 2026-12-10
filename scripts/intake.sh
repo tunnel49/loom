@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2016  # GraphQL variables live in single-quoted queries
+# intake — put the open issues of Loom's repos on the Loom project (ADR 0013).
+#
+#   scripts/intake.sh tunnel49                         every open issue that isn't on it yet
+#   scripts/intake.sh tunnel49 <issue node id> <ref>   one issue (ref such as loom#12, for the log)
+#
+# Run by the intake workflow ("Setup · Add issues to the project") as tunnel49-loom-intake: org
+# Projects (read and write), repo Issues (read). No approval: it only adds issues to the project,
+# which planning's Apply would add anyway. The project and its repos come from
+# config/planning.json, as for planning: every repo with the topic, plus any listed by name.
+# Errors are GitHub's own, from gh. Requires: gh (GH_TOKEN), jq.
+set -euo pipefail
+
+ORG="${1:-}"; [ -n "$ORG" ] || { sed -n '4,5p' "$0" | sed 's/^# *//' >&2; exit 2; }
+NODE="${2:-}"; REF="${3:-$NODE}"
+CONFIG="${PLANNING_CONFIG:-$(dirname "$0")/../config/planning.json}"
+TITLE=$(jq -r .project.title "$CONFIG")
+gql() { gh api graphql "$@"; }
+
+project=$(gql -f query='query($org: String!, $q: String!) {
+    organization(login: $org) { projectsV2(first: 50, query: $q) { nodes { id number title closed } } } }' \
+  -f org="$ORG" -f q="$TITLE" |
+  jq -c --arg t "$TITLE" '[.data.organization.projectsV2.nodes[] | select(.title == $t and (.closed | not))] | .[0] // empty')
+if [ -z "$project" ]; then
+  echo "::error::No open project named $TITLE in $ORG. Run Setup · Issue types and project first."
+  exit 1
+fi
+PID=$(jq -r .id <<<"$project")
+echo "==> Project $TITLE: https://github.com/orgs/$ORG/projects/$(jq -r .number <<<"$project")"
+
+# Issues already on the project.
+on_project='[]'; cursor=null
+while :; do
+  after=(); [ "$cursor" = null ] || after=(-f after="$cursor")
+  page=$(gql -f query='query($id: ID!, $after: String) { node(id: $id) { ... on ProjectV2 {
+      items(first: 100, after: $after) { pageInfo { hasNextPage endCursor }
+        nodes { content { ... on Issue { id } } } } } } }' -f id="$PID" "${after[@]}" | jq -c .data.node.items)
+  on_project=$(jq -c --argjson p "$page" '. + [$p.nodes[].content.id // empty]' <<<"$on_project")
+  [ "$(jq -r .pageInfo.hasNextPage <<<"$page")" = true ] || break
+  cursor=$(jq -r .pageInfo.endCursor <<<"$page")
+done
+
+if [ -n "$NODE" ]; then
+  missing=$(jq -nc --arg n "$NODE" --arg r "$REF" '[{node_id: $n, ref: $r}]')
+else
+  topic=$(jq -r '.project.repositories_topic // empty' "$CONFIG")
+  repos=$( {
+    jq -r '.project.repositories // [] | .[]' "$CONFIG"
+    [ -z "$topic" ] || gh api "search/repositories?q=org:$ORG+topic:$topic&per_page=100" --jq '.items[].name'
+  } | sort -u)
+  echo "==> Repositories (topic ${topic:-none}): $(echo $repos)"
+  missing='[]'
+  while IFS= read -r repo; do
+    [ -n "$repo" ] || continue
+    pg=1
+    while :; do
+      batch=$(gh api "repos/$ORG/$repo/issues?state=open&per_page=100&page=$pg")
+      [ "$(jq length <<<"$batch")" -gt 0 ] || break
+      # The issues endpoint lists pull requests too. The page goes on stdin: as an argument,
+      # 100 issues with their bodies are too long ("Argument list too long").
+      missing=$(jq -c --argjson acc "$missing" \
+        '$acc + [.[] | select(.pull_request | not) | {node_id, ref: "\(.repository_url | split("/") | last)#\(.number)"}]' <<<"$batch")
+      pg=$((pg + 1))
+    done
+  done <<<"$repos"
+fi
+missing=$(jq -c --argjson have "$on_project" 'map(select(.node_id as $n | $have | index($n) | not))' <<<"$missing")
+
+if [ "$(jq length <<<"$missing")" = 0 ]; then
+  echo "    already on the project: ${NODE:+$REF}${NODE:-every open issue}"
+  exit 0
+fi
+while IFS=$'\t' read -r node ref; do
+  gql -f query='mutation($p: ID!, $c: ID!) {
+      addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }' \
+    -f p="$PID" -f c="$node" >/dev/null
+  echo "    added $ref"
+done < <(jq -r '.[] | [.node_id, .ref] | @tsv' <<<"$missing")
