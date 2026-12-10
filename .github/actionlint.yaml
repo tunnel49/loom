@@ -1,8 +1,8 @@
-# actionlint settings for ci.yml (#91).
+# actionlint settings for ci.yaml (#91).
 paths:
-  .github/workflows/*.yml:
+  .github/workflows/*.yaml:
     ignore:
       # actionlint's bundled metadata for create-github-app-token@v3 predates its client-id input,
-      # which the runs use successfully (ops.yml). Remove once actionlint knows it.
+      # which the runs use successfully (ops.yaml). Remove once actionlint knows it.
       - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'
       - 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'

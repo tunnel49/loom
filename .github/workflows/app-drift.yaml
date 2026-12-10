@@ -4,7 +4,7 @@
 # opens (or updates) one issue, "Apps differ from their manifests", with the differences and a
 # link to each App's permissions page. When everything matches again, the issue is closed. Reads each App with GITHUB_TOKEN
 # (GET /apps/{slug}); no App key is used here. What each installation has accepted is checked in
-# every privileged run instead (ops.yml), where the App's own key is available.
+# every privileged run instead (ops.yaml), where the App's own key is available.
 name: "Check · Apps match manifests"
 
 on:

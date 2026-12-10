@@ -4,7 +4,7 @@
 #
 # Runs on loom's own PRs (check `pr-title`) and is reusable by product repos (check
 # `pr-title / pr-title`). repo-setup makes it a required check in the loom-main ruleset when the
-# repo has .github/workflows/pr-title.yml. A product repo's caller:
+# repo has .github/workflows/pr-title.yaml. A product repo's caller:
 #
 #   name: "Check · PR title"
 #   on:
@@ -12,7 +12,7 @@
 #       types: [opened, edited, synchronize, reopened]
 #   jobs:
 #     pr-title:
-#       uses: tunnel49/loom/.github/workflows/pr-title.yml@main
+#       uses: tunnel49/loom/.github/workflows/pr-title.yaml@main
 #
 #       permissions:
 #         pull-requests: read

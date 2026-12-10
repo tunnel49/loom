@@ -61,6 +61,26 @@ The `pr-title` check enforces the title, the headings, the footers and the linke
 ruleset requires it. Linking an issue under Development fires no PR event, so re-run the check
 after doing that.
 
+## File names
+
+- **YAML files end in `.yaml`**, the extension [yaml.org](https://yaml.org/faq.html) and
+  [RFC 9512](https://www.rfc-editor.org/rfc/rfc9512) recommend: workflows
+  (`.github/workflows/<role>.yaml`), actions (`action.yaml`), configs and test fixtures.
+  A reusable workflow is called by its file name, so a caller points at
+  `tunnel49/loom/.github/workflows/<role>.yaml@main`.
+- **Exceptions** are files whose tool documents only a `.yml` name. They may keep it:
+  - `.github/FUNDING.yml` ([sponsor button](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/displaying-a-sponsor-button-in-your-repository))
+  - `.github/ISSUE_TEMPLATE/*.yml`, i.e. `config.yml` and issue forms ([issue templates](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/configuring-issue-templates-for-your-repository))
+  - `.github/release.yml` ([generated release notes](https://docs.github.com/en/repositories/releasing-projects-on-github/automatically-generated-release-notes))
+  - `.github/dependabot.yml` ([Dependabot options](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference); `.yaml` is reported to work but isn't documented)
+  - `.gitlab-ci.yml` (GitLab's default CI file name)
+  - a root `action.yml` of an action published on the Marketplace: GitHub accepts
+    `action.yaml` too, but renaming it hides the versions released under the old name
+    ([metadata syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax)).
+    Actions in subfolders, like Loom's, aren't listed on the Marketplace and use `action.yaml`.
+- **ci enforces it.** `tunnel49/loom/.github/actions/yaml-ext` fails on any other `.yml` file;
+  its pattern is the list above, so change both together.
+
 ## Branches
 
 - Branch names don't matter for history: PRs are squash-merged with the PR title as the commit

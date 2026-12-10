@@ -90,7 +90,7 @@ the workflow from Loom. The next two diagrams show which event starts which agen
 
 repo-setup and planning are privileged flows: each run shows a Plan of what it will change
 (read-only App `tunnel49-loom-readonly`), then waits for the operator's approval before Apply
-(`ops.yml`, ADR 0006 and 0012).
+(`ops.yaml`, ADR 0006 and 0012).
 
 ## The main flow
 

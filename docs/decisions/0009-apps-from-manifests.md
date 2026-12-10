@@ -21,7 +21,7 @@ nothing records what the App's permissions should be. GitHub offers:
 - **Bootstrap page**: `site/apps/index.html`, published to GitHub Pages by the `pages` workflow,
   which uploads `site/` only (so docs are never served as a site; amended 2026-12-09). It POSTs the
   chosen manifest to the org's "new App" page and shows the returned code.
-- **app-setup** (`app-setup.yml`, `scripts/app-setup.sh`), dispatched with only the code (the flow is read from the name of the App the code created, so a run can't be set up for the wrong App; amended 2026-12-09 after a mismatched run):
+- **app-setup** (`app-setup.yaml`, `scripts/app-setup.sh`), dispatched with only the code (the flow is read from the name of the App the code created, so a run can't be set up for the wrong App; amended 2026-12-09 after a mismatched run):
   converts the code at once (no approval wait, so the code is spent before anyone reading the
   public run could use it), signs the operator in with the device flow, checks the token is the
   actor's own, then creates the flow's environment (operator as required reviewer, `main` only)
@@ -33,7 +33,7 @@ nothing records what the App's permissions should be. GitHub offers:
 - **app-drift**: a weekly workflow reads each App (`GET /apps/{slug}`) and compares it with its
   manifest, opening or updating one issue with the differences and links to the permissions
   pages, and closing it when they match. Every privileged run also compares its own App and what
-  its installation accepted (ops.yml, warnings only).
+  its installation accepted (ops.yaml, warnings only).
 
 ## Consequences
 - Bootstrapping a fresh org: set Pages' source to GitHub Actions and run `pages`, then per App: tap
