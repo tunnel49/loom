@@ -1,5 +1,5 @@
-# pr-title — checks that a PR's title and description follow docs/conventions.md and that the PR is
-# linked to an issue (except chore and docs), because the squash commit on main is built from them:
+# pr-title — checks that a PR's title and description (What / Why / How / Testing headings, footers) follow
+# docs/conventions.md and that the PR is linked to an issue (except chore and docs), because the squash commit on main is built from them:
 # title = header, description = body and footers (Conventional Commits; ADR 0011).
 #
 # Runs on loom's own PRs (check `pr-title`) and is reusable by product repos (check
@@ -71,7 +71,15 @@ jobs:
           body=$(printf '%s' "$BODY" | tr -d '\r' | awk '{l[NR]=$0} $0=="---"{cut=NR} END{n=cut?cut-1:NR; for(i=1;i<=n;i++) print l[i]}' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
           last=$(printf '%s\n' "$body" | awk 'BEGIN{RS=""} {p=$0} END{print p}')
           footer_re='^([A-Za-z][A-Za-z-]*|BREAKING CHANGE)(: .+| ([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)?#[0-9]+)$'
-          [ -n "$body" ] || err "The description is empty. It becomes the commit message: say what changed and why, then end with a footer paragraph such as 'Closes #12'."
+          [ -n "$body" ] || err "The description is empty. It becomes the commit message: write it under '## What', '## Why', '## How' and '## Testing', then end with a footer paragraph such as 'Closes #12'."
+          # Written under the headings What, Why, How and Testing, in that order, each on its own
+          # line, with an optional Risks / follow-ups last.
+          if [ -n "$body" ]; then
+            order=$(grep -ioE '^##[[:space:]]+(what|why|how|testing|risks[[:space:]]*/[[:space:]]*follow-ups)[[:space:]]*$' <<<"$body" |
+              awk '{print tolower($2)}' | paste -sd' ')
+            [ "$order" = "what why how testing" ] || [ "$order" = "what why how testing risks" ] ||
+              err "Write the description under the headings '## What', '## Why', '## How' and '## Testing', once each and in that order, each on its own line, with an optional '## Risks / follow-ups' last (.github/pull_request_template.md has the layout). Found: ${order:-none}"
+          fi
           if [[ "$TITLE" =~ ^[a-z]+(\([a-z0-9-]+\))?! ]] && ! grep -qE '^BREAKING[ -]CHANGE: ' <<<"$last"; then
             err "The title marks a breaking change (!): add a 'BREAKING CHANGE: …' footer saying what breaks."
           fi
