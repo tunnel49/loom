@@ -25,7 +25,7 @@ reaches members, billing, Actions settings or repo settings. What the API can do
 | Built-in workflows (auto-add, item closed → Done, …) | read enabled state (GraphQL); **no way to switch on or off** |
 
 ## Decision
-- A new privileged flow, **planning** (ADR 0006 pattern; role name per #39): workflow `planning.yml`, script
+- A new privileged flow, **planning** (ADR 0006 pattern; role name per #39): workflow `planning.yaml`, script
   `scripts/planning.sh`, environment `planning`, App **`tunnel49-loom-planning`** with organization
   **Issue types** and **Projects** (read and write) and repository **Issues** (read). This is
   the first App with org permissions; ADR 0006 point 4 ("no organization permissions by

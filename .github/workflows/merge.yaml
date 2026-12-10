@@ -1,6 +1,6 @@
 # merge — lands approved implement PRs and tidies loom:* labels (reusable, no Claude)
 #
-# Caller (in a product repo, e.g. .github/workflows/merge.yml from tunnel49/loom-template):
+# Caller (in a product repo, e.g. .github/workflows/merge.yaml from tunnel49/loom-template):
 #
 #   name: "Agent · Merge approved PR"
 #   on:
@@ -18,7 +18,7 @@
 #     checks: read          # ci's result on the head commit
 #   jobs:
 #     merge:
-#       uses: tunnel49/loom/.github/workflows/merge.yml@main
+#       uses: tunnel49/loom/.github/workflows/merge.yaml@main
 #
 # `workflow_run` only fires from the caller file on the default branch.
 #

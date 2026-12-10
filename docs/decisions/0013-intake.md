@@ -10,7 +10,7 @@ workflow doesn't fit. The Free plan allows one, it covers one repo, it adds no e
 and it can only be set in the UI.
 
 ## Decision
-- A new workflow, **intake** (`intake.yml`, `scripts/intake.sh`), runs in loom:
+- A new workflow, **intake** (`intake.yaml`, `scripts/intake.sh`), runs in loom:
   - When an issue is opened or reopened in loom, it adds that issue at once.
   - Every 15 minutes, it sweeps every Loom repo (topic `loom`, `config/planning.json`) and adds
     any open issue that isn't on the project. This covers product repos, transferred issues

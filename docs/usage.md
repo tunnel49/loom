@@ -56,7 +56,7 @@ One file each in `.github/workflows/`. A called workflow can only keep or reduce
 permissions, so these lists are the minimum.
 
 ```yaml
-# implement.yml
+# implement.yaml
 name: "Agent · Implement queued issue"
 on:
   issues:
@@ -68,12 +68,12 @@ permissions:
   id-token: write       # OIDC → Claude GitHub App token
 jobs:
   implement:
-    uses: tunnel49/loom/.github/workflows/implement.yml@main
+    uses: tunnel49/loom/.github/workflows/implement.yaml@main
     secrets: inherit
 ```
 
 ```yaml
-# fix.yml
+# fix.yaml
 name: "Agent · Fix failed CI"
 on:
   workflow_run:
@@ -87,12 +87,12 @@ permissions:
   id-token: write
 jobs:
   fix:
-    uses: tunnel49/loom/.github/workflows/fix.yml@main
+    uses: tunnel49/loom/.github/workflows/fix.yaml@main
     secrets: inherit
 ```
 
 ```yaml
-# chat.yml
+# chat.yaml
 name: "Agent · Answer @claude"
 on:
   issue_comment:
@@ -109,12 +109,12 @@ permissions:
   id-token: write
 jobs:
   chat:
-    uses: tunnel49/loom/.github/workflows/chat.yml@main
+    uses: tunnel49/loom/.github/workflows/chat.yaml@main
     secrets: inherit
 ```
 
 ```yaml
-# merge.yml (runs no model, so no secrets)
+# merge.yaml (runs no model, so no secrets)
 name: "Agent · Merge approved PR"
 on:
   pull_request_review:
@@ -131,18 +131,18 @@ permissions:
   checks: read          # ci's result on the head commit
 jobs:
   merge:
-    uses: tunnel49/loom/.github/workflows/merge.yml@main
+    uses: tunnel49/loom/.github/workflows/merge.yaml@main
 ```
 
 ```yaml
-# pr-title.yml (title, description headings and footers, and linked issue; ADR 0011)
+# pr-title.yaml (title, description headings and footers, and linked issue; ADR 0011)
 name: "Check · PR title"
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 jobs:
   pr-title:
-    uses: tunnel49/loom/.github/workflows/pr-title.yml@main
+    uses: tunnel49/loom/.github/workflows/pr-title.yaml@main
     permissions:
       pull-requests: read
       issues: read
@@ -215,7 +215,7 @@ still count. To restart fix anyway, delete those "fix attempt" comments, swap
 serving `tests/fixtures/org.json`): no token, no network, under a minute. Each test plays a
 whole run: the Plan with the readonly token, which can't see a repo's merge settings or a
 ruleset's bypass list, then Apply with the flow App's token, held to the plan's `PLAN_SHA` as
-ops.yml does. Most also plan a second time and expect no changes.
+ops.yaml does. Most also plan a second time and expect no changes.
 
 - `tests/run.sh` runs every test; `tests/run.sh <name>` runs one (the run lists the names).
 - `LOOM_ROOT=<other checkout> tests/run.sh` runs the same tests against older scripts, to check

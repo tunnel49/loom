@@ -1,6 +1,6 @@
-# ci — loom's own check on every PR (#91): lints the workflows and scripts and runs the setup
-# script tests against a fake GitHub (tests/run.sh, #79). Every product repo runs loom's
-# workflows from `main`, so mistakes should stop here.
+# ci — loom's own check on every PR (#91): checks that YAML files end in .yaml, lints the
+# workflows and scripts and runs the setup script tests against a fake GitHub (tests/run.sh, #79).
+# Every product repo runs loom's workflows from `main`, so mistakes should stop here.
 #
 # The job is named `ci`, like a product repo's ci job: that is the check name the ruleset requires
 # (repo-setup --control, once this file is on main). The workflow's display name is free, since
@@ -34,6 +34,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+
+      - name: YAML file names (.yaml, not .yml; docs/conventions.md)
+        uses: ./.github/actions/yaml-ext
 
       - name: actionlint (workflows, and shellcheck on their run steps)
         env:

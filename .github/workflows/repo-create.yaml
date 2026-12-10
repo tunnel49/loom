@@ -1,6 +1,6 @@
 # repo-create — create a public repo in the org and set it up like repo-setup does (ADR 0006).
-# Same script (scripts/repo-setup.sh --new), Plan / Apply job (ops.yml), App and environment as
-# repo-setup.yml ("Setup · Repo settings"), which sets up repos that already exist.
+# Same script (scripts/repo-setup.sh --new), Plan / Apply job (ops.yaml), App and environment as
+# repo-setup.yaml ("Setup · Repo settings"), which sets up repos that already exist.
 #
 # Actions → "Setup · Create a repo" → Run workflow, then Approve the run (the `repo-setup`
 # environment requires it).
@@ -64,12 +64,12 @@ jobs:
 
   repo-create:
     needs: inputs
-    uses: ./.github/workflows/ops.yml
+    uses: ./.github/workflows/ops.yaml
     with:
       environment: repo-setup
       script: repo-setup.sh
       args: ${{ needs.inputs.outputs.args }}
       # The repo doesn't exist yet, so the token can't be narrowed to it.
       repositories: ""
-    # Without it ops.yml's job doesn't see the `repo-setup` environment's secrets (see repo-setup.yml).
+    # Without it ops.yaml's job doesn't see the `repo-setup` environment's secrets (see repo-setup.yaml).
     secrets: inherit

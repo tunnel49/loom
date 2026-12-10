@@ -1,15 +1,15 @@
 # repo-setup — apply Loom's settings to an existing repo from the Actions tab (no local checkout).
-# ADR 0006. To create a repo, use repo-create.yml ("Setup · Create a repo"); both run
-# scripts/repo-setup.sh through the same Plan / Apply job (ops.yml) and App.
+# ADR 0006. To create a repo, use repo-create.yaml ("Setup · Create a repo"); both run
+# scripts/repo-setup.sh through the same Plan / Apply job (ops.yaml) and App.
 #
 # Actions → "Setup · Repo settings" → Run workflow, then Approve the run (the `repo-setup`
 # environment requires it). Repo names: one, several separated by commas, or `all` for loom and
-# every repo with the `loom` topic; one plan and one approval cover them all. loom itself gets --control (PR required, no approval, its own ci);
+# every repo with the `loom` topic; one plan and one approval cover them all. loom itself gets --control (its own ci once it has ci.yaml);
 # any other repo, `loom-template` included, the product profile (ruleset with ci).
 # Template repository: also turn on the repo's "Template repository" setting (unticked: left as is).
 #
 # Runs as the tunnel49-loom-repo-setup GitHub App (repo Administration, Contents, Issues; org Projects
-# to link the repo to the Loom Project), through ops.yml. Also adds the `loom` topic.
+# to link the repo to the Loom Project), through ops.yaml. Also adds the `loom` topic.
 # Org settings are not automated here: docs/setup.md, or `scripts/repo-setup.sh --org` run locally.
 name: "Setup · Repo settings"
 run-name: "repo-setup: ${{ inputs.repo }}"
@@ -73,7 +73,7 @@ jobs:
           args='[]'; [ "$IS_TEMPLATE" != true ] || args='["--is-template"]'
           for n in "${names[@]}"; do
             if [ "$n" = "$SELF" ]; then
-              # The control repo: PR required, no approval, its own ci.
+              # The control repo: its own ci once it has ci.yaml.
               args=$(jq -c --arg r "$ORG/$n" '. + ["--control", $r]' <<<"$args")
             else
               args=$(jq -c --arg r "$ORG/$n" '. + [$r]' <<<"$args")
@@ -84,13 +84,13 @@ jobs:
 
   repo-setup:
     needs: inputs
-    uses: ./.github/workflows/ops.yml
+    uses: ./.github/workflows/ops.yaml
     with:
       environment: repo-setup
       script: repo-setup.sh
       args: ${{ needs.inputs.outputs.args }}
       repositories: ${{ needs.inputs.outputs.repositories }}
-    # Required for ops.yml's job to see the `repo-setup` environment's secrets: without it a called
+    # Required for ops.yaml's job to see the `repo-setup` environment's secrets: without it a called
     # workflow gets environment variables but not environment secrets (seen 2026-12-09:
-    # APP_CLIENT_ID set, APP_PRIVATE_KEY empty). ops.yml only reads APP_PRIVATE_KEY.
+    # APP_CLIENT_ID set, APP_PRIVATE_KEY empty). ops.yaml only reads APP_PRIVATE_KEY.
     secrets: inherit
