@@ -143,11 +143,13 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-repo-setup` + environment `repo-setup` (ADR 0006) | org + `loom` | `app-setup` from `apps/repo-setup.json` (ADR 0009) | any |
 | App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | `app-setup` from `apps/planning.json` (ADR 0009) | any |
 | App `tunnel49-loom-readonly` + environment `readonly`, no reviewer: read-only token for the Plan step (ADR 0012) | org + `loom` | `app-setup` from `apps/readonly.json` (ADR 0009) | any |
+| App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Loom Project (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
 | App `tunnel49-loom-app-setup` (keyless; device flow) | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | checked weekly by `app-drift` | any |
 | Issue types Theme, Proposal, Story, Bug, Change; Task and Feature off | org | `planning` (`config/planning.json`) | any |
 | Project "Loom": Status options, views, open issues of `loom`-topic repos added | org | `planning` | any |
+| New issues of `loom`-topic repos added to the Loom Project | org | `intake`: on open in loom, and every 15 minutes for every Loom repo (ADR 0013) | any |
 | Repos linked to the Loom Project | repo | `repo-setup` | any |
 | Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` compares them and lists steps by hand | any |
 | Public repo, from the `loom-template` template | repo | repo-setup "Create a new repo from the template" | any |

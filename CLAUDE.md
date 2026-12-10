@@ -33,6 +33,7 @@ component gets its own product name.
 | **app-setup** | `scripts/app-setup.sh`, run by the `app-setup` workflow — finishes creating a flow App from `apps/<flow>.json` and stores its key (ADR 0009) |
 | **ops** | `.github/workflows/ops.yml`, the shared Plan / Apply gate every privileged flow calls (ADR 0006, 0012) |
 | **readonly** | Read-only App `tunnel49-loom-readonly` (environment `readonly`, no reviewer) that the Plan job of every privileged flow uses to show what the run will change before approval (ADR 0012) |
+| **intake** | `scripts/intake.sh`, run by the `intake` workflow — puts each new issue of Loom's repos on the Loom Project, on open and in a 15-minute sweep; App `tunnel49-loom-intake`, environment `intake`, no reviewer (ADR 0013) |
 | **pr-title** | Check that a PR's title and linked issue follow `docs/conventions.md` (ADR 0011); required by the `loom-main` ruleset |
 | **app-drift** | Weekly check that each App matches its manifest in `apps/` (ADR 0009) |
 | **pages** | Publishes `site/` (the App bootstrap page) to GitHub Pages (ADR 0009) |

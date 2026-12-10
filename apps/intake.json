@@ -1,0 +1,8 @@
+{
+  "name": "tunnel49-loom-intake",
+  "url": "https://github.com/tunnel49/loom",
+  "description": "Loom intake: puts each open issue of Loom's repos on the Loom Project as it is opened, and sweeps for missed ones every 15 minutes (ADR 0013)",
+  "public": false,
+  "default_permissions": { "issues": "read", "metadata": "read", "organization_projects": "write" },
+  "default_events": []
+}
