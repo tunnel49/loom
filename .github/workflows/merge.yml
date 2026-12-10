@@ -150,15 +150,31 @@ jobs:
             [.check_runs[] | .conclusion] | if length == 0 then "missing" elif all(. == "success") then "success" else "pending-or-failed" end')
           [ "$ci" = "success" ] || skip "PR #$pr: $CI_CHECK on $head is $ci"
 
-          # The commit message is generated here, not taken from the PR description (ADR 0011):
-          # one "Closes #N" line per issue the PR is linked to ("owner/repo#N" for other repos).
-          message=$(gh api graphql -F owner="${GH_REPO%%/*}" -F name="${GH_REPO#*/}" -F pr="$pr" -f query='
+          # The commit message is the PR description (ADR 0011), the same as GitHub's squash default
+          # in the UI, plus a "Closes #N" line for each linked issue it doesn't already name
+          # ("owner/repo#N" for other repos), so links made under Development reach the commit too.
+          closes=$(gh api graphql -F owner="${GH_REPO%%/*}" -F name="${GH_REPO#*/}" -F pr="$pr" -f query='
             query($owner: String!, $name: String!, $pr: Int!) {
               repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
                 closingIssuesReferences(first: 50) { nodes { number repository { nameWithOwner } } } } } }' \
             --jq '.data.repository.pullRequest.closingIssuesReferences.nodes[]
               | "Closes " + (if .repository.nameWithOwner == env.GH_REPO then "" else .repository.nameWithOwner end)
                 + "#" + (.number | tostring)')
+          # Conventional Commits: the description is body + a last paragraph of footers (pr-title
+          # checks it); missing Closes lines join that footer paragraph, or start one.
+          # A trailing signature after a last "---" line (see pr-title) is dropped.
+          message=$(gh api "repos/$GH_REPO/pulls/$pr" --jq '.body // ""' | tr -d '\r' |
+            awk '{l[NR]=$0} $0=="---"{cut=NR} END{n=cut?cut-1:NR; for(i=1;i<=n;i++) print l[i]}' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+          last=$(printf '%s\n' "$message" | awk 'BEGIN{RS=""} {p=$0} END{print p}')
+          footer_re='^([A-Za-z][A-Za-z-]*|BREAKING CHANGE)(: .+| ([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)?#[0-9]+)$'
+          sep=$'\n\n'
+          [ -n "$last" ] && ! grep -qvE "$footer_re" <<<"$last" && sep=$'\n'
+          [ -n "$message" ] || sep=""
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            grep -qiwF "$line" <<<"$message" && continue
+            message="$message$sep$line"; sep=$'\n'
+          done <<<"$closes"
           gh api -X PUT "repos/$GH_REPO/pulls/$pr/merge" \
             -f merge_method="$MERGE_METHOD" -f sha="$head" -f commit_title="$title (#$pr)" \
             -f commit_message="$message" >/dev/null

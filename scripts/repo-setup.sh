@@ -170,10 +170,10 @@ setup_repo() {
 
   # Only the loom-main ruleset limits main to squash. Other branches (merges inside a flow) may use
   # any method, and get the same PR-title commit.
-  plan_section "Merge options: all methods on; default commit = PR title, blank message (ADR 0011)" \
+  plan_section "Merge options: all methods on; default commit = PR title and description (ADR 0011)" \
     want_settings "merge options" '{"allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true,
-    "allow_auto_merge": false, "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "BLANK",
-    "merge_commit_title": "PR_TITLE", "merge_commit_message": "BLANK"}'
+    "allow_auto_merge": false, "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY",
+    "merge_commit_title": "PR_TITLE", "merge_commit_message": "PR_BODY"}'
 
   if [ "${REPO#*/}" = loom-template ]; then
     plan_section "Template repository: on" want_settings "template repository" '{"is_template": true}'

@@ -143,7 +143,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | PRs: collaborators only (ADR 0002) | repo | `repo-setup` | any |
 | Issues: collaborators only (ADR 0002) | — | not available, see below | — |
 | Delete branch on merge; wiki off | repo | `repo-setup` | any |
-| Merge: all methods on; squash and merge commits default to "Pull request title" (blank body); auto-merge off; main limited to squash by the ruleset (ADR 0005, 0011) | repo (control and product) | `repo-setup` | any |
+| Merge: all methods on; squash and merge commits default to "Pull request title and description"; auto-merge off; main limited to squash by the ruleset (ADR 0005, 0011) | repo (control and product) | `repo-setup` | any |
 | `pr-title` caller workflow (title and trailer check, ADR 0011) | repo | `loom-template`; loom has its own | any |
 | Topic `loom`: marks a Loom repo; planning puts every repo with it on the project (`org:tunnel49 topic:loom`) | repo | `repo-setup` | any |
 | Labels `loom:queued`, `loom:working`, `loom:stuck` | repo | `repo-setup` | any |
