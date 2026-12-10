@@ -48,6 +48,11 @@ ask() {  # first argument is the heading, the rest are the numbered actions
     i=$((i + 1))
     echo "::notice title=Do this now ($i of $#)::$(tr -d '`*' <<<"$line")"
   done
+  # The step list shows the waiting step's name but you can't copy from it or tap its links, so
+  # this step's own log ends with each link and code alone on a line: open the step, tap or copy.
+  printf '\nTo copy (tap a link, or long-press a line):\n'
+  grep -oE 'https://[^ )*`]+|\*\*[A-Z0-9]{4}-[A-Z0-9]{4}\*\*' <<<"$*" | tr -d '*' | sed 's/^/  /'
+  echo
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     { printf '## Do this now: %s
 The run waits up to 15 minutes, then gives up.
