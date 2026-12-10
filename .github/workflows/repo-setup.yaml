@@ -55,7 +55,7 @@ jobs:
           [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Type a repo name in the Repo name box, e.g. loom or loom-e2e"; exit 1; }
           flags='[]'; [ "$IS_TEMPLATE" != true ] || flags='["--is-template"]'
           if [ "${NAME,,}" = "${SELF,,}" ]; then
-            # The control repo: its own ci once it has ci.yml.
+            # The control repo: its own ci once it has ci.yaml.
             args=$(jq -nc --arg r "$ORG/$SELF" --argjson f "$flags" '["--control"] + $f + [$r]'); repos="$SELF"
           else
             args=$(jq -nc --arg r "$ORG/$NAME" --argjson f "$flags" '$f + [$r]'); repos="$NAME"
