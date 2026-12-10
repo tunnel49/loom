@@ -9,6 +9,8 @@
 #                                                     a README (none), then set it up
 #   scripts/repo-setup.sh --control tunnel49/loom     the control repo: no approval; ci required once it has ci.yml
 #   scripts/repo-setup.sh --org tunnel49              org-level Actions and member settings
+#   --is-template (before the repo, any mode but --org): also mark the repo as a template
+#                                                     repository; without it, that setting is left as is
 #   scripts/repo-setup.sh --plan <any of the above>   list what would change; change nothing
 #                                                     (not for --org)
 #
@@ -21,7 +23,7 @@ set -euo pipefail
 
 # api() is in lib/plan.sh: it shows GitHub's error body and keeps it for the plan.
 
-usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # --plan first: list what would change, change nothing (scripts/lib/plan.sh, ADR 0012).
 . "$(dirname "$0")/lib/plan.sh"
@@ -35,7 +37,14 @@ case "${1:-}" in
   -h|--help|"") usage ;;
 esac
 TEMPLATE_NAME=loom-template
-if [ "$MODE" = new ] && [ "${1:-}" = --template ]; then TEMPLATE_NAME="${2:?template}"; shift 2; fi
+IS_TEMPLATE=""
+while :; do
+  case "${1:-}" in
+    --template)    [ "$MODE" = new ] || usage; TEMPLATE_NAME="${2:?template}"; shift 2 ;;
+    --is-template) [ "$MODE" != org ] || usage; IS_TEMPLATE=1; shift ;;
+    *) break ;;
+  esac
+done
 TARGET="${1:-}"; [ -n "$TARGET" ] || usage
 
 # GitHub Actions app (the source ci's check runs must come from). The id is the
@@ -185,7 +194,7 @@ setup_repo() {
   local mode="$MODE"
   if [ "$mode" = new ]; then
     if gh api "repos/$REPO" >/dev/null 2>&1; then
-      echo "::error::$REPO already exists; use Set up a repo" >&2; exit 1
+      echo "::error::$REPO already exists; use Setup · Repo settings" >&2; exit 1
     fi
     section "Create $REPO"
     if [ -n "$TEMPLATE" ]; then
@@ -198,7 +207,7 @@ setup_repo() {
         exit 1
       fi
       if [ "$is_tpl" != true ]; then
-        echo "::error title=Not a template::$TEMPLATE isn't marked as a template repository, so $REPO can't be created from it. Turn on its Settings → General → Template repository (Set up a repo does that for loom-template), or pick none for an empty repo." >&2
+        echo "::error title=Not a template::$TEMPLATE isn't marked as a template repository, so $REPO can't be created from it. Turn on its Settings → General → Template repository (Setup · Repo settings with Template repository ticked does that), or pick none for an empty repo." >&2
         exit 1
       fi
       change "create \`$REPO\` from \`$TEMPLATE\` (public), then set it up as below" create_repo
@@ -225,7 +234,9 @@ setup_repo() {
     "allow_auto_merge": false, "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY",
     "merge_commit_title": "PR_TITLE", "merge_commit_message": "PR_BODY"}'
 
-  if [ "${REPO#*/}" = loom-template ]; then
+  # Only when asked (the workflow's "Template repository" box): a run without it leaves the
+  # setting as it is, so setting up a template again doesn't unmark it.
+  if [ -n "$IS_TEMPLATE" ]; then
     plan_section "Template repository: on" want_settings "template repository" '{"is_template": true}'
   fi
 
@@ -374,10 +385,10 @@ rulesets() {
     if ! gh api "repos/$files_repo/contents/.github/workflows/ci.yml" >/dev/null 2>&1; then
       if gh api "repos/$files_repo/contents/.github/workflows/reed.yml" >/dev/null 2>&1; then
         check=reed
-        plan_note "$files_repo still has reed.yml, so the required check stays \`reed\`. Rename it to ci.yml (job ci) and run Set up a repo again."
+        plan_note "$files_repo still has reed.yml, so the required check stays \`reed\`. Rename it to ci.yml (job ci) and run Setup · Repo settings again."
       else
         check=""
-        plan_note "$files_repo has no .github/workflows/ci.yml, so \`ci\` isn't required yet. Add it (job \`ci\`) and run Set up a repo again."
+        plan_note "$files_repo has no .github/workflows/ci.yml, so \`ci\` isn't required yet. Add it (job \`ci\`) and run Setup · Repo settings again."
       fi
     fi
     checks='[]'
@@ -410,7 +421,7 @@ rulesets() {
     if [ "$mode" = product ]; then title_check="pr-title / pr-title"; else title_check=pr-title; fi
     require_check "$title_check" "$ACTIONS_APP_ID"
   else
-    plan_note "$files_repo has no .github/workflows/pr-title.yml, so the PR title check isn't required yet. Add the caller (see loom's pr-title.yml) and run Set up a repo again."
+    plan_note "$files_repo has no .github/workflows/pr-title.yml, so the PR title check isn't required yet. Add the caller (see loom's pr-title.yml) and run Setup · Repo settings again."
   fi
 
   # audit (Proposal #110): Temple's audit, on every PR to main. Pinned to the audit App's id, so a

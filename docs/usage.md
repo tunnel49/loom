@@ -12,17 +12,17 @@ Once per repo, from a phone or a browser:
 
 ```mermaid
 flowchart LR
-    a["Actions → Setup · Repo settings → Run workflow<br/>task: Create a new repo"] --> b["Repo created from tunnel49/loom-template<br/>settings, loom:* labels, ruleset"]
+    a["Actions → Setup · Create a repo → Run workflow"] --> b["Repo created from tunnel49/loom-template<br/>settings, loom:* labels, ruleset"]
     b --> c["Edit CLAUDE.md for the product"]
     c --> d["Smoke test: a tiny issue<br/>labelled loom:queued"]
 ```
 
-1. In `tunnel49/loom`, run Actions → "Setup · Repo settings" → Run workflow with task "Create a new repo" and the repo name,
+1. In `tunnel49/loom`, run Actions → "Setup · Create a repo" → Run workflow with the repo name,
    then Approve the run.
    It creates the public repo from `tunnel49/loom-template` (callers + `ci`) and applies PRs from
    collaborators only, the `loom:*` labels, the `loom` topic (which puts the repo on the Loom
    Project) and the `loom-main` ruleset (PR required, squash only, one approval, `ci` and
-   `pr-title` must pass). For an existing repo use the task "Set up a repo" and add the workflows
+   `pr-title` must pass). For an existing repo use "Setup · Repo settings" and add the workflows
    below to its default branch.
 2. Details, and what can't be automated: [setup.md](setup.md).
 3. `workflow_run` triggers only fire from files on the default branch, so fix and merge do
