@@ -1,0 +1,75 @@
+# repo-create — create a public repo in the org and set it up like repo-setup does (ADR 0006).
+# Same script (scripts/repo-setup.sh --new), Plan / Apply job (ops.yml), App and environment as
+# repo-setup.yml ("Setup · Repo settings"), which sets up repos that already exist.
+#
+# Actions → "Setup · Create a repo" → Run workflow, then Approve the run (the `repo-setup`
+# environment requires it).
+#   Template              the template repo to copy (default loom-template), or none for an empty
+#                         repo with a README. A template that doesn't exist, or isn't marked as one,
+#                         stops the plan (#113).
+#   Template repository   also mark the new repo as a template repository (e.g. for loom-template).
+name: "Setup · Create a repo"
+run-name: "repo-create: ${{ inputs.repo }} (template ${{ inputs.template }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: Name of the new repo
+        type: string
+        required: true
+      template:
+        description: "The template repo to copy, or none for an empty repo"
+        type: string
+        required: true
+        default: loom-template
+      is_template:
+        description: "Template repository: other repos can be created from this one"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  inputs:
+    name: Check the inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      args: ${{ steps.p.outputs.args }}
+    steps:
+      - name: Operator check (ADR 0007)
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
+      - id: p
+        env:
+          NAME: ${{ inputs.repo }}
+          TEMPLATE: ${{ inputs.template }}
+          IS_TEMPLATE: ${{ inputs.is_template }}
+          ORG: ${{ github.repository_owner }}
+          SELF: ${{ github.event.repository.name }}
+        run: |
+          NAME="${NAME//[[:space:]]/}"; NAME="${NAME#*/}"   # stray spaces; tunnel49/<name>
+          [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Type the new repo's name in the Repo name box"; exit 1; }
+          [ "${NAME,,}" != "${SELF,,}" ] || { echo "::error::$NAME already exists; use Setup · Repo settings"; exit 1; }
+          TEMPLATE="${TEMPLATE//[[:space:]]/}"; TEMPLATE="${TEMPLATE#*/}"; TEMPLATE="${TEMPLATE:-loom-template}"
+          [ "${TEMPLATE,,}" != none ] || TEMPLATE=none
+          [[ "$TEMPLATE" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Type a template repo name in the Template box, e.g. loom-template, or none"; exit 1; }
+          flags='[]'; [ "$IS_TEMPLATE" != true ] || flags='["--is-template"]'
+          args=$(jq -nc --arg r "$ORG/$NAME" --arg t "$TEMPLATE" --argjson f "$flags" '["--new", "--template", $t] + $f + [$r]')
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+
+  repo-create:
+    needs: inputs
+    uses: ./.github/workflows/ops.yml
+    with:
+      environment: repo-setup
+      script: repo-setup.sh
+      args: ${{ needs.inputs.outputs.args }}
+      # The repo doesn't exist yet, so the token can't be narrowed to it.
+      repositories: ""
+    # Without it ops.yml's job doesn't see the `repo-setup` environment's secrets (see repo-setup.yml).
+    secrets: inherit

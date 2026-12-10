@@ -1,40 +1,26 @@
-# repo-setup — apply Loom's repo settings from the Actions tab (no local checkout). ADR 0006.
+# repo-setup — apply Loom's settings to an existing repo from the Actions tab (no local checkout).
+# ADR 0006. To create a repo, use repo-create.yml ("Setup · Create a repo"); both run
+# scripts/repo-setup.sh through the same Plan / Apply job (ops.yml) and App.
 #
-# Actions → "Setup · Repo settings" → Run workflow, then Approve the run (the `repo-setup` environment requires it).
-# Task (shown as plain sentences in the form, mapped to repo-setup.sh modes in the plan job):
-#   Set up a repo                 the repo named in Repo name (default: loom). loom itself gets
-#                                 --control (PR required, no approval, its own ci); any other repo,
-#                                 `loom-template` included, the product profile (ruleset with ci)
-#   Create a new repo             --new: create the public repo named in Repo name from the
-#                                 template named in Template (default loom-template), or empty
-#                                 with a README when Template is none, then set it up
+# Actions → "Setup · Repo settings" → Run workflow, then Approve the run (the `repo-setup`
+# environment requires it). loom itself gets --control (PR required, no approval, its own ci);
+# any other repo, `loom-template` included, the product profile (ruleset with ci).
+# Template repository: also turn on the repo's "Template repository" setting (unticked: left as is).
 #
 # Runs as the tunnel49-loom-repo-setup GitHub App (repo Administration, Contents, Issues; org Projects
 # to link the repo to the Loom Project), through ops.yml. Also adds the `loom` topic.
 # Org settings are not automated here: docs/setup.md, or `scripts/repo-setup.sh --org` run locally.
 name: "Setup · Repo settings"
-run-name: "repo-setup: ${{ inputs.action }} (${{ inputs.repo }}${{ inputs.action == 'Create a new repo' && format(', template {0}', inputs.template) || '' }})"
+run-name: "repo-setup: ${{ inputs.repo }}"
 
 on:
   workflow_dispatch:
     inputs:
-      action:
-        description: Task
-        type: choice
-        options:
-          - Set up a repo
-          - Create a new repo
-        default: Set up a repo
       repo:
         description: Repo name, e.g. loom or loom-e2e
         type: string
         required: true
         default: loom
-      template:
-        description: "Create a new repo only: the template repo to copy, or none for an empty repo"
-        type: string
-        required: false
-        default: loom-template
       is_template:
         description: "Template repository: other repos can be created from this one"
         type: boolean
@@ -59,36 +45,20 @@ jobs:
 
       - id: p
         env:
-          ACTION: ${{ inputs.action }}
           NAME: ${{ inputs.repo }}
-          TEMPLATE: ${{ inputs.template }}
           IS_TEMPLATE: ${{ inputs.is_template }}
           ORG: ${{ github.repository_owner }}
           SELF: ${{ github.event.repository.name }}
         run: |
-          case "$ACTION" in
-            "Set up a repo")                ACTION=repo ;;
-            "Create a new repo")            ACTION=new ;;
-            *) echo "::error::Unknown task: $ACTION"; exit 1 ;;
-          esac
           NAME="${NAME//[[:space:]]/}"   # phone keyboards add stray spaces
           NAME="${NAME#*/}"   # accept tunnel49/<name> too
           [[ "$NAME" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Type a repo name in the Repo name box, e.g. loom or loom-e2e"; exit 1; }
-          if [ "$ACTION" = new ]; then
-            [ "${NAME,,}" != "${SELF,,}" ] || { echo "::error::$NAME already exists; use Set up a repo"; exit 1; }
-            TEMPLATE="${TEMPLATE//[[:space:]]/}"; TEMPLATE="${TEMPLATE#*/}"; TEMPLATE="${TEMPLATE:-loom-template}"
-            [ "${TEMPLATE,,}" != none ] || TEMPLATE=none
-            [[ "$TEMPLATE" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Type a template repo name in the Template box, e.g. loom-template, or none"; exit 1; }
-            # The repo doesn't exist yet, so the token can't be narrowed to it.
-            args=$(jq -nc --arg r "$ORG/$NAME" --arg t "$TEMPLATE" '["--new", "--template", $t, $r]'); repos=""
-          elif [ "${NAME,,}" = "${SELF,,}" ]; then
+          flags='[]'; [ "$IS_TEMPLATE" != true ] || flags='["--is-template"]'
+          if [ "${NAME,,}" = "${SELF,,}" ]; then
             # The control repo: PR required, no approval, its own ci.
-            args=$(jq -nc --arg r "$ORG/$SELF" '["--control", $r]'); repos="$SELF"
+            args=$(jq -nc --arg r "$ORG/$SELF" --argjson f "$flags" '["--control"] + $f + [$r]'); repos="$SELF"
           else
-            args=$(jq -nc --arg r "$ORG/$NAME" '[$r]'); repos="$NAME"
-          fi
-          if [ "$IS_TEMPLATE" = true ]; then
-            args=$(jq -c '.[:-1] + ["--is-template"] + .[-1:]' <<<"$args")
+            args=$(jq -nc --arg r "$ORG/$NAME" --argjson f "$flags" '$f + [$r]'); repos="$NAME"
           fi
           echo "args=$args" >> "$GITHUB_OUTPUT"
           echo "repositories=$repos" >> "$GITHUB_OUTPUT"

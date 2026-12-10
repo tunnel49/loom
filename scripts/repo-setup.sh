@@ -194,7 +194,7 @@ setup_repo() {
   local mode="$MODE"
   if [ "$mode" = new ]; then
     if gh api "repos/$REPO" >/dev/null 2>&1; then
-      echo "::error::$REPO already exists; use Set up a repo" >&2; exit 1
+      echo "::error::$REPO already exists; use Setup · Repo settings" >&2; exit 1
     fi
     section "Create $REPO"
     if [ -n "$TEMPLATE" ]; then
@@ -207,7 +207,7 @@ setup_repo() {
         exit 1
       fi
       if [ "$is_tpl" != true ]; then
-        echo "::error title=Not a template::$TEMPLATE isn't marked as a template repository, so $REPO can't be created from it. Turn on its Settings → General → Template repository (Set up a repo with "Template repository" ticked does that), or pick none for an empty repo." >&2
+        echo "::error title=Not a template::$TEMPLATE isn't marked as a template repository, so $REPO can't be created from it. Turn on its Settings → General → Template repository (Setup · Repo settings with Template repository ticked does that), or pick none for an empty repo." >&2
         exit 1
       fi
       change "create \`$REPO\` from \`$TEMPLATE\` (public), then set it up as below" create_repo
@@ -372,10 +372,10 @@ rulesets() {
     if ! gh api "repos/$files_repo/contents/.github/workflows/ci.yml" >/dev/null 2>&1; then
       if gh api "repos/$files_repo/contents/.github/workflows/reed.yml" >/dev/null 2>&1; then
         check=reed
-        plan_note "$files_repo still has reed.yml, so the required check stays \`reed\`. Rename it to ci.yml (job ci) and run Set up a repo again."
+        plan_note "$files_repo still has reed.yml, so the required check stays \`reed\`. Rename it to ci.yml (job ci) and run Setup · Repo settings again."
       else
         check=""
-        plan_note "$files_repo has no .github/workflows/ci.yml, so \`ci\` isn't required yet. Add it (job \`ci\`) and run Set up a repo again."
+        plan_note "$files_repo has no .github/workflows/ci.yml, so \`ci\` isn't required yet. Add it (job \`ci\`) and run Setup · Repo settings again."
       fi
     fi
     checks='[]'
@@ -416,7 +416,7 @@ rulesets() {
                required_status_checks: [$new] } }]
         end')
   else
-    plan_note "$files_repo has no .github/workflows/pr-title.yml, so the PR title check isn't required yet. Add the caller (see loom's pr-title.yml) and run Set up a repo again."
+    plan_note "$files_repo has no .github/workflows/pr-title.yml, so the PR title check isn't required yet. Add the caller (see loom's pr-title.yml) and run Setup · Repo settings again."
   fi
 
   ruleset=$(jq -n \
