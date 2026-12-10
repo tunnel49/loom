@@ -8,7 +8,7 @@ environment. GitHub's approval dialog only names the environment and can't be cu
 the owner approved without seeing what the run would change.
 
 ## Decision
-- Every privileged flow runs as **Plan**, then **Apply** (`ops.yml`).
+- Every privileged flow runs as **Plan**, then **Apply** (`ops.yaml`).
 - **Plan** has no approval. It runs `scripts/<flow>.sh --plan` with a read-only installation
   token and writes exactly what would change to the run page: one line per change, then what
   it can't change (drift the API can't fix, values it can't read back). With no changes it

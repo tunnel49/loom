@@ -7,7 +7,7 @@
 #                                         with GH_TOKEN (GET /apps/{slug}); prints a Markdown report
 #   scripts/app-drift.sh --self <flow>   one App, as itself (APP_CLIENT_ID, APP_PRIVATE_KEY in
 #                                         env): also what its tunnel49 installation has accepted.
-#                                         Used by ops.yml in every privileged run; warnings only.
+#                                         Used by ops.yaml in every privileged run; warnings only.
 #
 # Exit 0 = every App read and matching, 3 = drift or an App that couldn't be read (report on
 # stdout), other = error.

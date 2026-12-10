@@ -10,7 +10,7 @@
 #
 # Each test plays the two tokens of a real run: the Plan with the readonly App ("readonly": reads
 # only, and GitHub leaves out what only an admin may see) and Apply with the flow's App ("app"),
-# with EXPECT_PLAN_SHA from the plan, as ops.yml does. Requires: bash, jq, python3.
+# with EXPECT_PLAN_SHA from the plan, as ops.yaml does. Requires: bash, jq, python3.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -91,15 +91,15 @@ test_repo_setup_control_round_trip() {
 }
 
 test_repo_setup_control_requires_its_ci() {
-  # loom's own ci is required once loom has ci.yml (#91), and not before, so a set-up run before
+  # loom's own ci is required once loom has ci.yaml (#91), and not before, so a set-up run before
   # the workflow merges doesn't block every PR.
   fresh
   setup planning.sh tunnel49
   setup repo-setup.sh --control tunnel49/loom
   jq -e '[.repos["tunnel49/loom"].rulesets[] | select(.name == "loom-main") | .rules[]
           | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["pr-title"]' \
-    "$FAKE_GH_STATE" >/dev/null || fail "loom-main requires more than pr-title before loom has ci.yml"
-  edit '.repos["tunnel49/loom"].files += [".github/workflows/ci.yml"]'
+    "$FAKE_GH_STATE" >/dev/null || fail "loom-main requires more than pr-title before loom has ci.yaml"
+  edit '.repos["tunnel49/loom"].files += [".github/workflows/ci.yaml"]'
   plan repo-setup.sh --control tunnel49/loom
   expect_in "$T/plan.md" "ruleset \`loom-main\`: change required_status_checks"
   apply repo-setup.sh --control tunnel49/loom
@@ -135,6 +135,19 @@ test_repo_setup_product_round_trip() {
          | [.parameters.required_status_checks[].context] == ["ci", "pr-title / pr-title"]' "$FAKE_GH_STATE" >/dev/null ||
     fail "loom-main doesn't require ci and pr-title / pr-title"
   expect_readonly_wrote_nothing
+}
+
+test_repo_setup_accepts_yml_workflows() {
+  # A repo whose workflows still end in .yml, from before the .yaml convention, keeps ci and
+  # pr-title required: setting it up again mustn't drop its checks.
+  fresh
+  setup planning.sh tunnel49
+  edit '.repos["tunnel49/loom-e2e"].files = [".github/workflows/ci.yml", ".github/workflows/pr-title.yml"]'
+  setup repo-setup.sh tunnel49/loom-e2e
+  jq -e '.repos["tunnel49/loom-e2e"].rulesets[] | select(.name == "loom-main")
+         | .rules[] | select(.type == "required_status_checks")
+         | [.parameters.required_status_checks[].context] == ["ci", "pr-title / pr-title"]' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom-main doesn't require ci and pr-title / pr-title for .yml workflows"
 }
 
 test_repo_setup_hidden_settings_match_apply() {
@@ -247,7 +260,7 @@ test_repo_setup_new_repo() {
   [ -n "$PLAN_SHA" ] || fail "the plan for a new repo is incomplete" "$T/plan.md"
   expect_in "$T/plan.md" "ruleset \`loom-main\`: create"
   expect_in "$T/plan.md" "ruleset \`backup\`: create"
-  expect_not_in "$T/plan.md" "pr-title.yml"
+  expect_not_in "$T/plan.md" "pr-title.yaml"
   apply repo-setup.sh --new tunnel49/loom-new
   expect_rc 0 "Apply"
   plan repo-setup.sh tunnel49/loom-new
@@ -271,7 +284,7 @@ test_repo_setup_new_repo_without_the_template() {
     jq -e '.repos | has("tunnel49/temple") | not' "$FAKE_GH_STATE" >/dev/null || fail "($t) the repo was created anyway"
   done
   expect_in "$T/out" "isn't marked as a template repository"
-  # An empty repo: no checks required until it has ci.yml.
+  # An empty repo: no checks required until it has ci.yaml.
   fresh
   setup planning.sh tunnel49
   edit 'del(.repos["tunnel49/loom-template"])'
@@ -285,11 +298,11 @@ test_repo_setup_new_repo_without_the_template() {
     fail "loom-main requires checks that an empty repo can't pass"
   plan repo-setup.sh tunnel49/temple
   expect_no_changes "the plan after creating the repo"
-  edit '.repos["tunnel49/temple"].files += [".github/workflows/ci.yml"]'
+  edit '.repos["tunnel49/temple"].files += [".github/workflows/ci.yaml"]'
   setup repo-setup.sh tunnel49/temple
   jq -e '[.repos["tunnel49/temple"].rulesets[] | select(.name == "loom-main") | .rules[]
           | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["ci"]' \
-    "$FAKE_GH_STATE" >/dev/null || fail "loom-main doesn't require ci once the repo has ci.yml"
+    "$FAKE_GH_STATE" >/dev/null || fail "loom-main doesn't require ci once the repo has ci.yaml"
   # loom-template itself, the same way, marked as a template with --is-template.
   setup repo-setup.sh --new --template none --is-template tunnel49/loom-template
   jq -e '.repos["tunnel49/loom-template"].settings.is_template == true' "$FAKE_GH_STATE" >/dev/null ||

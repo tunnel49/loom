@@ -13,7 +13,7 @@ rules as everyone else's.
 
 ## implement: turn a queued issue into a PR
 
-[`.github/workflows/implement.yml`](../.github/workflows/implement.yml)
+[`.github/workflows/implement.yaml`](../.github/workflows/implement.yaml)
 
 | | |
 |---|---|
@@ -30,7 +30,7 @@ rules as everyone else's.
 
 ## fix: fix CI
 
-[`.github/workflows/fix.yml`](../.github/workflows/fix.yml)
+[`.github/workflows/fix.yaml`](../.github/workflows/fix.yaml)
 
 | | |
 |---|---|
@@ -47,7 +47,7 @@ rules as everyone else's.
 
 ## chat: answer `@claude`
 
-[`.github/workflows/chat.yml`](../.github/workflows/chat.yml)
+[`.github/workflows/chat.yaml`](../.github/workflows/chat.yaml)
 
 | | |
 |---|---|
@@ -63,7 +63,7 @@ rules as everyone else's.
 
 ## merge: land and tidy
 
-[`.github/workflows/merge.yml`](../.github/workflows/merge.yml) · ADR 0005
+[`.github/workflows/merge.yaml`](../.github/workflows/merge.yaml) · ADR 0005
 
 | | |
 |---|---|

@@ -15,7 +15,7 @@ permissions:        # a called workflow can only keep or reduce the caller's per
   id-token: write   # claude-code-action swaps the OIDC token for a Claude App token
 jobs:
   implement:
-    uses: tunnel49/loom/.github/workflows/implement.yml@main
+    uses: tunnel49/loom/.github/workflows/implement.yaml@main
     secrets: inherit
 ```
 
