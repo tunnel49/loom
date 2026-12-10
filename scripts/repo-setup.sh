@@ -4,7 +4,7 @@
 #
 #   scripts/repo-setup.sh tunnel49/<repo>             product repo: settings, labels, ruleset with ci
 #   scripts/repo-setup.sh --new tunnel49/<repo>       create a product repo from tunnel49/loom-template, then set it up
-#   scripts/repo-setup.sh --control tunnel49/loom     the control repo: ruleset without a required check
+#   scripts/repo-setup.sh --control tunnel49/loom     the control repo: no approval; ci required once it has ci.yml
 #   scripts/repo-setup.sh --org tunnel49              org-level Actions and member settings
 #   scripts/repo-setup.sh --plan <any of the above>   list what would change; change nothing
 #                                                     (not for --org)
@@ -311,7 +311,7 @@ rulesets() {
   local mode="$1"
   # Every repo: PR required, squash merges only, linear history (ADR 0011), and the pr-title check
   # once the repo has its pr-title caller. Product repos add 1 approval (stale approvals dismissed
-  # on push) and a green ci from GitHub Actions. Control repo: no approval, no ci (loom has none).
+  # on push) and a green ci from GitHub Actions. Control repo: no approval; ci once loom has ci.yml.
   # Bypass, PR merges only (never direct pushes): operators, i.e. the repository roles Maintain
   # and Admin (ADR 0007), so they can land their own PRs. Role ids: 2 = Maintain, 5 = Admin.
   # GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
@@ -340,6 +340,16 @@ rulesets() {
   else
     approvals=0
     checks='[]'
+    # loom's own ci (#91): required once loom has ci.yml, like pr-title below.
+    if gh api "repos/$files_repo/contents/.github/workflows/ci.yml" >/dev/null 2>&1; then
+      checks=$(jq -n --argjson app "$ACTIONS_APP_ID" '[{
+        type: "required_status_checks",
+        parameters: {
+          strict_required_status_checks_policy: false,
+          do_not_enforce_on_create: false,
+          required_status_checks: [ { context: "ci", integration_id: $app } ]
+        } }]')
+    fi
   fi
 
   # pr-title (ADR 0011): loom runs it directly (check `pr-title`); a product repo through its caller

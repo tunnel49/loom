@@ -17,6 +17,9 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 - [x] `loom-e2e`: add the `pr-title` caller (#50)
 - [ ] `loom-template`: add the `pr-title` caller (see `.github/workflows/pr-title.yml`), then Set up a repo again
 
+## loom's own ci (#91)
+- [ ] Run repo-setup "Set up a repo" on `loom` after #91 merges, so `loom-main` requires `ci`
+
 ## Role names (ADR 0010, #39)
 - [x] Operator: create `tunnel49-loom-repo-setup` from the bootstrap page + app-setup (setup.md)
 - [ ] Operator: delete the `tunnel49-loom-warp` App and the `warp` environment

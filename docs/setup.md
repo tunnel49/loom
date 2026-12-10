@@ -9,7 +9,7 @@ Loom is cloud-only: nothing here needs a local checkout. Repo settings are appli
 
 | Task | What it does |
 |---|---|
-| Set up a repo + repo name (default `loom`) | Sets up that repo: `loom` gets the control profile (PR required, no approval, no ci); any other repo, `loom-template` included, the product profile |
+| Set up a repo + repo name (default `loom`) | Sets up that repo: `loom` gets the control profile (PR required, no approval, its own `ci` once it has `ci.yml`); any other repo, `loom-template` included, the product profile |
 | Create a new repo from the template + repo name | Creates a public product repo from `tunnel49/loom-template`, then sets it up |
 
 Only an operator (Admin or Maintain on `loom`, ADR 0007) can run it. Org settings change rarely and are clicked
@@ -231,7 +231,7 @@ Branches such as `implement/*` and `chat/*` are not covered, so agents push ther
 | Allowed merge method | squash only (ADR 0011) | squash only |
 | Require linear history | yes | yes |
 | Required approvals | 1, stale approvals dismissed on push | 0 |
-| Required checks, from GitHub Actions (app id 15368) | `ci`, and `pr-title / pr-title` once the repo has its `pr-title` caller | `pr-title` (`loom` has no ci) |
+| Required checks, from GitHub Actions (app id 15368) | `ci`, and `pr-title / pr-title` once the repo has its `pr-title` caller | `pr-title`, and `ci` once `loom` has `ci.yml` (#91) |
 
 Bypass list (issue #6, ADR 0007): the repository roles **Maintain** and **Admin**
 (`RepositoryRole` ids 2 and 5) in bypass mode `pull_request`. Operators can't approve their own PRs, so this lets them land PRs they

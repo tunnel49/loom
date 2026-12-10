@@ -90,6 +90,27 @@ test_repo_setup_control_round_trip() {
   expect_readonly_wrote_nothing
 }
 
+test_repo_setup_control_requires_its_ci() {
+  # loom's own ci is required once loom has ci.yml (#91), and not before, so a set-up run before
+  # the workflow merges doesn't block every PR.
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh --control tunnel49/loom
+  jq -e '[.repos["tunnel49/loom"].rulesets[] | select(.name == "loom-main") | .rules[]
+          | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["pr-title"]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "loom-main requires more than pr-title before loom has ci.yml"
+  edit '.repos["tunnel49/loom"].files += [".github/workflows/ci.yml"]'
+  plan repo-setup.sh --control tunnel49/loom
+  expect_in "$T/plan.md" "ruleset \`loom-main\`: change required_status_checks"
+  apply repo-setup.sh --control tunnel49/loom
+  expect_rc 0 "Apply"
+  jq -e '[.repos["tunnel49/loom"].rulesets[] | select(.name == "loom-main") | .rules[]
+          | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["ci", "pr-title"]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "loom-main doesn't require ci and pr-title"
+  plan repo-setup.sh --control tunnel49/loom
+  expect_no_changes "the plan after requiring ci"
+}
+
 test_repo_setup_product_round_trip() {
   fresh
   setup planning.sh tunnel49

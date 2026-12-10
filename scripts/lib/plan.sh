@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # plan.sh — plan-then-apply for Loom's setup scripts (sourced, not run). ADR 0012.
 #
 # A script puts every write behind `change "<what>" <command…>` and runs its steps through
@@ -24,6 +25,7 @@
 # Sections start with `section "<name>"` or `plan_section "<name>" <function>`; calls go through `api`.
 
 PLAN_MODE=apply
+# shellcheck disable=SC2034  # PLAN_ARGS is read by the script that sources this file
 if [ "${1:-}" = --plan ]; then PLAN_MODE=plan; shift; PLAN_ARGS=("$@"); else PLAN_ARGS=("$@"); fi
 PLAN_LIST=$(mktemp)
 PLAN_NOTES=$(mktemp)
