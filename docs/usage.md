@@ -19,7 +19,7 @@ flowchart LR
 
 1. In `tunnel49/loom`, run Actions → "Setup · Create a repo" → Run workflow with the repo name,
    then Approve the run.
-   It creates the public repo from `tunnel49/loom-template` (callers + `ci`) and applies PRs from
+   It creates the public repo from `tunnel49/loom-template` (callers + `ci`) and applies PRs and issues from
    collaborators only, the `loom:*` labels, the `loom` topic (which puts the repo on the Loom
    Project) and the `loom-main` ruleset (PR required, squash only, one approval, `ci` and
    `pr-title` must pass). For an existing repo use "Setup · Repo settings" and add the workflows

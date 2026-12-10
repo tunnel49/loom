@@ -155,7 +155,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Public repo, from the `loom-template` template | repo | "Setup · Create a repo" (repo-create) | any |
 | Caller workflows, `ci`, `CLAUDE.md` stub | template | `tunnel49/loom-template` | any |
 | PRs: collaborators only (ADR 0002) | repo | `repo-setup` | any |
-| Issues: collaborators only (ADR 0002) | — | not available, see below | — |
+| Issues: collaborators only (ADR 0002) | repo | `repo-setup` (GraphQL `issueCreationPolicy`) | any |
 | Delete branch on merge; wiki off | repo | `repo-setup` | any |
 | Merge: all methods on; squash and merge commits default to "Pull request title and description"; auto-merge off; main limited to squash by the ruleset (ADR 0005, 0011) | repo (control and product) | `repo-setup` | any |
 | `pr-title` caller workflow (title and trailer check, ADR 0011) | repo | `loom-template`; loom has its own | any |
@@ -208,15 +208,21 @@ calls it, and nested actions are checked against the allow list too. If an agent
 
 ### Issues from strangers
 
-GitHub has a collaborators-only setting for pull requests (`pull_request_creation_policy`), but
-not for issues (checked 2026-12-09 against the
-[repos REST API](https://docs.github.com/en/rest/repos/repos#update-a-repository)). Strangers can
-open issues and comment on public repos. That is acceptable because no agent acts on them:
-every agent's first step checks that whoever caused the event has the Admin or Maintain role
-(ADR 0007); a label alone isn't enough, since the Triage role can add labels. Issue text still reaches an agent if the operator queues an
-issue a stranger wrote, so only queue issues you wrote or have read.
+repo-setup lets only collaborators open issues and pull requests (Settings → General →
+Features → Issues → "Creation allowed by: Collaborators only", and the same for pull requests).
+The issue setting is only in GraphQL: `Repository.issueCreationPolicy`, set with
+`updateRepository(input: {issueCreationPolicy: COLLABORATORS_ONLY})` (GraphQL changelog,
+2026-06-10 and 2026-07-07). The REST repo API has `pull_request_creation_policy` but no issue
+equivalent. If the readonly App can't read the issue setting, the plan says so under "Not
+changed by this run" and Apply sets it anyway.
 
-To shut strangers out for a while (e.g. if a repo gets spam), set an interaction limit, which
+Strangers can still comment on existing issues and PRs. That is acceptable because no agent acts
+on them: every agent's first step checks that whoever caused the event has the Admin or Maintain role
+(ADR 0007); a label alone isn't enough, since the Triage role can add labels. Before the issue setting, strangers could open
+issues, and text from one still reaches an agent if the operator queues it, so only queue issues
+you wrote or have read.
+
+To shut strangers out of comments too for a while (e.g. if a repo gets spam), set an interaction limit, which
 expires after at most six months: Org → Settings → Moderation → Interaction limits → Limit to
 prior contributors or collaborators.
 

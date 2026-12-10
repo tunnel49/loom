@@ -149,6 +149,54 @@ test_repo_setup_hidden_settings_match_apply() {
   expect_in "$T/summary.md" "merge options: \`allow_rebase_merge\` false → true"
 }
 
+test_repo_setup_issues_from_collaborators_only() {
+  # Only collaborators may open issues (ADR 0002). GitHub has the setting only in GraphQL
+  # (issueCreationPolicy): the plan reads it and shows the change, Apply sets it, then it settles.
+  fresh
+  setup planning.sh tunnel49
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_in "$T/plan.md" "issues: creation allowed by: \`ALL\` → \`COLLABORATORS_ONLY\`"
+  apply repo-setup.sh tunnel49/loom-e2e
+  expect_rc 0 "Apply"
+  jq -e '.repos["tunnel49/loom-e2e"].issue_creation_policy == "COLLABORATORS_ONLY"' "$FAKE_GH_STATE" >/dev/null ||
+    fail "Apply didn't limit issues to collaborators"
+  # Changed back by hand: the next plan shows it again.
+  edit '.repos["tunnel49/loom-e2e"].issue_creation_policy = "ALL"'
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_in "$T/plan.md" "issues: creation allowed by: \`ALL\` → \`COLLABORATORS_ONLY\`"
+  expect_readonly_wrote_nothing
+}
+
+test_repo_setup_issue_policy_hidden_from_plan() {
+  # If the readonly token can't read the policy, the plan says so and Apply, held to that plan,
+  # still sets it and names it in its summary.
+  fresh
+  setup planning.sh tunnel49
+  edit '.repos["tunnel49/loom-e2e"].hide_issue_policy_from_readonly = true'
+  plan repo-setup.sh tunnel49/loom-e2e
+  [[ "$PLAN_SHA" == *+*repo.issueCreationPolicy* ]] || fail "PLAN_SHA doesn't name the unread issue policy: $PLAN_SHA" "$T/out"
+  expect_in "$T/plan.md" "doesn't show \`issueCreationPolicy\` to this token"
+  apply repo-setup.sh tunnel49/loom-e2e
+  expect_rc 0 "Apply"
+  expect_not_in "$T/out" "Changed since the plan"
+  jq -e '.repos["tunnel49/loom-e2e"].issue_creation_policy == "COLLABORATORS_ONLY"' "$FAKE_GH_STATE" >/dev/null ||
+    fail "Apply didn't limit issues to collaborators"
+  expect_in "$T/summary.md" "issues: creation allowed by: \`ALL\` → \`COLLABORATORS_ONLY\`"
+}
+
+test_repo_setup_issue_policy_refused() {
+  # If GitHub refuses the issue setting, Apply says so and still sets up the rest.
+  fresh
+  setup planning.sh tunnel49
+  edit '.repos["tunnel49/loom-e2e"].refuse_issue_policy = true'
+  plan repo-setup.sh tunnel49/loom-e2e
+  apply repo-setup.sh tunnel49/loom-e2e
+  expect_rc 0 "Apply"
+  expect_in "$T/out" "GitHub refused to limit issues on tunnel49/loom-e2e to collaborators"
+  jq -e '.repos["tunnel49/loom-e2e"].labels | any(.name == "loom:stuck")' "$FAKE_GH_STATE" >/dev/null ||
+    fail "Apply stopped before the labels"
+}
+
 test_repo_setup_commit_message_sent_with_title() {
   # Only the squash commit message differs: GitHub refuses it without its title (422, #77).
   fresh
