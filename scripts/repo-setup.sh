@@ -433,7 +433,7 @@ rulesets() {
   if audit_id=$(gh api "apps/$audit_app" --jq .id 2>/dev/null) && [ -n "$audit_id" ]; then
     require_check audit "$audit_id"
   else
-    plan_note "The audit App $audit_app doesn't exist (or this token can't see it), so the \`audit\` check isn't required yet. Create it from the bootstrap page (docs/setup.md, Governance audit) and run Set up a repo again."
+    plan_note "The audit App $audit_app doesn't exist (or this token can't see it), so the \`audit\` check isn't required yet. Create it from the bootstrap page (docs/setup.md, Governance audit) and run Setup · Repo settings again."
   fi
 
   ruleset=$(jq -n \
