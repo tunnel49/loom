@@ -148,6 +148,12 @@ test_repo_setup_new_repo() {
   fresh
   setup planning.sh tunnel49
   plan repo-setup.sh --new tunnel49/loom-new
+  # The plan is complete before the repo exists: both rulesets created, the template's workflows
+  # found, no 404 blamed on the readonly App (#86). So Apply can hold the run to it.
+  [ -n "$PLAN_SHA" ] || fail "the plan for a new repo is incomplete" "$T/plan.md"
+  expect_in "$T/plan.md" "ruleset \`loom-main\`: create"
+  expect_in "$T/plan.md" "ruleset \`backup\`: create"
+  expect_not_in "$T/plan.md" "pr-title.yml"
   apply repo-setup.sh --new tunnel49/loom-new
   expect_rc 0 "Apply"
   plan repo-setup.sh tunnel49/loom-new
