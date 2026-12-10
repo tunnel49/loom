@@ -182,7 +182,7 @@ show)  # one stop for the operator: install the new App (other flows) and sign i
   if [ "$FLOW" = app-setup ]; then
     ask "sign in" "$signin"
   else
-    ask "install $SLUG and sign in" "Install $SLUG on $ORG: $INSTALL" "$signin"
+    ask "install $SLUG and sign in" "Install $SLUG on $ORG, **All repositories**: $INSTALL" "$signin"
   fi
   ;;
 signin)

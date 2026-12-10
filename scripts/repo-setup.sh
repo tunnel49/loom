@@ -256,8 +256,18 @@ setup_repo() {
 }
 
 create_repo() {
+  # GitHub answers 404 both when the App can't see the template and when it may not create repos
+  # here, so tell the two apart first (#113: an installation without loom-template).
+  local tpl="${REPO%%/*}/loom-template" inst="https://github.com/organizations/${REPO%%/*}/settings/installations"
+  if ! gh api "repos/$tpl" >/dev/null 2>&1; then
+    echo "::error title=Can't see the template::This run's App can't read $tpl, so it can't create $REPO from it. Open $inst → Configure tunnel49-loom-repo-setup → Repository access: All repositories → Save, then run Create a new repo from the template again." >&2
+    return 1
+  fi
   api -X POST "repos/${REPO%%/*}/loom-template/generate" \
-    -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F private=false >/dev/null
+    -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F private=false >/dev/null || {
+    echo "::error title=GitHub refused to create the repo::The App can read $tpl but GitHub refused to create $REPO from it (its answer is above). The App needs Administration: write and an installation on All repositories: check both at $inst → Configure tunnel49-loom-repo-setup." >&2
+    return 1
+  }
   # Generation is asynchronous: wait for the default branch before setting rules on it.
   for _ in $(seq 30); do
     gh api "repos/$REPO/branches/main" >/dev/null 2>&1 && break

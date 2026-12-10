@@ -194,6 +194,20 @@ test_repo_setup_new_repo() {
   expect_no_changes "the plan after creating the repo"
 }
 
+test_repo_setup_new_repo_without_the_template() {
+  # The App's installation doesn't include loom-template (selected repositories): GitHub answers
+  # 404 to the generate call. Apply must say what to change, not just "Not Found" (#113).
+  fresh
+  setup planning.sh tunnel49
+  plan repo-setup.sh --new tunnel49/temple
+  edit 'del(.repos["tunnel49/loom-template"])'
+  apply repo-setup.sh --new tunnel49/temple
+  expect_rc 1 "Apply"
+  expect_in "$T/out" "can't read tunnel49/loom-template"
+  expect_in "$T/out" "Repository access: All repositories"
+  jq -e '.repos | has("tunnel49/temple") | not' "$FAKE_GH_STATE" >/dev/null || fail "the repo was created anyway"
+}
+
 test_planning_round_trip() {
   fresh
   edit '.repos["tunnel49/loom"].topics = ["loom"]'
