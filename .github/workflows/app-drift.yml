@@ -1,8 +1,8 @@
 # app-drift — weekly check that Loom's GitHub Apps match their manifests in apps/ (ADR 0009).
 #
-# GitHub has no API to change an App's permissions, so a mismatch opens (or updates) one issue,
-# "Apps differ from their manifests", with the differences and a link to each App's permissions
-# page. When everything matches again, the issue is closed. Reads each App with GITHUB_TOKEN
+# GitHub has no API to change an App's permissions, so a mismatch, or an App this token can't read,
+# opens (or updates) one issue, "Apps differ from their manifests", with the differences and a
+# link to each App's permissions page. When everything matches again, the issue is closed. Reads each App with GITHUB_TOKEN
 # (GET /apps/{slug}); no App key is used here. What each installation has accepted is checked in
 # every privileged run instead (ops.yml), where the App's own key is available.
 name: "Check · Apps match manifests"
@@ -47,8 +47,10 @@ jobs:
           set -e
           printf '%s\n' "$report" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$rc" = 0 ] || [ "$rc" = 3 ] || exit "$rc"
-          issue=$(gh api "repos/$REPO/issues?state=open&creator=app/github-actions&per_page=100" \
-            --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          # The open issue this check opened before. Matched on its author in the answer rather than
+          # the creator filter, which takes a user login (#87).
+          issue=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
+            --jq "[.[] | select(.title == \"$TITLE\" and .user.login == \"github-actions[bot]\")][0].number // empty")
           if [ "$rc" = 3 ]; then
             body=$(printf '%s\n\nFound by the [app-drift run](%s). Close this issue once fixed; the next run reopens a new one if not.\n' \
               "$report" "$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID")

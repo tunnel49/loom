@@ -441,6 +441,12 @@ def handle(s, method, endpoint, body):
     m = re.fullmatch(r"orgs/([^/]+)/?(.*)", path)
     if m:
         return rest_org(s, method, m.group(1), m.group(2), body), write
+    m = re.fullmatch(r"apps/([^/]+)", path)
+    if m and method == "GET":
+        app = s.get("apps", {}).get(m.group(1))
+        if app is None:
+            raise not_found()
+        return {"slug": m.group(1), "name": m.group(1), **app}, False
     if path == "search/repositories":
         return search_repositories(s, query), False
     raise Fail(404, f"Not Found (fake gh has no {method} {path})")
