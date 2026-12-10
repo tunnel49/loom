@@ -9,7 +9,7 @@ environment (`repo-setup`). Both are safe to re-run:
 
 | Workflow | What it does |
 |---|---|
-| **Setup · Repo settings** (`repo-setup.yml`): repo name (default `loom`) | Sets up an existing repo: `loom` gets the control profile (PR required, no approval, its own `ci` once it has `ci.yml`); any other repo, `loom-template` included, the product profile |
+| **Setup · Repo settings** (`repo-setup.yml`): repo name (default `loom`) | Sets up an existing repo: `loom` gets the control profile (its own `ci` once it has `ci.yml`); any other repo, `loom-template` included, the product profile |
 | **Setup · Create a repo** (`repo-create.yml`): repo name + template | Creates a public product repo from the template (default `loom-template`), then sets it up. Template `none`: the repo starts empty with a README, and `ci` is required once it has `ci.yml`; `loom-template` itself is created this way, with **Template repository** ticked. A template that doesn't exist, or isn't marked as one, stops the plan |
 | Template repository (box, in both) | Also turns on the repo's Settings → General → Template repository. Unticked, that setting is left as it is |
 
@@ -238,13 +238,14 @@ Branches such as `implement/*` and `chat/*` are not covered, so agents push ther
 | Require a pull request | yes | yes |
 | Allowed merge method | squash only (ADR 0011) | squash only |
 | Require linear history | yes | yes |
-| Required approvals | 1, stale approvals dismissed on push | 0 |
+| Required approvals | 1, stale approvals dismissed on push | 1, stale approvals dismissed on push |
 | Required checks, from GitHub Actions (app id 15368) | `ci` once the repo has `ci.yml`, and `pr-title / pr-title` once the repo has its `pr-title` caller | `pr-title`, and `ci` once `loom` has `ci.yml` (#91) |
 
 Bypass list (issue #6, ADR 0007): the repository roles **Maintain** and **Admin**
 (`RepositoryRole` ids 2 and 5) in bypass mode `pull_request`. Operators can't approve their own PRs, so this lets them land PRs they
 authored; it allows merging a PR that doesn't meet the rules, but **never pushing to `main`
-directly**.
+directly**. Sessions will open PRs as a machine user (#107) so the operator can approve them;
+until it exists, the operator's own session PRs need this bypass, in loom too.
 
 GitHub Actions is **not** on the list, although the operator asked for it on 2026-12-09: GitHub
 rejects it on a repo ruleset ("Actor GitHub Actions integration must be part of the ruleset
