@@ -35,7 +35,7 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 - [x] Point loom-e2e's merge caller at `@main`
 - [x] Finish `chat.yaml` — inputs verified against `claude-code-action@v1` (2026-12-09); e2e passed on `tunnel49/loom-e2e` (`@claude` on PR #13 → test pushed by claude[bot] → ci green; `@claude` on issue #14 → `chat/issue-14-*` branch + create-PR link; claude[bot]'s own comments skipped)
 - [x] Point loom-e2e's chat caller at `@main`
-- [x] Finish `scripts/repo-setup.sh` — collaborator-only PRs via `pull_request_creation_policy`; issues have no such setting (setup.md); idempotent ruleset; `--org`, `--control` and `--new` modes; runs as the `repo-setup` workflow
+- [x] Finish `scripts/repo-setup.sh` — collaborator-only PRs via `pull_request_creation_policy` and issues via GraphQL `issueCreationPolicy` (setup.md); idempotent ruleset; `--org`, `--control` and `--new` modes; runs as the `repo-setup` workflow
 - [ ] Create `tunnel49/loom-template` template repo: callers + `ci.yaml` CI for the chosen stack
 
 ## Later
