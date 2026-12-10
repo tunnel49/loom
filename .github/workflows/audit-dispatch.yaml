@@ -1,0 +1,86 @@
+# audit-dispatch — starts Temple's audit (tunnel49/temple, audit.yaml) for every open PR to main in
+# Loom's repos that has no `audit` check yet (Proposal #110). Every 5 minutes, and on demand: Run
+# workflow with a PR (e.g. loom-e2e#12) to audit it again.
+#
+# Why a sweep from here: a PR's own repo can't start a run in temple without a credential that
+# its branches (and the agents working on them) could read. Here the key is in environment
+# `audit-dispatch` (no reviewer, main only), and the App (tunnel49-loom-audit-dispatch) can only
+# start runs in temple: it can't post a check, so it can't pass a PR. Product repos need no caller
+# and no key. The reads use GITHUB_TOKEN, since Loom's repos are public.
+#
+# The ruleset requires `audit` from the audit App, so a PR waits (blocked) until its audit has run;
+# GitHub can delay scheduled runs by a few minutes. Until the App is set up this does nothing
+# (repo-setup also doesn't require `audit` until the audit App exists).
+name: "Check · Request audits"
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Audit one PR again, e.g. loom-e2e#12 (empty: every PR without an audit)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-dispatch
+  cancel-in-progress: false
+
+jobs:
+  audit-dispatch:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: audit-dispatch
+      # Environment secrets without a deployment record per run (every 5 minutes).
+      deployment: false
+    steps:
+      - name: Operator check (ADR 0007)
+        if: github.event_name == 'workflow_dispatch'
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
+      - name: Check the audit-dispatch App is set up
+        id: ready
+        env:
+          CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
+          HAS_KEY: ${{ secrets.APP_PRIVATE_KEY != '' }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -n "$CLIENT_ID" ] && [ "$HAS_KEY" = true ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          msg="Environment 'audit-dispatch' needs variable APP_CLIENT_ID and secret APP_PRIVATE_KEY. Create tunnel49-loom-audit-dispatch from the bootstrap page (docs/setup.md, Creating an App)."
+          # The schedule stays quiet until then; a run you started says what's missing.
+          if [ "$EVENT" = workflow_dispatch ]; then echo "::error title=audit-dispatch App not set up::$msg"; exit 1; fi
+          echo "::notice title=audit-dispatch App not set up::$msg"
+
+      - uses: actions/checkout@v6
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          persist-credentials: false
+
+      - name: App token
+        id: token
+        if: steps.ready.outputs.ok == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: temple
+
+      - name: Start audits
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_TOKEN: ${{ steps.token.outputs.token }}
+          ORG: ${{ github.repository_owner }}
+          PR: ${{ inputs.pr }}
+        run: |
+          PR="${PR//[[:space:]]/}"
+          scripts/audit-dispatch.sh "$ORG" ${PR:+"$PR"}

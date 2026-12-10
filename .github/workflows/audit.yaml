@@ -1,0 +1,153 @@
+# audit — Temple's audit of one PR (Proposal #110). Posts the `audit` check run on the PR's head
+# commit as the tunnel49-temple-audit App; repo-setup makes `audit` from that App a required check
+# in the main ruleset of every repo it sets up, so a status or check named `audit` from anything
+# else doesn't count.
+#
+# Runs in tunnel49/temple, never in the PR's repo: temple's own caller, started for each PR by
+# loom's audit-dispatch (workflow_dispatch, as tunnel49-loom-audit-dispatch). The caller:
+#
+#   name: audit
+#   run-name: "audit ${{ inputs.repo }}#${{ inputs.pr }} ${{ inputs.sha }}"
+#   on:
+#     workflow_dispatch:
+#       inputs:
+#         repo: { description: "Repo name, e.g. loom-e2e", type: string, required: true }
+#         pr:   { description: "PR number", type: string, required: true }
+#         sha:  { description: "Head commit to audit (empty: the PR's current head)", type: string, required: false }
+#   permissions:
+#     contents: read
+#   concurrency:
+#     group: audit-${{ inputs.repo }}-${{ inputs.pr }}-${{ inputs.sha }}
+#     cancel-in-progress: false
+#   jobs:
+#     audit:
+#       uses: tunnel49/loom/.github/workflows/audit.yaml@main
+#       with:
+#         repo: ${{ inputs.repo }}
+#         pr: ${{ inputs.pr }}
+#         sha: ${{ inputs.sha }}
+#       secrets: inherit
+#
+# audit-dispatch finds the run by its run-name, so keep it as above.
+#
+# The App's key is in temple's environment `audit` (no reviewer, main only; app-setup creates it).
+# v0 is a STUB with no rules and no AI: it passes, unless the PR description contains the line
+# `audit-stub: fail` (to prove a failing audit blocks the merge). The check's summary names the
+# temple commit it ran from, so every merged PR records the governance version it was held to.
+# PR text is untrusted: it is only read through env and matched with grep, never run.
+name: "Check · Audit a PR (reusable)"
+
+on:
+  workflow_call:
+    inputs:
+      repo:
+        description: Repo name in the same org, e.g. loom-e2e
+        type: string
+        required: true
+      pr:
+        description: PR number
+        type: string
+        required: true
+      sha:
+        description: Head commit to audit; empty for the PR's current head
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    # The environment's key only reaches temple's main: a branch can't post audit checks.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: audit
+      # Environment secrets without a deployment record per audited PR.
+      deployment: false
+    steps:
+      - name: Check the inputs
+        env:
+          REPO: ${{ inputs.repo }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          [[ "$REPO" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::repo must be a repo name in $GITHUB_REPOSITORY_OWNER, e.g. loom-e2e"; exit 1; }
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pr must be a PR number"; exit 1; }
+          [[ -z "$SHA" || "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full commit id, or empty"; exit 1; }
+
+      - name: Check the audit App is set up
+        env:
+          CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
+          HAS_KEY: ${{ secrets.APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ -z "$CLIENT_ID" ] || [ "$HAS_KEY" != true ]; then
+            echo "::error title=audit App not set up::Environment 'audit' in $GITHUB_REPOSITORY needs variable APP_CLIENT_ID and secret APP_PRIVATE_KEY. Create tunnel49-temple-audit from the bootstrap page (loom docs/setup.md, Creating an App)."
+            exit 1
+          fi
+
+      - name: App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ inputs.repo }}
+
+      - name: Audit (stub) and post the check
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          TARGET: ${{ github.repository_owner }}/${{ inputs.repo }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+          TEMPLE_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$TARGET/pulls/$PR")
+          head=$(jq -r .head.sha <<<"$pr")
+          SHA="${SHA:-$head}"
+          if [ "$(jq -r .state <<<"$pr")" != open ]; then
+            echo "::notice::$TARGET#$PR is closed; nothing to audit."; exit 0
+          fi
+          if [ "$SHA" != "$head" ]; then
+            # The PR moved on; audit-dispatch will start an audit for its new head.
+            echo "::notice::$TARGET#$PR's head is now ${head:0:7}, not ${SHA:0:7}; nothing to audit."; exit 0
+          fi
+
+          # The check is created first, so audit-dispatch sees it and doesn't start another run.
+          check=$(jq -nc --arg sha "$SHA" --arg url "$RUN_URL" '{
+              name: "audit", head_sha: $sha, status: "in_progress", details_url: $url,
+              output: {title: "Auditing", summary: "Temple is auditing this commit."}}' |
+            gh api -X POST "repos/$TARGET/check-runs" --input - --jq .id)
+          echo "    check run $check on $TARGET@${SHA:0:7}"
+          # Fail closed: if anything below breaks, the check says so and blocks the merge.
+          finish() {
+            jq -nc --arg c "$1" --arg t "$2" --arg s "$3" \
+              '{status: "completed", conclusion: $c, output: {title: $t, summary: $s}}' |
+              gh api -X PATCH "repos/$TARGET/check-runs/$check" --input - >/dev/null
+          }
+          trap 'finish failure "Audit could not run" "The audit run failed before a verdict: $RUN_URL. Re-run it from loom: Actions → Check · Request audits → Run workflow, with this PR."' ERR
+
+          version="Temple ${TEMPLE_SHA:0:7} (v0 stub: no rules yet)"
+          # Stub verdict: the PR description asks for a failure, or not.
+          if jq -r '.body // ""' <<<"$pr" | grep -qE '^[[:space:]]*audit-stub:[[:space:]]*fail[[:space:]]*$'; then
+            conclusion=failure; title="Foundation: 1 blocking finding (stub)"
+            summary="Governance: $version.
+
+          - **Foundation**: blocking finding \`stub-fail\`: the PR description asks the stub audit to fail (\`audit-stub: fail\`). Remove that line and push to audit again.
+          - **Vision**: not evaluated (stub)."
+          else
+            conclusion=success; title="No findings (stub)"
+            summary="Governance: $version.
+
+          - **Foundation**: no findings (stub: no rules evaluated).
+          - **Vision**: not evaluated (stub)."
+          fi
+          trap - ERR
+          finish "$conclusion" "$title" "$summary"
+          echo "    $conclusion: $title"
+          { echo "## audit $TARGET#$PR @ ${SHA:0:7}: $conclusion"; echo; echo "$summary"; } >> "$GITHUB_STEP_SUMMARY"
