@@ -2,10 +2,13 @@
 # script tests against a fake GitHub (tests/run.sh, #79). Every product repo runs loom's
 # workflows from `main`, so mistakes should stop here.
 #
-# Named `ci` (workflow and job) like a product repo's ci, so the ruleset can require it and fix
-# and merge can listen for it later. repo-setup --control requires it once this file is on main.
+# The job is named `ci`, like a product repo's ci job: that is the check name the ruleset requires
+# (repo-setup --control, once this file is on main). The workflow's display name is free, since
+# nothing listens for loom's ci by name, so it says what it does: the PR shows
+# "Check · Lint and test / ci". In product repos fix and merge listen with `workflows: [ci]`, so
+# their ci workflow keeps the name `ci` until those callers change with it.
 # Reads the PR's own files only: no secrets, no token beyond contents read.
-name: ci
+name: "Check · Lint and test"
 
 on:
   pull_request:
