@@ -149,8 +149,11 @@ jobs:
             5. Commit, then `git push -u origin <branch>`.
             6. Open a pull request against the default branch with `gh pr create`. Its title is a
                Conventional Commit header, `type(scope): outcome` (see the conventions). The
-               body says what changed and how it was tested, and contains the line
-               "Closes #${{ github.event.issue.number }}" so the PR is linked to the issue.
+               body has the headings `## What`, `## Why` and `## How`, in that order: what
+               changed, why (the issue's need), and how it works and was tested. Put any
+               attribution above `## What` or at the end of `## How`. The body ends with a
+               blank line and the footer line "Closes #${{ github.event.issue.number }}", so
+               the PR is linked to the issue.
 
             If the issue is too ambiguous to implement safely, do not guess: post your
             questions with `gh issue comment ${{ github.event.issue.number }}` and stop

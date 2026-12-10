@@ -83,7 +83,7 @@ the workflow from Loom. The next two diagrams show which event starts which agen
 | ci | product repo's own CI | no | `pull_request`, `push` to the default branch |
 | repo-setup | `workflow_dispatch` workflow running `scripts/repo-setup.sh` | no | the operator, once per org and per repo ([setup.md](setup.md)) |
 | planning | `workflow_dispatch` workflow running `scripts/planning.sh` | no | the operator, after changing `config/planning.json` (ADR 0008) |
-| pr-title | check, reusable by product repos | no | every PR: title, description footers and linked issue (ADR 0011) |
+| pr-title | check, reusable by product repos | no | every PR: title, description headings and footers, and linked issue (ADR 0011) |
 | app-setup | `workflow_dispatch` workflow running `scripts/app-setup.sh` | no | the operator, after creating an App on the bootstrap page (ADR 0009) |
 | app-drift | scheduled check running `scripts/app-drift.sh` | no | weekly: opens an issue when an App differs from `apps/<flow>.json` (ADR 0009) |
 

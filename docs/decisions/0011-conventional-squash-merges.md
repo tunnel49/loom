@@ -24,7 +24,8 @@ knows Conventional Commits with Jira links from work.
   it in the UI, and the merge agent uses the same text and adds a `Closes #N` line for each
   linked issue the description doesn't name. GitHub issues play the part of Jira links.
 - **The commit is a full Conventional Commit.** Header = PR title + ` (#PR)`; body and footers =
-  the PR description: what changed and why, then a last paragraph of footers (`Closes #N`,
+  the PR description: what changed, why and how, under `## What`, `## Why` and `## How`
+  headings (amended 2026-12: the content was right but hard to scan without them), then a last paragraph of footers (`Closes #N`,
   `Refs #N`, `BREAKING CHANGE: …`). `pr-title` checks the footer paragraph and that it names the
   issue. Conversation with the reviewer or the agents goes in comments, not in the description. (Before the amendment the body was left blank in the UI; the operator expected
   it to be filled automatically.)
@@ -32,7 +33,7 @@ knows Conventional Commits with Jira links from work.
   `CLAUDE.md`; implement, fix and chat get it through the `conventions` action, so they follow
   the same rules in every repo.
 - **Enforced by a check.** The reusable `pr-title` workflow checks the title, the description's
-  footers and that the PR is linked to an issue (read-only token). repo-setup makes it a required check once a repo has
+  headings and footers and that the PR is linked to an issue (read-only token). repo-setup makes it a required check once a repo has
   it.
 
 ## Consequences

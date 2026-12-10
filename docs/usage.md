@@ -135,7 +135,7 @@ jobs:
 ```
 
 ```yaml
-# pr-title.yml (title, description footers and linked issue; ADR 0011)
+# pr-title.yml (title, description headings and footers, and linked issue; ADR 0011)
 name: "Check · PR title"
 on:
   pull_request:
