@@ -91,8 +91,14 @@ want_settings() {
       api -X PATCH "repos/$REPO" --input - <<<"$want" >/dev/null
     return
   fi
-  diff=$(jq -c --argjson cur "$CURRENT_REPO" 'with_entries(select(.key as $k | ($cur | has($k)) and $cur[$k] != .value))' <<<"$want")
-  unread=$(jq -c --argjson cur "$CURRENT_REPO" 'with_entries(select(.key as $k | $cur | has($k) | not))' <<<"$want")
+  # What the plan couldn't read counts as unread while Apply checks the plan (lib/plan.sh).
+  local cur="$CURRENT_REPO" k
+  for k in $(jq -r 'keys[]' <<<"$want"); do
+    if is_blind "repo.$k"; then cur=$(jq -c --arg k "$k" 'del(.[$k])' <<<"$cur"); fi
+  done
+  diff=$(jq -c --argjson cur "$cur" 'with_entries(select(.key as $k | ($cur | has($k)) and $cur[$k] != .value))' <<<"$want")
+  unread=$(jq -c --argjson cur "$cur" 'with_entries(select(.key as $k | $cur | has($k) | not))' <<<"$want")
+  for k in $(jq -r 'keys[]' <<<"$unread"); do plan_blind "repo.$k"; done
   if [ "$diff" != '{}' ]; then
     change "$what: $(jq -r --argjson cur "$CURRENT_REPO" 'to_entries | map("`\(.key)` \($cur[.key] | tostring) → \(.value | tostring)") | join(", ")' <<<"$diff")" \
       api -X PATCH "repos/$REPO" --input - <<<"$diff" >/dev/null
@@ -100,7 +106,7 @@ want_settings() {
     echo "    $what: as configured"
   fi
   if [ "$unread" != '{}' ]; then
-    plan_note "$what: GitHub doesn't show $(jq -r 'keys | map("`\(.)`") | join(", ")' <<<"$unread") to this token, so they are set again on every run"
+    plan_note "$what: GitHub doesn't show $(jq -r 'keys | map("`\(.)`") | join(", ")' <<<"$unread") to this token, so the plan can't compare them; Apply compares them and sets any that differ"
     [ "$PLAN_MODE" = plan ] || api -X PATCH "repos/$REPO" --input - <<<"$unread" >/dev/null
   fi
 }
@@ -113,7 +119,7 @@ RULESET_SUB='
                    else $a == $b end;
   def norm: .rules |= sort_by(.type)
     | (.rules[] | select(.type == "required_status_checks") | .parameters.required_status_checks) |= sort_by(.context)
-    | .bypass_actors |= sort_by(.actor_id);
+    | if .bypass_actors then .bypass_actors |= sort_by(.actor_id) else . end;
 '
 
 # apply_ruleset <name>, ruleset JSON on stdin: create it, or update it if any configured value
@@ -128,6 +134,14 @@ apply_ruleset() {
     return
   fi
   cur=$(api "repos/$REPO/rulesets/$id")
+  # GitHub shows a ruleset's bypass list only to a token that can edit the ruleset, so the plan
+  # can't compare it: it is left out of the comparison, and Apply's check does the same.
+  if [ "$(jq -r '.bypass_actors | type' <<<"$cur")" = null ] || is_blind "ruleset.$name.bypass_actors"; then
+    plan_blind "ruleset.$name.bypass_actors"
+    plan_note "ruleset $name: GitHub doesn't show its bypass list to this token, so the plan doesn't compare it; Apply sets it if it differs"
+    cur=$(jq -c 'del(.bypass_actors)' <<<"$cur")
+    body=$(jq -c 'del(.bypass_actors)' <<<"$body")
+  fi
   # Subset match: every configured value is present in GitHub's copy; rules compared by type.
   if jq -e --argjson cur "$cur" "$RULESET_SUB"'
       sub(norm | {enforcement, conditions, bypass_actors, rules}; $cur | norm)' <<<"$body" >/dev/null; then
@@ -358,6 +372,8 @@ rulesets() {
 
   plan_section "Ruleset loom-main on the default branch" apply_ruleset loom-main <<<"$ruleset"
 
+  # (No update_allows_fetch_and_merge: GitHub leaves out its default, false, so asking for it
+  # made the ruleset differ on every run.)
   # Backups of an old main (e.g. backup/main-2026-12-09, kept when main's history was rebuilt)
   # stay exactly as they were. To remove one, delete this ruleset's target first, on purpose.
   plan_section "Ruleset backup on backup/*: read-only, can't be deleted, no bypass" apply_ruleset backup <<'JSON'
@@ -368,7 +384,7 @@ rulesets() {
     "conditions": { "ref_name": { "include": ["refs/heads/backup/*"], "exclude": [] } },
     "bypass_actors": [],
     "rules": [
-      { "type": "update", "parameters": { "update_allows_fetch_and_merge": false } },
+      { "type": "update" },
       { "type": "deletion" }
     ]
   }

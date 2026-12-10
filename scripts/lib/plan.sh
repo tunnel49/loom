@@ -15,6 +15,12 @@
 #     Either way the plan is marked incomplete (PLAN_INCOMPLETE=1) and keeps what it found.
 #   - Anything else is an unexpected error (PLAN_FAILED=1): reported as such, with the error.
 # An incomplete plan has no PLAN_SHA, so Apply can't hold the run to it.
+#
+# The plan's read-only token doesn't see everything Apply's token sees (GitHub returns some repo
+# settings and a ruleset's bypass list only to a token that can change them). A script marks each
+# value the plan couldn't read with `plan_blind <key>`; PLAN_SHA carries those keys after a `+`.
+# When Apply checks the plan, `is_blind <key>` tells the script to treat the same values as
+# unread, so both compute the same plan and Apply isn't refused for what the plan couldn't see.
 # Sections start with `section "<name>"` or `plan_section "<name>" <function>`; calls go through `api`.
 
 PLAN_MODE=apply
@@ -24,6 +30,16 @@ PLAN_NOTES=$(mktemp)
 PLAN_SECTION=$(mktemp)   # the section being worked on (a file, so a subshell can set it)
 PLAN_ERROR=$(mktemp)     # GitHub's answer to the last refused call
 PLAN_SKIPPED=$(mktemp)   # sections not compared, with the reason
+PLAN_BLIND=$(mktemp)     # keys of values the plan's token couldn't read
+PLAN_CHECKING=""         # set while Apply re-plans to check EXPECT_PLAN_SHA
+
+# plan_blind <key>: the plan couldn't read this value (the script notes what that means).
+plan_blind() { echo "$1" >> "$PLAN_BLIND"; }
+# is_blind <key>: while Apply checks the plan, true for each value the plan couldn't read.
+is_blind() {
+  [ -n "$PLAN_CHECKING" ] && [[ "${EXPECT_PLAN_SHA:-}" == *+* ]] &&
+    tr ',' '\n' <<<"${EXPECT_PLAN_SHA#*+}" | grep -qxF "$1"
+}
 
 # section <name>: start a section of the log (and of an incomplete plan's report).
 section() { echo "==> $*"; printf '%s' "$*" > "$PLAN_SECTION"; : > "$PLAN_ERROR"; }
@@ -46,7 +62,8 @@ change() {
   local what="$1"; shift
   echo "- $what" >> "$PLAN_LIST"
   if [ "$PLAN_MODE" = apply ]; then
-    echo "    $what"
+    # To stderr: callers often send the command's output to /dev/null, and this line must stay.
+    echo "    $what" >&2
     "$@"
   fi
 }
@@ -100,7 +117,10 @@ plan_section() {
   : > "$PLAN_ERROR"   # handled here; a later failure must not be explained by this one
 }
 
-plan_sha() { sha256sum "$PLAN_LIST" | cut -c1-16; }
+plan_sha() {
+  local blind; blind=$(sort -u "$PLAN_BLIND" | paste -sd, -)
+  printf '%s%s' "$(sha256sum "$PLAN_LIST" | cut -c1-16)" "${blind:++$blind}"
+}
 
 # plan_run <function> <args…>
 plan_run() {
@@ -137,13 +157,13 @@ plan_run() {
   fi
   if [ -n "${EXPECT_PLAN_SHA:-}" ]; then
     section "Checking that nothing changed since the plan"
-    PLAN_MODE=plan; "$@" >/dev/null; PLAN_MODE=apply
+    PLAN_MODE=plan; PLAN_CHECKING=1; "$@" >/dev/null; PLAN_MODE=apply; PLAN_CHECKING=""
     if [ "$(plan_sha)" != "$EXPECT_PLAN_SHA" ]; then
       echo "::error title=Changed since the plan::The current state no longer matches the plan you approved, so nothing was applied. Run the workflow again to get a fresh plan."
       echo "Now it would do:"; cat "$PLAN_LIST"
       exit 1
     fi
-    : > "$PLAN_LIST"; : > "$PLAN_NOTES"
+    : > "$PLAN_LIST"; : > "$PLAN_NOTES"; : > "$PLAN_BLIND"
   fi
   "$@"
   [ -s "$PLAN_LIST" ] || echo "==> No changes were needed."
