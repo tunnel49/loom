@@ -84,6 +84,15 @@ REPO="$TARGET"
 # GitHub returns. A key GitHub doesn't return can't be compared: it is set on every apply run and
 # noted in the plan.
 CURRENT_REPO='{}'
+# with_titles <diff> <want>: GitHub checks a commit message default together with its title and
+# refuses a message sent alone (422 invalid_squash_commit_setting_combo, 2026-12-10; the API docs
+# say the title is "Required when using" the message). So a message goes with its title.
+with_titles() {
+  jq -c --argjson want "$2" '
+    if has("squash_merge_commit_message") then .squash_merge_commit_title = $want.squash_merge_commit_title else . end
+    | if has("merge_commit_message") then .merge_commit_title = $want.merge_commit_title else . end
+    | with_entries(select(.value != null))' <<<"$1"
+}
 want_settings() {
   local what="$1" want="$2" diff unread
   if [ "$CURRENT_REPO" = '{}' ]; then   # repo not created yet (plan for --new)
@@ -101,7 +110,7 @@ want_settings() {
   for k in $(jq -r 'keys[]' <<<"$unread"); do plan_blind "repo.$k"; done
   if [ "$diff" != '{}' ]; then
     change "$what: $(jq -r --argjson cur "$CURRENT_REPO" 'to_entries | map("`\(.key)` \($cur[.key] | tostring) → \(.value | tostring)") | join(", ")' <<<"$diff")" \
-      api -X PATCH "repos/$REPO" --input - <<<"$diff" >/dev/null
+      api -X PATCH "repos/$REPO" --input - <<<"$(with_titles "$diff" "$want")" >/dev/null
   else
     echo "    $what: as configured"
   fi
