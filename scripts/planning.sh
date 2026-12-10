@@ -155,9 +155,10 @@ on_project='[]'
 if [ -n "$PID" ]; then
   cursor=null
   while :; do
+    after=(); [ "$cursor" = null ] || after=(-f after="$cursor")
     page=$(gql -f query='query($id: ID!, $after: String) { node(id: $id) { ... on ProjectV2 {
         items(first: 100, after: $after) { pageInfo { hasNextPage endCursor }
-          nodes { content { ... on Issue { id } } } } } } }' -f id="$PID" $( [ "$cursor" = null ] || echo -f after="$cursor") | jq -c .data.node.items)
+          nodes { content { ... on Issue { id } } } } } } }' -f id="$PID" "${after[@]}" | jq -c .data.node.items)
     on_project=$(jq -c --argjson p "$page" '. + [$p.nodes[].content.id // empty]' <<<"$on_project")
     [ "$(jq -r .pageInfo.hasNextPage <<<"$page")" = true ] || break
     cursor=$(jq -r .pageInfo.endCursor <<<"$page")

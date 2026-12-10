@@ -1,0 +1,53 @@
+# ci — loom's own check on every PR (#91): lints the workflows and scripts and runs the setup
+# script tests against a fake GitHub (tests/run.sh, #79). Every product repo runs loom's
+# workflows from `main`, so mistakes should stop here.
+#
+# Named `ci` (workflow and job) like a product repo's ci, so the ruleset can require it and fix
+# and merge can listen for it later. repo-setup --control requires it once this file is on main.
+# Reads the PR's own files only: no secrets, no token beyond contents read.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # actionlint's release, pinned with its checksum from the release's checksums file.
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: actionlint (workflows, and shellcheck on their run steps)
+        env:
+          # Warnings and above, as for the scripts below.
+          SHELLCHECK_OPTS: --severity=warning
+        run: |
+          tgz="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$tgz" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tgz"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tgz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -version
+          "$RUNNER_TEMP/actionlint" -color
+
+      - name: shellcheck (scripts and tests)
+        run: |
+          shellcheck --version
+          shellcheck --severity=warning scripts/*.sh scripts/lib/*.sh tests/run.sh
+
+      - name: Setup script tests (tests/run.sh, fake GitHub)
+        run: tests/run.sh
