@@ -1,6 +1,7 @@
 # 0002 — Public repos, collaborator-only contributions
 
-Date: 2026-12-09 · Status: accepted
+Date: 2026-12-09 · Status: accepted; the operator check is amended by ADR 0007 (Admin or
+Maintain role instead of `LOOM_OPERATOR`)
 
 ## Context
 Public repos get free Actions minutes. But in a public repo, strangers can open issues,

@@ -29,6 +29,9 @@ run waits for the operator's Approve. The shared steps are in `.github/workflows
 | repo-setup | `tunnel49-loom-repo-setup` | Administration, Contents, Issues: read and write. **Organization**: Projects: read and write | repo settings, labels, rulesets; links the repo to the Loom Project; creates repos from `loom-template` |
 | planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Projects: read and write (ADR 0008) | org issue types and the Loom Project, from `config/planning.json` |
 
+The Plan job of both flows uses one more App, `tunnel49-loom-readonly` (environment `readonly`,
+no reviewer): read-only Administration, Contents, Issues, Issue types and Projects (ADR 0012).
+
 Setting up a flow by hand, here for repo-setup (once; works in a phone browser). Prefer
 [Creating an App from its manifest](#creating-an-app-from-its-manifest-adr-0009), which does steps 1, 2 and 4 for you:
 
@@ -36,7 +39,8 @@ Setting up a flow by hand, here for repo-setup (once; works in a phone browser).
    - Name `tunnel49-loom-repo-setup`, homepage `https://github.com/tunnel49/loom`.
    - Webhook: untick Active.
    - Repository permissions: as in the table (Metadata read is added automatically).
-     No organization or account permissions.
+     Organization permissions: only Projects (read and write), to link the repo to the Loom
+     Project. No account permissions.
    - Where can this App be installed: Only on this account. Create.
 2. **Key**: on the App's page, note the **Client ID**, then Private keys → Generate a private key
    (a `.pem` file downloads).
@@ -66,12 +70,15 @@ page is cramped, switch the browser to its desktop site. The `.pem` step is easi
 file downloaded: open it in a text viewer, select all, copy, paste into the secret.
 
 **planning** is set up the same way, with name `tunnel49-loom-planning`, the permissions in the
-table (its organization permissions are the exception to "no organization permissions") and
-environment `planning`. Run it from Actions → "Setup · Issue types and project" → **Run workflow**, read the plan, then Approve. It applies
-`config/planning.json`: creates or updates the issue types, creates the Loom Project if missing,
-links its repos, creates missing views and adds the repos' open issues. What the API can't
-change (existing views, the Project's built-in workflows such as auto-add) is listed as drift
-in the run summary.
+table and environment `planning`. Run it from Actions → "Setup · Issue types and project" →
+**Run workflow**, read the plan, then Approve. It applies `config/planning.json`: creates or
+updates the issue types, creates the Loom Project if missing, sets its Status options to the
+issue statuses (so an issue's status and its project Status stay in sync), makes the views
+match the config (a view that differs is made again; unlisted views such as "View 1" are
+deleted) and adds the open issues of every repo with the `loom` topic. Linking a repo to the
+Project is done by repo-setup, which has the repo rights; the plan lists repos not linked yet.
+The Project's built-in workflows (auto-add, item closed → Done, …) can't be switched by the
+API: they are compared with the config and differences are listed as steps by hand.
 
 ### Creating an App from its manifest (ADR 0009)
 
@@ -136,8 +143,9 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | checked weekly by `app-drift` | any |
 | Issue types Theme, Proposal, Story, Bug, Change; Task and Feature off | org | `planning` (`config/planning.json`) | any |
-| Project "Loom": linked repos, views, open issues added | org | `planning` | any |
-| Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` reports drift | any |
+| Project "Loom": Status options, views, open issues of `loom`-topic repos added | org | `planning` | any |
+| Repos linked to the Loom Project | repo | `repo-setup` | any |
+| Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` compares them and lists steps by hand | any |
 | Public repo, from the `loom-template` template | repo | repo-setup "Create a new repo from the template" | any |
 | Caller workflows, `ci`, `CLAUDE.md` stub | template | `tunnel49/loom-template` | any |
 | PRs: collaborators only (ADR 0002) | repo | `repo-setup` | any |
@@ -145,7 +153,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Delete branch on merge; wiki off | repo | `repo-setup` | any |
 | Merge: all methods on; squash and merge commits default to "Pull request title and description"; auto-merge off; main limited to squash by the ruleset (ADR 0005, 0011) | repo (control and product) | `repo-setup` | any |
 | `pr-title` caller workflow (title and trailer check, ADR 0011) | repo | `loom-template`; loom has its own | any |
-| Topic `loom`: marks a Loom repo; planning puts every repo with it on the project (`org:tunnel49 topic:loom`) | repo | `repo-setup` | any |
+| Topic `loom`: marks a Loom repo; planning adds the open issues of every repo with it to the project (`org:tunnel49 topic:loom`) | repo | `repo-setup` | any |
 | Labels `loom:queued`, `loom:working`, `loom:stuck` | repo | `repo-setup` | any |
 | Ruleset `loom-main` on the default branch | repo | `repo-setup` | Free: public repos only |
 | Ruleset `backup` on `backup/*`: no updates, no deletion, no bypass | repo | `repo-setup` | Free: public repos only |
@@ -216,8 +224,10 @@ Branches such as `implement/*` and `chat/*` are not covered, so agents push ther
 | Block deletion | yes | yes |
 | Block force pushes | yes | yes |
 | Require a pull request | yes | yes |
+| Allowed merge method | squash only (ADR 0011) | squash only |
+| Require linear history | yes | yes |
 | Required approvals | 1, stale approvals dismissed on push | 0 |
-| Required check | `ci`, from GitHub Actions (app id 15368) | none (`loom` has no ci) |
+| Required checks, from GitHub Actions (app id 15368) | `ci`, and `pr-title / pr-title` once the repo has its `pr-title` caller | `pr-title` (`loom` has no ci) |
 
 Bypass list (issue #6, ADR 0007): the repository roles **Maintain** and **Admin**
 (`RepositoryRole` ids 2 and 5) in bypass mode `pull_request`. Operators can't approve their own PRs, so this lets them land PRs they
@@ -229,7 +239,7 @@ rejects it on a repo ruleset ("Actor GitHub Actions integration must be part of 
 source or owner organization", HTTP 422). merge doesn't need it, see below.
 
 Notes:
-- the merge agent merges with `GITHUB_TOKEN` and goes through the rules like any merge. It merges only
+- The merge agent merges with `GITHUB_TOKEN` and goes through the rules like any merge. It merges only
   when an operator's latest review approves the head commit and the latest `ci` on it passed
   (ADR 0005), which is exactly what the rules require. If a rule is ever added that merge
   can't meet, merge's merge fails and the operator merges by hand (bypass) instead.
@@ -258,9 +268,11 @@ new repo automatically.
 
 `tunnel49/loom-template` (public; repo-setup "Set up a repo" on `loom-template` turns on Settings → General → Template repository) contains:
 
-- Caller workflows `implement.yml`, `fix.yml`, `chat.yml`, `merge.yml` (ADR 0004), each
-  calling `tunnel49/loom/.github/workflows/<name>.yml@main` with the `permissions:` block from
-  that workflow's header. Callers pin `@main` until the roadmap's `@v1` item is done.
+- Caller workflows `implement.yml`, `fix.yml`, `chat.yml`, `merge.yml` (ADR 0004) and
+  `pr-title.yml` (ADR 0011; still to be added, see the roadmap), each calling
+  `tunnel49/loom/.github/workflows/<name>.yml@main` with the `name:` and `permissions:` block
+  from that workflow's header ([usage.md](usage.md#caller-workflows)). Callers pin `@main` until
+  the roadmap's `@v1` item is done.
 - `ci.yml`: Python 3.12 + `pytest -q`, job name `ci` (the ruleset's required check).
 - A smoke test (pytest fails when it collects no tests), `CLAUDE.md` stub, `.gitignore`, README.
 

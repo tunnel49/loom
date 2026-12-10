@@ -1,7 +1,11 @@
 # 0008 — Planning as code: the planning flow applies issue types and the Loom Project
 
 Date: 2026-12-09 · Status: accepted (operator: "fully IaC with no clickops"; a new App rather
-than growing repo-setup's; role names per #39, 2026-12-09)
+than growing repo-setup's; role names per #39, 2026-12-09). Amended by what shipped (#59-#72):
+repo-setup links repos to the Project (it has the repo rights) and planning only reports repos
+not linked yet; the repos are those with the `loom` topic; the REST API can now delete views, so
+views follow the config exactly (a differing view is made again, unlisted views are deleted);
+the Project's Status options are set to the issue statuses so the two stay in sync
 
 ## Context
 Planning runs on GitHub issues and one org-level GitHub Project (#25, #30). The issue model in

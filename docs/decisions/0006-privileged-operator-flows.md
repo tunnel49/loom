@@ -1,6 +1,9 @@
 # 0006 — Privileged operator flows: dispatch in loom, approved per run, one App per flow
 
-Date: 2026-12-09 · Status: accepted (operator chose one App per flow, 2026-12-09)
+Date: 2026-12-09 · Status: accepted (operator chose one App per flow, 2026-12-09); amended:
+the operator check is the Admin or Maintain role (ADR 0007), not `LOOM_OPERATOR`; ops.yml
+runs a Plan job before Apply (ADR 0012); repo-setup's App also has organization Projects to
+link repos to the Loom Project (#63), and planning's has org Issue types and Projects (ADR 0008)
 
 ## Context
 Some jobs need more than `GITHUB_TOKEN` can do: repo-setup changes repo settings and rulesets and

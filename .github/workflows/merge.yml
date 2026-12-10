@@ -24,7 +24,7 @@
 #
 # Why not GitHub's native auto-merge (ADR 0005): a merge made with GITHUB_TOKEN (which is what
 # auto-merge enabled by a workflow does) starts no further workflows, so nothing could clear
-# `loom:working` afterwards; and on a repo without branch rules native auto-the merge agent merges at once,
+# `loom:working` afterwards; and on a repo without branch rules native auto-merge merges at once,
 # without review. merge instead merges and tidies in the same job, and checks both conditions
 # itself, so it is safe even on a repo that repo-setup has not set up.
 #

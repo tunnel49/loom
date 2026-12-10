@@ -31,9 +31,11 @@ component gets its own product name.
 | **repo-setup** | `scripts/repo-setup.sh`, run by the `repo-setup` workflow — applies repo settings, labels, rulesets and the `loom` topic (how Loom finds its repos) to a repo; creates repos from `loom-template` |
 | **planning** | `scripts/planning.sh`, run by the `planning` workflow — applies org issue types and the Loom Project from `config/planning.json` (ADR 0008) |
 | **app-setup** | `scripts/app-setup.sh`, run by the `app-setup` workflow — finishes creating a flow App from `apps/<flow>.json` and stores its key (ADR 0009) |
+| **ops** | `.github/workflows/ops.yml`, the shared Plan / Apply gate every privileged flow calls (ADR 0006, 0012) |
 | **readonly** | Read-only App `tunnel49-loom-readonly` (environment `readonly`, no reviewer) that the Plan job of every privileged flow uses to show what the run will change before approval (ADR 0012) |
 | **pr-title** | Check that a PR's title and linked issue follow `docs/conventions.md` (ADR 0011); required by the `loom-main` ruleset |
 | **app-drift** | Weekly check that each App matches its manifest in `apps/` (ADR 0009) |
+| **pages** | Publishes `site/` (the App bootstrap page) to GitHub Pages (ADR 0009) |
 | **jacquard** | Placeholder for the future durable orchestrator (Temporal Cloud + worker), a separate component with its own product name. Not built yet — see ADR 0001 |
 | **loom:\*** | Issue state labels: `loom:queued`, `loom:working`, `loom:stuck` |
 

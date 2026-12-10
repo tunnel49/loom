@@ -3,23 +3,24 @@
 ## Setup
 Org and repo settings, the `main` ruleset and how to create a product repo: [setup.md](setup.md).
 - [ ] Operator: manual org steps in setup.md (incl. the `tunnel49-loom-repo-setup` App and `repo-setup` environment); record the org's plan
-- [ ] Operator: run the repo-setup workflow: "Set up a repo" with `loom`, then with `loom-e2e`
+- [x] Operator: run the repo-setup workflow: "Set up a repo" with `loom`, then with `loom-e2e` (runs of 2026-12-09)
 - [ ] Verify the ruleset on `loom-e2e` (issue #6)
-- [ ] Operator: enable Pages, create `tunnel49-loom-app-setup` then `tunnel49-loom-planning` from the bootstrap page (setup.md, ADR 0009), then run planning (ADR 0008)
+- [x] Operator: enable Pages, create `tunnel49-loom-app-setup` then `tunnel49-loom-planning` from the bootstrap page (setup.md, ADR 0009), then run planning (ADR 0008)
 
 
 ## Plan before approval (ADR 0012)
-- [ ] Operator: create `tunnel49-loom-readonly` from the bootstrap page + app-setup (environment `readonly`, no reviewer)
-- [ ] Run repo-setup and planning once and check the plan on the run page
+- [x] Operator: create `tunnel49-loom-readonly` from the bootstrap page + app-setup (environment `readonly`, no reviewer)
+- [x] Run repo-setup and planning once and check the plan on the run page
 
 ## Conventional squash merges (ADR 0011)
-- [ ] Run repo-setup "Set up a repo" on `loom` after this merges: main squash-only and linear history, PR-title commit defaults, `pr-title` required
+- [x] Run repo-setup "Set up a repo" on `loom` after this merges: main squash-only and linear history, PR title and description commit defaults, `pr-title` required
 - [x] `loom-e2e`: add the `pr-title` caller (#50)
 - [ ] `loom-template`: add the `pr-title` caller (see `.github/workflows/pr-title.yml`), then Set up a repo again
 
 ## Role names (ADR 0010, #39)
-- [ ] Operator: create `tunnel49-loom-repo-setup` from the bootstrap page + app-setup (setup.md), then delete the `tunnel49-loom-warp` App and the `warp` environment
-- [ ] Run repo-setup "Set up a repo" on `loom` and `loom-e2e` (renames `weft:*` labels to `loom:*`)
+- [x] Operator: create `tunnel49-loom-repo-setup` from the bootstrap page + app-setup (setup.md)
+- [ ] Operator: delete the `tunnel49-loom-warp` App and the `warp` environment
+- [x] Run repo-setup "Set up a repo" on `loom` and `loom-e2e` (renames `weft:*` labels to `loom:*`)
 - [x] `loom-e2e`: callers to `implement.yml`, `fix.yml`, `chat.yml`, `merge.yml`; `reed.yml` → `ci.yml` (job `ci`), `workflows: [ci]` in fix/merge callers (#50)
 - [ ] Set up a repo again on `loom-e2e` (requires `ci` and `pr-title` instead of `reed`)
 - [x] Remove the transition callers `shuttle.yml`, `darner.yml`, `needle.yml`, `batten.yml` (#50)
@@ -35,7 +36,7 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 - [ ] Create `tunnel49/loom-template` template repo: callers + `ci.yml` CI for the chosen stack
 
 ## Later
-- [ ] Operator role (ADR 0007): Admin/Maintain checked in each agent job, RepositoryRole bypass in repo-setup; implement after PR 18 merges
+- [x] Operator role (ADR 0007): Admin/Maintain checked in each agent job, RepositoryRole bypass in repo-setup (#19)
 - [ ] Pin callers to `@v1`
 - [ ] Per-run cost/turn reporting as a PR comment
 - [ ] jacquard (see ADR 0001 for triggers)

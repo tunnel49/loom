@@ -20,8 +20,9 @@ flowchart LR
 1. In `tunnel49/loom`, run Actions → "Setup · Repo settings" → Run workflow with task "Create a new repo from the template" and the repo name,
    then Approve the run.
    It creates the public repo from `tunnel49/loom-template` (callers + `ci`) and applies PRs from
-   collaborators only, the `loom:*` labels and the `loom-main` ruleset (PR required, one
-   approval, `ci` must pass). For an existing repo use the task "Set up a repo" and add the workflows
+   collaborators only, the `loom:*` labels, the `loom` topic (which puts the repo on the Loom
+   Project) and the `loom-main` ruleset (PR required, squash only, one approval, `ci` and
+   `pr-title` must pass). For an existing repo use the task "Set up a repo" and add the workflows
    below to its default branch.
 2. Details, and what can't be automated: [setup.md](setup.md).
 3. `workflow_run` triggers only fire from files on the default branch, so fix and merge do
@@ -56,7 +57,7 @@ permissions, so these lists are the minimum.
 
 ```yaml
 # implement.yml
-name: implement
+name: "Agent · Implement queued issue"
 on:
   issues:
     types: [labeled]
@@ -73,7 +74,7 @@ jobs:
 
 ```yaml
 # fix.yml
-name: fix
+name: "Agent · Fix failed CI"
 on:
   workflow_run:
     workflows: [ci]
@@ -92,7 +93,7 @@ jobs:
 
 ```yaml
 # chat.yml
-name: chat
+name: "Agent · Answer @claude"
 on:
   issue_comment:
     types: [created]
@@ -114,7 +115,7 @@ jobs:
 
 ```yaml
 # merge.yml (runs no model, so no secrets)
-name: merge
+name: "Agent · Merge approved PR"
 on:
   pull_request_review:
     types: [submitted]
@@ -133,6 +134,23 @@ jobs:
     uses: tunnel49/loom/.github/workflows/merge.yml@main
 ```
 
+```yaml
+# pr-title.yml (title, description footers and linked issue; ADR 0011)
+name: "Check · PR title"
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+jobs:
+  pr-title:
+    uses: tunnel49/loom/.github/workflows/pr-title.yml@main
+    permissions:
+      pull-requests: read
+      issues: read
+```
+
+The workflow names follow CLAUDE.md (`Group · What it does`); fix and merge listen for the
+workflow named `ci`, so keep that one as is.
+
 Optional inputs: fix `max_attempts` (default 3); merge `merge_method` (default `squash`) and
 `ci_check` (default `ci`).
 
@@ -143,7 +161,7 @@ Optional inputs: fix `max_attempts` (default 3); merge `merge_method` (default `
 | Get something built | Write an issue with clear acceptance criteria, add `loom:queued` |
 | Ask about or change a PR | Comment `@claude ...` on it (or in an inline comment or review body) |
 | Explore an idea before queueing it | Comment `@claude ...` on the issue; chat answers and may push a `chat/issue-N-*` branch |
-| Ship an implement PR | Approve it. the merge agent merges once ci is green on that commit |
+| Ship an implement PR | Approve it. The merge agent squash-merges once ci is green on that commit; the PR description becomes the commit message |
 | Stop work on a ticket | Remove `loom:working` (fix stops); cancel a running implement in Actions |
 | Merge by hand | Merge as usual; merge's `tidy` job still clears the labels |
 
