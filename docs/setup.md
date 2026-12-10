@@ -281,8 +281,8 @@ again (after editing its description, or after a failed run): Actions → **Chec
 the App has no webhook.
 
 Setting it up, once:
-1. Create `tunnel49/temple` (public): Setup · Repo settings → Create a new repo from the
-   template, `temple`, before `loom-template` exists (so it starts empty). Then merge temple's
+1. Create `tunnel49/temple` (public): Setup · Repo settings → Create a new repo, Repo name
+   `temple`, Template `none` (#113). Then merge temple's
    `audit.yml` caller (the header of loom's `.github/workflows/audit.yml`) and its `ci.yml`.
 2. Add temple to `tunnel49-loom-app-setup`'s installation: org Settings → GitHub Apps →
    Configure → Repository access.
