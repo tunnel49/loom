@@ -1,6 +1,6 @@
 # 0010 — Role names: Loom is the product, its parts are named by role
 
-Date: 2026-12-09 · Status: accepted (Pontus approved #39, 2026-12-09)
+Date: 2026-12-09 · Status: accepted (approved in #39, 2026-12-09)
 
 ## Context
 Every component had a weaving pet name (shuttle, darner, needle, batten, reed, warp, heddle,
