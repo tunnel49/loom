@@ -57,9 +57,10 @@ if [ "${1:-}" = --self ]; then
     fi
   )
   if [ -n "$report" ]; then
-    while IFS= read -r line; do echo "::warning title=App drift ($slug)::${line#- }"; done <<<"$report"
-    echo "::warning title=App drift ($slug)::Fix on https://github.com/organizations/$ORG/settings/apps/$slug/permissions, then accept on https://github.com/organizations/$ORG/settings/installations"
-    exit 3
+    # One warning with every difference and the fix. Drift is a finding, not a failure of the
+    # check, so exit 0: callers treat a non-zero exit as "couldn't compare".
+    echo "::warning title=App $slug differs from apps/$FLOW.json::$(sed 's/^- //' <<<"$report" | paste -sd ';' | sed 's/;/; /g'). Fix on https://github.com/organizations/$ORG/settings/apps/$slug/permissions, then accept on https://github.com/organizations/$ORG/settings/installations"
+    exit 0
   fi
   echo "App $slug matches apps/$FLOW.json (App and installation)."
   exit 0

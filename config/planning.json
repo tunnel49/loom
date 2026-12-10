@@ -30,10 +30,23 @@
   ],
   "_unlisted_views": "delete: views not listed above are removed, such as GitHub's default \"View 1\". report: only listed as steps by hand.",
     "unlisted_views": "delete",
+    "_workflows": {
+      "Item closed": "on: a closed issue or PR shows as Done",
+      "Pull request merged": "on: a merged PR shows as Done",
+      "Auto-add to project": "off: planning adds the open issues of the loom-topic repos itself",
+      "Auto-add sub-issues to project": "on: a story's Change sub-issues belong on the board with it",
+      "Auto-close issue": "on: Done on the board means the issue is closed, so the two never disagree",
+      "Item added to project": "off: it forces Todo on every added item, and through the status sync onto the issue too; an issue's own status should decide",
+      "Pull request linked to issue": "on: an issue with a PR shows as being worked on (the same move GitHub makes on the issue's own status)"
+    },
     "workflows": {
       "Item closed": true,
       "Pull request merged": true,
-      "Auto-add to project": false
+      "Auto-add to project": false,
+      "Auto-add sub-issues to project": true,
+      "Auto-close issue": true,
+      "Item added to project": false,
+      "Pull request linked to issue": true
     }
   }
 }

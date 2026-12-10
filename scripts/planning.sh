@@ -114,8 +114,8 @@ load_state() {
     fields(first: 50) { nodes { ... on ProjectV2FieldCommon { name databaseId dataType }
       ... on ProjectV2SingleSelectField { id options { id name color description } } } }
     views(first: 50) { nodes { id name layout filter
-      groupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { name } } }
-      verticalGroupByFields(first: 5) { nodes { ... on ProjectV2FieldCommon { name } } } } } } } }' \
+      groupByFields(first: 5) { nodes { __typename ... on ProjectV2FieldCommon { name } } }
+      verticalGroupByFields(first: 5) { nodes { __typename ... on ProjectV2FieldCommon { name } } } } } } } }' \
   -f id="$PID" | jq -c .data.node; }
 state=$(load_state)
 
@@ -314,12 +314,18 @@ while IFS= read -r v; do
   fi
   a_layout=$(jq -r .layout <<<"$actual")
   a_filter=$(jq -r '.filter // ""' <<<"$actual")
-  a_group=$(jq -r '[.groupByFields.nodes[].name] | join(",")' <<<"$actual")
-  a_vgroup=$(jq -r '[.verticalGroupByFields.nodes[].name] | join(",")' <<<"$actual")
+  # GraphQL names only fields of ProjectV2FieldCommon. The issue Type field isn't one (it is
+  # also missing from the project's GraphQL field list, hence the REST lookup in field_id), so a
+  # view grouped by Type has a group-by node with no name: shown as its __typename.
+  a_group=$(jq -r '[.groupByFields.nodes[] | .name // "<\(.__typename)>"] | join(",")' <<<"$actual")
+  a_vgroup=$(jq -r '[.verticalGroupByFields.nodes[] | .name // "<\(.__typename)>"] | join(",")' <<<"$actual")
+  type_unnamed=$(jq -r '[.fields.nodes[] | select((.name // "" | ascii_downcase) == "type" or (.dataType // "") == "ISSUE_TYPE")] | length == 0' <<<"$state")
   diffs=()
   [ "$a_layout" = "$(layout_enum "$layout")" ] || diffs+=("layout $a_layout")
   [ "$a_filter" = "$filter" ] || diffs+=("filter '$a_filter'")
-  if [ -n "$group$a_group" ] && [ "${a_group,,}" != "${group,,}" ] && ! { [ "${group,,}" = type ] && [ "${a_group,,}" = "issue type" ]; }; then
+  if [ "${group,,}" = type ] && [ "$type_unnamed" = true ] && [[ "$a_group" == "<"*">" ]] && [[ "$a_group" != *,* ]]; then
+    echo "    view '$name': grouped by $a_group, the one field GraphQL doesn't name; taken as Type"
+  elif [ -n "$group$a_group" ] && [ "${a_group,,}" != "${group,,}" ] && ! { [ "${group,,}" = type ] && [ "${a_group,,}" = "issue type" ]; }; then
     diffs+=("grouped by '${a_group:-nothing}'")
   fi
   if [ -n "$vgroup$a_vgroup" ] && [ "${a_vgroup,,}" != "${vgroup,,}" ]; then
