@@ -137,6 +137,41 @@ want_settings() {
   fi
 }
 
+# want_issue_policy: issues may be opened by collaborators only (Settings → General → Issues →
+# "Creation allowed by"). GitHub has this only in GraphQL: Repository.issueCreationPolicy and
+# updateRepository's input of the same name, ALL or COLLABORATORS_ONLY (GraphQL changelog,
+# 2026-06-10 and 2026-07-07); the REST repo API neither shows nor sets it. If the plan's token
+# can't read it, it is handled like an unread repo setting (want_settings): noted, and set by Apply.
+ISSUE_POLICY=COLLABORATORS_ONLY
+set_issue_policy() {
+  local id
+  id=$(api "repos/$REPO" --jq .node_id)
+  api graphql -f query='mutation($id: ID!, $p: IssueCreationPolicy!) {
+      updateRepository(input: {repositoryId: $id, issueCreationPolicy: $p}) { repository { issueCreationPolicy } } }' \
+    -f id="$id" -f p="$ISSUE_POLICY" >/dev/null
+}
+want_issue_policy() {
+  local what="issues: creation allowed by" cur=""
+  if [ "$CURRENT_REPO" = '{}' ]; then   # repo not created yet (plan for --new)
+    change "$what: \`$ISSUE_POLICY\`" set_issue_policy
+    return
+  fi
+  if ! is_blind repo.issueCreationPolicy; then
+    cur=$(api graphql -f query='query($o: String!, $n: String!) { repository(owner: $o, name: $n) { issueCreationPolicy } }' \
+      -f o="${REPO%%/*}" -f n="${REPO#*/}" --jq '.data.repository.issueCreationPolicy // empty' 2>/dev/null) || cur=""
+    : > "$PLAN_ERROR"   # a refused read is handled below, not reported as this section's failure
+  fi
+  if [ -z "$cur" ]; then
+    plan_blind repo.issueCreationPolicy
+    plan_note "$what: GitHub doesn't show \`issueCreationPolicy\` to this token, so the plan can't compare it; Apply sets it to \`$ISSUE_POLICY\`"
+    [ "$PLAN_MODE" = plan ] || set_issue_policy
+  elif [ "$cur" != "$ISSUE_POLICY" ]; then
+    change "$what: \`$cur\` → \`$ISSUE_POLICY\`" set_issue_policy
+  else
+    echo "    $what: as configured"
+  fi
+}
+
 # sub(a; b): every value configured in a is in b (GitHub adds defaults of its own); arrays match
 # element by element. norm sorts what GitHub may return in another order.
 RULESET_SUB='
@@ -222,10 +257,10 @@ setup_repo() {
     CURRENT_REPO=$(api "repos/$REPO")
   fi
 
-  # Issues can't be limited to collaborators (no such setting as of 2026-12); agents only act on
-  # the operator's labels and comments, see ADR 0002 and docs/setup.md.
   plan_section "Repo settings: PRs from collaborators only, delete branch on merge, no wiki" \
     want_settings "repo settings" '{"delete_branch_on_merge": true, "has_wiki": false, "pull_request_creation_policy": "collaborators_only"}'
+
+  plan_section "Issues: created by collaborators only (ADR 0002)" want_issue_policy
 
   # Only the loom-main ruleset limits main to squash. Other branches (merges inside a flow) may use
   # any method, and get the same PR-title commit.
