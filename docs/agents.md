@@ -7,9 +7,11 @@ which `claude-code-action@v1` inputs were checked and why. Caller workflows are 
 
 All agents: never run on forks or `pull_request_target`, one job per ticket (`concurrency:`),
 `timeout-minutes` on every job, and Claude's output kept out of the public logs (only its final
-error is printed).
+error is printed). implement, fix and chat get [conventions.md](conventions.md) through the
+`conventions` action (ADR 0011), so their branches, PR titles and descriptions follow the same
+rules as everyone else's.
 
-## implement: implement
+## implement: turn a queued issue into a PR
 
 [`.github/workflows/implement.yml`](../.github/workflows/implement.yml)
 
@@ -33,7 +35,7 @@ error is printed).
 | | |
 |---|---|
 | Does | Reads ci's failed logs, pushes a fix to the implement PR's branch |
-| Trigger | `workflow_run` of `ci`, conclusion `failure`, on a `pull_request` from a `implement/*` branch |
+| Trigger | `workflow_run` of `ci`, conclusion `failure`, on a `pull_request` from an `implement/*` branch |
 | Operator check | **Exception:** the actor is claude[bot]. Instead the gate step requires the PR to be opened by claude[bot], the issue to be `loom:working`, last added by implement (github-actions[bot]) or an operator; the ci run started by claude[bot] or an operator; and the failed commit still the branch tip. Uses `allowed_bots: claude[bot]` |
 | Caller permissions | `contents`, `issues`, `pull-requests`: write; `actions: read`; `id-token: write` |
 | Secrets | as implement |
@@ -43,7 +45,7 @@ error is printed).
 | Issue comments | Adds each attempt with its run link, then the outcome, to the issue's "Loom runs" comment; the attempt-count comment goes on the PR |
 | Fails to | `loom:stuck` when attempts are used up or a run pushes nothing (comment on PR and issue) |
 
-## chat: chat
+## chat: answer `@claude`
 
 [`.github/workflows/chat.yml`](../.github/workflows/chat.yml)
 
@@ -65,7 +67,7 @@ error is printed).
 
 | | |
 |---|---|
-| Does | Merges a `implement/*` PR when an operator's latest review approves the head commit (and no operator requested changes) and ci passed on it, as a squash commit titled with the PR title and `(#PR)` and a `Closes #N` line per linked issue (ADR 0011); then closes the issue, clears `loom:*`, deletes the branch. `tidy` job clears labels after a manual merge |
+| Does | Merges an `implement/*` PR when an operator's latest review approves the head commit (and no operator requested changes) and ci passed on it, as a squash commit: title = PR title + ` (#PR)`, message = the PR description (a signature after a last `---` line dropped), plus a `Closes #N` footer for each linked issue the description doesn't name (ADR 0011); then closes the issue with a "Done in #PR" comment, clears `loom:*`, deletes the branch. `tidy` job clears labels after a manual merge |
 | Trigger | `pull_request_review` (submitted), `workflow_run` of `ci` (completed), `pull_request` (closed) |
 | Operator check | Roles checked in the job's steps (ADR 0007). Review: the reviewer is an operator. **Exception** on `workflow_run`: actor is claude[bot] (or an operator), so authority comes from an operator's approval of the exact head commit. Manual merge: the merger is an operator |
 | Caller permissions | `contents`, `pull-requests`, `issues`: write; `checks: read` |

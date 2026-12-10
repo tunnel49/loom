@@ -7,7 +7,8 @@
 #                                 `loom-template` included, the product profile (ruleset with ci)
 #   Create a new repo from the template  --new: create from tunnel49/loom-template, then set it up
 #
-# Runs as the tunnel49-loom-repo-setup GitHub App (repo Administration, Contents, Issues), through ops.yml.
+# Runs as the tunnel49-loom-repo-setup GitHub App (repo Administration, Contents, Issues; org Projects
+# to link the repo to the Loom Project), through ops.yml. Also adds the `loom` topic.
 # Org settings are not automated here: docs/setup.md, or `scripts/repo-setup.sh --org` run locally.
 name: "Setup · Repo settings"
 run-name: "repo-setup: ${{ inputs.action }} (${{ inputs.repo }})"

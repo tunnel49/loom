@@ -77,12 +77,19 @@ the workflow from Loom. The next two diagrams show which event starts which agen
 | Component | Kind | Runs Claude | Started by |
 |---|---|---|---|
 | implement | reusable workflow | yes | `issues: labeled` with `loom:queued` |
-| fix | reusable workflow | yes | `workflow_run`: ci failed on a `implement/*` PR |
+| fix | reusable workflow | yes | `workflow_run`: ci failed on an `implement/*` PR |
 | chat | reusable workflow | yes | `@claude` in an issue comment, PR comment or review |
 | merge | reusable workflow | no | operator approval, ci passing, or a manual merge |
 | ci | product repo's own CI | no | `pull_request`, `push` to the default branch |
 | repo-setup | `workflow_dispatch` workflow running `scripts/repo-setup.sh` | no | the operator, once per org and per repo ([setup.md](setup.md)) |
 | planning | `workflow_dispatch` workflow running `scripts/planning.sh` | no | the operator, after changing `config/planning.json` (ADR 0008) |
+| pr-title | check, reusable by product repos | no | every PR: title, description footers and linked issue (ADR 0011) |
+| app-setup | `workflow_dispatch` workflow running `scripts/app-setup.sh` | no | the operator, after creating an App on the bootstrap page (ADR 0009) |
+| app-drift | scheduled check running `scripts/app-drift.sh` | no | weekly: opens an issue when an App differs from `apps/<flow>.json` (ADR 0009) |
+
+repo-setup and planning are privileged flows: each run shows a Plan of what it will change
+(read-only App `tunnel49-loom-readonly`), then waits for the operator's approval before Apply
+(`ops.yml`, ADR 0006 and 0012).
 
 ## The main flow
 
@@ -93,28 +100,28 @@ sequenceDiagram
     autonumber
     actor Op as Operator
     participant GH as GitHub (issue / PR)
-    participant S as implement
-    participant R as ci
-    participant D as fix
-    participant B as merge
+    participant I as implement
+    participant C as ci
+    participant F as fix
+    participant M as merge
 
     Op->>GH: write issue, add loom:queued
-    GH->>S: issues labeled
-    S->>GH: loom:queued → loom:working, run link in "Loom runs" comment
-    S->>GH: push implement/N-slug, open PR "Closes N" (as claude[bot])
-    GH->>R: pull_request
-    R-->>GH: failure
-    GH->>D: workflow_run (ci failed)
-    D->>GH: attempt comment, run link in "Loom runs", read failed logs
-    D->>GH: push fix (as claude[bot])
-    GH->>R: pull_request (synchronize)
-    R-->>GH: success
-    GH->>B: workflow_run (ci passed)
-    B-->>B: no approval yet, skip
+    GH->>I: issues labeled
+    I->>GH: loom:queued → loom:working, run link in "Loom runs" comment
+    I->>GH: push implement/N-slug, open PR "Closes N" (as claude[bot])
+    GH->>C: pull_request
+    C-->>GH: failure
+    GH->>F: workflow_run (ci failed)
+    F->>GH: attempt comment, run link in "Loom runs", read failed logs
+    F->>GH: push fix (as claude[bot])
+    GH->>C: pull_request (synchronize)
+    C-->>GH: success
+    GH->>M: workflow_run (ci passed)
+    M-->>M: no approval yet, skip
     Op->>GH: approve PR
-    GH->>B: pull_request_review (approved)
-    B->>B: approval on head commit? ci green on it?
-    B->>GH: merge PR, close issue, clear loom:* labels, delete branch
+    GH->>M: pull_request_review (approved)
+    M->>M: approval on head commit? ci green on it?
+    M->>GH: squash-merge PR (message = PR description), close issue, clear loom:* labels, delete branch
 ```
 
 merge checks on both events because either can come last: the operator may approve before or
@@ -150,7 +157,7 @@ for that ticket; merge does not look at labels at all, only at approval and ci.
 
 ```mermaid
 flowchart TD
-    start([ci run completed]) --> c1{"failed on a<br/>implement/* PR<br/>in this repo?"}
+    start([ci run completed]) --> c1{"failed on an<br/>implement/* PR<br/>in this repo?"}
     c1 -- no --> skip([skip])
     c1 -- yes --> c2{"issue is<br/>loom:working?"}
     c2 -- no --> skip
@@ -168,27 +175,27 @@ flowchart TD
 operator or claude[bot]. Attempts (default 3) are counted from comments carrying a hidden marker, written by github-actions[bot] so
 nobody else can forge or reset them from a comment.
 
-## Chat: chat
+## Chat: answering `@claude`
 
 ```mermaid
 sequenceDiagram
     actor Op as Operator
     participant GH as GitHub
-    participant N as chat
-    participant R as ci
-    participant B as merge
+    participant H as chat
+    participant C as ci
+    participant M as merge
 
     Op->>GH: "@claude ..." on an issue, PR, inline comment or review
-    GH->>N: issue_comment / review event
-    N->>N: phrase present? not a fork? not a bot? then first step: actor is Admin/Maintain?
-    N->>GH: tracking comment (as claude[bot])
+    GH->>H: issue_comment / review event
+    H->>H: phrase present? not a fork? not a bot? then first step: actor is Admin/Maintain?
+    H->>GH: tracking comment (as claude[bot])
     alt on a pull request
-        N->>GH: answer, and commit to the PR branch if asked
-        GH->>R: pull_request (synchronize)
-        Note over B: head moved, merge needs a new approval
+        H->>GH: answer, and commit to the PR branch if asked
+        GH->>C: pull_request (synchronize)
+        Note over M: head moved, merge needs a new approval
     else on an issue
-        N->>GH: answer, and commit to chat/issue-N-... if asked
-        N->>GH: "create PR" link (chat never opens PRs)
+        H->>GH: answer, and commit to chat/issue-N-... if asked
+        H->>GH: "create PR" link (chat never opens PRs)
     end
 ```
 
