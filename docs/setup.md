@@ -147,7 +147,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Loom Project (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
 | App `tunnel49-loom-audit-dispatch` + environment `audit-dispatch`, no reviewer: starts audits in temple; installed on `temple` only (Proposal #110) | org + `loom` | `app-setup` from `apps/audit-dispatch.json` (ADR 0009) | any |
 | App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check; installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
-| App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
+| App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple`; to be narrowed, #135 | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | checked weekly by `app-drift` | any |
 | Issue types Theme, Proposal, Story, Bug, Change; Task and Feature off | org | `planning` (`config/planning.json`) | any |
@@ -293,7 +293,8 @@ Setting it up, once:
    `temple`. Then merge temple's
    `audit.yaml` caller (the header of loom's `.github/workflows/audit.yaml`) and its `ci.yaml`.
 2. Add temple to `tunnel49-loom-app-setup`'s installation: org Settings → GitHub Apps →
-   Configure → Repository access.
+   Configure → Repository access. This gives app-setup admin access to temple as well as loom, the two
+   most sensitive repos; #135 is to narrow it.
 3. On the bootstrap page create **tunnel49-loom-audit-dispatch** and run app-setup; install it on
    **temple only**.
 4. Create **tunnel49-temple-audit** and run app-setup (it stores the key in temple's `audit`
