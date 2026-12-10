@@ -9,7 +9,8 @@
 #                                         env): also what its tunnel49 installation has accepted.
 #                                         Used by ops.yml in every privileged run; warnings only.
 #
-# Exit 0 = no drift, 3 = drift (report on stdout), other = error.
+# Exit 0 = every App read and matching, 3 = drift or an App that couldn't be read (report on
+# stdout), other = error.
 set -euo pipefail
 
 DIR="$(dirname "$0")/../apps"
@@ -71,7 +72,11 @@ for m in "$DIR"/*.json; do
   slug=$(jq -r .name "$m")
   flow=$(basename "$m" .json)
   if ! app=$(gh api "apps/$slug" 2>&1); then
-    echo "- \`$slug\` (apps/$flow.json): GitHub said \"$(jq -r '.message // empty' <<<"$app" 2>/dev/null || tr '\n' ' ' <<<"$app")\"; create it from the bootstrap page if it doesn't exist yet"
+    # Not read is not "matches": report it as drift, so the run never says every App matches (#87).
+    drift=1
+    printf '### `%s` (apps/%s.json) could not be read\nGitHub said: `%s`\n\n%s\n\n' \
+      "$slug" "$flow" "$(tr '\n' ' ' <<<"$app" | cut -c1-300)" \
+      "If the App doesn't exist yet, create it from the bootstrap page. If it does, this token can't see it, so it wasn't compared."
     continue
   fi
   report=$(

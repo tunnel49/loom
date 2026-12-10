@@ -31,6 +31,7 @@ PLAN_SECTION=$(mktemp)   # the section being worked on (a file, so a subshell ca
 PLAN_ERROR=$(mktemp)     # GitHub's answer to the last refused call
 PLAN_SKIPPED=$(mktemp)   # sections not compared, with the reason
 PLAN_BLIND=$(mktemp)     # keys of values the plan's token couldn't read
+PLAN_APPROVED=$(mktemp)  # while applying: the changes of the plan Apply was held to
 PLAN_CHECKING=""         # set while Apply re-plans to check EXPECT_PLAN_SHA
 
 # plan_blind <key>: the plan couldn't read this value (the script notes what that means).
@@ -149,8 +150,13 @@ plan_run() {
       return 0
     fi
     echo "PLAN_SHA=$(plan_sha)"
+    # Values the plan couldn't read may still differ, so a plan with any is never "No changes":
+    # ops then still offers Apply, which can read them (#85).
+    [ ! -s "$PLAN_BLIND" ] || echo "PLAN_BLIND=1"
     {
-      if [ -s "$PLAN_LIST" ]; then cat "$PLAN_LIST"; else echo "No changes: everything already matches."; fi
+      if [ -s "$PLAN_LIST" ]; then cat "$PLAN_LIST"
+      elif [ -s "$PLAN_BLIND" ]; then echo "Nothing to change in what the plan could read. The values listed under **Not changed by this run** weren't read, so they weren't compared."
+      else echo "No changes: everything already matches."; fi
       if [ -s "$PLAN_NOTES" ]; then echo; echo "**Not changed by this run:**"; cat "$PLAN_NOTES"; fi
     } > "${PLAN_FILE:-/dev/stdout}"
     return
@@ -163,8 +169,29 @@ plan_run() {
       echo "Now it would do:"; cat "$PLAN_LIST"
       exit 1
     fi
+    cp "$PLAN_LIST" "$PLAN_APPROVED"
     : > "$PLAN_LIST"; : > "$PLAN_NOTES"; : > "$PLAN_BLIND"
   fi
   "$@"
   [ -s "$PLAN_LIST" ] || echo "==> No changes were needed."
+  plan_report
+}
+
+# plan_report: what Apply changed, in the job summary. Changes that weren't in the approved plan
+# as shown (they involve values the plan couldn't read) are listed again on their own, so
+# nothing changes unseen (#85).
+plan_report() {
+  local extra
+  [ -s "$PLAN_LIST" ] || return 0
+  extra=$(grep -vxF -f "$PLAN_APPROVED" "$PLAN_LIST" || true)
+  [ -n "${EXPECT_PLAN_SHA:-}" ] || extra=""
+  {
+    echo "### Changed by this run"
+    cat "$PLAN_LIST"
+    if [ -n "$extra" ]; then
+      echo; echo "**Not in the plan you approved**, or not as it was shown there, because the plan couldn't read some of these values:"
+      echo "$extra"
+    fi
+  } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  [ -z "$extra" ] || echo "::notice title=Changed beyond the plan::$(paste -sd ';' <<<"$extra" | sed 's/^- //; s/;- /; /g'). The plan couldn't read these values; see the run summary."
 }

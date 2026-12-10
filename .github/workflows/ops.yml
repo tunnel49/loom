@@ -8,7 +8,8 @@
 # Two jobs (ADR 0012):
 #   Plan  — no approval. Runs scripts/<script> --plan with a read-only token from the
 #           tunnel49-loom-readonly App (environment `readonly`, no reviewer) and writes exactly what would
-#           change to the run page. With no changes it says so, and Apply is skipped.
+#           change to the run page. With no changes it says so, and Apply is skipped. Values
+#           the read-only token can't see are listed, and Apply is still offered for them (#85).
 #           The Plan job never fails because of the plan: "Plan not available", "Plan incomplete"
 #           (expected refusals, explained) or "Unexpected error during planning"; Apply is still
 #           offered, without the plan check below (ADR 0012).
@@ -137,6 +138,10 @@ jobs:
           if grep -q '^No changes' "$RUNNER_TEMP/plan.md"; then
             echo "changes=false" >> "$GITHUB_OUTPUT"
             next="Nothing to approve: **Apply** is skipped."
+          elif grep -q '^PLAN_BLIND=1' "$RUNNER_TEMP/plan.log" && grep -q '^Nothing to change in what the plan could read' "$RUNNER_TEMP/plan.md"; then
+            # Only values the plan couldn't read may differ: offer Apply, which can read them (#85).
+            echo "changes=true" >> "$GITHUB_OUTPUT"
+            next="Apply can read those values and sets any that differ. To have it check them, open **Review deployments** at the top of this page and approve **$FLOW**; its summary lists anything it changed. If you know they match, reject it instead."
           else
             echo "changes=true" >> "$GITHUB_OUTPUT"
             next="To make these changes, open **Review deployments** at the top of this page and approve **$FLOW**. Apply checks first that nothing changed since this plan."
