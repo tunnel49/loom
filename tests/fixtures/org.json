@@ -1,0 +1,55 @@
+{
+ "_comment": "A fake tunnel49 for tests/run.sh: repos as GitHub creates them, before any setup, and an empty org. tests/fake-gh/gh serves it.",
+ "next_id": 100,
+ "orgs": {
+  "tunnel49": { "node_id": "O_tunnel49", "issue_types": [
+    { "id": 1, "name": "Task", "description": "A specific piece of work", "color": "yellow", "is_enabled": true },
+    { "id": 2, "name": "Bug", "description": "An unexpected problem or behavior", "color": "red", "is_enabled": true },
+    { "id": 3, "name": "Feature", "description": "A request, idea, or new functionality", "color": "blue", "is_enabled": true }
+   ], "projects": [] }
+ },
+ "repos": {
+  "tunnel49/loom": {
+   "node_id": "R_loom",
+   "settings": { "private": false, "has_wiki": true, "has_issues": true, "is_template": false,
+    "allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true, "allow_auto_merge": false,
+    "allow_update_branch": false, "delete_branch_on_merge": false, "use_squash_pr_title_as_default": false,
+    "squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES",
+    "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE",
+    "pull_request_creation_policy": "all" },
+   "topics": [],
+   "labels": [ { "name": "bug", "color": "d73a4a", "description": "Something isn't working" } ],
+   "rulesets": [],
+   "files": [ ".github/workflows/pr-title.yml" ],
+   "issues": [ { "number": 1, "node_id": "I_loom_1", "title": "An open issue" },
+               { "number": 2, "node_id": "PR_loom_2", "title": "A pull request", "pull_request": true },
+               { "number": 3, "node_id": "I_loom_3", "title": "A closed issue", "state": "closed" } ]
+  },
+  "tunnel49/loom-template": {
+   "node_id": "R_template",
+   "settings": { "private": false, "has_wiki": true, "has_issues": true, "is_template": true,
+    "allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true, "allow_auto_merge": false,
+    "allow_update_branch": false, "delete_branch_on_merge": false, "use_squash_pr_title_as_default": false,
+    "squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES",
+    "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE",
+    "pull_request_creation_policy": "all" },
+   "topics": [], "labels": [], "rulesets": [],
+   "files": [ ".github/workflows/ci.yml", ".github/workflows/pr-title.yml" ],
+   "issues": []
+  },
+  "tunnel49/loom-e2e": {
+   "node_id": "R_e2e",
+   "settings": { "private": false, "has_wiki": true, "has_issues": true, "is_template": false,
+    "allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true, "allow_auto_merge": false,
+    "allow_update_branch": false, "delete_branch_on_merge": false, "use_squash_pr_title_as_default": false,
+    "squash_merge_commit_title": "COMMIT_OR_PR_TITLE", "squash_merge_commit_message": "COMMIT_MESSAGES",
+    "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE",
+    "pull_request_creation_policy": "all" },
+   "topics": [],
+   "labels": [ { "name": "weft:queued", "color": "0e8a16", "description": "old name" } ],
+   "rulesets": [],
+   "files": [ ".github/workflows/ci.yml", ".github/workflows/pr-title.yml" ],
+   "issues": [ { "number": 5, "node_id": "I_e2e_5", "title": "An e2e issue" } ]
+  }
+ }
+}
