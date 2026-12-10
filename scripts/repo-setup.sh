@@ -7,7 +7,7 @@
 #                                                     create a product repo from a template repo in
 #                                                     the org (default loom-template), or empty with
 #                                                     a README (none), then set it up
-#   scripts/repo-setup.sh --control tunnel49/loom     the control repo: no approval; ci required once it has ci.yml
+#   scripts/repo-setup.sh --control tunnel49/loom     the control repo: 1 approval like every repo; ci required once it has ci.yaml
 #   scripts/repo-setup.sh --org tunnel49              org-level Actions and member settings
 #   --is-template (before the repo, any mode but --org): also mark the repo as a template
 #                                                     repository; without it, that setting is left as is
@@ -137,6 +137,42 @@ want_settings() {
   fi
 }
 
+# want_issue_policy: issues may be opened by collaborators only (Settings → General → Issues →
+# "Creation allowed by"). GitHub has this only in GraphQL: Repository.issueCreationPolicy and
+# updateRepository's input of the same name, ALL or COLLABORATORS_ONLY (GraphQL changelog,
+# 2026-06-10 and 2026-07-07); the REST repo API neither shows nor sets it. If the plan's token
+# can't read it, it is handled like an unread repo setting (want_settings): noted, and set by Apply.
+ISSUE_POLICY=COLLABORATORS_ONLY
+set_issue_policy() {
+  local id
+  id=$(api "repos/$REPO" --jq .node_id)
+  api graphql -f query='mutation($id: ID!, $p: IssueCreationPolicy!) {
+      updateRepository(input: {repositoryId: $id, issueCreationPolicy: $p}) { repository { issueCreationPolicy } } }' \
+    -f id="$id" -f p="$ISSUE_POLICY" >/dev/null ||
+    plan_note "GitHub refused to limit issues on $REPO to collaborators (its error is in the log above); set it by hand: Settings → General → Issues → Creation allowed by"
+}
+want_issue_policy() {
+  local what="issues: creation allowed by" cur=""
+  if [ "$CURRENT_REPO" = '{}' ]; then   # repo not created yet (plan for --new)
+    change "$what: \`$ISSUE_POLICY\`" set_issue_policy
+    return
+  fi
+  if ! is_blind repo.issueCreationPolicy; then
+    cur=$(api graphql -f query='query($o: String!, $n: String!) { repository(owner: $o, name: $n) { issueCreationPolicy } }' \
+      -f o="${REPO%%/*}" -f n="${REPO#*/}" --jq '.data.repository.issueCreationPolicy // empty' 2>/dev/null) || cur=""
+    : > "$PLAN_ERROR"   # a refused read is handled below, not reported as this section's failure
+  fi
+  if [ -z "$cur" ]; then
+    plan_blind repo.issueCreationPolicy
+    plan_note "$what: GitHub doesn't show \`issueCreationPolicy\` to this token, so the plan can't compare it; Apply sets it to \`$ISSUE_POLICY\`"
+    [ "$PLAN_MODE" = plan ] || set_issue_policy
+  elif [ "$cur" != "$ISSUE_POLICY" ]; then
+    change "$what: \`$cur\` → \`$ISSUE_POLICY\`" set_issue_policy
+  else
+    echo "    $what: as configured"
+  fi
+}
+
 # sub(a; b): every value configured in a is in b (GitHub adds defaults of its own); arrays match
 # element by element. norm sorts what GitHub may return in another order.
 RULESET_SUB='
@@ -222,10 +258,10 @@ setup_repo() {
     CURRENT_REPO=$(api "repos/$REPO")
   fi
 
-  # Issues can't be limited to collaborators (no such setting as of 2026-12); agents only act on
-  # the operator's labels and comments, see ADR 0002 and docs/setup.md.
   plan_section "Repo settings: PRs from collaborators only, delete branch on merge, no wiki" \
     want_settings "repo settings" '{"delete_branch_on_merge": true, "has_wiki": false, "pull_request_creation_policy": "collaborators_only"}'
+
+  plan_section "Issues: created by collaborators only (ADR 0002)" want_issue_policy
 
   # Only the loom-main ruleset limits main to squash. Other branches (merges inside a flow) may use
   # any method, and get the same PR-title commit.
@@ -284,6 +320,22 @@ setup_repo() {
   want_label "loom:stuck"    "d93f0b" "Agent stuck; needs the operator"
   }
   plan_section "Labels" plan_labels
+
+  # Loom's repos are MIT-licensed (docs/setup.md). The script doesn't write files, so a missing
+  # LICENSE is a note for the operator, not a change. A repo not created yet gets its template's.
+  plan_license() {
+  local files_repo="$REPO"
+  if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ]; then
+    [ -n "$TEMPLATE" ] || { plan_note "the new repo starts without a LICENSE. Add the MIT license (copy loom's LICENSE)."; return; }
+    files_repo="$TEMPLATE"
+  fi
+  if gh api "repos/$files_repo/contents/LICENSE" >/dev/null 2>&1; then
+    echo "    LICENSE: present"
+  else
+    plan_note "$files_repo has no LICENSE. Add the MIT license (copy loom's LICENSE) in a PR."
+  fi
+  }
+  plan_section "License: a LICENSE file (MIT)" plan_license
 
   link_project
   rulesets "$mode"
@@ -362,11 +414,19 @@ require_check() {
       end')
 }
 
+# has_workflow REPO NAME: the repo has .github/workflows/NAME.yaml, or NAME.yml from before the
+# .yaml convention (docs/conventions.md), so repos not yet renamed keep their required checks.
+has_workflow() {
+  gh api "repos/$1/contents/.github/workflows/$2.yaml" >/dev/null 2>&1 \
+    || gh api "repos/$1/contents/.github/workflows/$2.yml" >/dev/null 2>&1
+}
+
 rulesets() {
   local mode="$1"
-  # Every repo: PR required, squash merges only, linear history (ADR 0011), and the pr-title check
-  # once the repo has its pr-title caller. Product repos add 1 approval (stale approvals dismissed
-  # on push) and a green ci from GitHub Actions. Control repo: no approval; ci once loom has ci.yml.
+  # Every repo: PR required, 1 approval (stale approvals dismissed on push), squash merges only,
+  # linear history (ADR 0011), and the pr-title check once the repo has its pr-title caller. loom
+  # too: sessions will open PRs as a machine user (#107), which the operator can approve. Product
+  # repos add a green ci from GitHub Actions; the control repo once loom has ci.yaml.
   # Bypass, PR merges only (never direct pushes): operators, i.e. the repository roles Maintain
   # and Admin (ADR 0007), so they can land their own PRs. Role ids: 2 = Maintain, 5 = Admin.
   # GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
@@ -375,20 +435,20 @@ rulesets() {
   # Which repo's workflow files to look at: a repo that doesn't exist yet gets them from its template.
   local files_repo="$REPO"
   if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ] && [ -n "$TEMPLATE" ]; then files_repo="$TEMPLATE"; fi
+  approvals=1
   if [ "$mode" = product ]; then
-    approvals=1
     # The required check is the CI job's name: `ci`, or `reed` in a repo that still has its
-    # pre-#39 reed.yml (and no ci.yml), so setting it up again doesn't block its merges.
+    # pre-#39 reed.yml (and no ci.yaml), so setting it up again doesn't block its merges.
     # Required only once the repo has a ci workflow, like pr-title below, so a repo that starts
     # empty isn't blocked before it has one.
     check=ci
-    if ! gh api "repos/$files_repo/contents/.github/workflows/ci.yml" >/dev/null 2>&1; then
-      if gh api "repos/$files_repo/contents/.github/workflows/reed.yml" >/dev/null 2>&1; then
+    if ! has_workflow "$files_repo" ci; then
+      if has_workflow "$files_repo" reed; then
         check=reed
-        plan_note "$files_repo still has reed.yml, so the required check stays \`reed\`. Rename it to ci.yml (job ci) and run Setup · Repo settings again."
+        plan_note "$files_repo still has reed.yml, so the required check stays \`reed\`. Rename it to ci.yaml (job ci) and run Setup · Repo settings again."
       else
         check=""
-        plan_note "$files_repo has no .github/workflows/ci.yml, so \`ci\` isn't required yet. Add it (job \`ci\`) and run Setup · Repo settings again."
+        plan_note "$files_repo has no .github/workflows/ci.yaml, so \`ci\` isn't required yet. Add it (job \`ci\`) and run Setup · Repo settings again."
       fi
     fi
     checks='[]'
@@ -400,10 +460,9 @@ rulesets() {
         required_status_checks: [ { context: $check, integration_id: $app } ]
       } }]')
   else
-    approvals=0
     checks='[]'
-    # loom's own ci (#91): required once loom has ci.yml, like pr-title below.
-    if gh api "repos/$files_repo/contents/.github/workflows/ci.yml" >/dev/null 2>&1; then
+    # loom's own ci (#91): required once loom has ci.yaml, like pr-title below.
+    if has_workflow "$files_repo" ci; then
       checks=$(jq -n --argjson app "$ACTIONS_APP_ID" '[{
         type: "required_status_checks",
         parameters: {
@@ -417,11 +476,11 @@ rulesets() {
   # pr-title (ADR 0011): loom runs it directly (check `pr-title`); a product repo through its caller
   # (`pr-title / pr-title`). Required only once the workflow is on the default branch, so setting
   # up a repo without it doesn't block every merge.
-  if gh api "repos/$files_repo/contents/.github/workflows/pr-title.yml" >/dev/null 2>&1; then
+  if has_workflow "$files_repo" pr-title; then
     if [ "$mode" = product ]; then title_check="pr-title / pr-title"; else title_check=pr-title; fi
     require_check "$title_check" "$ACTIONS_APP_ID"
   else
-    plan_note "$files_repo has no .github/workflows/pr-title.yml, so the PR title check isn't required yet. Add the caller (see loom's pr-title.yml) and run Setup · Repo settings again."
+    plan_note "$files_repo has no .github/workflows/pr-title.yaml, so the PR title check isn't required yet. Add the caller (see loom's pr-title.yaml) and run Setup · Repo settings again."
   fi
 
   # audit (Proposal #110): Temple's audit, on every PR to main. Pinned to the audit App's id, so a

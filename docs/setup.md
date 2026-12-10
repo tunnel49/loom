@@ -4,13 +4,13 @@ How the `tunnel49` org and every Loom repo are configured, so a new product repo
 org) can be set up from this page alone, and agents know what to expect.
 
 Loom is cloud-only: nothing here needs a local checkout. Two workflows in this repo run
-`scripts/repo-setup.sh` through the same Plan / Approve / Apply job (`ops.yml`), App and
+`scripts/repo-setup.sh` through the same Plan / Approve / Apply job (`ops.yaml`), App and
 environment (`repo-setup`). Both are safe to re-run:
 
 | Workflow | What it does |
 |---|---|
-| **Setup · Repo settings** (`repo-setup.yml`): repo name (default `loom`) | Sets up an existing repo: `loom` gets the control profile (PR required, no approval, its own `ci` once it has `ci.yml`); any other repo, `loom-template` included, the product profile |
-| **Setup · Create a repo** (`repo-create.yml`): repo name + template | Creates a public product repo from the template (default `loom-template`), then sets it up. Template `none`: the repo starts empty with a README, and `ci` is required once it has `ci.yml`; `loom-template` itself is created this way, with **Template repository** ticked. A template that doesn't exist, or isn't marked as one, stops the plan |
+| **Setup · Repo settings** (`repo-setup.yaml`): repo name (default `loom`) | Sets up an existing repo: `loom` gets the control profile (its own `ci` once it has `ci.yaml`); any other repo, `loom-template` included, the product profile |
+| **Setup · Create a repo** (`repo-create.yaml`): repo name + template | Creates a public product repo from the template (default `loom-template`), then sets it up. Template `none`: the repo starts empty with a README, and `ci` is required once it has `ci.yaml`; `loom-template` itself is created this way, with **Template repository** ticked. A template that doesn't exist, or isn't marked as one, stops the plan |
 | Template repository (box, in both) | Also turns on the repo's Settings → General → Template repository. Unticked, that setting is left as it is |
 
 Only an operator (Admin or Maintain on `loom`, ADR 0007) can run it. Org settings change rarely and are clicked
@@ -23,7 +23,7 @@ org owner's `gh` login, including `scripts/repo-setup.sh --org tunnel49` for the
 repo-setup is the first **privileged flow**: a `workflow_dispatch` workflow in loom that needs more
 than `GITHUB_TOKEN`. Each flow `<flow>` has its own GitHub App `tunnel49-loom-<flow>` with only the
 permissions it needs, and its own environment `<flow>` that only `main` can use and where every
-run waits for the operator's Approve. The shared steps are in `.github/workflows/ops.yml`.
+run waits for the operator's Approve. The shared steps are in `.github/workflows/ops.yaml`.
 
 | Flow | App | Repository permissions | Changes |
 |---|---|---|---|
@@ -157,7 +157,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Public repo, from the `loom-template` template | repo | "Setup · Create a repo" (repo-create) | any |
 | Caller workflows, `ci`, `CLAUDE.md` stub | template | `tunnel49/loom-template` | any |
 | PRs: collaborators only (ADR 0002) | repo | `repo-setup` | any |
-| Issues: collaborators only (ADR 0002) | — | not available, see below | — |
+| Issues: collaborators only (ADR 0002) | repo | `repo-setup` (GraphQL `issueCreationPolicy`) | any |
 | Delete branch on merge; wiki off | repo | `repo-setup` | any |
 | Merge: all methods on; squash and merge commits default to "Pull request title and description"; auto-merge off; main limited to squash by the ruleset (ADR 0005, 0011) | repo (control and product) | `repo-setup` | any |
 | `pr-title` caller workflow (title and trailer check, ADR 0011) | repo | `loom-template`; loom has its own | any |
@@ -210,15 +210,21 @@ calls it, and nested actions are checked against the allow list too. If an agent
 
 ### Issues from strangers
 
-GitHub has a collaborators-only setting for pull requests (`pull_request_creation_policy`), but
-not for issues (checked 2026-12-09 against the
-[repos REST API](https://docs.github.com/en/rest/repos/repos#update-a-repository)). Strangers can
-open issues and comment on public repos. That is acceptable because no agent acts on them:
-every agent's first step checks that whoever caused the event has the Admin or Maintain role
-(ADR 0007); a label alone isn't enough, since the Triage role can add labels. Issue text still reaches an agent if the operator queues an
-issue a stranger wrote, so only queue issues you wrote or have read.
+repo-setup lets only collaborators open issues and pull requests (Settings → General →
+Features → Issues → "Creation allowed by: Collaborators only", and the same for pull requests).
+The issue setting is only in GraphQL: `Repository.issueCreationPolicy`, set with
+`updateRepository(input: {issueCreationPolicy: COLLABORATORS_ONLY})` (GraphQL changelog,
+2026-06-10 and 2026-07-07). The REST repo API has `pull_request_creation_policy` but no issue
+equivalent. If the readonly App can't read the issue setting, the plan says so under "Not
+changed by this run" and Apply sets it anyway.
 
-To shut strangers out for a while (e.g. if a repo gets spam), set an interaction limit, which
+Strangers can still comment on existing issues and PRs. That is acceptable because no agent acts
+on them: every agent's first step checks that whoever caused the event has the Admin or Maintain role
+(ADR 0007); a label alone isn't enough, since the Triage role can add labels. Before the issue setting, strangers could open
+issues, and text from one still reaches an agent if the operator queues it, so only queue issues
+you wrote or have read.
+
+To shut strangers out of comments too for a while (e.g. if a repo gets spam), set an interaction limit, which
 expires after at most six months: Org → Settings → Moderation → Interaction limits → Limit to
 prior contributors or collaborators.
 
@@ -234,14 +240,15 @@ Branches such as `implement/*` and `chat/*` are not covered, so agents push ther
 | Require a pull request | yes | yes |
 | Allowed merge method | squash only (ADR 0011) | squash only |
 | Require linear history | yes | yes |
-| Required approvals | 1, stale approvals dismissed on push | 0 |
-| Required checks, from GitHub Actions (app id 15368) | `ci` once the repo has `ci.yml`, and `pr-title / pr-title` once the repo has its `pr-title` caller | `pr-title`, and `ci` once `loom` has `ci.yml` (#91) |
+| Required approvals | 1, stale approvals dismissed on push | 1, stale approvals dismissed on push |
+| Required checks, from GitHub Actions (app id 15368) | `ci` once the repo has `ci.yaml`, and `pr-title / pr-title` once the repo has its `pr-title` caller | `pr-title`, and `ci` once `loom` has `ci.yaml` (#91) |
 | Required check `audit`, from `tunnel49-temple-audit` only | once that App exists | once that App exists |
 
 Bypass list (issue #6, ADR 0007): the repository roles **Maintain** and **Admin**
 (`RepositoryRole` ids 2 and 5) in bypass mode `pull_request`. Operators can't approve their own PRs, so this lets them land PRs they
 authored; it allows merging a PR that doesn't meet the rules, but **never pushing to `main`
-directly**.
+directly**. Sessions will open PRs as a machine user (#107) so the operator can approve them;
+until it exists, the operator's own session PRs need this bypass, in loom too.
 
 GitHub Actions is **not** on the list, although the operator asked for it on 2026-12-09: GitHub
 rejects it on a repo ruleset ("Actor GitHub Actions integration must be part of the ruleset
@@ -255,7 +262,7 @@ Notes:
 - Without an Actions bypass, no workflow's `GITHUB_TOKEN` can merge a PR early either.
 - Pinning `ci` to app id 15368 means only a check from GitHub Actions counts; a commit status
   named `ci` posted by another app or token does not.
-- The check name must match the `ci` job's name in `loom-template`'s `ci.yml`.
+- The check name must match the `ci` job's name in `loom-template`'s `ci.yaml`.
 - 15368 is the GitHub Actions app on github.com, confirmed from `ci` check runs on
   `tunnel49/loom-e2e` (2026-12-09).
 
@@ -268,9 +275,9 @@ Every PR to the default branch of a Loom repo needs a passing `audit` check from
 
 1. `audit-dispatch` in loom (every 5 minutes) lists the open PRs to main of every repo with the
    `loom` topic, and for each head commit with no `audit` check from the audit App starts
-   `audit.yml` in `tunnel49/temple` (`workflow_dispatch`, as `tunnel49-loom-audit-dispatch`,
+   `audit.yaml` in `tunnel49/temple` (`workflow_dispatch`, as `tunnel49-loom-audit-dispatch`,
    whose only permission is Actions write on temple).
-2. temple's `audit.yml` calls loom's reusable `audit.yml`, which posts the `audit` check run on
+2. temple's `audit.yaml` calls loom's reusable `audit.yaml`, which posts the `audit` check run on
    the PR's head commit as `tunnel49-temple-audit` (key in temple's `audit` environment).
 3. repo-setup adds `audit`, pinned to that App's id, to the `loom-main` ruleset of each repo it
    sets up, once the App exists. A check or status named `audit` from anything else doesn't count.
@@ -283,7 +290,7 @@ the App has no webhook.
 Setting it up, once:
 1. Create `tunnel49/temple` (public) from `loom-template`: Setup · Create a repo, Repo name
    `temple`. Then merge temple's
-   `audit.yml` caller (the header of loom's `.github/workflows/audit.yml`) and its `ci.yml`.
+   `audit.yaml` caller (the header of loom's `.github/workflows/audit.yaml`) and its `ci.yaml`.
 2. Add temple to `tunnel49-loom-app-setup`'s installation: org Settings → GitHub Apps →
    Configure → Repository access.
 3. On the bootstrap page create **tunnel49-loom-audit-dispatch** and run app-setup; install it on
@@ -305,16 +312,20 @@ A template copies files only. Settings, labels, rulesets, secrets and the collab
 setting are not copied, which is why repo-setup runs straight after. Org secrets and variables apply to the
 new repo automatically.
 
+Every Loom repo is MIT-licensed, copyright tunnel49 (an org, not a person). repo-setup can't
+add files, so its plan only notes a repo without a `LICENSE`; add loom's `LICENSE` in a PR.
+
 ### The `loom-template` template
 
 `tunnel49/loom-template` (public; repo-setup with the **Template repository** box ticked turns on Settings → General → Template repository) contains:
 
-- Caller workflows `implement.yml`, `fix.yml`, `chat.yml`, `merge.yml` (ADR 0004) and
-  `pr-title.yml` (ADR 0011; still to be added, see the roadmap), each calling
-  `tunnel49/loom/.github/workflows/<name>.yml@main` with the `name:` and `permissions:` block
+- Caller workflows `implement.yaml`, `fix.yaml`, `chat.yaml`, `merge.yaml` (ADR 0004) and
+  `pr-title.yaml` (ADR 0011; still to be added, see the roadmap), each calling
+  `tunnel49/loom/.github/workflows/<name>.yaml@main` with the `name:` and `permissions:` block
   from that workflow's header ([usage.md](usage.md#caller-workflows)). Callers pin `@main` until
   the roadmap's `@v1` item is done.
-- `ci.yml`: Python 3.12 + `pytest -q`, job name `ci` (the ruleset's required check).
+- `ci.yaml`: Python 3.12 + `pytest -q`, job name `ci` (the ruleset's required check).
 - A smoke test (pytest fails when it collects no tests), `CLAUDE.md` stub, `.gitignore`, README.
+- `LICENSE`: MIT, copyright tunnel49, the same text as loom's.
 
-For a different stack, change `ci.yml` in the new repo and keep the job named `ci`.
+For a different stack, change `ci.yaml` in the new repo and keep the job named `ci`.

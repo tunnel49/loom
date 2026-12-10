@@ -10,7 +10,7 @@
 #
 # Each test plays the two tokens of a real run: the Plan with the readonly App ("readonly": reads
 # only, and GitHub leaves out what only an admin may see) and Apply with the flow's App ("app"),
-# with EXPECT_PLAN_SHA from the plan, as ops.yml does. Requires: bash, jq, python3.
+# with EXPECT_PLAN_SHA from the plan, as ops.yaml does. Requires: bash, jq, python3.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -91,15 +91,15 @@ test_repo_setup_control_round_trip() {
 }
 
 test_repo_setup_control_requires_its_ci() {
-  # loom's own ci is required once loom has ci.yml (#91), and not before, so a set-up run before
+  # loom's own ci is required once loom has ci.yaml (#91), and not before, so a set-up run before
   # the workflow merges doesn't block every PR.
   fresh
   setup planning.sh tunnel49
   setup repo-setup.sh --control tunnel49/loom
   jq -e '[.repos["tunnel49/loom"].rulesets[] | select(.name == "loom-main") | .rules[]
           | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["pr-title"]' \
-    "$FAKE_GH_STATE" >/dev/null || fail "loom-main requires more than pr-title before loom has ci.yml"
-  edit '.repos["tunnel49/loom"].files += [".github/workflows/ci.yml"]'
+    "$FAKE_GH_STATE" >/dev/null || fail "loom-main requires more than pr-title before loom has ci.yaml"
+  edit '.repos["tunnel49/loom"].files += [".github/workflows/ci.yaml"]'
   plan repo-setup.sh --control tunnel49/loom
   expect_in "$T/plan.md" "ruleset \`loom-main\`: change required_status_checks"
   apply repo-setup.sh --control tunnel49/loom
@@ -109,6 +109,18 @@ test_repo_setup_control_requires_its_ci() {
     "$FAKE_GH_STATE" >/dev/null || fail "loom-main doesn't require ci and pr-title"
   plan repo-setup.sh --control tunnel49/loom
   expect_no_changes "the plan after requiring ci"
+}
+
+test_repo_setup_control_requires_an_approval() {
+  # Every repo needs 1 approval, loom included: sessions open PRs as a machine user (#107) that
+  # the operator approves.
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh --control tunnel49/loom
+  jq -e '[.repos["tunnel49/loom"].rulesets[] | select(.name == "loom-main") | .rules[]
+          | select(.type == "pull_request") | .parameters
+          | (.required_approving_review_count == 1 and .dismiss_stale_reviews_on_push == true)] == [true]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "loom-main doesn't require 1 approval"
 }
 
 test_repo_setup_product_round_trip() {
@@ -123,6 +135,19 @@ test_repo_setup_product_round_trip() {
          | [.parameters.required_status_checks[].context] == ["ci", "pr-title / pr-title"]' "$FAKE_GH_STATE" >/dev/null ||
     fail "loom-main doesn't require ci and pr-title / pr-title"
   expect_readonly_wrote_nothing
+}
+
+test_repo_setup_accepts_yml_workflows() {
+  # A repo whose workflows still end in .yml, from before the .yaml convention, keeps ci and
+  # pr-title required: setting it up again mustn't drop its checks.
+  fresh
+  setup planning.sh tunnel49
+  edit '.repos["tunnel49/loom-e2e"].files = [".github/workflows/ci.yml", ".github/workflows/pr-title.yml"]'
+  setup repo-setup.sh tunnel49/loom-e2e
+  jq -e '.repos["tunnel49/loom-e2e"].rulesets[] | select(.name == "loom-main")
+         | .rules[] | select(.type == "required_status_checks")
+         | [.parameters.required_status_checks[].context] == ["ci", "pr-title / pr-title"]' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom-main doesn't require ci and pr-title / pr-title for .yml workflows"
 }
 
 test_repo_setup_hidden_settings_match_apply() {
@@ -147,6 +172,54 @@ test_repo_setup_hidden_settings_match_apply() {
   # What Apply changed beyond the approved plan is named in its summary (#85).
   expect_in "$T/summary.md" "Not in the plan you approved"
   expect_in "$T/summary.md" "merge options: \`allow_rebase_merge\` false → true"
+}
+
+test_repo_setup_issues_from_collaborators_only() {
+  # Only collaborators may open issues (ADR 0002). GitHub has the setting only in GraphQL
+  # (issueCreationPolicy): the plan reads it and shows the change, Apply sets it, then it settles.
+  fresh
+  setup planning.sh tunnel49
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_in "$T/plan.md" "issues: creation allowed by: \`ALL\` → \`COLLABORATORS_ONLY\`"
+  apply repo-setup.sh tunnel49/loom-e2e
+  expect_rc 0 "Apply"
+  jq -e '.repos["tunnel49/loom-e2e"].issue_creation_policy == "COLLABORATORS_ONLY"' "$FAKE_GH_STATE" >/dev/null ||
+    fail "Apply didn't limit issues to collaborators"
+  # Changed back by hand: the next plan shows it again.
+  edit '.repos["tunnel49/loom-e2e"].issue_creation_policy = "ALL"'
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_in "$T/plan.md" "issues: creation allowed by: \`ALL\` → \`COLLABORATORS_ONLY\`"
+  expect_readonly_wrote_nothing
+}
+
+test_repo_setup_issue_policy_hidden_from_plan() {
+  # If the readonly token can't read the policy, the plan says so and Apply, held to that plan,
+  # still sets it and names it in its summary.
+  fresh
+  setup planning.sh tunnel49
+  edit '.repos["tunnel49/loom-e2e"].hide_issue_policy_from_readonly = true'
+  plan repo-setup.sh tunnel49/loom-e2e
+  [[ "$PLAN_SHA" == *+*repo.issueCreationPolicy* ]] || fail "PLAN_SHA doesn't name the unread issue policy: $PLAN_SHA" "$T/out"
+  expect_in "$T/plan.md" "doesn't show \`issueCreationPolicy\` to this token"
+  apply repo-setup.sh tunnel49/loom-e2e
+  expect_rc 0 "Apply"
+  expect_not_in "$T/out" "Changed since the plan"
+  jq -e '.repos["tunnel49/loom-e2e"].issue_creation_policy == "COLLABORATORS_ONLY"' "$FAKE_GH_STATE" >/dev/null ||
+    fail "Apply didn't limit issues to collaborators"
+  expect_in "$T/summary.md" "issues: creation allowed by: \`ALL\` → \`COLLABORATORS_ONLY\`"
+}
+
+test_repo_setup_issue_policy_refused() {
+  # If GitHub refuses the issue setting, Apply says so and still sets up the rest.
+  fresh
+  setup planning.sh tunnel49
+  edit '.repos["tunnel49/loom-e2e"].refuse_issue_policy = true'
+  plan repo-setup.sh tunnel49/loom-e2e
+  apply repo-setup.sh tunnel49/loom-e2e
+  expect_rc 0 "Apply"
+  expect_in "$T/out" "GitHub refused to limit issues on tunnel49/loom-e2e to collaborators"
+  jq -e '.repos["tunnel49/loom-e2e"].labels | any(.name == "loom:stuck")' "$FAKE_GH_STATE" >/dev/null ||
+    fail "Apply stopped before the labels"
 }
 
 test_repo_setup_commit_message_sent_with_title() {
@@ -187,7 +260,7 @@ test_repo_setup_new_repo() {
   [ -n "$PLAN_SHA" ] || fail "the plan for a new repo is incomplete" "$T/plan.md"
   expect_in "$T/plan.md" "ruleset \`loom-main\`: create"
   expect_in "$T/plan.md" "ruleset \`backup\`: create"
-  expect_not_in "$T/plan.md" "pr-title.yml"
+  expect_not_in "$T/plan.md" "pr-title.yaml"
   apply repo-setup.sh --new tunnel49/loom-new
   expect_rc 0 "Apply"
   plan repo-setup.sh tunnel49/loom-new
@@ -226,7 +299,7 @@ audit_dispatch() { GH_TOKEN=app DISPATCH_TOKEN=app "$LOOM_ROOT/scripts/audit-dis
 # else, #4 is already queued in temple, #5 targets another branch, #6 is closed.
 audit_fixture() {
   edit '.repos["tunnel49/loom-e2e"].topics = ["loom"]
-    | .repos["tunnel49/temple"] = {node_id: "R_t", settings: {}, topics: [], workflow_runs: {"audit.yml": [
+    | .repos["tunnel49/temple"] = {node_id: "R_t", settings: {}, topics: [], workflow_runs: {"audit.yaml": [
         {display_title: "audit loom-e2e#4 4444444444444444444444444444444444444444", status: "queued"},
         {display_title: "audit loom-e2e#1 0000000000000000000000000000000000000000", status: "completed"}]}}
     | .repos["tunnel49/loom-e2e"].pulls = [
@@ -249,8 +322,8 @@ test_audit_dispatch_starts_missing_audits() {
   local got; got=$(dispatched)
   # #3's `audit` isn't from the audit App, so it doesn't count.
   [ "$got" = '["loom-e2e#1 1111111","loom-e2e#3 3333333"]' ] || { echo "$got" > "$T/got"; fail "dispatched the wrong PRs" "$T/got"; }
-  jq -e '.repos["tunnel49/temple"].dispatches | all(.ref == "main" and .workflow == "audit.yml")' "$FAKE_GH_STATE" >/dev/null ||
-    fail "not dispatched on temple's main audit.yml"
+  jq -e '.repos["tunnel49/temple"].dispatches | all(.ref == "main" and .workflow == "audit.yaml")' "$FAKE_GH_STATE" >/dev/null ||
+    fail "not dispatched on temple's main audit.yaml"
 }
 
 test_audit_dispatch_reruns_one_pr() {
@@ -279,7 +352,7 @@ test_repo_setup_new_repo_without_the_template() {
     jq -e '.repos | has("tunnel49/temple") | not' "$FAKE_GH_STATE" >/dev/null || fail "($t) the repo was created anyway"
   done
   expect_in "$T/out" "isn't marked as a template repository"
-  # An empty repo: no checks required until it has ci.yml.
+  # An empty repo: no checks required until it has ci.yaml.
   fresh
   setup planning.sh tunnel49
   edit 'del(.repos["tunnel49/loom-template"])'
@@ -293,11 +366,11 @@ test_repo_setup_new_repo_without_the_template() {
     fail "loom-main requires checks that an empty repo can't pass"
   plan repo-setup.sh tunnel49/temple
   expect_no_changes "the plan after creating the repo"
-  edit '.repos["tunnel49/temple"].files += [".github/workflows/ci.yml"]'
+  edit '.repos["tunnel49/temple"].files += [".github/workflows/ci.yaml"]'
   setup repo-setup.sh tunnel49/temple
   jq -e '[.repos["tunnel49/temple"].rulesets[] | select(.name == "loom-main") | .rules[]
           | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["ci"]' \
-    "$FAKE_GH_STATE" >/dev/null || fail "loom-main doesn't require ci once the repo has ci.yml"
+    "$FAKE_GH_STATE" >/dev/null || fail "loom-main doesn't require ci once the repo has ci.yaml"
   # loom-template itself, the same way, marked as a template with --is-template.
   setup repo-setup.sh --new --template none --is-template tunnel49/loom-template
   jq -e '.repos["tunnel49/loom-template"].settings.is_template == true' "$FAKE_GH_STATE" >/dev/null ||
@@ -321,6 +394,24 @@ test_repo_setup_marks_a_template_only_when_asked() {
   setup repo-setup.sh tunnel49/loom-template
   jq -e '.repos["tunnel49/loom-template"].settings.is_template == false' "$FAKE_GH_STATE" >/dev/null ||
     fail "loom-template was marked by its name"
+}
+
+test_repo_setup_notes_a_missing_license() {
+  # Loom's repos are MIT-licensed: the plan notes a repo without a LICENSE, and stops noting it
+  # once the file is there. A note, not a change: the plan still matches.
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh tunnel49/loom-e2e
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_in "$T/plan.md" "tunnel49/loom-e2e has no LICENSE"
+  expect_no_changes "the plan without a LICENSE"
+  edit '.repos["tunnel49/loom-e2e"].files += ["LICENSE"]'
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_not_in "$T/plan.md" "no LICENSE"
+  # A new repo gets its template's LICENSE.
+  edit '.repos["tunnel49/loom-template"].files += ["LICENSE"]'
+  plan repo-setup.sh --new tunnel49/loom-new
+  expect_not_in "$T/plan.md" "no LICENSE"
 }
 
 test_planning_round_trip() {

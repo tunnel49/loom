@@ -2,7 +2,7 @@
 #
 # Actions → "Setup · Issue types and project" → Run workflow, then Approve the run (the `planning` environment requires it).
 # Runs scripts/planning.sh with config/planning.json as the tunnel49-loom-planning GitHub App:
-# organization Issue types and Projects (read and write), repository Issues (read), through ops.yml.
+# organization Issue types and Projects (read and write), repository Issues (read), through ops.yaml.
 # What the API can't change (the Project's built-in workflows) is listed as steps by hand in the
 # run's summary, not failed. Linking repos to the Project is repo-setup's job.
 name: "Setup · Issue types and project"
@@ -16,10 +16,10 @@ permissions:
 
 jobs:
   planning:
-    uses: ./.github/workflows/ops.yml
+    uses: ./.github/workflows/ops.yaml
     with:
       environment: planning
       script: planning.sh
       args: '["${{ github.repository_owner }}"]'
-    # Without it a called workflow doesn't see the environment's secrets (see repo-setup.yml).
+    # Without it a called workflow doesn't see the environment's secrets (see repo-setup.yaml).
     secrets: inherit

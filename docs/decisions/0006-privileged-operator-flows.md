@@ -1,7 +1,7 @@
 # 0006 — Privileged operator flows: dispatch in loom, approved per run, one App per flow
 
 Date: 2026-12-09 · Status: accepted (operator chose one App per flow, 2026-12-09); amended:
-the operator check is the Admin or Maintain role (ADR 0007), not `LOOM_OPERATOR`; ops.yml
+the operator check is the Admin or Maintain role (ADR 0007), not `LOOM_OPERATOR`; ops.yaml
 runs a Plan job before Apply (ADR 0012); repo-setup's App also has organization Projects to
 link repos to the Loom Project (#63), and planning's has org Issue types and Projects (ADR 0008)
 
@@ -25,7 +25,7 @@ credential. Options:
 ## Decision
 Every privileged flow `<flow>` follows one pattern:
 
-1. **Trigger**: a `workflow_dispatch` workflow `<flow>.yml` in `tunnel49/loom` (Actions →
+1. **Trigger**: a `workflow_dispatch` workflow `<flow>.yaml` in `tunnel49/loom` (Actions →
    `<flow>` → Run workflow, also from the GitHub mobile app). The logic lives in
    `scripts/<flow>.sh`, which can also be run locally with the operator's own `gh` login.
 2. **Gate**: the job runs in the GitHub environment **`<flow>`**, which has
@@ -44,9 +44,9 @@ Every privileged flow `<flow>` follows one pattern:
 4. **No organization permissions** by default: org settings change rarely and stay manual
    (click paths in `docs/setup.md`, or `scripts/repo-setup.sh --org` run locally).
 5. **Shared steps**: the gate, token minting and script run live in one reusable workflow,
-   `.github/workflows/ops.yml` (`on: workflow_call`), so each flow is a short caller and can't
+   `.github/workflows/ops.yaml` (`on: workflow_call`), so each flow is a short caller and can't
    forget the gate. Because the variable and secret have the same names in every environment,
-   `ops.yml` only needs the environment name.
+   `ops.yaml` only needs the environment name.
 6. **Docs**: each flow is listed in `docs/setup.md` with its App's permissions and what it changes.
 
 repo-setup is the first flow: App `tunnel49-loom-repo-setup` with repository permissions Administration, Contents

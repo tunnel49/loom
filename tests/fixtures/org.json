@@ -20,7 +20,7 @@
    "topics": [],
    "labels": [ { "name": "bug", "color": "d73a4a", "description": "Something isn't working" } ],
    "rulesets": [],
-   "files": [ ".github/workflows/pr-title.yml" ],
+   "files": [ ".github/workflows/pr-title.yaml" ],
    "issues": [ { "number": 1, "node_id": "I_loom_1", "title": "An open issue" },
                { "number": 2, "node_id": "PR_loom_2", "title": "A pull request", "pull_request": true },
                { "number": 3, "node_id": "I_loom_3", "title": "A closed issue", "state": "closed" } ]
@@ -34,7 +34,7 @@
     "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE",
     "pull_request_creation_policy": "all" },
    "topics": [], "labels": [], "rulesets": [],
-   "files": [ ".github/workflows/ci.yml", ".github/workflows/pr-title.yml" ],
+   "files": [ ".github/workflows/ci.yaml", ".github/workflows/pr-title.yaml" ],
    "issues": []
   },
   "tunnel49/loom-e2e": {
@@ -48,7 +48,7 @@
    "topics": [],
    "labels": [ { "name": "weft:queued", "color": "0e8a16", "description": "old name" } ],
    "rulesets": [],
-   "files": [ ".github/workflows/ci.yml", ".github/workflows/pr-title.yml" ],
+   "files": [ ".github/workflows/ci.yaml", ".github/workflows/pr-title.yaml" ],
    "issues": [ { "number": 5, "node_id": "I_e2e_5", "title": "An e2e issue" } ]
   }
  }

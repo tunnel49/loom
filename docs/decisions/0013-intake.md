@@ -1,6 +1,6 @@
 # 0013 — intake puts new issues on the project
 
-Date: 2026-12-10 · Status: accepted (Pontus chose it, 2026-12-10)
+Date: 2026-12-10 · Status: accepted (chosen 2026-12-10)
 
 ## Context
 Only planning added issues to the Loom Project. It adds every open issue of the Loom repos that
@@ -10,7 +10,7 @@ workflow doesn't fit. The Free plan allows one, it covers one repo, it adds no e
 and it can only be set in the UI.
 
 ## Decision
-- A new workflow, **intake** (`intake.yml`, `scripts/intake.sh`), runs in loom:
+- A new workflow, **intake** (`intake.yaml`, `scripts/intake.sh`), runs in loom:
   - When an issue is opened or reopened in loom, it adds that issue at once.
   - Every 15 minutes, it sweeps every Loom repo (topic `loom`, `config/planning.json`) and adds
     any open issue that isn't on the project. This covers product repos, transferred issues

@@ -1,6 +1,6 @@
 # fix — fix agent (reusable)
 #
-# Caller (in a product repo, e.g. .github/workflows/fix.yml from tunnel49/loom-template):
+# Caller (in a product repo, e.g. .github/workflows/fix.yaml from tunnel49/loom-template):
 #
 #   name: "Agent · Fix failed CI"
 #   on:
@@ -15,7 +15,7 @@
 #     id-token: write       # OIDC → Claude GitHub App token
 #   jobs:
 #     fix:
-#       uses: tunnel49/loom/.github/workflows/fix.yml@main
+#       uses: tunnel49/loom/.github/workflows/fix.yaml@main
 #       secrets: inherit
 #
 # `workflow_run` only fires from the caller file on the default branch.
@@ -186,7 +186,7 @@ jobs:
           set -euo pipefail
           gh pr comment "$PR" --body "$ATTEMPT_MARKER
           fix attempt $ATTEMPT/$MAX_ATTEMPTS: ci failed in $CI_RUN_URL. Fixing in $RUN_URL"
-          # Same helper in implement.yml: keep the two in step.
+          # Same helper in implement.yaml: keep the two in step.
           cat > "$RUNNER_TEMP/run-log.sh" <<'SH'
           # Append one line to the issue's "Loom runs" comment, creating it on first use.
           # Best-effort: a failure here only warns, it never fails the run.

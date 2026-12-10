@@ -1,6 +1,6 @@
 # 0010 — Role names: Loom is the product, its parts are named by role
 
-Date: 2026-12-09 · Status: accepted (Pontus approved #39, 2026-12-09)
+Date: 2026-12-09 · Status: accepted (approved in #39, 2026-12-09)
 
 ## Context
 Every component had a weaving pet name (shuttle, darner, needle, batten, reed, warp, heddle,
@@ -11,7 +11,7 @@ knowing "heddle" didn't tell you it was the App with org Project permissions. Pr
 Name it like a product, the way Docker has `docker run`: **Loom** is the product name, and
 everything inside it is named by role. A future separate component (today's "jacquard"
 placeholder) gets its own product name. One role name per thing, used for its workflow
-`<role>.yml`, script `scripts/<role>.sh`, environment `<role>`, App `tunnel49-loom-<role>` and
+`<role>.yaml`, script `scripts/<role>.sh`, environment `<role>`, App `tunnel49-loom-<role>` and
 branch prefix `<role>/`.
 
 | Before | After |
@@ -33,7 +33,7 @@ Labels carry the product prefix `loom:` so they sit clearly next to other tools'
   of the new workflows so product repos that call them keep working; `batten.yml` keeps `reed`
   as the default check. They are removed once `loom-e2e` and `loom-template` call the new names.
 - repo-setup renames `weft:*` labels in place, keeping them on their issues, and requires the
-  check `reed` instead of `ci` while a repo still has `reed.yml` and no `ci.yml`.
+  check `reed` instead of `ci` while a repo still has `reed.yml` and no `ci.yaml`.
 - In-flight PRs on `shuttle/*` branches are not picked up by fix or merge; finish them by hand.
 - The existing `tunnel49-loom-warp` App and `warp` environment are replaced by
   `tunnel49-loom-repo-setup` and `repo-setup`, created with app-setup (ADR 0009); then the old

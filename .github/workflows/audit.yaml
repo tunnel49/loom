@@ -21,7 +21,7 @@
 #     cancel-in-progress: false
 #   jobs:
 #     audit:
-#       uses: tunnel49/loom/.github/workflows/audit.yml@main
+#       uses: tunnel49/loom/.github/workflows/audit.yaml@main
 #       with:
 #         repo: ${{ inputs.repo }}
 #         pr: ${{ inputs.pr }}

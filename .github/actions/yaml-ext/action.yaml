@@ -1,0 +1,20 @@
+# Fails when the repo has a YAML file ending in `.yml`: Loom's YAML files end in `.yaml`
+# (docs/conventions.md, "File names"). Files whose tool only documents a `.yml` name are allowed;
+# the list below is the single source, and conventions.md cites the doc for each.
+# Run after actions/checkout, from the repo root. loom's ci uses it; a product repo's ci can call
+# tunnel49/loom/.github/actions/yaml-ext@main the same way.
+name: Loom YAML file names
+description: Fail on .yml files other than the ones a tool requires
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        bad=$(git ls-files -- '*.yml' | grep -Ev '^(\.github/FUNDING\.yml|\.github/ISSUE_TEMPLATE/[^/]+\.yml|\.github/release\.yml|\.github/dependabot\.yml|\.gitlab-ci\.yml|action\.yml)$' || true)
+        if [ -n "$bad" ]; then
+          while IFS= read -r f; do
+            echo "::error file=$f::YAML files end in .yaml, not .yml (docs/conventions.md). Rename it to ${f%.yml}.yaml."
+          done <<<"$bad"
+          exit 1
+        fi
+        echo "No .yml files outside the allowlist."

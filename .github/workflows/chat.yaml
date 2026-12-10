@@ -1,6 +1,6 @@
 # chat — chat agent (reusable)
 #
-# Caller (in a product repo, e.g. .github/workflows/chat.yml from tunnel49/loom-template):
+# Caller (in a product repo, e.g. .github/workflows/chat.yaml from tunnel49/loom-template):
 #
 #   name: "Agent · Answer @claude"
 #   on:
@@ -18,7 +18,7 @@
 #     id-token: write       # OIDC → Claude GitHub App token
 #   jobs:
 #     chat:
-#       uses: tunnel49/loom/.github/workflows/chat.yml@main
+#       uses: tunnel49/loom/.github/workflows/chat.yaml@main
 #       secrets: inherit
 #
 # An operator (Admin or Maintain on the repo, ADR 0007) writes "@claude …" in an issue comment,

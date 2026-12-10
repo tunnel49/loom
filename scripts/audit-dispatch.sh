@@ -13,7 +13,7 @@
 # (tunnel49-loom-audit-dispatch, Actions write on tunnel49/temple only). Nothing here can post a
 # check: only temple's run, as the audit App, can.
 #
-# Env: GH_TOKEN, DISPATCH_TOKEN, TEMPLE (default temple), WORKFLOW (default audit.yml),
+# Env: GH_TOKEN, DISPATCH_TOKEN, TEMPLE (default temple), WORKFLOW (default audit.yaml),
 # AUDIT_APP (default <org>-temple-audit). Requires: gh, jq.
 set -euo pipefail
 
@@ -21,7 +21,7 @@ ORG="${1:-}"; [ -n "$ORG" ] || { sed -n '4,10p' "$0" | sed 's/^# *//' >&2; exit 
 ONE="${2:-}"
 : "${DISPATCH_TOKEN:?}"
 TEMPLE="${TEMPLE:-temple}"
-WORKFLOW="${WORKFLOW:-audit.yml}"
+WORKFLOW="${WORKFLOW:-audit.yaml}"
 AUDIT_APP="${AUDIT_APP:-$ORG-temple-audit}"
 CONFIG="${PLANNING_CONFIG:-$(dirname "$0")/../config/planning.json}"
 as_dispatch() { GH_TOKEN="$DISPATCH_TOKEN" gh "$@"; }

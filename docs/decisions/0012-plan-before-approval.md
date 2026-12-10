@@ -1,6 +1,6 @@
 # 0012 — Show the plan before approval
 
-Date: 2026-12-09 · Status: accepted (shipped in #55 and #57; Pontus accepted it, 2026-12-10)
+Date: 2026-12-09 · Status: accepted (shipped in #55 and #57; accepted 2026-12-10)
 
 ## Context
 Privileged flows (repo-setup, planning; ADR 0006) wait for the owner's approval of their
@@ -8,7 +8,7 @@ environment. GitHub's approval dialog only names the environment and can't be cu
 the owner approved without seeing what the run would change.
 
 ## Decision
-- Every privileged flow runs as **Plan**, then **Apply** (`ops.yml`).
+- Every privileged flow runs as **Plan**, then **Apply** (`ops.yaml`).
 - **Plan** has no approval. It runs `scripts/<flow>.sh --plan` with a read-only installation
   token and writes exactly what would change to the run page: one line per change, then what
   it can't change (drift the API can't fix, values it can't read back). With no changes it

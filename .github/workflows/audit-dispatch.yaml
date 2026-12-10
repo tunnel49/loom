@@ -1,4 +1,4 @@
-# audit-dispatch — starts Temple's audit (tunnel49/temple, audit.yml) for every open PR to main in
+# audit-dispatch — starts Temple's audit (tunnel49/temple, audit.yaml) for every open PR to main in
 # Loom's repos that has no `audit` check yet (Proposal #110). Every 5 minutes, and on demand: Run
 # workflow with a PR (e.g. loom-e2e#12) to audit it again.
 #

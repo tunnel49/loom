@@ -1,6 +1,6 @@
 # implement — implement agent (reusable)
 #
-# Caller (in a product repo, e.g. .github/workflows/implement.yml from tunnel49/loom-template):
+# Caller (in a product repo, e.g. .github/workflows/implement.yaml from tunnel49/loom-template):
 #
 #   name: "Agent · Implement queued issue"
 #   on:
@@ -13,7 +13,7 @@
 #     id-token: write       # OIDC → Claude GitHub App token
 #   jobs:
 #     implement:
-#       uses: tunnel49/loom/.github/workflows/implement.yml@main
+#       uses: tunnel49/loom/.github/workflows/implement.yaml@main
 #       secrets: inherit
 #
 # loom runs it on its own issues too (the `issues` trigger below, #93): there it is its own
@@ -87,7 +87,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh issue edit "$ISSUE" --remove-label loom:queued --add-label loom:working
-          # Same helper in fix.yml: keep the two in step.
+          # Same helper in fix.yaml: keep the two in step.
           cat > "$RUNNER_TEMP/run-log.sh" <<'SH'
           # Append one line to the issue's "Loom runs" comment, creating it on first use.
           # Best-effort: a failure here only warns, it never fails the run.

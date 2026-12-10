@@ -20,6 +20,11 @@ What GitHub does that the tests depend on, with where it was seen:
     parameters (#74).
   - Writes with the read-only token are refused with 403 "Resource not accessible by
     integration"; a project's workflows are FORBIDDEN to it (#69).
+  - Who may open issues is only in GraphQL (Repository.issueCreationPolicy, set with
+    updateRepository; ALL or COLLABORATORS_ONLY); the REST repo doesn't show it. Kept as the
+    repo's "issue_creation_policy", ALL when absent. Whether the read-only token sees it hasn't
+    been seen yet, so a repo with "hide_issue_policy_from_readonly" answers it null to that token;
+    one with "refuse_issue_policy" refuses the mutation.
 """
 import json
 import os
@@ -424,6 +429,16 @@ def graphql(s, q, v):
              "workflows": [list(w) for w in NEW_PROJECT_WORKFLOWS]}
         o.setdefault("projects", []).append(p)
         return {"createProjectV2": {"projectV2": {"id": p["id"], "number": num, "title": p["title"]}}}
+    if "updateRepository(" in q:
+        r = next((r for r in s["repos"].values() if r["node_id"] == v["id"]), None)
+        if r is None:
+            raise gql_fail("NOT_FOUND", f"Could not resolve to a node with the global id of '{v['id']}'", ["updateRepository"])
+        if r.get("refuse_issue_policy"):   # for a test: GitHub refusing the change
+            raise gql_fail("FORBIDDEN", "Resource not accessible by integration", ["updateRepository"])
+        if v.get("p") not in ("ALL", "COLLABORATORS_ONLY"):
+            raise gql_fail("INVALID", f"Variable $p of type IssueCreationPolicy! was provided invalid value", ["updateRepository"])
+        r["issue_creation_policy"] = v["p"]
+        return {"updateRepository": {"repository": {"issueCreationPolicy": v["p"]}}}
     if "linkProjectV2ToRepository(" in q:
         _, p = find_node(s, v["p"])
         name = next(full for full, r in s["repos"].items() if r["node_id"] == v["r"]).split("/")[1]
@@ -448,6 +463,12 @@ def graphql(s, q, v):
         return {"deleteProjectV2View": {"clientMutationId": None}}
     if mutation:
         raise Fail(400, "fake gh doesn't know this mutation")
+    if "repository(owner:" in q and "issueCreationPolicy" in q:
+        r = s["repos"].get(f"{v['o']}/{v['n']}")
+        if r is None:
+            raise gql_fail("NOT_FOUND", f"Could not resolve to a Repository with the name '{v['o']}/{v['n']}'.", ["repository"])
+        hidden = READONLY and r.get("hide_issue_policy_from_readonly")
+        return {"repository": {"issueCreationPolicy": None if hidden else r.get("issue_creation_policy", "ALL")}}
     if "projectsV2(" in q:
         o = s["orgs"].get(v["org"])
         if o is None:

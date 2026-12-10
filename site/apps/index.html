@@ -34,7 +34,7 @@ const FLOWS = ["app-setup", "planning", "repo-setup", "readonly", "intake", "aud
 const TEMPLE = ["audit"];
 const appName = flow => `${ORG}-${TEMPLE.includes(flow) ? "temple" : "loom"}-${flow}`;
 const RAW = `https://raw.githubusercontent.com/${ORG}/${REPO}/main/apps/`;
-const APP_SETUP = `https://github.com/${ORG}/${REPO}/actions/workflows/app-setup.yml`;
+const APP_SETUP = `https://github.com/${ORG}/${REPO}/actions/workflows/app-setup.yaml`;
 const main = document.getElementById("main");
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
