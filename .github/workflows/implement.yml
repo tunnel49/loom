@@ -16,6 +16,9 @@
 #       uses: tunnel49/loom/.github/workflows/implement.yml@main
 #       secrets: inherit
 #
+# loom runs it on its own issues too (the `issues` trigger below, #93): there it is its own
+# caller. The job's permissions and the org secrets apply directly.
+#
 # Inputs checked against anthropics/claude-code-action@v1 docs (docs/usage.md, action.yml)
 # on 2026-12-09:
 # - `prompt` on an `issues` event → agent (automation) mode: no tracking comment, Claude
@@ -33,9 +36,11 @@
 # "Loom runs" comment on the issue (created on first use, found again by STATUS_MARKER and
 # its author github-actions[bot]), and a second line with the outcome. fix appends to the
 # same comment, so the issue shows every run without a new comment per attempt.
-name: "Agent · Implement queued issue (reusable)"
+name: "Agent · Implement queued issue"
 
 on:
+  issues:
+    types: [labeled]
   workflow_call:
     # Set exactly one org secret (ADR 0003): the Max OAuth token from `claude setup-token`,
     # or a Console API key. If both are set, Claude Code uses the API key.

@@ -18,7 +18,7 @@ rules as everyone else's.
 | | |
 |---|---|
 | Does | Implements an issue on `implement/<issue>-<slug>`, runs the tests, opens a PR with `Closes #<issue>` |
-| Trigger | `issues: labeled` with `loom:queued` |
+| Trigger | `issues: labeled` with `loom:queued`; in loom itself directly, with no caller (#93) |
 | Operator check | First step: whoever added the label has the Admin or Maintain role (operator action, ADR 0007); the job `if:` only filters on the label and skips bots |
 | Caller permissions | `contents`, `issues`, `pull-requests`: write; `id-token: write` |
 | Secrets | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` (one of them, ADR 0003) |
