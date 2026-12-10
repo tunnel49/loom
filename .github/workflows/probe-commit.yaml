@@ -1,0 +1,64 @@
+# probe-commit — one-off test for #133: is the schedule problem tied to the account that commits
+# the cron? Uses tunnel49-loom-repo-setup (given Workflows: write temporarily for this) to commit a
+# new cron to loom-e2e's schedule probe on branch implement/29-factory-cron and open a PR for
+# loom-e2e#29. After the owner approves, the merge agent merges it as github-actions[bot], so
+# neither the commit nor the merge is the owner's. Delete this file, and remove the App's
+# Workflows permission, once the test is done.
+name: "Setup · Schedule probe committed by an App (one-off)"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-commit
+  cancel-in-progress: false
+
+jobs:
+  probe-commit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: repo-setup
+      deployment: false
+    steps:
+      - name: Operator check (ADR 0007)
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.actor }}
+
+      - name: App token (loom-e2e only)
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: loom-e2e
+
+      - name: Commit the new cron on a branch and open a PR
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          R: ${{ github.repository_owner }}/loom-e2e
+          BRANCH: implement/29-factory-cron
+          FILE: .github/workflows/schedule-probe.yaml
+        run: |
+          set -euo pipefail
+          main=$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha)
+          gh api "repos/$R/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$main" >/dev/null
+          cur=$(gh api "repos/$R/contents/$FILE?ref=$BRANCH")
+          new=$(jq -r .content <<<"$cur" | base64 -d |
+            sed 's|cron: "3,8,13,18,23,28,33,38,43,48,53,58 \* \* \* \*"|cron: "4,9,14,19,24,29,34,39,44,49,54,59 * * * *"|' |
+            sed 's|^# Delete this file once that.s known.|# This cron was committed by tunnel49-loom-repo-setup[bot], not the owner (loom-e2e#29).\n&|')
+          grep -q '4,9,14,19' <<<"$new" || { echo "::error::The cron line wasn't found in $FILE; nothing committed."; exit 1; }
+          jq -n --arg c "$(base64 -w0 <<<"$new")" --arg s "$(jq -r .sha <<<"$cur")" --arg b "$BRANCH" \
+            '{message: "ci: the schedule probe'"'"'s cron, committed by an App instead of the owner", content: $c, sha: $s, branch: $b}' |
+            gh api -X PUT "repos/$R/contents/$FILE" --input - >/dev/null
+          body=$(printf '%s\n' "## What" "The schedule probe's cron moves to minutes 4, 9, … 59, committed by tunnel49-loom-repo-setup[bot]." "" \
+            "## Why" "Scheduled workflows never fire when the owner committed the cron (tunnel49/loom#133). This tests a cron committed by an App, merged by the merge agent." "" \
+            "## How" "Committed by the one-off workflow \`probe-commit\` in tunnel49/loom." "" \
+            "## Testing" "After merge, watch for \`schedule\` runs of Check · Schedule probe." "" "Closes #29")
+          gh api "repos/$R/pulls" -f title="ci: the schedule probe's cron, committed by an App" -f head="$BRANCH" -f base=main -f body="$body" --jq '"Opened \(.html_url)"'
