@@ -64,6 +64,10 @@ Setting up a flow by hand, here for repo-setup (once; works in a phone browser).
    then there is nothing to approve). Read it on the run page, then **Review deployments** →
    tick `repo-setup` → **Approve and deploy**. Apply checks that nothing changed since the plan
    (ADR 0012). Without the `tunnel49-loom-readonly` App the plan says it's unavailable.
+   The readonly token can't see a repo's merge settings or a ruleset's bypass list, so the plan
+   lists them under "Not changed by this run" and Apply is offered even when nothing else
+   differs ("Nothing to change in what the plan could read"). Approve it to have Apply check
+   them; its summary names anything it changed that the plan didn't show.
 
 On a phone, use the browser (the GitHub mobile app has no repo or org settings); if a settings
 page is cramped, switch the browser to its desktop site. The `.pem` step is easiest where the

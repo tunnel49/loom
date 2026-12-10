@@ -40,10 +40,13 @@ plan() {
   RC=$?
   PLAN_SHA=$(sed -n 's/^PLAN_SHA=//p' "$T/out" | tail -n1)
 }
-# apply <script> <args…>: the Apply job, held to the last plan's PLAN_SHA. Log in $T/out.
+# apply <script> <args…>: the Apply job, held to the last plan's PLAN_SHA. Log in $T/out, job
+# summary in $T/summary.md.
 apply() {
   local script="$1"; shift
-  GH_TOKEN=app EXPECT_PLAN_SHA="$PLAN_SHA" "$LOOM_ROOT/scripts/$script" "$@" > "$T/out" 2>&1
+  : > "$T/summary.md"
+  GH_TOKEN=app EXPECT_PLAN_SHA="$PLAN_SHA" GITHUB_STEP_SUMMARY="$T/summary.md" \
+    "$LOOM_ROOT/scripts/$script" "$@" > "$T/out" 2>&1
   RC=$?
 }
 # setup <script> <args…>: plan and apply, as a run with nothing in between; must succeed.
@@ -58,9 +61,11 @@ fail() {
 expect_rc() { [ "$RC" = "$1" ] || fail "${2:-the script} exited $RC, expected $1" "$T/out"; }
 expect_in() { grep -qF -- "$2" "$1" || fail "${3:-$(basename "$1")} doesn't say: $2" "$1"; }
 expect_not_in() { ! grep -qF -- "$2" "$1" || fail "${3:-$(basename "$1")} says: $2" "$1"; }
+# expect_no_changes: the plan lists nothing to change (values it couldn't read aside).
 expect_no_changes() {
   [ "$RC" = 0 ] || { fail "plan exited $RC" "$T/out"; return; }
-  expect_in "$T/plan.md" "No changes: everything already matches." "${1:-the plan}"
+  grep -qE '^(No changes: everything already matches\.|Nothing to change in what the plan could read\.)' "$T/plan.md" ||
+    fail "${1:-the plan} lists changes" "$T/plan.md"
   [ -n "$PLAN_SHA" ] || fail "${1:-the plan} has no PLAN_SHA" "$T/out"
 }
 # writes: the write calls made so far, one JSON object per line; `writes_by readonly` only that token's.
@@ -108,11 +113,19 @@ test_repo_setup_hidden_settings_match_apply() {
   edit '.repos["tunnel49/loom"].settings.allow_rebase_merge = false'
   plan repo-setup.sh --control tunnel49/loom
   [[ "$PLAN_SHA" == *+*repo.allow_rebase_merge* ]] || fail "PLAN_SHA doesn't name the values the plan couldn't read: $PLAN_SHA" "$T/out"
+  # The only difference is one the plan can't see: the plan must not say "No changes", or ops
+  # skips Apply and the drift is never fixed (#85).
+  expect_not_in "$T/plan.md" "No changes"
+  expect_in "$T/plan.md" "Nothing to change in what the plan could read."
+  expect_in "$T/out" "PLAN_BLIND=1"
   apply repo-setup.sh --control tunnel49/loom
   expect_rc 0 "Apply"
   expect_not_in "$T/out" "Changed since the plan"
   jq -e '.repos["tunnel49/loom"].settings.allow_rebase_merge == true' "$FAKE_GH_STATE" >/dev/null ||
     fail "Apply didn't set allow_rebase_merge back"
+  # What Apply changed beyond the approved plan is named in its summary (#85).
+  expect_in "$T/summary.md" "Not in the plan you approved"
+  expect_in "$T/summary.md" "merge options: \`allow_rebase_merge\` false → true"
 }
 
 test_repo_setup_commit_message_sent_with_title() {

@@ -40,3 +40,8 @@ the owner approved without seeing what the run would change.
   - **⚠ Unexpected error during planning: proceed only if you know what you are doing**:
     anything else, with the error and a link to the step.
   Only a complete plan has a hash, so only then does Apply check that nothing changed since.
+- Values the read-only token can't see (a repo's merge settings, a ruleset's bypass list) are
+  left out of the plan's comparison and named in `PLAN_SHA`, so Apply's check leaves them out
+  too. They may still differ, so a plan with any of them never says "No changes": Apply is
+  still offered, and its job summary names each change it made that the approved plan didn't
+  show (#85).
