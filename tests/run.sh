@@ -230,13 +230,29 @@ test_repo_setup_new_repo_without_the_template() {
   jq -e '[.repos["tunnel49/temple"].rulesets[] | select(.name == "loom-main") | .rules[]
           | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["ci"]' \
     "$FAKE_GH_STATE" >/dev/null || fail "loom-main doesn't require ci once the repo has ci.yml"
-  # loom-template itself, the same way; Set up a repo marks it as the template.
-  setup repo-setup.sh --new --template none tunnel49/loom-template
+  # loom-template itself, the same way, marked as a template with --is-template.
+  setup repo-setup.sh --new --template none --is-template tunnel49/loom-template
   jq -e '.repos["tunnel49/loom-template"].settings.is_template == true' "$FAKE_GH_STATE" >/dev/null ||
     fail "loom-template wasn't marked as a template"
   # Another template by name.
   setup repo-setup.sh --new --template loom-template tunnel49/other
   expect_in "$T/out" "from \`tunnel49/loom-template\`"
+}
+
+test_repo_setup_marks_a_template_only_when_asked() {
+  # The "Template repository" box: any repo can be marked; a run without the box leaves the
+  # setting as it is (it used to depend on the name loom-template).
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh --is-template tunnel49/loom-e2e
+  jq -e '.repos["tunnel49/loom-e2e"].settings.is_template == true' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom-e2e wasn't marked as a template"
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_no_changes "a plan without the box"
+  edit '.repos["tunnel49/loom-template"].settings.is_template = false'
+  setup repo-setup.sh tunnel49/loom-template
+  jq -e '.repos["tunnel49/loom-template"].settings.is_template == false' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom-template was marked by its name"
 }
 
 test_planning_round_trip() {

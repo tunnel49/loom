@@ -10,7 +10,8 @@ Loom is cloud-only: nothing here needs a local checkout. Repo settings are appli
 | Task | What it does |
 |---|---|
 | Set up a repo + repo name (default `loom`) | Sets up that repo: `loom` gets the control profile (PR required, no approval, its own `ci` once it has `ci.yml`); any other repo, `loom-template` included, the product profile |
-| Create a new repo + repo name + template | Creates a public product repo from the template (default `loom-template`), then sets it up. Template `none`: the repo starts empty with a README, and `ci` is required once it has `ci.yml`; `loom-template` itself is created this way. A template that doesn't exist, or isn't marked as one, stops the plan |
+| Create a new repo + repo name + template | Creates a public product repo from the template (default `loom-template`), then sets it up. Template `none`: the repo starts empty with a README, and `ci` is required once it has `ci.yml`; `loom-template` itself is created this way, with **Template repository** ticked. A template that doesn't exist, or isn't marked as one, stops the plan |
+| Template repository (box, either task) | Also turns on the repo's Settings → General → Template repository. Unticked, that setting is left as it is |
 
 Only an operator (Admin or Maintain on `loom`, ADR 0007) can run it. Org settings change rarely and are clicked
 by hand ([Org settings, by hand](#org-settings-by-hand)). Everything on this page works from a
@@ -272,7 +273,7 @@ new repo automatically.
 
 ### The `loom-template` template
 
-`tunnel49/loom-template` (public; repo-setup "Set up a repo" on `loom-template` turns on Settings → General → Template repository) contains:
+`tunnel49/loom-template` (public; repo-setup with the **Template repository** box ticked turns on Settings → General → Template repository) contains:
 
 - Caller workflows `implement.yml`, `fix.yml`, `chat.yml`, `merge.yml` (ADR 0004) and
   `pr-title.yml` (ADR 0011; still to be added, see the roadmap), each calling
