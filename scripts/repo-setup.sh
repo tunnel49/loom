@@ -136,7 +136,11 @@ RULESET_SUB='
 apply_ruleset() {
   local name="$1" body id cur
   body=$(cat)
-  id=$(api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id" | head -n1)
+  if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ]; then
+    id=""   # the repo isn't created yet: nothing to list, so the ruleset will be created
+  else
+    id=$(api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id" | head -n1)
+  fi
   if [ -z "$id" ]; then
     change "ruleset \`$name\`: create ($(jq -r '[.rules[].type] | join(", ")' <<<"$body"))" \
       api -X POST "repos/$REPO/rulesets" --input - <<<"$body" >/dev/null
@@ -313,15 +317,18 @@ rulesets() {
   # GitHub Actions can't be a bypass actor on a repo ruleset (422: "Actor GitHub Actions
   # integration must be part of the ruleset source or owner organization", 2026-12-09); merge
   # meets the rules itself (operator approval + green ci), see docs/setup.md.
+  # Which repo's workflow files to look at: a repo that doesn't exist yet gets them from loom-template.
+  local files_repo="$REPO"
+  if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ]; then files_repo="${REPO%%/*}/loom-template"; fi
   if [ "$mode" = product ]; then
     approvals=1
     # The required check is the CI job's name: `ci`, or `reed` in a repo that still has its
     # pre-#39 reed.yml (and no ci.yml), so setting it up again doesn't block its merges.
     check=ci
-    if ! gh api "repos/$REPO/contents/.github/workflows/ci.yml" >/dev/null 2>&1 &&
-       gh api "repos/$REPO/contents/.github/workflows/reed.yml" >/dev/null 2>&1; then
+    if ! gh api "repos/$files_repo/contents/.github/workflows/ci.yml" >/dev/null 2>&1 &&
+       gh api "repos/$files_repo/contents/.github/workflows/reed.yml" >/dev/null 2>&1; then
       check=reed
-      plan_note "$REPO still has reed.yml, so the required check stays \`reed\`. Rename it to ci.yml (job ci) and run Set up a repo again."
+      plan_note "$files_repo still has reed.yml, so the required check stays \`reed\`. Rename it to ci.yml (job ci) and run Set up a repo again."
     fi
     checks=$(jq -n --argjson app "$ACTIONS_APP_ID" --arg check "$check" '[{
       type: "required_status_checks",
@@ -338,7 +345,7 @@ rulesets() {
   # pr-title (ADR 0011): loom runs it directly (check `pr-title`); a product repo through its caller
   # (`pr-title / pr-title`). Required only once the workflow is on the default branch, so setting
   # up a repo without it doesn't block every merge.
-  if gh api "repos/$REPO/contents/.github/workflows/pr-title.yml" >/dev/null 2>&1; then
+  if gh api "repos/$files_repo/contents/.github/workflows/pr-title.yml" >/dev/null 2>&1; then
     if [ "$mode" = product ]; then title_check="pr-title / pr-title"; else title_check=pr-title; fi
     checks=$(jq -n --argjson checks "$checks" --argjson app "$ACTIONS_APP_ID" --arg c "$title_check" '
       { context: $c, integration_id: $app } as $new
@@ -350,7 +357,7 @@ rulesets() {
                required_status_checks: [$new] } }]
         end')
   else
-    plan_note "$REPO has no .github/workflows/pr-title.yml, so the PR title check isn't required yet. Add the caller (see loom's pr-title.yml) and run Set up a repo again."
+    plan_note "$files_repo has no .github/workflows/pr-title.yml, so the PR title check isn't required yet. Add the caller (see loom's pr-title.yml) and run Set up a repo again."
   fi
 
   ruleset=$(jq -n \
