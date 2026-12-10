@@ -194,6 +194,51 @@ test_repo_setup_new_repo() {
   expect_no_changes "the plan after creating the repo"
 }
 
+test_repo_setup_new_repo_without_the_template() {
+  # tunnel49/loom-template didn't exist: GitHub answered the generate call with a bare 404, after
+  # the run had been approved (#113). A missing template, or a repo not marked as one, must stop
+  # the plan; template none creates an empty repo instead.
+  local t
+  for t in missing not-a-template; do
+    fresh
+    setup planning.sh tunnel49
+    if [ "$t" = missing ]; then edit 'del(.repos["tunnel49/loom-template"])'
+    else edit '.repos["tunnel49/loom-template"].settings.is_template = false'; fi
+    plan repo-setup.sh --new tunnel49/temple
+    expect_in "$T/out" "PLAN_FAILED=1" "($t) the plan"
+    apply repo-setup.sh --new tunnel49/temple
+    expect_rc 1 "($t) Apply"
+    jq -e '.repos | has("tunnel49/temple") | not' "$FAKE_GH_STATE" >/dev/null || fail "($t) the repo was created anyway"
+  done
+  expect_in "$T/out" "isn't marked as a template repository"
+  # An empty repo: no checks required until it has ci.yml.
+  fresh
+  setup planning.sh tunnel49
+  edit 'del(.repos["tunnel49/loom-template"])'
+  plan repo-setup.sh --new --template none tunnel49/temple
+  expect_in "$T/plan.md" "create \`tunnel49/temple\` (public, empty with a README)"
+  apply repo-setup.sh --new --template none tunnel49/temple
+  expect_rc 0 "Apply"
+  jq -e '.repos["tunnel49/temple"].settings.private == false' "$FAKE_GH_STATE" >/dev/null || fail "temple wasn't created public"
+  jq -e '[.repos["tunnel49/temple"].rulesets[] | select(.name == "loom-main") | .rules[]
+          | select(.type == "required_status_checks")] == []' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom-main requires checks that an empty repo can't pass"
+  plan repo-setup.sh tunnel49/temple
+  expect_no_changes "the plan after creating the repo"
+  edit '.repos["tunnel49/temple"].files += [".github/workflows/ci.yml"]'
+  setup repo-setup.sh tunnel49/temple
+  jq -e '[.repos["tunnel49/temple"].rulesets[] | select(.name == "loom-main") | .rules[]
+          | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["ci"]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "loom-main doesn't require ci once the repo has ci.yml"
+  # loom-template itself, the same way; Set up a repo marks it as the template.
+  setup repo-setup.sh --new --template none tunnel49/loom-template
+  jq -e '.repos["tunnel49/loom-template"].settings.is_template == true' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom-template wasn't marked as a template"
+  # Another template by name.
+  setup repo-setup.sh --new --template loom-template tunnel49/other
+  expect_in "$T/out" "from \`tunnel49/loom-template\`"
+}
+
 test_planning_round_trip() {
   fresh
   edit '.repos["tunnel49/loom"].topics = ["loom"]'
