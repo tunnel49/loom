@@ -545,6 +545,7 @@ setup_repos() {
   local i
   for i in "${!TARGETS[@]}"; do
     REPO="${TARGETS[$i]}"; MODE="${MODES[$i]}"
+    # shellcheck disable=SC2034  # PLAN_SCOPE is read by lib/plan.sh
     if [ "${#TARGETS[@]}" -gt 1 ]; then PLAN_SCOPE="$REPO"; section "Repo $REPO"; fi
     setup_repo
   done
