@@ -255,6 +255,24 @@ test_repo_setup_marks_a_template_only_when_asked() {
     fail "loom-template was marked by its name"
 }
 
+test_repo_setup_notes_a_missing_license() {
+  # Loom's repos are MIT-licensed: the plan notes a repo without a LICENSE, and stops noting it
+  # once the file is there. A note, not a change: the plan still matches.
+  fresh
+  setup planning.sh tunnel49
+  setup repo-setup.sh tunnel49/loom-e2e
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_in "$T/plan.md" "tunnel49/loom-e2e has no LICENSE"
+  expect_no_changes "the plan without a LICENSE"
+  edit '.repos["tunnel49/loom-e2e"].files += ["LICENSE"]'
+  plan repo-setup.sh tunnel49/loom-e2e
+  expect_not_in "$T/plan.md" "no LICENSE"
+  # A new repo gets its template's LICENSE.
+  edit '.repos["tunnel49/loom-template"].files += ["LICENSE"]'
+  plan repo-setup.sh --new tunnel49/loom-new
+  expect_not_in "$T/plan.md" "no LICENSE"
+}
+
 test_planning_round_trip() {
   fresh
   edit '.repos["tunnel49/loom"].topics = ["loom"]'
