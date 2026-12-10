@@ -1,6 +1,6 @@
 # 0013 — intake puts new issues on the project
 
-Date: 2026-12-10 · Status: accepted (Pontus chose it, 2026-12-10)
+Date: 2026-12-10 · Status: accepted (chosen 2026-12-10)
 
 ## Context
 Only planning added issues to the Loom Project. It adds every open issue of the Loom repos that

@@ -1,6 +1,6 @@
 # 0011 — Squash merges with Conventional Commit titles
 
-Date: 2026-12-09 · Status: accepted (Pontus approved, 2026-12-09); amended 2026-12-09: the
+Date: 2026-12-09 · Status: accepted (approved 2026-12-09); amended 2026-12-09: the
 commit message is a full Conventional Commit, its body and footers taken from the PR description,
 so a merge in the GitHub UI is filled in too
 

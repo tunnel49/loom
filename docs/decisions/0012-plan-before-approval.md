@@ -1,6 +1,6 @@
 # 0012 — Show the plan before approval
 
-Date: 2026-12-09 · Status: accepted (shipped in #55 and #57; Pontus accepted it, 2026-12-10)
+Date: 2026-12-09 · Status: accepted (shipped in #55 and #57; accepted 2026-12-10)
 
 ## Context
 Privileged flows (repo-setup, planning; ADR 0006) wait for the owner's approval of their
