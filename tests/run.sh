@@ -196,23 +196,39 @@ test_repo_setup_new_repo() {
 
 test_repo_setup_new_repo_without_the_template() {
   # tunnel49/loom-template didn't exist: GitHub answered the generate call with a bare 404, after
-  # the run had been approved (#113). The plan must stop and say what's missing.
+  # the run had been approved (#113). Without a template, the repo starts empty (a README), and
+  # isn't blocked by a ci it doesn't have yet.
+  local t
+  for t in missing not-a-template; do
+    fresh
+    setup planning.sh tunnel49
+    if [ "$t" = missing ]; then edit 'del(.repos["tunnel49/loom-template"])'
+    else edit '.repos["tunnel49/loom-template"].settings.is_template = false'; fi
+    plan repo-setup.sh --new tunnel49/temple
+    [ -n "$PLAN_SHA" ] || fail "($t) the plan is incomplete" "$T/out"
+    expect_in "$T/plan.md" "create \`tunnel49/temple\` (public, empty with a README)"
+    apply repo-setup.sh --new tunnel49/temple
+    expect_rc 0 "($t) Apply"
+    jq -e '.repos["tunnel49/temple"].settings.private == false' "$FAKE_GH_STATE" >/dev/null || fail "($t) temple wasn't created public"
+    jq -e '[.repos["tunnel49/temple"].rulesets[] | select(.name == "loom-main") | .rules[]
+            | select(.type == "required_status_checks")] == []' "$FAKE_GH_STATE" >/dev/null ||
+      fail "($t) loom-main requires checks that an empty repo can't pass"
+    plan repo-setup.sh tunnel49/temple
+    expect_no_changes "($t) the plan after creating the repo"
+  done
+  # Once it has its ci workflow, Set up a repo requires ci.
+  edit '.repos["tunnel49/temple"].files += [".github/workflows/ci.yml"]'
+  setup repo-setup.sh tunnel49/temple
+  jq -e '[.repos["tunnel49/temple"].rulesets[] | select(.name == "loom-main") | .rules[]
+          | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["ci"]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "loom-main doesn't require ci once the repo has ci.yml"
+  # loom-template itself can be created the same way, and Set up a repo marks it as the template.
   fresh
   setup planning.sh tunnel49
   edit 'del(.repos["tunnel49/loom-template"])'
-  plan repo-setup.sh --new tunnel49/temple
-  expect_in "$T/out" "PLAN_FAILED=1" "the plan"
-  expect_in "$T/out" "tunnel49/loom-template doesn't exist"
-  apply repo-setup.sh --new tunnel49/temple
-  expect_rc 1 "Apply"
-  # A repo that isn't marked as a template: the same, with what to run.
-  fresh
-  setup planning.sh tunnel49
-  edit '.repos["tunnel49/loom-template"].settings.is_template = false'
-  plan repo-setup.sh --new tunnel49/temple
-  expect_in "$T/out" "PLAN_FAILED=1" "the plan"
-  expect_in "$T/out" "Run Set up a repo on loom-template first"
-  jq -e '.repos | has("tunnel49/temple") | not' "$FAKE_GH_STATE" >/dev/null || fail "the repo was created anyway"
+  setup repo-setup.sh --new tunnel49/loom-template
+  jq -e '.repos["tunnel49/loom-template"].settings.is_template == true' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom-template wasn't marked as a template"
 }
 
 test_planning_round_trip() {

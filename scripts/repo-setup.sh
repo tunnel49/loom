@@ -3,7 +3,7 @@
 # changes only what differs.
 #
 #   scripts/repo-setup.sh tunnel49/<repo>             product repo: settings, labels, ruleset with ci
-#   scripts/repo-setup.sh --new tunnel49/<repo>       create a product repo from tunnel49/loom-template, then set it up
+#   scripts/repo-setup.sh --new tunnel49/<repo>       create a product repo from tunnel49/loom-template (empty without it), then set it up
 #   scripts/repo-setup.sh --control tunnel49/loom     the control repo: no approval; ci required once it has ci.yml
 #   scripts/repo-setup.sh --org tunnel49              org-level Actions and member settings
 #   scripts/repo-setup.sh --plan <any of the above>   list what would change; change nothing
@@ -36,6 +36,8 @@ TARGET="${1:-}"; [ -n "$TARGET" ] || usage
 # GitHub Actions app (the source ci's check runs must come from). The id is the
 # same for every repo on github.com; confirmed from check runs on tunnel49/loom-e2e (2026-12-09).
 ACTIONS_APP_ID=15368
+TEMPLATE="${TARGET%%/*}/loom-template"
+FROM_TEMPLATE=""
 
 # ---------------------------------------------------------------------------- org
 if [ "$MODE" = org ]; then
@@ -176,24 +178,23 @@ apply_ruleset() {
 setup_repo() {
   local mode="$MODE"
   if [ "$mode" = new ]; then
-    [ "${REPO#*/}" != loom-template ] || { echo "loom-template is the template itself; create it on github.com/new" >&2; exit 2; }
     if gh api "repos/$REPO" >/dev/null 2>&1; then
       echo "::error::$REPO already exists; use Set up a repo" >&2; exit 1
     fi
-    # The template must exist and be marked as one; GitHub's generate call answers a bare 404
-    # otherwise (#113: tunnel49/loom-template didn't exist). Checked in the plan too, so the run
-    # stops before anyone approves it. The readonly token can read it: the template is public.
-    local tpl="${REPO%%/*}/loom-template" is_tpl
-    if ! is_tpl=$(gh api "repos/$tpl" --jq .is_template 2>/dev/null); then
-      echo "::error title=No template::$tpl doesn't exist (or this run's App can't see it), so $REPO can't be created from it. Create $tpl first (docs/setup.md, The loom-template template), or create $REPO on github.com and use Set up a repo." >&2
-      exit 1
+    # From loom-template when it exists and is marked as a template; otherwise an empty public repo
+    # with a README (#113: loom-template didn't exist, and GitHub's generate call answered a bare
+    # 404 after the run was approved). Decided in the plan, the same way in Apply: the template is
+    # public, so the readonly token reads it as Apply's does.
+    if [ "$(gh api "repos/$TEMPLATE" --jq .is_template 2>/dev/null)" = true ]; then
+      FROM_TEMPLATE=1
+      section "Create $REPO"
+      change "create \`$REPO\` from \`$TEMPLATE\` (public), then set it up as below" create_repo
+    else
+      FROM_TEMPLATE=""
+      section "Create $REPO"
+      plan_note "$TEMPLATE doesn't exist or isn't marked as a template, so $REPO starts empty (a README only): add its ci.yml and callers, then run Set up a repo again."
+      change "create \`$REPO\` (public, empty with a README), then set it up as below" create_empty_repo
     fi
-    if [ "$is_tpl" != true ]; then
-      echo "::error title=Not a template::$tpl isn't marked as a template repository, so $REPO can't be created from it. Run Set up a repo on loom-template first: it turns that on." >&2
-      exit 1
-    fi
-    section "Create $REPO"
-    change "create \`$REPO\` from \`${REPO%%/*}/loom-template\` (public), then set it up as below" create_repo
     mode=product
   fi
   if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ]; then
@@ -267,8 +268,16 @@ setup_repo() {
   rulesets "$mode"
 }
 
+create_empty_repo() {
+  api -X POST "orgs/${REPO%%/*}/repos" -f name="${REPO#*/}" -F private=false -F auto_init=true >/dev/null
+  for _ in $(seq 30); do
+    gh api "repos/$REPO/branches/main" >/dev/null 2>&1 && break
+    sleep 2
+  done
+}
+
 create_repo() {
-  api -X POST "repos/${REPO%%/*}/loom-template/generate" \
+  api -X POST "repos/$TEMPLATE/generate" \
     -f owner="${REPO%%/*}" -f name="${REPO#*/}" -F private=false >/dev/null
   # Generation is asynchronous: wait for the default branch before setting rules on it.
   for _ in $(seq 30); do
@@ -331,18 +340,25 @@ rulesets() {
   # meets the rules itself (operator approval + green ci), see docs/setup.md.
   # Which repo's workflow files to look at: a repo that doesn't exist yet gets them from loom-template.
   local files_repo="$REPO"
-  if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ]; then files_repo="${REPO%%/*}/loom-template"; fi
+  if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ] && [ -n "$FROM_TEMPLATE" ]; then files_repo="$TEMPLATE"; fi
   if [ "$mode" = product ]; then
     approvals=1
     # The required check is the CI job's name: `ci`, or `reed` in a repo that still has its
     # pre-#39 reed.yml (and no ci.yml), so setting it up again doesn't block its merges.
+    # Required only once the repo has a ci workflow, like pr-title below, so a repo that starts
+    # empty isn't blocked before it has one.
     check=ci
-    if ! gh api "repos/$files_repo/contents/.github/workflows/ci.yml" >/dev/null 2>&1 &&
-       gh api "repos/$files_repo/contents/.github/workflows/reed.yml" >/dev/null 2>&1; then
-      check=reed
-      plan_note "$files_repo still has reed.yml, so the required check stays \`reed\`. Rename it to ci.yml (job ci) and run Set up a repo again."
+    if ! gh api "repos/$files_repo/contents/.github/workflows/ci.yml" >/dev/null 2>&1; then
+      if gh api "repos/$files_repo/contents/.github/workflows/reed.yml" >/dev/null 2>&1; then
+        check=reed
+        plan_note "$files_repo still has reed.yml, so the required check stays \`reed\`. Rename it to ci.yml (job ci) and run Set up a repo again."
+      else
+        check=""
+        plan_note "$files_repo has no .github/workflows/ci.yml, so \`ci\` isn't required yet. Add it (job \`ci\`) and run Set up a repo again."
+      fi
     fi
-    checks=$(jq -n --argjson app "$ACTIONS_APP_ID" --arg check "$check" '[{
+    checks='[]'
+    [ -z "$check" ] || checks=$(jq -n --argjson app "$ACTIONS_APP_ID" --arg check "$check" '[{
       type: "required_status_checks",
       parameters: {
         strict_required_status_checks_policy: false,
