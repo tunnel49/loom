@@ -36,12 +36,17 @@ PLAN_BLIND=$(mktemp)     # keys of values the plan's token couldn't read
 PLAN_APPROVED=$(mktemp)  # while applying: the changes of the plan Apply was held to
 PLAN_CHECKING=""         # set while Apply re-plans to check EXPECT_PLAN_SHA
 
+# PLAN_SCOPE: set by a script that works on several things in one run (e.g. repos): changes,
+# notes and blind keys then name it, so the plan says which repo each line is about.
+PLAN_SCOPE=""
+scoped() { printf '%s' "${PLAN_SCOPE:+\`$PLAN_SCOPE\`: }$1"; }
+
 # plan_blind <key>: the plan couldn't read this value (the script notes what that means).
-plan_blind() { echo "$1" >> "$PLAN_BLIND"; }
+plan_blind() { echo "${PLAN_SCOPE:+$PLAN_SCOPE:}$1" >> "$PLAN_BLIND"; }
 # is_blind <key>: while Apply checks the plan, true for each value the plan couldn't read.
 is_blind() {
   [ -n "$PLAN_CHECKING" ] && [[ "${EXPECT_PLAN_SHA:-}" == *+* ]] &&
-    tr ',' '\n' <<<"${EXPECT_PLAN_SHA#*+}" | grep -qxF "$1"
+    tr ',' '\n' <<<"${EXPECT_PLAN_SHA#*+}" | grep -qxF "${PLAN_SCOPE:+$PLAN_SCOPE:}$1"
 }
 
 # section <name>: start a section of the log (and of an incomplete plan's report).
@@ -62,7 +67,7 @@ api() {
 
 # change <description> <command…>: list it; in apply mode also run it.
 change() {
-  local what="$1"; shift
+  local what; what=$(scoped "$1"); shift
   echo "- $what" >> "$PLAN_LIST"
   if [ "$PLAN_MODE" = apply ]; then
     # To stderr: callers often send the command's output to /dev/null, and this line must stay.
@@ -74,11 +79,12 @@ change() {
 # plan_note <text>: something the operator should know that this run doesn't change (drift
 # the API can't fix, settings that can't be read back). Shown under the plan, not hashed.
 plan_note() {
+  local what; what=$(scoped "$*")
   if [ "$PLAN_MODE" = plan ]; then
-    echo "- $*" >> "$PLAN_NOTES"
+    echo "- $what" >> "$PLAN_NOTES"
   else
-    echo "::warning title=Not changed by this run::$*"
-    [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $*" >> "$GITHUB_STEP_SUMMARY"
+    echo "::warning title=Not changed by this run::$what"
+    [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- $what" >> "$GITHUB_STEP_SUMMARY"
   fi
 }
 
@@ -104,7 +110,7 @@ plan_explain() {
 # a failure there marks only this section "not compared" (dropping what it had listed, since that
 # came from partial reads) and the plan goes on. In apply mode it just runs.
 plan_section() {
-  local name="$1" rc mark why; shift
+  local name rc mark why; name=$(scoped "$1"); shift
   section "$name"
   if [ "$PLAN_MODE" = apply ]; then "$@"; return; fi
   : > "$PLAN_ERROR"; mark=$(wc -l < "$PLAN_LIST")

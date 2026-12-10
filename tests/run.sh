@@ -222,6 +222,39 @@ test_repo_setup_issue_policy_refused() {
     fail "Apply stopped before the labels"
 }
 
+test_repo_setup_several_repos() {
+  # Several repos in one plan and one Apply: each line names its repo, --control applies only to
+  # the repo after it, and a value only one repo's plan couldn't read doesn't refuse the run.
+  fresh
+  setup planning.sh tunnel49
+  edit '.repos["tunnel49/loom-e2e"].hide_issue_policy_from_readonly = true'
+  plan repo-setup.sh tunnel49/loom-e2e --control tunnel49/loom tunnel49/loom-template
+  expect_in "$T/plan.md" "\`tunnel49/loom-e2e\`: label \`weft:queued\` → \`loom:queued\`"
+  expect_in "$T/plan.md" "\`tunnel49/loom\`: issues: creation allowed by: \`ALL\` → \`COLLABORATORS_ONLY\`"
+  expect_in "$T/plan.md" "\`tunnel49/loom-template\`: ruleset \`loom-main\`: create"
+  expect_in "$T/plan.md" "\`tunnel49/loom-e2e\`: issues: creation allowed by: GitHub doesn't show"
+  [[ "$PLAN_SHA" == *tunnel49/loom-e2e:repo.issueCreationPolicy* ]] || fail "PLAN_SHA doesn't scope the blind key: $PLAN_SHA" "$T/out"
+  [[ "$PLAN_SHA" != *tunnel49/loom:repo.issueCreationPolicy* ]] || fail "loom's issue policy marked unread" "$T/out"
+  apply repo-setup.sh tunnel49/loom-e2e --control tunnel49/loom tunnel49/loom-template
+  expect_rc 0 "Apply"
+  expect_not_in "$T/out" "Changed since the plan"
+  for r in loom loom-e2e loom-template; do
+    jq -e --arg r "tunnel49/$r" '.repos[$r].issue_creation_policy == "COLLABORATORS_ONLY"' "$FAKE_GH_STATE" >/dev/null ||
+      fail "$r: issues not limited to collaborators"
+  done
+  # loom is the control repo (only pr-title before it has ci.yml); the others are products.
+  jq -e '[.repos["tunnel49/loom"].rulesets[] | select(.name == "loom-main") | .rules[]
+          | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["pr-title"]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "loom didn't get the control ruleset"
+  jq -e '[.repos["tunnel49/loom-template"].rulesets[] | select(.name == "loom-main") | .rules[]
+          | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["ci", "pr-title / pr-title"]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "loom-template didn't get the product ruleset"
+  edit '.repos["tunnel49/loom-e2e"].hide_issue_policy_from_readonly = false'
+  plan repo-setup.sh tunnel49/loom-e2e --control tunnel49/loom tunnel49/loom-template
+  expect_no_changes "the second plan"
+  expect_readonly_wrote_nothing
+}
+
 test_repo_setup_commit_message_sent_with_title() {
   # Only the squash commit message differs: GitHub refuses it without its title (422, #77).
   fresh
