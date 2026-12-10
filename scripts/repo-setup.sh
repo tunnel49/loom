@@ -148,7 +148,8 @@ set_issue_policy() {
   id=$(api "repos/$REPO" --jq .node_id)
   api graphql -f query='mutation($id: ID!, $p: IssueCreationPolicy!) {
       updateRepository(input: {repositoryId: $id, issueCreationPolicy: $p}) { repository { issueCreationPolicy } } }' \
-    -f id="$id" -f p="$ISSUE_POLICY" >/dev/null
+    -f id="$id" -f p="$ISSUE_POLICY" >/dev/null ||
+    plan_note "GitHub refused to limit issues on $REPO to collaborators (its error is in the log above); set it by hand: Settings → General → Issues → Creation allowed by"
 }
 want_issue_policy() {
   local what="issues: creation allowed by" cur=""

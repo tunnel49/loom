@@ -23,7 +23,8 @@ What GitHub does that the tests depend on, with where it was seen:
   - Who may open issues is only in GraphQL (Repository.issueCreationPolicy, set with
     updateRepository; ALL or COLLABORATORS_ONLY); the REST repo doesn't show it. Kept as the
     repo's "issue_creation_policy", ALL when absent. Whether the read-only token sees it hasn't
-    been seen yet, so a repo with "hide_issue_policy_from_readonly" answers it null to that token.
+    been seen yet, so a repo with "hide_issue_policy_from_readonly" answers it null to that token;
+    one with "refuse_issue_policy" refuses the mutation.
 """
 import json
 import os
@@ -401,6 +402,8 @@ def graphql(s, q, v):
         r = next((r for r in s["repos"].values() if r["node_id"] == v["id"]), None)
         if r is None:
             raise gql_fail("NOT_FOUND", f"Could not resolve to a node with the global id of '{v['id']}'", ["updateRepository"])
+        if r.get("refuse_issue_policy"):   # for a test: GitHub refusing the change
+            raise gql_fail("FORBIDDEN", "Resource not accessible by integration", ["updateRepository"])
         if v.get("p") not in ("ALL", "COLLABORATORS_ONLY"):
             raise gql_fail("INVALID", f"Variable $p of type IssueCreationPolicy! was provided invalid value", ["updateRepository"])
         r["issue_creation_policy"] = v["p"]

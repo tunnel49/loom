@@ -184,6 +184,19 @@ test_repo_setup_issue_policy_hidden_from_plan() {
   expect_in "$T/summary.md" "issues: creation allowed by: \`ALL\` → \`COLLABORATORS_ONLY\`"
 }
 
+test_repo_setup_issue_policy_refused() {
+  # If GitHub refuses the issue setting, Apply says so and still sets up the rest.
+  fresh
+  setup planning.sh tunnel49
+  edit '.repos["tunnel49/loom-e2e"].refuse_issue_policy = true'
+  plan repo-setup.sh tunnel49/loom-e2e
+  apply repo-setup.sh tunnel49/loom-e2e
+  expect_rc 0 "Apply"
+  expect_in "$T/out" "GitHub refused to limit issues on tunnel49/loom-e2e to collaborators"
+  jq -e '.repos["tunnel49/loom-e2e"].labels | any(.name == "loom:stuck")' "$FAKE_GH_STATE" >/dev/null ||
+    fail "Apply stopped before the labels"
+}
+
 test_repo_setup_commit_message_sent_with_title() {
   # Only the squash commit message differs: GitHub refuses it without its title (422, #77).
   fresh
