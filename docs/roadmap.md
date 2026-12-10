@@ -29,7 +29,7 @@ Org and repo settings, the `main` ruleset and how to create a product repo: [set
 - [x] Remove the transition callers `shuttle.yml`, `darner.yml`, `needle.yml`, `batten.yml` (#50)
 
 ## Governance audit (Proposal #110)
-- [ ] Operator: create `tunnel49/temple` (public: Create a new repo, Template `none`) and merge its audit caller and `ci.yml`
+- [ ] Operator: create `tunnel49/temple` (public, from `loom-template`: Create a new repo) and merge its audit caller and `ci.yml`
 - [ ] Operator: add temple to `tunnel49-loom-app-setup`'s installation; create `tunnel49-loom-audit-dispatch` (install on temple only) and `tunnel49-temple-audit` (install on all repositories) from the bootstrap page + app-setup
 - [ ] Prove it on `loom-e2e`: a PR passes `audit`; a PR with `audit-stub: fail` is blocked
 - [ ] Run Set up a repo on `loom`, `loom-e2e` and `temple`, so `loom-main` requires `audit`

@@ -302,6 +302,14 @@ def rest_org(s, method, name, rest, body):
              "color": body.get("color"), "is_enabled": body.get("is_enabled", True)}
         o.setdefault("issue_types", []).append(t)
         return t
+    if rest == "repos" and method == "POST":
+        target = f"{name}/{body['name']}"
+        if target in s["repos"]:
+            raise Fail(422, "Validation Failed")
+        s["repos"][target] = {"node_id": f"R_{new_id(s)}", "settings": dict(NEW_REPO_SETTINGS, private=body.get("private", False)),
+                              "topics": [], "labels": [], "rulesets": [], "files": ["README.md"] if body.get("auto_init") else [],
+                              "issues": []}
+        return {"full_name": target}
     m = re.fullmatch(r"issue-types/([0-9]+)", rest)
     if m and method == "PUT":
         t = next((t for t in o.get("issue_types", []) if t["id"] == int(m.group(1))), None)
