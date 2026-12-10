@@ -22,17 +22,19 @@ source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
 - **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes:
   write `Closes #12` in the description, or link it under Development. As many as needed.
 - **The description is the commit's body and footers** ([Conventional Commits
-  1.0](https://www.conventionalcommits.org/en/v1.0.0/)), written under three headings, in this
+  1.0](https://www.conventionalcommits.org/en/v1.0.0/)), written under these headings, in this
   order, each on its own line:
   - `## What`: what changed, as the reviewer will see it in the diff.
   - `## Why`: the problem or need behind it; name the issue it comes from.
-  - `## How`: how it works where that isn't obvious from the diff, and how it was tested.
+  - `## How`: how it works, where that isn't obvious from the diff.
+  - `## Testing`: how it was verified, and what couldn't be verified before merge.
+  - `## Risks / follow-ups` (optional, last): what could go wrong, and work left for later.
 
   Then one blank line and a last paragraph of footers only, one per line: `Closes #12`
   (`owner/repo#12` for another repo), `Refs #7`, `BREAKING CHANGE: …` (required when the title
   has `!`). Keep it current while the PR is open; conversation with the reviewer or the agents
   goes in comments. Anything else, such as attribution or a "generated with" line, goes above
-  `## What` or at the end of `## How`, never below the footers. A signature after a last `---`
+  `## What` or at the end of the last section, never below the footers. A signature after a last `---`
   line (Claude Code adds one to what it posts) is not part of the message: the check ignores it
   and the merge agent drops it, so don't use `---` lines in the description otherwise.
   `.github/pull_request_template.md` starts a new PR with this layout. Example:
@@ -46,14 +48,16 @@ source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
 
   ## How
   repo-setup sets the squash default to "Pull request title and description".
-  Tested with a merge on loom-e2e.
+
+  ## Testing
+  Merged a PR on loom-e2e from the GitHub UI; the commit body matched the description.
 
   Closes #75
   ```
 - **Retitle when the change moves.** If the scope changes while the PR is open, update the title
   to match before it merges.
 
-The `pr-title` check enforces the title, the three headings, the footers and the linked issue on every PR, and the `loom-main`
+The `pr-title` check enforces the title, the headings, the footers and the linked issue on every PR, and the `loom-main`
 ruleset requires it. Linking an issue under Development fires no PR event, so re-run the check
 after doing that.
 

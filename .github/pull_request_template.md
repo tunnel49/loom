@@ -1,6 +1,6 @@
 <!--
 Title: type(scope): outcome, e.g. "fix(merge): close the issue after merging" (docs/conventions.md).
-The description becomes the squash commit's body: keep the three headings, in this order, and
+The description becomes the squash commit's body: keep the headings, in this order, and
 end with a footer paragraph after a blank line. Attribution goes above "## What", never below
 the footers. Replace these comments with your text.
 -->
@@ -11,6 +11,12 @@ the footers. Replace these comments with your text.
 <!-- The problem or need behind it, and the issue it comes from. -->
 
 ## How
-<!-- How it works where the diff doesn't make it obvious, and how it was tested. -->
+<!-- How it works, where the diff doesn't make it obvious. -->
+
+## Testing
+<!-- How it was verified, and what couldn't be verified before merge. -->
+
+## Risks / follow-ups
+<!-- Optional: what could go wrong, and work left for later. Delete the section if there's none. -->
 
 Closes #
