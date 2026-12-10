@@ -270,6 +270,9 @@ A template copies files only. Settings, labels, rulesets, secrets and the collab
 setting are not copied, which is why repo-setup runs straight after. Org secrets and variables apply to the
 new repo automatically.
 
+Every Loom repo is MIT-licensed, copyright tunnel49 (an org, not a person). repo-setup can't
+add files, so its plan only notes a repo without a `LICENSE`; add loom's `LICENSE` in a PR.
+
 ### The `loom-template` template
 
 `tunnel49/loom-template` (public; repo-setup with the **Template repository** box ticked turns on Settings → General → Template repository) contains:
@@ -281,5 +284,6 @@ new repo automatically.
   the roadmap's `@v1` item is done.
 - `ci.yaml`: Python 3.12 + `pytest -q`, job name `ci` (the ruleset's required check).
 - A smoke test (pytest fails when it collects no tests), `CLAUDE.md` stub, `.gitignore`, README.
+- `LICENSE`: MIT, copyright tunnel49, the same text as loom's.
 
 For a different stack, change `ci.yaml` in the new repo and keep the job named `ci`.

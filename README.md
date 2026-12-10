@@ -13,3 +13,7 @@ Docs:
 - [docs/setup.md](docs/setup.md): org and repo settings, the Apps, rulesets, a new product repo
 - [docs/conventions.md](docs/conventions.md): PR titles, descriptions and squash merges
 - [CLAUDE.md](CLAUDE.md), [docs/decisions](docs/decisions), [docs/roadmap.md](docs/roadmap.md)
+
+## License
+
+[MIT](LICENSE), copyright tunnel49. The same license applies to every Loom repo.

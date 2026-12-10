@@ -285,6 +285,22 @@ setup_repo() {
   }
   plan_section "Labels" plan_labels
 
+  # Loom's repos are MIT-licensed (docs/setup.md). The script doesn't write files, so a missing
+  # LICENSE is a note for the operator, not a change. A repo not created yet gets its template's.
+  plan_license() {
+  local files_repo="$REPO"
+  if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ]; then
+    [ -n "$TEMPLATE" ] || { plan_note "the new repo starts without a LICENSE. Add the MIT license (copy loom's LICENSE)."; return; }
+    files_repo="$TEMPLATE"
+  fi
+  if gh api "repos/$files_repo/contents/LICENSE" >/dev/null 2>&1; then
+    echo "    LICENSE: present"
+  else
+    plan_note "$files_repo has no LICENSE. Add the MIT license (copy loom's LICENSE) in a PR."
+  fi
+  }
+  plan_section "License: a LICENSE file (MIT)" plan_license
+
   link_project
   rulesets "$mode"
 }
