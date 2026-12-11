@@ -76,7 +76,7 @@ jobs:
         run: |
           [[ "$REPO" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::repo must be a repo name in $GITHUB_REPOSITORY_OWNER, e.g. loom-e2e"; exit 1; }
           [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pr must be a PR number"; exit 1; }
-          [[ -z "$SHA" || "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full commit id, or empty"; exit 1; }
+          [[ -z "$SHA" || "$SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { echo "::error::sha must be a full commit id (40 or 64 hex digits; these repos use SHA-256), or empty"; exit 1; }
 
       - name: Check the audit App is set up
         env:
