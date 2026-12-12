@@ -42,10 +42,11 @@ jobs:
         with:
           persist-credentials: false
 
-      # Each step is one phase of scripts/app-setup.sh. What you must do is never only in a log:
-      # a short step works out the link or code, and the step that waits for you says it in its
-      # name, which the job's step list shows while it runs (a running step's log, notices and
-      # summary may not show until it ends).
+      # Each step is one phase of scripts/app-setup.sh. A short step works out the links and code
+      # and lists them at the end of its log, where they can be tapped and copied: it has ended, so
+      # its log shows. The step that waits for you says the same in its name, which the job's step
+      # list shows while it runs (a running step's log, notices and summary may not show until it
+      # ends), but a step name can't be copied or tapped.
       - name: Convert the code
         id: convert
         env: &env
@@ -57,7 +58,7 @@ jobs:
         # The flow is taken from the App the code created.
         run: scripts/app-setup.sh convert
 
-      - name: Get the links
+      - name: "Links to open: tap this step to copy them"
         id: prep
         if: steps.convert.outputs.flow == 'app-setup'
         env: *env
@@ -68,7 +69,7 @@ jobs:
         env: *env
         run: scripts/app-setup.sh prepare
 
-      - name: Get a sign-in code
+      - name: "Links and sign-in code: tap this step to copy them"
         id: show
         env: *env
         run: scripts/app-setup.sh show

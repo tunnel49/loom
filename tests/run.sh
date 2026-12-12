@@ -78,6 +78,23 @@ expect_readonly_wrote_nothing() {
 # ------------------------------------------------------------------------------- tests
 # Each test is a function named test_<name>. Plans must never write.
 
+test_app_setup_lists_links_to_copy() {
+  # The waiting step's name says what to do, but a step name can't be copied or tapped, so the
+  # step before it ends its log with each link alone on a line.
+  fresh
+  mkdir -p "$T/app-setup"
+  printf '%s\n' SLUG=tunnel49-loom-app-setup FLOW=app-setup \
+    SETTINGS=https://github.com/organizations/tunnel49/settings/apps/tunnel49-loom-app-setup \
+    INSTALL=https://github.com/apps/tunnel49-loom-app-setup/installations/new > "$T/app-setup/app.env"
+  RUNNER_TEMP="$T" ACTOR=op REPO=tunnel49/loom "$LOOM_ROOT/scripts/app-setup.sh" prepare-show > "$T/out" 2>&1
+  RC=$?
+  expect_rc 0 "prepare-show"
+  grep -qxF "  https://github.com/apps/tunnel49-loom-app-setup/installations/new" "$T/out" ||
+    fail "the install link isn't alone on a line" "$T/out"
+  grep -qxF "  https://github.com/organizations/tunnel49/settings/apps/tunnel49-loom-app-setup" "$T/out" ||
+    fail "the settings link isn't alone on a line" "$T/out"
+}
+
 test_repo_setup_control_round_trip() {
   # A plan, an Apply held to it, and then nothing left to do: the second plan is empty. Catches
   # settings that never settle, like the backup ruleset's update_allows_fetch_and_merge (#74).
