@@ -41,6 +41,7 @@ component gets its own product name.
 | **temple** | Governance, a separate component (`tunnel49/temple`, Proposal #110). Agents are kept from reading it |
 | **app-drift** | Weekly check that each App matches its manifest in `apps/` (ADR 0009) |
 | **pages** | Publishes `site/` (the App bootstrap page) to GitHub Pages (ADR 0009) |
+| **tdd** | Plugin in loom's plugin marketplace (`.claude-plugin/marketplace.json`, `plugins/tdd/`): one skill per TDD step (behaviour-tests, test-list, failing-test, make-it-pass, refactor). The workflow runs the process and checks each step; the skill tells the worker how to do it. Install at the same loom ref as the calling workflow |
 | **jacquard** | Placeholder for the future durable orchestrator (Temporal Cloud + worker), a separate component with its own product name. Not built yet — see ADR 0001 |
 | **loom:\*** | Issue state labels: `loom:queued`, `loom:working`, `loom:stuck` |
 

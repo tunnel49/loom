@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "loom",
+  "description": "Instructions for Loom's workers, versioned with the workflows that call them",
+  "owner": {
+    "name": "tunnel49"
+  },
+  "plugins": [
+    {
+      "name": "tdd",
+      "description": "One skill per TDD step. The workflow runs the process; each skill tells the worker how to do its one step",
+      "source": "./plugins/tdd"
+    }
+  ]
+}
