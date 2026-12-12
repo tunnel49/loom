@@ -1,7 +1,7 @@
 # audit — Temple's audit of one PR (Proposal #110). Posts the `audit` check run on the PR's head
-# commit as the tunnel49-temple-audit App; repo-setup makes `audit` from that App a required check
-# in the main ruleset of every repo it sets up, so a status or check named `audit` from anything
-# else doesn't count.
+# commit as the tunnel49-temple-audit App, and comments its findings on the PR (#147); repo-setup
+# makes `audit` from that App a required check in the main ruleset of every repo it sets up, so a
+# status or check named `audit` from anything else doesn't count.
 #
 # Runs in tunnel49/temple, never in the PR's repo: temple's own caller, started for each PR by
 # loom's audit-dispatch (workflow_dispatch, as tunnel49-loom-audit-dispatch). The caller:
@@ -105,6 +105,7 @@ jobs:
           SHA: ${{ inputs.sha }}
           TEMPLE_SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          AUDIT_BOT: ${{ github.repository_owner }}-temple-audit[bot]
         run: |
           set -euo pipefail
           pr=$(gh api "repos/$TARGET/pulls/$PR")
@@ -150,4 +151,34 @@ jobs:
           trap - ERR
           finish "$conclusion" "$title" "$summary"
           echo "    $conclusion: $title"
+
+          # One comment per PR, found by its marker and edited in place: posted when an audit has
+          # findings, and edited to say so when a later audit has none. A clean PR gets no comment.
+          # The check above is already final, so a failure here only warns.
+          marker="<!-- temple-audit -->"
+          comment() {
+            local id
+            id=$(gh api "repos/$TARGET/issues/$PR/comments?per_page=100" \
+              --jq "[.[] | select(.user.login == \"$AUDIT_BOT\" and (.body | startswith(\"$marker\")))][0].id // empty")
+            if [ "$conclusion" = success ] && [ -z "$id" ]; then return 0; fi
+            if [ "$conclusion" = success ]; then
+              body="$marker
+          **Audit: no findings** on ${SHA:0:7}. The earlier findings are resolved.
+
+          $summary"
+            else
+              body="$marker
+          **Audit: $title** on ${SHA:0:7}. This blocks the merge until a later commit's audit has no blocking findings.
+
+          $summary
+
+          [Audit run]($RUN_URL)"
+            fi
+            if [ -n "$id" ]; then
+              jq -nc --arg b "$body" '{body: $b}' | gh api -X PATCH "repos/$TARGET/issues/comments/$id" --input - >/dev/null
+            else
+              jq -nc --arg b "$body" '{body: $b}' | gh api -X POST "repos/$TARGET/issues/$PR/comments" --input - >/dev/null
+            fi
+          }
+          comment || echo "::warning::Could not comment the audit's findings on $TARGET#$PR; the check has them."
           { echo "## audit $TARGET#$PR @ ${SHA:0:7}: $conclusion"; echo; echo "$summary"; } >> "$GITHUB_STEP_SUMMARY"
