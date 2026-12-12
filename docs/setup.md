@@ -146,7 +146,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-readonly` + environment `readonly`, no reviewer: read-only token for the Plan step (ADR 0012) | org + `loom` | `app-setup` from `apps/readonly.json` (ADR 0009) | any |
 | App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Loom Project (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
 | App `tunnel49-loom-audit-dispatch` + environment `audit-dispatch`, no reviewer: starts audits in temple; installed on `temple` only (Proposal #110) | org + `loom` | `app-setup` from `apps/audit-dispatch.json` (ADR 0009) | any |
-| App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check; installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
+| App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check and comments its findings (Checks, Pull requests: read and write); installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | checked weekly by `app-drift` | any |
@@ -280,6 +280,8 @@ Every PR to the default branch of a Loom repo needs a passing `audit` check from
    whose only permission is Actions write on temple).
 2. temple's `audit.yaml` calls loom's reusable `audit.yaml`, which posts the `audit` check run on
    the PR's head commit as `tunnel49-temple-audit` (key in temple's `audit` environment).
+   When the audit has findings it also posts one comment on the PR, edited in place on later
+   audits (and edited to say so once a later audit has none); a clean PR gets no comment (#147).
 3. repo-setup adds `audit`, pinned to that App's id, to the `loom-main` ruleset of each repo it
    sets up, once the App exists. A check or status named `audit` from anything else doesn't count.
 
