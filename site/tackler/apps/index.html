@@ -27,7 +27,7 @@
 <body>
 <h1>Create a Tackler App</h1>
 <div id="main">Loading…</div>
-<script type="application/json" id="manifests">{"order":["readonly","labels","planning","repos"],"apps":{"labels":{"name":"t49-tackler-labels","url":"https://github.com/tunnel49/tackler","description":"tackler module labels: issue labels. Install on all repositories.","public":false,"default_permissions":{"issues":"write","metadata":"read"},"default_events":[]},"planning":{"name":"t49-tackler-tracking","url":"https://github.com/tunnel49/tackler","description":"tackler module planning: org issue types, the Loom Project and its linked repos. Install on all repositories.","public":false,"default_permissions":{"issue_types":"write","organization_projects":"write","metadata":"read"},"default_events":[]},"readonly":{"name":"t49-tackler-plan","url":"https://github.com/tunnel49/tackler","description":"tackler plan step: read-only view of everything the modules manage, so each run shows its plan before approval. Install on all repositories.","public":false,"default_permissions":{"administration":"read","issues":"read","metadata":"read","issue_types":"read","organization_projects":"read"},"default_events":[]},"repos":{"name":"t49-tackler-repos","url":"https://github.com/tunnel49/tackler","description":"tackler module repos: repo settings, topics, rulesets, environments. Install on all repositories.","public":false,"default_permissions":{"administration":"write","metadata":"read"},"default_events":[]}}}</script>
+<script type="application/json" id="manifests">{"order":["readonly","labels","planning","repos","signin"],"apps":{"labels":{"name":"t49-tackler-labels","url":"https://github.com/tunnel49/tackler","description":"tackler module labels: issue labels. Install on all repositories.","public":false,"default_permissions":{"issues":"write","metadata":"read"},"default_events":[]},"planning":{"name":"t49-tackler-tracking","url":"https://github.com/tunnel49/tackler","description":"tackler module planning: org issue types, the Loom Project and its linked repos. Install on all repositories.","public":false,"default_permissions":{"issue_types":"write","organization_projects":"write","metadata":"read"},"default_events":[]},"readonly":{"name":"t49-tackler-plan","url":"https://github.com/tunnel49/tackler","description":"tackler plan step: read-only view of everything the modules manage, so each run shows its plan before approval. Install on all repositories.","public":false,"default_permissions":{"administration":"read","issues":"read","metadata":"read","issue_types":"read","organization_projects":"read"},"default_events":[]},"repos":{"name":"t49-tackler-repos","url":"https://github.com/tunnel49/tackler","description":"tackler module repos: repo settings, topics, rulesets, environments. Install on all repositories.","public":false,"default_permissions":{"administration":"write","metadata":"read"},"default_events":[]},"signin":{"name":"t49-tackler-signin","url":"https://github.com/tunnel49/tackler","description":"Tackler sign-in: only signs the approver in to Tackler's web page; never acts as itself. Install on the organization.","public":false,"default_permissions":{"organization_administration":"read","metadata":"read"},"default_events":[],"callback_urls":["https://tackler-737222645890.europe-north1.run.app/callback"],"request_oauth_on_install":false,"setup_on_update":false}}}</script>
 <script>
 const ORG = "tunnel49";
 const APP_IMPORT = "https://github.com/tunnel49/tackler/actions/workflows/app-import.yaml";
@@ -70,9 +70,13 @@ if (code) {
       '<li>Copy the code: <code id="code">' + esc(code) + '</code>' +
       '<button class="secondary" id="copy">Copy code</button></li>' +
       '<li><a class="btn" href="' + APP_IMPORT + '" target="_blank" rel="noopener">Open Import an App key</a>' +
-      'Run workflow, paste the code → Run workflow, then approve the run (environment app-import).</li>' +
-      '<li>The run\'s summary links the install page and names the client ID to add in a PR.</li></ol>' +
-      '<p><small>The code is single-use; app-import turns it into the App\'s key in Cloud KMS.</small></p>';
+      'Run workflow, paste the code, pick App ' + esc(MANIFESTS[module].name) + ' → Run workflow, then approve the run (environment app-import).</li>' +
+      (module === "signin"
+        ? '<li>The run\'s summary links the install page. Install it on the organization.</li></ol>' +
+          '<p><small>The code is single-use; app-import keeps only the client ID and secret, in Secret Manager. ' +
+          'The App\'s private key is dropped, so nothing can act as this App.</small></p>'
+        : '<li>The run\'s summary links the install page and names the client ID to add in a PR.</li></ol>' +
+          '<p><small>The code is single-use; app-import turns it into the App\'s key in Cloud KMS.</small></p>');
     document.getElementById("copy").onclick = () => navigator.clipboard.writeText(code)
       .then(() => document.getElementById("copy").textContent = "Copied");
   }
