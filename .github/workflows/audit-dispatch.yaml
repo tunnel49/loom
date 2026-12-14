@@ -1,6 +1,7 @@
 # audit-dispatch — starts Temple's audit (tunnel49/temple, audit.yaml) for every open PR to main in
-# Loom's repos that has no `audit` check yet (Proposal #110). Every 5 minutes, and on demand: Run
-# workflow with a PR (e.g. loom-e2e#12) to audit it again.
+# Loom's repos that has no `audit` check yet (Proposal #110). For loom's own PRs as soon as their PR
+# title check finishes (#163); for every repo every 5 minutes; and on demand: Run workflow with a PR
+# (e.g. loom-e2e#12) to audit it again.
 #
 # Why a sweep from here: a PR's own repo can't start a run in temple without a credential that
 # its branches (and the agents working on them) could read. Here the key is in environment
@@ -9,11 +10,19 @@
 # and no key. The reads use GITHUB_TOKEN, since Loom's repos are public.
 #
 # The ruleset requires `audit` from the audit App, so a PR waits (blocked) until its audit has run;
-# GitHub can delay scheduled runs by a few minutes. Until the App is set up this does nothing
+# GitHub delays scheduled runs, sometimes by hours, so only loom's PRs are prompt for now. Until the App is set up this does nothing
 # (repo-setup also doesn't require `audit` until the audit App exists).
 name: "Check · Request audits"
 
 on:
+  # loom's own PRs: as soon as their PR title check finishes, which runs on every push, title or
+  # description edit and reopen (#163). A workflow_run job always runs this file from main, never
+  # the PR's copy, so the key below stays out of reach of PR code. Other repos' PRs can't trigger
+  # a run here without a key of their own, so they still rely on the sweep or a manual run.
+  workflow_run:
+    workflows: ["Check · PR title"]
+    types: [completed]
+  # The sweep: every repo with the `loom` topic, and a safety net for missed runs.
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
@@ -32,7 +41,13 @@ concurrency:
 
 jobs:
   audit-dispatch:
-    if: github.ref == 'refs/heads/main'
+    # workflow_run: only for a PR to main in this repo (not from a fork).
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.pull_requests[0].number != null))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -81,6 +96,11 @@ jobs:
           DISPATCH_TOKEN: ${{ steps.token.outputs.token }}
           ORG: ${{ github.repository_owner }}
           PR: ${{ inputs.pr }}
+          # workflow_run: the PR whose title check finished. Audited again even if its head was
+          # audited before, so a description edit (audit-stub, later: context) counts.
+          RUN_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          REPO_NAME: ${{ github.event.repository.name }}
         run: |
           PR="${PR//[[:space:]]/}"
+          if [ -n "$RUN_PR" ]; then PR="$REPO_NAME#$RUN_PR"; fi
           scripts/audit-dispatch.sh "$ORG" ${PR:+"$PR"}
