@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # GraphQL variables live in single-quoted queries
-# intake — put the open issues of Loom's repos on the Loom project (ADR 0013).
+# intake — put the open issues of Loom's repos on the Weave project (ADR 0013).
 #
 #   scripts/intake.sh tunnel49                         every open issue that isn't on it yet
 #   scripts/intake.sh tunnel49 <issue node id> <ref>   one issue (ref such as loom#12, for the log)

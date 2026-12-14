@@ -468,7 +468,7 @@ test_planning_round_trip() {
   fresh
   edit '.repos["tunnel49/loom"].topics = ["loom"]'
   plan planning.sh tunnel49
-  expect_in "$T/plan.md" "project \`Loom\`: create"
+  expect_in "$T/plan.md" "project \`Weave\`: create"
   expect_in "$T/plan.md" "issue type \`Theme\`: create"
   expect_in "$T/plan.md" "project items: add 1 open issue(s): loom#1"
   apply planning.sh tunnel49
@@ -510,7 +510,7 @@ test_intake_without_project_says_so() {
   fresh
   intake tunnel49
   expect_rc 1 "intake"
-  expect_in "$T/out" "No open project named Loom in tunnel49"
+  expect_in "$T/out" "No open project named Weave in tunnel49"
 }
 
 # apps_as_manifests: the fake GitHub's Apps, each exactly as its apps/<flow>.json asks.

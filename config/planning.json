@@ -10,7 +10,7 @@
     { "name": "Feature",  "enabled": false }
   ],
   "project": {
-    "title": "Loom",
+    "title": "Weave",
     "short_description": "Planning across loom and the product repos",
     "_repositories_topic": "Repos on the project: every org repo with this topic. Setup · Repo settings adds it to each repo it sets up. Add \"repositories\": [\"name\"] to include others by name.",
     "repositories_topic": "loom",
