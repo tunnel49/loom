@@ -1,0 +1,8 @@
+{
+  "name": "tdd",
+  "description": "One skill per TDD step. The workflow runs the process; each skill tells the worker how to do its one step",
+  "author": {
+    "name": "tunnel49"
+  },
+  "license": "MIT"
+}
