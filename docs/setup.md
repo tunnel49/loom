@@ -274,8 +274,10 @@ To check it: Repo → Settings → Rules → Rulesets → `loom-main`.
 Every PR to the default branch of a Loom repo needs a passing `audit` check from the
 `tunnel49-temple-audit` App. No repo needs a caller or a key for it:
 
-1. `audit-dispatch` in loom (every 5 minutes) lists the open PRs to main of every repo with the
-   `loom` topic, and for each head commit with no `audit` check from the audit App starts
+1. `audit-dispatch` in loom starts the audit for a loom PR as soon as its PR title check finishes
+   (every push, title or description edit; a `workflow_run`, so it runs main's copy, #163). For
+   the other repos it sweeps (every 5 minutes, which GitHub often delays): it lists the open PRs
+   to main of every repo with the `loom` topic, and for each head commit with no `audit` check from the audit App starts
    `audit.yaml` in `tunnel49/temple` (`workflow_dispatch`, as `tunnel49-loom-audit-dispatch`,
    whose only permission is Actions write on temple).
 2. temple's `audit.yaml` calls loom's reusable `audit.yaml`, which posts the `audit` check run on
