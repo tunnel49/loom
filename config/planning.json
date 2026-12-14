@@ -3,6 +3,7 @@
   "issue_types": [
     { "name": "Theme",    "color": "purple", "enabled": true,  "description": "A grouping of issues by reference: a current focus or a long-lived area" },
     { "name": "Proposal", "color": "yellow", "enabled": true,  "description": "A design discussion (RFC); produces stories and an ADR when accepted" },
+    { "name": "Idea",     "color": "pink",   "enabled": true,  "description": "A thought worth keeping, not planned; stays in Backlog until it becomes a proposal or story" },
     { "name": "Story",    "color": "green",  "enabled": true,  "description": "A need plus acceptance criteria; may span repos" },
     { "name": "Bug",      "color": "red",    "enabled": true,  "description": "Something is wrong; same role as a story" },
     { "name": "Change",   "color": "blue",   "enabled": true,  "description": "One OpenSpec change in its target repo; a sub-issue of its story" },

@@ -482,6 +482,20 @@ test_planning_round_trip() {
   expect_readonly_wrote_nothing
 }
 
+test_planning_creates_the_idea_type() {
+  # Ideas get a type of their own, apart from Proposal, kept in Backlog until picked up (#185).
+  fresh
+  plan planning.sh tunnel49
+  expect_in "$T/plan.md" "issue type \`Idea\`: create"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Idea")]
+         | length == 1 and .[0].is_enabled == true and (.[0].description | test("Backlog"))' \
+    "$FAKE_GH_STATE" >/dev/null || fail "the org has no enabled Idea type that says ideas stay in Backlog"
+  plan planning.sh tunnel49
+  expect_not_in "$T/plan.md" "issue type \`Idea\`"
+}
+
 # intake: run intake.sh as the intake workflow does, with the intake App's token. Log in $T/out.
 intake() { GH_TOKEN=app "$LOOM_ROOT/scripts/intake.sh" "$@" > "$T/out" 2>&1; RC=$?; }
 
