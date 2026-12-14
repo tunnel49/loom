@@ -5,4 +5,4 @@ metadata:
   title: Platform
   description: What tunnel49 builds and runs itself with, the factory, its setup as code and its governance.
 spec:
-  owner: user:noclearreaction
+  owner: group:maintainers

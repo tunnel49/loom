@@ -14,5 +14,5 @@ metadata:
     tunnel49.net/key: none
 spec:
   type: github-app
-  owner: user:noclearreaction
+  owner: group:maintainers
   system: loom

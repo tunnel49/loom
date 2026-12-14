@@ -16,5 +16,5 @@ metadata:
 spec:
   type: website
   lifecycle: production
-  owner: user:noclearreaction
+  owner: group:maintainers
   system: loom

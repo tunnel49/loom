@@ -1,7 +1,7 @@
 # Loom in tunnel49's Backstage software catalogue (tunnel49/loom#175), in Backstage's own
 # descriptor format: https://backstage.io/docs/features/software-catalog/descriptor-format
 # Group and User entities come from GitHub through Backstage's GitHub org entity provider, so
-# owners here are GitHub logins (user:<login>) or team slugs (group:<team>).
+# owners here are GitHub team slugs (group:<team>), today the team maintainers.
 #
 # Labels on every entity: tunnel49.net/integrity-tier (control, product, sandbox) and
 # tunnel49.net/data-class (public, internal, confidential, restricted).
