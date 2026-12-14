@@ -1,0 +1,20 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: loom-pages
+  title: Loom pages
+  description: The App bootstrap pages, published from site/ to GitHub Pages.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: public
+  annotations:
+    github.com/project-slug: tunnel49/loom
+    backstage.io/source-location: url:https://github.com/tunnel49/loom/tree/main/site/
+  links:
+    - url: https://tunnel49.github.io/loom/
+      title: Site
+spec:
+  type: website
+  lifecycle: production
+  owner: user:noclearreaction
+  system: loom

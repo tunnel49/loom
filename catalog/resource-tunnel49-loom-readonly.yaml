@@ -1,0 +1,18 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tunnel49-loom-readonly
+  title: App tunnel49-loom-readonly
+  description: Read-only App for the Plan job of every privileged flow (ADR 0012).
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: public
+  annotations:
+    backstage.io/view-url: https://github.com/tunnel49/loom/blob/main/apps/readonly.json
+    tunnel49.net/permission-ceiling: administration=read,contents=read,issues=read,metadata=read,issue_types=read,organization_projects=read
+    tunnel49.net/repository-ceiling: all
+    tunnel49.net/key: environment-secret
+spec:
+  type: github-app
+  owner: user:noclearreaction
+  system: loom
