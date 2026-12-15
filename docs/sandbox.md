@@ -18,6 +18,24 @@ internet or a credential. Within the trust assumptions below, every way in and o
 **security boundary** is one we built and check, so the isolation is complete rather than best
 effort.
 
+## Complete isolation by default, named openings per Activity
+
+Complete isolation is the baseline every Activity starts from: an empty network (no proxy at all),
+a read-only workspace with no write paths, no credential, the default limits. Each Activity's
+sandbox definition then adds only the openings it needs, each one named:
+
+| Opening | Example |
+|---|---|
+| A proxy, by name, with its own allow-list | `model` for every agent step; a package mirror; a read-only GitHub API for one repository |
+| Read paths | `openspec/`, `tests/` for a test-writing step |
+| Write paths | `tests/behaviour/` for that same step |
+| Limits | a longer timeout or more memory for a heavy build |
+
+There is no general loosening: no "network on", no writable root, no extra capabilities, no
+credential inside the container. An Activity that needs something new gets a new named proxy,
+reviewed like any other trusted code. Finalize checks the returned workspace against the same
+definition, so what a step may write is stated once.
+
 ## Three jobs, three VMs
 
 A step runs as three GitHub Actions jobs. Each gets a fresh GitHub-hosted VM, and only workflow
