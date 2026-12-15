@@ -30,8 +30,8 @@ sandbox definition then adds only the openings it needs, each one named:
 | Opening | Example |
 |---|---|
 | A proxy, by name, with its own allow-list | a package mirror; a read-only GitHub API for one repository |
-| Read paths | `openspec/`, `tests/` for a test-writing step |
-| Write patterns (see [Files](#files-what-the-agent-gets-and-may-change)) | `tests/behaviour/**` for that same step |
+| Permissions: readable and writable files (see [Files](#files-permissions-and-policy)) | `openspec/**` readable, `tests/behaviour/**` writable for a test-writing step |
+| Policy: the changes allowed (same section) | `tests/behaviour/**` for that same step |
 | Limits | a longer timeout or more memory for a heavy build |
 
 There is no general loosening: no "network on", no "write anything", no extra capabilities, no
@@ -102,7 +102,7 @@ checkout of the commit (`git apply --index`, with git at a pinned version), then
 changed with `git diff --cached --name-status -z --no-renames HEAD` and each entry's mode with
 `git ls-files -s -z`, and checks that list against the definition:
 
-- every changed path matches the definition's write patterns;
+- every changed path matches the definition's policy patterns;
 - no protected name (see above) is added or changed unless the definition names that path;
 - no symlink (`120000`) or submodule (`160000`), and no change to a file's executable bit unless
   the definition names that path.
@@ -179,68 +179,65 @@ docker run --runtime=runsc \
   or VM as a non-root user: the boundary, not prompts, keeps the agent in.
 - **Environment:** no secrets. The model credential stays with the model proxy.
 
-### Files: what the agent gets and may change
+### Files: permissions and policy
 
-The whole checkout is in the workspace, so builds and tests work. It belongs to a separate
-`builder` user, and the patterns give each file one of three states:
+Two separate systems, each configured on its own in the definition. Neither is derived from the
+other.
+
+```yaml
+permissions:              # file ownership, set by the trusted step before the agent starts
+  readable: ["README.md", "go.mod", "internal/**", "openspec/specs/**"]
+  writable: ["internal/**/*_test.go"]
+policy:                   # what the agent may change, told up front, enforced by a hook,
+  allow: ["internal/**/*_test.go"]   # validated by finalize
+```
+
+**Permissions.** The whole checkout is in the workspace, so builds and tests work. It belongs to a
+separate `builder` user, and each file gets one of three states:
 
 | State | How | The agent |
 |---|---|---|
 | hidden (the default) | `builder`, mode `600` | can't open it |
-| readable (a read pattern) | `builder`, mode `644` | reads it, can't change it |
-| writable (a write pattern) | `chown`ed to the agent | reads and changes it |
-
-A folder where a write pattern allows new files belongs to the agent too. Which names it creates
-there, and anything else ownership can't express, is policy: the agent is told the patterns in
-its starting context, a hook enforces them while it works, and finalize validates the result,
-rejecting the whole patch on any violation, never filtering.
+| `readable` | `builder`, mode `644` | reads it, can't change it |
+| `writable` | `chown`ed to the agent, with the folders it sits in | reads and changes it, and can add files beside it |
 
 A build or test that needs hidden files runs as `builder` through one fixed command
 (`sudo -u builder /usr/local/bin/run-tests`, no arguments from the agent), called from a hook; the
 agent sees only its output. This keeps the agent from being steered by sources it shouldn't see.
 It is not secrecy: a test the agent writes could deliberately print a hidden file.
 
-**Patterns are gitignore-style globs,** as in `.gitignore` and `CODEOWNERS`: `*` matches within
-one folder, `**` crosses folders, `!` excludes, plus `?` and `[...]`. prepare matches them with git
-itself (`git ls-files -- ':(glob)<pattern>'`), so there is no matcher of ours.
+**Policy.** The `allow` patterns say which changes the step may make, whatever the permissions
+happen to let through (a new file's name, for example):
+
+1. **Told up front:** they are in the agent's starting context
+   ([#208](https://github.com/tunnel49/loom/issues/208)).
+2. **A hook while it works:** a `PreToolUse` hook in the root-owned managed settings refuses an
+   Edit or Write the patterns don't allow, so the agent learns at once. A change made through
+   Bash passes the hook; finalize still catches it.
+3. **Finalize validates:** it rejects any changed path the patterns don't allow, any protected
+   name the definition doesn't name, and the other checks under
+   [what crosses between jobs](#three-jobs-three-vms). This is the check that counts. It never
+   filters: one violation rejects the whole patch and fails the step.
+
+**Patterns** in both are gitignore-style globs, as in `.gitignore` and `CODEOWNERS`: `*` matches
+within one folder, `**` crosses folders, `!` excludes, plus `?` and `[...]`. They are matched with
+git itself (`git ls-files -- ':(glob)<pattern>'`), so there is no matcher of ours.
 
 | Entry | Means |
 |---|---|
 | `README.md` | that one file |
 | `internal/*` | the files directly in `internal/`, not its subfolders |
 | `internal/**` | `internal/` and everything under it |
-| `**/*_test.go` | Go tests anywhere (as a write pattern: the step may only write tests) |
+| `**/*_test.go` | Go tests anywhere |
 | `**/*.go`, `!**/*_test.go` | Go code that isn't a test |
 
 If a step's access can't be said in these patterns, that is a sign the repository's layout needs
-fixing, not a reason to extend the pattern language. prepare lists what the read patterns matched
-in the job log; a read pattern that matches nothing stops the step.
+fixing, not a reason to extend the pattern language.
 
-**How new names and other writes are held to the policy:**
-
-1. **Told up front.** The write patterns are in the agent's starting context
-   ([#208](https://github.com/tunnel49/loom/issues/208)).
-2. **A hook while it works.** A `PreToolUse` hook in the root-owned managed settings refuses an
-   Edit or Write to a path the patterns don't allow, so the agent learns at once. A change made
-   through Bash passes the hook; finalize still refuses it.
-3. **Finalize validates.** It rejects any changed path the patterns don't allow, any protected
-   name the definition doesn't name, and the other checks under
-   [what crosses between jobs](#three-jobs-three-vms). This is the check that counts. It never
-   filters: one violation rejects the whole patch and fails the step; nothing is dropped to push
-   the rest.
-
-**Example.** A step that writes Go tests for `internal/`:
-
-```yaml
-reads:  ["README.md", "go.mod", "internal/**", "openspec/specs/**"]
-writes: ["internal/**/*_test.go"]
-```
-
-The agent can read those files and nothing else; `run-tests` builds against the rest. Existing
-tests under `internal/` are writable, `internal/run/run.go` is readable but `Permission denied`
-to change, and the folders under `internal/` take new files. If the agent creates
-`internal/run/helper.go` there, the hook refuses it; if it does so through Bash, finalize rejects
-the patch and the step fails.
+**In the example,** the agent can read the listed files and nothing else, and `run-tests` builds
+against the rest. It can change existing tests under `internal/`; changing `internal/run/run.go`
+gets `Permission denied`. If it creates `internal/run/helper.go` beside a test, the hook refuses
+it, and if it does so through Bash, finalize rejects the patch and the step fails.
 
 **Nothing of the sandbox reaches the repository.** git stores a file's content, its type and one
 permission bit, whether it is executable (`100644` or `100755`). Finalize applies the patch to its
@@ -367,7 +364,7 @@ The boundary has exactly these ways in and out, and each is ours:
 | Channel | Direction | Controlled by |
 |---|---|---|
 | The workspace | in | prepare: only the read paths, regular files only, no secret-bearing files |
-| The write patterns | out | the hook inside; a patch made in a throwaway container (links stay links); finalize's checks of the applied result |
+| The changes | out | permissions and the hook inside; a patch made in a throwaway container (links stay links); finalize's checks of the applied result |
 | Each proxy socket | both | the proxy's allow-list |
 | Exit code and logs | out | the sandbox job; transcript to an artifact, the rest wrapped |
 
