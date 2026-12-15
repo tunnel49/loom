@@ -78,8 +78,10 @@ workspace).
 
 Finalize reads the patch's headers before applying anything (`git apply --numstat --summary`)
 and rejects: a path outside the write paths or on the deny-wins list, `..` or an absolute path, a
-symlink (mode `120000`) or a submodule (`160000`), and a new executable bit unless the definition
-names it. Then `git apply --check` against its own checkout of the commit, then `git apply`. The
+symlink (mode `120000`) or a submodule (`160000`), and any mode change (an `old mode`/`new mode`
+pair, or a new file created executable) unless the definition names that path as executable.
+Finalize applies the patch to its own checkout, so the files pushed get their modes from git
+(`100644` or `100755`), never from the sandbox. Then `git apply --check` against its own checkout of the commit, then `git apply`. The
 patch artifact is kept for one day and deleted after finalize.
 
 **What crosses as text.** The sandbox job sets no output derived from the agent. Anything finalize
@@ -137,13 +139,17 @@ sandbox job applies exactly those before the container starts, on one workspace 
 doesn't survive the hand-over between VMs, so it is set where the container runs):
 
 - By default the checkout belongs to a non-agent user (root) and is readable, not writable, by the
-  agent: files `644`, directories `755`. The agent owns nothing it was given, so it can't `chmod` it.
+  agent: files `644` (`755` where the commit marks them executable), directories `755`. The agent owns nothing it was given, so it can't `chmod` it.
 - Only the paths the definition names are changed:
   each write path's directories are group-owned by the writers group (2000) with mode `2775`
-  (setgid, so new files keep the group); its existing files are `664`.
+  (setgid, so new files keep the group); its existing files are `664` (`775` where executable).
 - Ownership and modes are set with `chown -h` and `find -P` from the trusted step, so no symlink is
   followed, and only after each write path has been resolved and checked to stay under the
   workspace.
+- None of these modes reach the repository. git stores only a file's type and its executable bit
+  (`100644` or `100755`), never owner, group or the other mode bits, and the patch is made against
+  the workspace as recorded after these modes were set. The trusted step keeps each file's
+  executable bit as the commit has it, so setting the modes is not itself a change.
 - `/tmp` and the agent's home directory are `tmpfs` for the CLI's own state; they are thrown away
   and never handed back.
 
