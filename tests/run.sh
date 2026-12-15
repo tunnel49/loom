@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the setup scripts (repo-setup, planning, app-drift) and their Plan → Apply check (ADR 0012),
+# Tests for the setup scripts (repo-setup, planning, intake, app-drift) and their Plan → Apply check (ADR 0012),
 # against a fake GitHub: tests/fake-gh/gh, serving tests/fixtures/org.json. No token, no network.
 # Issue #79.
 #
@@ -513,37 +513,14 @@ test_intake_without_project_says_so() {
   expect_in "$T/out" "No open project named Loom in tunnel49"
 }
 
-# apps_as_manifests: the fake GitHub's Apps, each exactly as its apps/<flow>.json asks.
-apps_as_manifests() {
-  local apps
-  apps=$(jq -s 'map({(.name): {permissions: (.default_permissions + {metadata: (.default_permissions.metadata // "read")}),
-                               events: .default_events}}) | add' "$LOOM_ROOT"/apps/*.json)
-  edit ".apps = $apps"
-}
-# drift: run app-drift.sh as the weekly check does. Report in $T/out.
-drift() { GH_TOKEN=app "$LOOM_ROOT/scripts/app-drift.sh" > "$T/out" 2>&1; RC=$?; }
-
-test_app_drift_all_match() {
-  fresh; apps_as_manifests
-  drift
-  expect_rc 0 "app-drift"
-}
-
-test_app_drift_reports_a_difference() {
-  fresh; apps_as_manifests
-  edit '.apps["tunnel49-loom-planning"].permissions.contents = "read"'
-  drift
-  expect_rc 3 "app-drift"
-  expect_in "$T/out" "permission \`contents\`: manifest none, GitHub read"
-}
-
-test_app_drift_unreadable_app_is_not_a_match() {
-  # An App GitHub doesn't show this token (or that doesn't exist) must not pass as "matches" (#87).
-  fresh; apps_as_manifests
-  edit 'del(.apps["tunnel49-loom-readonly"])'
-  drift
-  expect_rc 3 "app-drift"
-  expect_in "$T/out" "\`tunnel49-loom-readonly\` (apps/readonly.json) could not be read"
+test_app_drift_has_no_sweep() {
+  # The weekly sweep read every App with GITHUB_TOKEN, which can't see a private App: every
+  # App came back 403 and nothing was compared (#102). Each App checks itself (--self, ops.yaml).
+  fresh
+  "$LOOM_ROOT/scripts/app-drift.sh" > "$T/out" 2>&1; RC=$?
+  expect_rc 2 "app-drift"
+  expect_in "$T/out" "--self <flow>"
+  [ ! -s "$FAKE_GH_LOG" ] || fail "app-drift called GitHub without --self" "$FAKE_GH_LOG"
 }
 
 # -------------------------------------------------------------------------------- run
