@@ -112,7 +112,8 @@ loopback interface and nothing else, so a DNS lookup or a connection to any othe
 
 Each proxy runs **outside** the container, in the sandbox job, and listens on a Unix socket in a
 directory mounted into the container. Inside the container a small relay listens on
-`127.0.0.1:<port>` and passes each connection to its socket. The agent sees only localhost ports;
+loopback (`[::1]:<port>` or `127.0.0.1:<port>`) and passes each connection to its socket; the
+relay is needed because Claude Code takes an HTTP URL, not a socket path. The agent sees only localhost ports;
 each one leads to exactly one proxy, which decides what goes further.
 
 Why a socket and not a shared network: containers that share a network namespace (a pod, or
@@ -128,7 +129,7 @@ of only localhost.
 ### The model proxy
 
 Anthropic's **proxy pattern**: the credential lives outside the boundary and the proxy injects it.
-Claude Code is pointed at it with `ANTHROPIC_BASE_URL=http://127.0.0.1:<port>`, so the proxy sees
+Claude Code is pointed at it with `ANTHROPIC_BASE_URL=http://[::1]:<port>` (the relay), so the proxy sees
 each request in plain text (no TLS tunnel, so no domain fronting). The proxy:
 
 - accepts only `POST /v1/messages` (and token counting), so no Files API or other endpoint;
