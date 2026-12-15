@@ -70,7 +70,7 @@ artifacts pass between them.
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
 | prepare | yes | `contents: read`, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
-| sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the encrypt-only KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system owned by the agent user, records the workspace as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
+| sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the encrypt-only KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system, sets each file's state (hidden, readable, writable), records the workspace as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the decrypt-only KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition, commits, pushes, opens the PR, completes the Activity |
 
 Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
@@ -181,17 +181,24 @@ docker run --runtime=runsc \
 
 ### Files: what the agent gets and may change
 
-- **Reads are permissions.** The whole checkout is in the workspace, so builds and tests work,
-  but the agent can open only what the read patterns match. Every other file belongs to a
-  separate `builder` user with mode `600`, so the agent can't read it. A build or test that needs
-  those files runs as `builder` through one fixed command (`sudo -u builder /usr/local/bin/run-tests`,
-  no arguments from the agent), called from a hook; the agent sees only its output. This keeps
-  the agent from being steered by sources it shouldn't see. It is not secrecy: a test the agent
-  writes could deliberately print a hidden file.
-- **Writes are policy.** The definition's write patterns say what the agent may change or create.
-  The agent is told the policy in its starting context, a hook enforces it while it works, and
-  finalize validates the result. There are no file permissions to set: the workspace is a
-  throwaway copy, and only the checked patch leaves it.
+The whole checkout is in the workspace, so builds and tests work. It belongs to a separate
+`builder` user, and the patterns give each file one of three states:
+
+| State | How | The agent |
+|---|---|---|
+| hidden (the default) | `builder`, mode `600` | can't open it |
+| readable (a read pattern) | `builder`, mode `644` | reads it, can't change it |
+| writable (a write pattern) | `chown`ed to the agent | reads and changes it |
+
+A folder where a write pattern allows new files belongs to the agent too. Which names it creates
+there, and anything else ownership can't express, is policy: the agent is told the patterns in
+its starting context, a hook enforces them while it works, and finalize validates the result,
+rejecting the whole patch on any violation, never filtering.
+
+A build or test that needs hidden files runs as `builder` through one fixed command
+(`sudo -u builder /usr/local/bin/run-tests`, no arguments from the agent), called from a hook; the
+agent sees only its output. This keeps the agent from being steered by sources it shouldn't see.
+It is not secrecy: a test the agent writes could deliberately print a hidden file.
 
 **Patterns are gitignore-style globs,** as in `.gitignore` and `CODEOWNERS`: `*` matches within
 one folder, `**` crosses folders, `!` excludes, plus `?` and `[...]`. prepare matches them with git
@@ -209,7 +216,7 @@ If a step's access can't be said in these patterns, that is a sign the repositor
 fixing, not a reason to extend the pattern language. prepare lists what the read patterns matched
 in the job log; a read pattern that matches nothing stops the step.
 
-**How writes are held to the policy:**
+**How new names and other writes are held to the policy:**
 
 1. **Told up front.** The write patterns are in the agent's starting context
    ([#208](https://github.com/tunnel49/loom/issues/208)).
@@ -229,8 +236,11 @@ reads:  ["README.md", "go.mod", "internal/**", "openspec/specs/**"]
 writes: ["internal/**/*_test.go"]
 ```
 
-The agent can read those files and nothing else; `run-tests` builds against the rest. If it edits `internal/run/run.go`, the hook refuses;
-if it does so through Bash, finalize refuses the patch and the step fails.
+The agent can read those files and nothing else; `run-tests` builds against the rest. Existing
+tests under `internal/` are writable, `internal/run/run.go` is readable but `Permission denied`
+to change, and the folders under `internal/` take new files. If the agent creates
+`internal/run/helper.go` there, the hook refuses it; if it does so through Bash, finalize rejects
+the patch and the step fails.
 
 **Nothing of the sandbox reaches the repository.** git stores a file's content, its type and one
 permission bit, whether it is executable (`100644` or `100755`). Finalize applies the patch to its
@@ -416,7 +426,7 @@ care:
 | Network | `--network none` plus a Unix socket to a proxy outside | The same | |
 | Egress firewall inside the container | Reference dev container's `init-firewall.sh`, with `NET_ADMIN` and `NET_RAW` | Not used | It needs capabilities inside the boundary; with no network at all there is nothing to filter. The guide says the firewall is optional when other network controls exist |
 | Credentials | Proxy pattern, credential injected outside | The same, with Envoy's `credential_injector` and the subscription token; a small service behind Envoy allows only checked requests | Closes the allowed host as an exfiltration path, where no Console switch applies |
-| Code mount | Read-only, writable locations via `tmpfs` or a volume | One throwaway workspace; files outside the read patterns unreadable to the agent; writes held to the definition by a hook and by finalize | Nothing leaves but the checked patch, so write permissions inside would add nothing |
+| Code mount | Read-only, writable locations via `tmpfs` or a volume | One workspace; ownership makes each file hidden, readable or writable; new names held to the definition by a hook and by finalize | The agent sees exactly what it may read and change, with no per-path mounts |
 | Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare copies only the read paths and leaves those out | |
 | Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing outside the write paths to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
 | sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. Its always-denied paths inform the protected names |
