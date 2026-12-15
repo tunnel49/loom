@@ -130,12 +130,16 @@ docker run --runtime=runsc \
 ### File system: ownership and permissions the agent can see
 
 The agent should see, with `ls -l`, exactly where it may write, and a write anywhere else should
-fail at once with `Permission denied`. That is done with file ownership and permissions set by the
-sandbox job before the container starts, on one workspace mount:
+fail at once with `Permission denied`. That needs nothing beyond plain Linux ownership and modes:
+the only rights that matter are the agent user's. The default is read-only; the Activity's
+definition lists each permission change explicitly (its write paths), and a trusted step of the
+sandbox job applies exactly those before the container starts, on one workspace mount (ownership
+doesn't survive the hand-over between VMs, so it is set where the container runs):
 
-- Everything in the workspace is owned by root and readable, not writable, by others: files `644`,
-  directories `755`. The agent owns nothing it was given, so it can't `chmod` it.
-- Each write path's directories are group-owned by the writers group (2000) with mode `2775`
+- By default the checkout belongs to a non-agent user (root) and is readable, not writable, by the
+  agent: files `644`, directories `755`. The agent owns nothing it was given, so it can't `chmod` it.
+- Only the paths the definition names are changed:
+  each write path's directories are group-owned by the writers group (2000) with mode `2775`
   (setgid, so new files keep the group); its existing files are `664`.
 - Ownership and modes are set with `chown -h` and `find -P` from the trusted step, so no symlink is
   followed, and only after each write path has been resolved and checked to stay under the
