@@ -21,12 +21,15 @@ effort.
 ## Complete isolation by default, named openings per Activity
 
 Complete isolation is the baseline every Activity starts from: an empty network (no proxy at all),
-a read-only workspace with no write paths, no credential, the default limits. Each Activity's
+a read-only workspace with no write paths, no credential, the default limits. A non-agent Activity
+(a referee check, a test run) stays exactly that. An agent Activity's baseline adds one thing, the
+`model` proxy, because Claude Code must reach the model; with
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` the model calls are its only traffic. Each Activity's
 sandbox definition then adds only the openings it needs, each one named:
 
 | Opening | Example |
 |---|---|
-| A proxy, by name, with its own allow-list | `model` for every agent step; a package mirror; a read-only GitHub API for one repository |
+| A proxy, by name, with its own allow-list | a package mirror; a read-only GitHub API for one repository |
 | Read paths | `openspec/`, `tests/` for a test-writing step |
 | Write paths | `tests/behaviour/` for that same step |
 | Limits | a longer timeout or more memory for a heavy build |
