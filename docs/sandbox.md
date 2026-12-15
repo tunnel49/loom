@@ -116,7 +116,7 @@ model proxy's socket (`ANTHROPIC_UNIX_SOCKET`, see below). For a tool that only 
 small relay inside the container listens on IPv4 loopback and passes each connection to its
 socket: one address per proxy from `127.0.0.0/8` (`127.0.0.2`, `127.0.0.3`, ...), each on its
 service's usual port, so a proxy can be named in `/etc/hosts` without port numbers. (IPv6 loopback
-is the single address `::1`.) The agent sees only localhost ports;
+is the single address `::1`.) The agent sees only loopback addresses;
 each one leads to exactly one proxy, which decides what goes further.
 
 Why a socket and not a shared network: containers that share a network namespace (a pod, or
