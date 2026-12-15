@@ -113,8 +113,10 @@ loopback interface and nothing else, so a DNS lookup or a connection to any othe
 Each proxy runs **outside** the container, in the sandbox job, and listens on a Unix socket in a
 directory mounted into the container. Claude Code can send its model requests straight to the
 model proxy's socket (`ANTHROPIC_UNIX_SOCKET`, see below). For a tool that only takes a URL, a
-small relay inside the container listens on loopback (`[::1]:<port>`) and passes each connection
-to its socket. The agent sees only localhost ports;
+small relay inside the container listens on IPv4 loopback and passes each connection to its
+socket: one address per proxy from `127.0.0.0/8` (`127.0.0.2`, `127.0.0.3`, ...), each on its
+service's usual port, so a proxy can be named in `/etc/hosts` without port numbers. (IPv6 loopback
+is the single address `::1`.) The agent sees only localhost ports;
 each one leads to exactly one proxy, which decides what goes further.
 
 Why a socket and not a shared network: containers that share a network namespace (a pod, or
@@ -135,7 +137,7 @@ proxy sees each request in plain text (no TLS tunnel, so no domain fronting). Cl
 this variable (its [errors page](https://code.claude.com/docs/en/errors#remote-control-requires-the-anthropic-api)
 says it then "sends its requests through a local socket"), but the environment variable reference
 doesn't list it yet, so the POC confirms it; the fallback is the loopback relay with
-`ANTHROPIC_BASE_URL=http://[::1]:<port>`, as Anthropic's guide shows. The proxy:
+`ANTHROPIC_BASE_URL=http://127.0.0.2`, as Anthropic's guide shows. The proxy:
 
 - accepts only `POST /v1/messages` (and token counting), so no Files API or other endpoint;
 - removes whatever credential the agent sends and adds ours, so the agent can't use another
