@@ -104,8 +104,8 @@ checkout of the commit (`git apply --index`, with git at a pinned version), then
 changed with `git diff --cached --name-status -z --no-renames HEAD` and each entry's mode with
 `git ls-files -s -z`, and checks that list against the definition:
 
-- every changed path is inside a writable folder, or is new inside a folder the agent added to an
-  add-only folder;
+- every changed path matches the definition's write patterns (inside a writable folder, a file a
+  pattern names, or new inside a folder the agent added to an add-only folder);
 - no protected name (see above) is added or changed unless the definition names that path;
 - no symlink (`120000`) or submodule (`160000`), and no change to a file's executable bit unless
   the definition names that path.
@@ -210,6 +210,18 @@ fixing, not a reason to extend the pattern language.
 prepare expands the patterns before the run and lists the result in the job log; a pattern that
 matches nothing stops the step. A write entry that matches a file makes that file writable; one
 that matches a folder makes the folder writable all the way down.
+
+**Name filters.** Write patterns may filter by name: `**/*_test.go` lets a step write only Go
+tests, `**/*.go` with `!**/*_test.go` only code that isn't a test. Unix permissions can't limit
+which names are created in a folder (neither can ACLs or SELinux), so this is enforced in three
+places:
+
+- **Ownership** makes writable only the existing files that match; others stay read-only.
+- **Finalize** rejects any changed path that doesn't match the patterns. This is the check that
+  counts.
+- **A `PreToolUse` hook** in the root-owned managed settings refuses an Edit or Write to a path
+  that doesn't match, so the agent learns at once instead of at finalize. It is a convenience,
+  not a guard: a file made through Bash passes it, and finalize still refuses it.
 
 This uses only ordinary Unix ownership and the sticky bit (the setting `/tmp` has): no ACLs, no
 extra mounts, no per-file exceptions. The agent sees with `ls -l` where it may write, and anywhere
