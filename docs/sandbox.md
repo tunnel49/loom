@@ -201,9 +201,11 @@ separate `builder` user, and each file gets one of three states:
 | `readable` | `builder`, mode `644` | reads it, can't change it |
 | `writable` | `chown`ed to the agent, with the folders it sits in | reads and changes it, and can add files beside it |
 
-A build or test that needs hidden files runs as `builder` through one fixed command
-(`sudo -u builder /usr/local/bin/run-tests`, no arguments from the agent), called from a hook; the
-agent sees only its output. This keeps the agent from being steered by sources it shouldn't see.
+A build or test that needs hidden files runs in a second container: the same image with a
+different command (`run-tests`), as `builder`, with the same hardened flags, no network and the
+same workspace. The agent triggers it through a socket mounted into its container, from a hook;
+the request carries no arguments, so the agent can only say "run the tests", and it gets back only
+the output. There is no `sudo` in the agent's container. This keeps the agent from being steered by sources it shouldn't see.
 It is not secrecy: a test the agent writes could deliberately print a hidden file.
 
 **Policy.** The `allow` patterns say which changes the step may make, whatever the permissions
@@ -438,10 +440,6 @@ care:
   each rejected form is refused end to end.
 - Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
   Tackler (Cloud Run), with the sandbox job holding only a credential that expires with the run.
-- `sudo` needs a setuid program, which the hardened flags block (`no-new-privileges`,
-  `--cap-drop ALL`). Either the container keeps `CAP_SETUID`/`CAP_SETGID` and allows new
-  privileges for this one `sudoers` entry, or `run-tests` runs in a second container as
-  `builder`, triggered through a socket.
 - Whether the model proxy's body check stays a small service of ours (deferred, not decided).
 - Whether `.github/` needs protecting if the factory's repositories don't need workflows of their
   own. Until decided it stays protected, as every dot-name is.
