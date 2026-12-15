@@ -31,10 +31,10 @@ sandbox definition then adds only the openings it needs, each one named:
 |---|---|
 | A proxy, by name, with its own allow-list | a package mirror; a read-only GitHub API for one repository |
 | Read paths | `openspec/`, `tests/` for a test-writing step |
-| Write paths | `tests/behaviour/` for that same step |
+| Write paths: writable or add-only folders (see [File permissions](#file-permissions-three-levels)) | `tests/behaviour/` writable for that same step; the repository root add-only for a step that adds a package |
 | Limits | a longer timeout or more memory for a heavy build |
 
-There is no general loosening: no "network on", no writable root, no extra capabilities, no
+There is no general loosening: no "network on", no writable repository root (it can only be add-only), no extra capabilities, no
 credential inside the container. An Activity that needs something new gets a new named proxy,
 reviewed like any other trusted code. Finalize checks the returned workspace against the same
 definition, so what a step may write is stated once.
@@ -45,11 +45,10 @@ Some paths can never be opened for writing, whatever a definition says (deny win
 (`Makefile`, `package.json`, `.npmrc`, `pyproject.toml`, `conftest.py`, `go.mod`, `site/`, `CLAUDE.md`)
 are writable only through an opening named for that file, reviewed like a proxy.
 
-There are exactly two privilege levels: read-only (owned by a non-agent user) and writable (owned
-by the agent user). A writable folder is writable all the way down, with no read-only exceptions
-inside it. So a definition may not make writable a folder that holds a protected path (the
-repository root holds `.github/`, for example), nor one that holds a build-time file without
-naming that file's opening; such a definition is rejected before any job runs.
+Write paths follow the three permission levels in
+[File permissions](#file-permissions-three-levels): a folder holding a protected path or an
+unnamed build-time file can't be made writable, and the deny-wins list is checked again by
+finalize whatever the folder's level.
 
 Paths in a definition are clean relative paths: no leading `/`, no `..`, no empty segment, no `:`
 or `,`. Each is resolved on the host and must stay under the workspace, with no symlink in any
@@ -64,7 +63,7 @@ artifacts pass between them.
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
 | prepare | yes | `contents: read`, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from the definition's read paths (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
-| sandbox | the job yes, the agent no | `permissions: {}`; the model credential, given to the model proxy only | Unpacks the workspace, `chown`s the write paths to the agent user, starts the proxies and the agent's container, records the workspace as handed in, and when the container has stopped hands back only a patch (`git diff --binary`) |
+| sandbox | the job yes, the agent no | `permissions: {}`; the model credential, given to the model proxy only | Unpacks the workspace, sets each folder's permission level, starts the proxies and the agent's container, records the workspace as handed in, and when the container has stopped hands back only a patch (`git diff --binary`) |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch with checks, rejects any change outside the write paths, commits, pushes, opens the PR, completes the Activity |
 
 Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
@@ -83,7 +82,7 @@ is never uploaded or walked by a tool that follows links (such as `actions/uploa
 workspace).
 
 Finalize reads the patch's headers before applying anything (`git apply --numstat --summary`)
-and rejects: a path outside the write paths or on the deny-wins list, `..` or an absolute path, a
+and rejects: a path not inside a writable folder or new under an add-only one, a path on the deny-wins list, `..` or an absolute path, a
 symlink (mode `120000`) or a submodule (`160000`), and any mode change (an `old mode`/`new mode`
 pair, or a new file created executable) unless the definition names that path as executable.
 Finalize applies the patch to its own checkout, so the files pushed get their modes from git
@@ -135,40 +134,84 @@ docker run --runtime=runsc \
   or VM as a non-root user: the boundary, not prompts, keeps the agent in.
 - **Environment:** no secrets. The model credential stays with the model proxy.
 
-### File system: ownership and permissions the agent can see
+### File permissions: three levels
 
-The agent should see, with `ls -l`, exactly where it may write, and a write anywhere else should
-fail at once with `Permission denied`. That needs nothing beyond plain Linux ownership:
-the only rights that matter are the agent user's. The default is read-only; the Activity's
-definition lists the write paths explicitly, and a trusted step of the
-sandbox job applies exactly those before the container starts, on one workspace mount (ownership
-doesn't survive the hand-over between VMs, so it is set where the container runs):
+The agent sees with `ls -l` exactly where it may write, and anywhere else a write fails at once
+with `Permission denied`. This uses only ordinary Unix ownership and the sticky bit (the same
+setting `/tmp` has). Nothing else: no ACLs, no extra mounts, no per-file exceptions.
 
-- By default the checkout belongs to a non-agent user (root) and is readable, not writable, by the
-  agent: files `644` (`755` where the commit marks them executable), directories `755`. The agent
-  owns nothing it was given, so it can't `chmod` it.
-- Only the paths the definition names are changed: each write path (a directory with everything
-  under it, or a single file) is `chown`ed to the agent user. The agent then owns those files and
-  works on them as usual: edit, create, delete, rename, and `chmod`, including the executable bit
-  of files that existed before. No group, no setgid, no extra mode bits.
-- Ownership is set with `chown -h` and `find -P` from the trusted step, so no symlink is
-  followed, and only after each write path has been resolved and checked to stay under the
-  workspace.
-- Ownership never reaches the repository. git stores only a file's type and its executable bit
-  (`100644` or `100755`, taken from the owner's `x` bit when staged), never owner, group or the
-  other mode bits. Modes are left as the commit has them, so the `chown` is not itself a change;
-  a `chmod +x` or `-x` by the agent is, and finalize rejects it unless the definition allows it.
-- `/tmp` and the agent's home directory are `tmpfs` for the CLI's own state; they are thrown away
-  and never handed back.
+**The three levels.** Every folder in the workspace has exactly one:
 
-Files the agent creates belong to it too, and it can only create them where it owns the
-directory, so everything it can change is inside its write paths. Finalize's path check stays as
-a second line.
+| Level | How it is set | The agent can | The agent can't |
+|---|---|---|---|
+| **Read-only** (the default) | owned by root, files `644`, folders `755` | read everything | change, add, delete or rename anything |
+| **Add-only** | owned by root, mode `1777` (sticky) | create new files and folders; whatever it creates is its own, so it can change, `chmod` or delete it | change, delete or rename anything that was already there |
+| **Writable** | `chown`ed to the agent user, the folder and everything in it | anything: edit, add, delete, rename, `chmod` | nothing outside the folder |
+
+**The rules.**
+
+1. Everything is read-only unless the definition names it.
+2. A writable folder is writable all the way down. There are no read-only exceptions inside it,
+   so a folder holding a protected path or an unnamed build-time file can't be made writable;
+   such a definition is rejected before any job runs.
+3. Add-only applies to one folder, not to what is in it. Its existing subfolders keep their own
+   level (read-only unless the definition names them).
+4. File modes stay as the commit has them. Only ownership, and the sticky bit on add-only folders,
+   are changed.
+
+A trusted step of the sandbox job sets the levels just before the container starts, because
+ownership doesn't survive the hand-over between VMs. It uses `chown -h` and `find -P`, so it never
+follows a symlink, and only after each path has been checked to stay inside the workspace.
+
+**Example.** A step that adds a new package and its tests, with this in its definition:
+
+```yaml
+writes:
+  add-only: ["."]          # the repository root
+  writable: ["internal/"]
+```
+
+The agent sees:
+
+```text
+drwxrwxrwt  root   .            add-only
+drwxr-xr-x  root   .github/     read-only
+-rw-r--r--  root   README.md    read-only
+drwxr-xr-x  root   cmd/         read-only
+drwxr-xr-x  agent  internal/    writable
+```
+
+| The agent tries to | Result |
+|---|---|
+| create `newpkg/` at the root and write files in it | allowed (it owns `newpkg/`) |
+| edit, `chmod` or delete `newpkg/a.go` | allowed (its own file) |
+| edit, delete or rename `README.md` | `Permission denied` |
+| write a file inside `cmd/` | `Permission denied` |
+| change anything inside `internal/` | allowed |
+| `chmod` the root | `Permission denied` |
+
+Every row was checked under gVisor `release-20261207.4` as a non-root user with no capabilities.
+
+**What finalize checks anyway.** The permissions decide what the agent can do while it runs;
+finalize checks the result again from the patch, using the same definition:
+
+- every changed path is inside a writable folder, or is new under an add-only folder;
+- nothing on the deny-wins list is added or changed, even a new file such as `.mcp.json` at an
+  add-only root;
+- no symlink or submodule, and no change to a file's executable bit unless the definition allows it.
+
+**Nothing of this reaches the repository.** git stores a file's content, its type and one
+permission bit, whether it is executable (`100644` or `100755`). Owner, group, the sticky bit and
+the other mode bits are never stored, and finalize applies the patch to its own checkout, so the
+pushed files get their modes from git, not from the sandbox.
+
+`/tmp` and the agent's home folder are `tmpfs` for the CLI's own state; they are thrown away and
+never handed back.
 
 **Why not POSIX ACLs (`setfacl`).** We tested gVisor `release-20261207.4` with a bind-mounted
 directory: inside the sandbox `getfacl` shows no named entries, and a file the agent's user had
 `rw` on through a named ACL entry refused an append. gVisor checks ownership and mode bits, not
-ACLs. Plain ownership gives the same result under gVisor. ACLs would work under
+ACLs. Ownership and the sticky bit give the result needed under gVisor. ACLs would work under
 Docker's default runtime (`runc`), at the cost of sharing the VM's kernel with the agent.
 
 ### Network: only proxies, only on localhost
@@ -318,7 +361,7 @@ care:
 | Network | `--network none` plus a Unix socket to a proxy outside | The same | |
 | Egress firewall inside the container | Reference dev container's `init-firewall.sh`, with `NET_ADMIN` and `NET_RAW` | Not used | It needs capabilities inside the boundary; with no network at all there is nothing to filter. The guide says the firewall is optional when other network controls exist |
 | Credentials | Proxy pattern, credential injected outside | The same, with an allow-list of requests | Closes the allowed host as an exfiltration path |
-| Code mount | Read-only, writable locations via `tmpfs` or a volume | One workspace mount; ownership decides what is writable | The agent sees exactly where it may write, with no per-path mounts |
+| Code mount | Read-only, writable locations via `tmpfs` or a volume | One workspace mount; ownership and the sticky bit decide what is writable | The agent sees exactly where it may write, with no per-path mounts |
 | Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare copies only the read paths and leaves those out | |
 | Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing outside the write paths to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
 | sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. Its always-denied paths inform the deny-wins list |
@@ -333,3 +376,5 @@ care:
   subscription's OAuth token (ADR 0003 keeps that swap in one place).
 - Removing the runner user's sudo after setup, and whether any later step of the sandbox job
   still needs it.
+- Whether `.github/` needs to stay on the deny-wins list, if the factory's repositories don't
+  need workflows of their own. Until decided it stays, and finalize rejects changes to it.
