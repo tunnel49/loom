@@ -60,8 +60,8 @@ Write paths follow the three permission levels in
 made writable unless the definition names that path, and finalize checks protected names again
 whatever the folder's level.
 
-Paths in a definition are clean relative paths: no leading `/`, no `..`, no empty segment, no `:`
-or `,`. Each is resolved on the host and must stay under the workspace, with no symlink in any
+Patterns in a definition are relative: no leading `/`, no `..`, no empty segment, no `:` or `,`
+outside a `{a,b}` group. Each is resolved on the host and must stay under the workspace, with no symlink in any
 component. A definition that breaks this is rejected before any job runs, and each rejected form
 has a unit test.
 
@@ -188,10 +188,25 @@ docker run --runtime=runsc \
 
 - **By default the agent gets nothing.** prepare copies into the workspace only the paths the
   definition lists. Anything not listed isn't there at all, so it can't be read.
-- **Listed read paths** are there, read-only.
+- **Listed read paths** are there, read-only, and only as deep as the pattern says.
 - **Listed write paths** are there (or created empty), and writable all the way down.
 - **Add-only** is used only where a definition asks for it on a folder, the repository root for
   example: the agent may add new folders there, and nothing else.
+
+**Entries are glob patterns.** Reads and writes are extended glob patterns, matched against the
+commit's paths with [doublestar](https://github.com/bmatcuk/doublestar) (`*`, `**`, `?`, `[...]`,
+`{a,b}`). That is also how a definition says how deep a read goes:
+
+| Read entry | What the agent gets |
+|---|---|
+| `README.md` | that one file |
+| `internal/*` | the files directly in `internal/`, not its subfolders |
+| `internal/**` | `internal/` and everything under it |
+| `**/*.go` | every Go file, wherever it is |
+
+prepare expands the patterns before the run and lists the result in the job log; a pattern that
+matches nothing stops the step. A write entry that matches a file makes that file writable; one
+that matches a folder makes the folder writable all the way down.
 
 This uses only ordinary Unix ownership and the sticky bit (the setting `/tmp` has): no ACLs, no
 extra mounts, no per-file exceptions. The agent sees with `ls -l` where it may write, and anywhere
@@ -216,7 +231,7 @@ follows a symlink, and only after each path has been checked to stay inside the 
 **Example.** A step that adds a new package, with this in its definition:
 
 ```yaml
-reads: [".github/", "README.md", "cmd/", "internal/"]
+reads: [".github/**", "README.md", "cmd/**", "internal/**"]
 writes: ["internal/"]
 add-only: ["."]            # the repository root
 ```
