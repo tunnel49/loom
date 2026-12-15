@@ -21,7 +21,7 @@ effort.
 ## Complete isolation by default, named openings per Activity
 
 Complete isolation is the baseline every Activity starts from: an empty network (no proxy at all),
-an empty workspace, no credential, the default limits. A non-agent
+a workspace the agent can read nothing in, no credential, the default limits. A non-agent
 Activity (a referee check, a test run) stays exactly that. An agent Activity's baseline adds one
 thing, the `model` proxy, because Claude Code must reach the model; with
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` the model calls are its only traffic. Each Activity's
@@ -69,7 +69,7 @@ artifacts pass between them.
 
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
-| prepare | yes | `contents: read`, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from the definition's read paths (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
+| prepare | yes | `contents: read`, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
 | sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the encrypt-only KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system owned by the agent user, records the workspace as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the decrypt-only KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition, commits, pushes, opens the PR, completes the Activity |
 
@@ -181,8 +181,13 @@ docker run --runtime=runsc \
 
 ### Files: what the agent gets and may change
 
-- **Reads.** By default the agent gets nothing: prepare copies into the workspace only the paths
-  the definition's read patterns match. Anything not listed isn't there, so it can't be read.
+- **Reads are permissions.** The whole checkout is in the workspace, so builds and tests work,
+  but the agent can open only what the read patterns match. Every other file belongs to a
+  separate `builder` user with mode `600`, so the agent can't read it. A build or test that needs
+  those files runs as `builder` through one fixed command (`sudo -u builder /usr/local/bin/run-tests`,
+  no arguments from the agent), called from a hook; the agent sees only its output. This keeps
+  the agent from being steered by sources it shouldn't see. It is not secrecy: a test the agent
+  writes could deliberately print a hidden file.
 - **Writes are policy.** The definition's write patterns say what the agent may change or create.
   The agent is told the policy in its starting context, a hook enforces it while it works, and
   finalize validates the result. There are no file permissions to set: the workspace is a
@@ -224,7 +229,7 @@ reads:  ["README.md", "go.mod", "internal/**", "openspec/specs/**"]
 writes: ["internal/**/*_test.go"]
 ```
 
-The agent sees those files and nothing else. If it edits `internal/run/run.go`, the hook refuses;
+The agent can read those files and nothing else; `run-tests` builds against the rest. If it edits `internal/run/run.go`, the hook refuses;
 if it does so through Bash, finalize refuses the patch and the step fails.
 
 **Nothing of the sandbox reaches the repository.** git stores a file's content, its type and one
@@ -411,7 +416,7 @@ care:
 | Network | `--network none` plus a Unix socket to a proxy outside | The same | |
 | Egress firewall inside the container | Reference dev container's `init-firewall.sh`, with `NET_ADMIN` and `NET_RAW` | Not used | It needs capabilities inside the boundary; with no network at all there is nothing to filter. The guide says the firewall is optional when other network controls exist |
 | Credentials | Proxy pattern, credential injected outside | The same, with Envoy's `credential_injector` and the subscription token; a small service behind Envoy allows only checked requests | Closes the allowed host as an exfiltration path, where no Console switch applies |
-| Code mount | Read-only, writable locations via `tmpfs` or a volume | One throwaway workspace with only the read paths in it; writes held to the definition by a hook and by finalize | Nothing leaves but the checked patch, so file permissions inside would add nothing |
+| Code mount | Read-only, writable locations via `tmpfs` or a volume | One throwaway workspace; files outside the read patterns unreadable to the agent; writes held to the definition by a hook and by finalize | Nothing leaves but the checked patch, so write permissions inside would add nothing |
 | Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare copies only the read paths and leaves those out | |
 | Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing outside the write paths to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
 | sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. Its always-denied paths inform the protected names |
@@ -426,6 +431,10 @@ care:
   each rejected form is refused end to end.
 - Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
   Tackler (Cloud Run), with the sandbox job holding only a credential that expires with the run.
+- `sudo` needs a setuid program, which the hardened flags block (`no-new-privileges`,
+  `--cap-drop ALL`). Either the container keeps `CAP_SETUID`/`CAP_SETGID` and allows new
+  privileges for this one `sudoers` entry, or `run-tests` runs in a second container as
+  `builder`, triggered through a socket.
 - Whether the model proxy's body check stays a small service of ours (deferred, not decided).
 - Whether `.github/` needs protecting if the factory's repositories don't need workflows of their
   own. Until decided it stays protected, as every dot-name is.
