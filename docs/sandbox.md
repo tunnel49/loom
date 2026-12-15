@@ -204,6 +204,9 @@ definition says how deep a read goes:
 | `internal/**` | `internal/` and everything under it |
 | `**/*.go` | every Go file, wherever it is |
 
+If a step's access can't be said in these patterns, that is a sign the repository's layout needs
+fixing, not a reason to extend the pattern language.
+
 prepare expands the patterns before the run and lists the result in the job log; a pattern that
 matches nothing stops the step. A write entry that matches a file makes that file writable; one
 that matches a folder makes the folder writable all the way down.
