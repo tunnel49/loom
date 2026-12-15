@@ -31,10 +31,10 @@ sandbox definition then adds only the openings it needs, each one named:
 |---|---|
 | A proxy, by name, with its own allow-list | a package mirror; a read-only GitHub API for one repository |
 | Read paths | `openspec/`, `tests/` for a test-writing step |
-| Write paths: writable or add-only folders (see [File permissions](#file-permissions-what-the-agent-gets)) | `tests/behaviour/` writable for that same step; the repository root add-only, only for a step whose definition says so |
+| Write patterns (see [Files](#files-what-the-agent-gets-and-may-change)) | `tests/behaviour/**` for that same step |
 | Limits | a longer timeout or more memory for a heavy build |
 
-There is no general loosening: no "network on", no writable repository root (it can only be add-only, for new folders), no extra capabilities, no
+There is no general loosening: no "network on", no "write anything", no extra capabilities, no
 credential inside the container. An Activity that needs something new gets a new named proxy,
 reviewed like any other trusted code. Finalize checks the returned workspace against the same
 definition, so what a step may write is stated once.
@@ -55,10 +55,8 @@ normalisation (`.Claude/` and `claude.md` match too), and any name git's `core.p
 
 `.git`, in any case, is never allowed, even when named.
 
-Write paths follow the three permission levels in
-[File permissions](#file-permissions-what-the-agent-gets): a folder holding a protected name can't be
-made writable unless the definition names that path, and finalize checks protected names again
-whatever the folder's level.
+A write pattern that would match a protected name (`**`, for example) doesn't open it: only a
+pattern naming that exact path does.
 
 Patterns in a definition are relative: no leading `/`, no `..`, no empty segment, no `:` or `,`. Each is resolved on the host and must stay under the workspace, with no symlink in any
 component. A definition that breaks this is rejected before any job runs, and each rejected form
@@ -72,7 +70,7 @@ artifacts pass between them.
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
 | prepare | yes | `contents: read`, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from the definition's read paths (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
-| sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the encrypt-only KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system, sets each folder's permission level, records the workspace as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
+| sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the encrypt-only KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system owned by the agent user, records the workspace as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the decrypt-only KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition, commits, pushes, opens the PR, completes the Activity |
 
 Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
@@ -104,8 +102,7 @@ checkout of the commit (`git apply --index`, with git at a pinned version), then
 changed with `git diff --cached --name-status -z --no-renames HEAD` and each entry's mode with
 `git ls-files -s -z`, and checks that list against the definition:
 
-- every changed path matches the definition's write patterns (inside a writable folder, a file a
-  pattern names, or new inside a folder the agent added to an add-only folder);
+- every changed path matches the definition's write patterns;
 - no protected name (see above) is added or changed unless the definition names that path;
 - no symlink (`120000`) or submodule (`160000`), and no change to a file's executable bit unless
   the definition names that path.
@@ -181,116 +178,59 @@ docker run --runtime=runsc \
   or VM as a non-root user: the boundary, not prompts, keeps the agent in.
 - **Environment:** no secrets. The model credential stays with the model proxy.
 
-### File permissions: what the agent gets
+### Files: what the agent gets and may change
 
-**In short:**
+- **Reads.** By default the agent gets nothing: prepare copies into the workspace only the paths
+  the definition's read patterns match. Anything not listed isn't there, so it can't be read.
+- **Writes are policy.** The definition's write patterns say what the agent may change or create.
+  The agent is told the policy in its starting context, a hook enforces it while it works, and
+  finalize validates the result. There are no file permissions to set: the workspace is a
+  throwaway copy, and only the checked patch leaves it.
 
-- **By default the agent gets nothing.** prepare copies into the workspace only the paths the
-  definition lists. Anything not listed isn't there at all, so it can't be read.
-- **Listed read paths** are there, read-only, and only as deep as the pattern says.
-- **Listed write paths** are there (or created empty), and writable all the way down.
-- **Add-only** is used only where a definition asks for it on a folder, the repository root for
-  example: the agent may add new folders there, and nothing else.
+**Patterns are gitignore-style globs,** as in `.gitignore` and `CODEOWNERS`: `*` matches within
+one folder, `**` crosses folders, `!` excludes, plus `?` and `[...]`. prepare matches them with git
+itself (`git ls-files -- ':(glob)<pattern>'`), so there is no matcher of ours.
 
-**Entries are gitignore-style globs,** as in `.gitignore` and `CODEOWNERS`: `*` matches within one
-folder, `**` crosses folders, plus `?` and `[...]`. prepare matches them with git itself
-(`git ls-files -- ':(glob)<pattern>'`), so there is no matcher of ours. That is also how a
-definition says how deep a read goes:
-
-| Read entry | What the agent gets |
+| Entry | Means |
 |---|---|
 | `README.md` | that one file |
 | `internal/*` | the files directly in `internal/`, not its subfolders |
 | `internal/**` | `internal/` and everything under it |
-| `**/*.go` | every Go file, wherever it is |
+| `**/*_test.go` | Go tests anywhere (as a write pattern: the step may only write tests) |
+| `**/*.go`, `!**/*_test.go` | Go code that isn't a test |
 
 If a step's access can't be said in these patterns, that is a sign the repository's layout needs
-fixing, not a reason to extend the pattern language.
+fixing, not a reason to extend the pattern language. prepare lists what the read patterns matched
+in the job log; a read pattern that matches nothing stops the step.
 
-prepare expands the patterns before the run and lists the result in the job log; a pattern that
-matches nothing stops the step. A write entry that matches a file makes that file writable; one
-that matches a folder makes the folder writable all the way down.
+**How writes are held to the policy:**
 
-**Name filters.** Write patterns may filter by name: `**/*_test.go` lets a step write only Go
-tests, `**/*.go` with `!**/*_test.go` only code that isn't a test. Unix permissions can't limit
-which names are created in a folder (neither can ACLs or SELinux), so this is enforced in three
-places:
+1. **Told up front.** The write patterns are in the agent's starting context
+   ([#208](https://github.com/tunnel49/loom/issues/208)).
+2. **A hook while it works.** A `PreToolUse` hook in the root-owned managed settings refuses an
+   Edit or Write to a path the patterns don't allow, so the agent learns at once. A change made
+   through Bash passes the hook; finalize still refuses it.
+3. **Finalize validates.** It rejects any changed path the patterns don't allow, any protected
+   name the definition doesn't name, and the other checks under
+   [what crosses between jobs](#three-jobs-three-vms). This is the check that counts.
 
-- **Ownership** makes writable only the existing files that match; others stay read-only.
-- **Finalize** rejects any changed path that doesn't match the patterns. This is the check that
-  counts.
-- **A `PreToolUse` hook** in the root-owned managed settings refuses an Edit or Write to a path
-  that doesn't match, so the agent learns at once instead of at finalize. It is a convenience,
-  not a guard: a file made through Bash passes it, and finalize still refuses it.
-
-This uses only ordinary Unix ownership and the sticky bit (the setting `/tmp` has): no ACLs, no
-extra mounts, no per-file exceptions. The agent sees with `ls -l` where it may write, and anywhere
-else a write fails at once with `Permission denied`.
-
-| What the definition lists | How it is set | The agent can | The agent can't |
-|---|---|---|---|
-| a read path | owned by root, files `644`, folders `755` | read it | change, add, delete or rename anything in it |
-| a write path | `chown`ed to the agent user, the folder and everything in it | anything inside it: edit, add, delete, rename, `chmod` | write outside it |
-| an add-only folder | owned by root, mode `1777` (sticky) | create new folders, which are then its own | change, delete or rename what was there; add a file directly in the folder (finalize refuses it) |
-
-Two more rules:
-
-- A write path is writable all the way down, so it can't hold a protected name unless the
-  definition names that path; such a definition is rejected before any job runs.
-- File modes stay as the commit has them; only ownership and the sticky bit are set.
-
-A trusted step of the sandbox job sets this up just before the container starts, because
-ownership doesn't survive the hand-over between VMs. It uses `chown -h` and `find -P`, so it never
-follows a symlink, and only after each path has been checked to stay inside the workspace.
-
-**Example.** A step that adds a new package, with this in its definition:
+**Example.** A step that writes Go tests for `internal/`:
 
 ```yaml
-reads: [".github/**", "README.md", "cmd/**", "internal/**"]
-writes: ["internal/"]
-add-only: ["."]            # the repository root
+reads:  ["README.md", "go.mod", "internal/**", "openspec/specs/**"]
+writes: ["internal/**/*_test.go"]
 ```
 
-The agent sees:
+The agent sees those files and nothing else. If it edits `internal/run/run.go`, the hook refuses;
+if it does so through Bash, finalize refuses the patch and the step fails.
 
-```text
-drwxrwxrwt  root   .            add-only
-drwxr-xr-x  root   .github/     read-only
--rw-r--r--  root   README.md    read-only
-drwxr-xr-x  root   cmd/         read-only
-drwxr-xr-x  agent  internal/    writable
-```
-
-| The agent tries to | Result |
-|---|---|
-| create `newpkg/` at the root and write files in it | allowed (it owns `newpkg/`) |
-| create `go.work` or `.envrc` at the root | allowed by the permissions, refused by finalize |
-| edit, `chmod` or delete `newpkg/a.go` | allowed (its own file) |
-| edit, delete or rename `README.md` | `Permission denied` |
-| write a file inside `cmd/` | `Permission denied` |
-| change anything inside `internal/` | allowed |
-| `chmod` the root | `Permission denied` |
-| rename `internal/` (it owns that entry) | allowed by the permissions, refused by finalize |
-
-The permission rows were checked under gVisor `release-20261207.4` as a non-root user with no capabilities.
-
-**What finalize checks anyway.** The permissions decide what the agent can do while it runs;
-finalize checks the result again (see [what crosses between jobs](#three-jobs-three-vms)),
-using the same definition, and that check is the one that counts.
-
-**Nothing of this reaches the repository.** git stores a file's content, its type and one
-permission bit, whether it is executable (`100644` or `100755`). Owner, group, the sticky bit and
-the other mode bits are never stored, and finalize applies the patch to its own checkout, so the
-pushed files get their modes from git, not from the sandbox.
+**Nothing of the sandbox reaches the repository.** git stores a file's content, its type and one
+permission bit, whether it is executable (`100644` or `100755`). Finalize applies the patch to its
+own checkout, so the pushed files get their modes from git, and a change to a file's executable
+bit is refused unless the definition allows it.
 
 `/tmp` and the agent's home folder are `tmpfs` for the CLI's own state; they are thrown away and
 never handed back.
-
-**Why not POSIX ACLs (`setfacl`).** We tested gVisor `release-20261207.4` with a bind-mounted
-directory: inside the sandbox `getfacl` shows no named entries, and a file the agent's user had
-`rw` on through a named ACL entry refused an append. gVisor checks ownership and mode bits, not
-ACLs. Ownership and the sticky bit give the result needed under gVisor. ACLs would work under
-Docker's default runtime (`runc`), at the cost of sharing the VM's kernel with the agent.
 
 ### Network: only proxies, only on localhost
 
@@ -409,7 +349,7 @@ The boundary has exactly these ways in and out, and each is ours:
 | Channel | Direction | Controlled by |
 |---|---|---|
 | The workspace | in | prepare: only the read paths, regular files only, no secret-bearing files |
-| The write paths | out | permissions inside; a patch made in a throwaway container (links stay links); finalize's checks of the applied result |
+| The write patterns | out | the hook inside; a patch made in a throwaway container (links stay links); finalize's checks of the applied result |
 | Each proxy socket | both | the proxy's allow-list |
 | Exit code and logs | out | the sandbox job; transcript to an artifact, the rest wrapped |
 
@@ -468,7 +408,7 @@ care:
 | Network | `--network none` plus a Unix socket to a proxy outside | The same | |
 | Egress firewall inside the container | Reference dev container's `init-firewall.sh`, with `NET_ADMIN` and `NET_RAW` | Not used | It needs capabilities inside the boundary; with no network at all there is nothing to filter. The guide says the firewall is optional when other network controls exist |
 | Credentials | Proxy pattern, credential injected outside | The same, with Envoy's `credential_injector` and the subscription token; a small service behind Envoy allows only checked requests | Closes the allowed host as an exfiltration path, where no Console switch applies |
-| Code mount | Read-only, writable locations via `tmpfs` or a volume | One workspace mount; ownership and the sticky bit decide what is writable | The agent sees exactly where it may write, with no per-path mounts |
+| Code mount | Read-only, writable locations via `tmpfs` or a volume | One throwaway workspace with only the read paths in it; writes held to the definition by a hook and by finalize | Nothing leaves but the checked patch, so file permissions inside would add nothing |
 | Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare copies only the read paths and leaves those out | |
 | Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing outside the write paths to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
 | sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. Its always-denied paths inform the protected names |
