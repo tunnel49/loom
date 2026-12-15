@@ -376,6 +376,17 @@ test_audit_dispatch_starts_missing_audits() {
     fail "not dispatched on temple's main audit.yaml"
 }
 
+test_audit_dispatch_skips_repos_listed_by_name() {
+  # #155: tackler is on the project by name, not by topic. It is private, so loom's GITHUB_TOKEN
+  # can't read it, and temple's run names are public: audit-dispatch must leave it alone.
+  fresh; audit_fixture
+  edit '.repos["tunnel49/tackler"].pulls = [{number: 9, head_sha: "9999999999999999999999999999999999999999"}]'
+  audit_dispatch
+  expect_rc 0 "audit-dispatch"
+  expect_not_in "$T/out" "tackler"
+  [ "$(dispatched)" = '["loom-e2e#1 1111111","loom-e2e#3 3333333"]' ] || fail "dispatched a PR outside the topic's repos"
+}
+
 test_audit_dispatch_reruns_one_pr() {
   fresh; audit_fixture
   audit_dispatch "loom-e2e#2"
