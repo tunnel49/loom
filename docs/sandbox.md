@@ -45,6 +45,12 @@ Some paths can never be opened for writing, whatever a definition says (deny win
 (`Makefile`, `package.json`, `.npmrc`, `pyproject.toml`, `conftest.py`, `go.mod`, `site/`, `CLAUDE.md`)
 are writable only through an opening named for that file, reviewed like a proxy.
 
+There are exactly two privilege levels: read-only (owned by a non-agent user) and writable (owned
+by the agent user). A writable folder is writable all the way down, with no read-only exceptions
+inside it. So a definition may not make writable a folder that holds a protected path (the
+repository root holds `.github/`, for example), nor one that holds a build-time file without
+naming that file's opening; such a definition is rejected before any job runs.
+
 Paths in a definition are clean relative paths: no leading `/`, no `..`, no empty segment, no `:`
 or `,`. Each is resolved on the host and must stay under the workspace, with no symlink in any
 component. A definition that breaks this is rejected before any job runs, and each rejected form
