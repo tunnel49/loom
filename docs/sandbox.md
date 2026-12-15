@@ -31,7 +31,7 @@ sandbox definition then adds only the openings it needs, each one named:
 |---|---|
 | A proxy, by name, with its own allow-list | a package mirror; a read-only GitHub API for one repository |
 | Read paths | `openspec/`, `tests/` for a test-writing step |
-| Write paths: writable or add-only folders (see [File permissions](#file-permissions-three-levels)) | `tests/behaviour/` writable for that same step; the repository root add-only for a step that adds a package |
+| Write paths: writable or add-only folders (see [File permissions](#file-permissions-three-levels)) | `tests/behaviour/` writable for that same step; the repository root add-only, only for a step whose definition says so |
 | Limits | a longer timeout or more memory for a heavy build |
 
 There is no general loosening: no "network on", no writable repository root (it can only be add-only, for new folders), no extra capabilities, no
@@ -198,7 +198,8 @@ setting `/tmp` has). Nothing else: no ACLs, no extra mounts, no per-file excepti
 
 **The rules.**
 
-1. Everything is read-only unless the definition names it.
+1. Everything is read-only unless the definition names it, the repository root included. Nothing
+   is add-only or writable by default.
 2. A writable folder is writable all the way down. There are no read-only exceptions inside it,
    so a folder holding a protected path or an unnamed build-time file can't be made writable;
    such a definition is rejected before any job runs.
@@ -453,5 +454,6 @@ care:
   each rejected form is refused end to end.
 - Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
   Tackler (Cloud Run), with the sandbox job holding only a credential that expires with the run.
+- Whether the model proxy's body check stays a small service of ours (deferred, not decided).
 - Whether `.github/` needs protecting if the factory's repositories don't need workflows of their
   own. Until decided it stays protected, as every dot-name is.
