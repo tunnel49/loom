@@ -8,7 +8,7 @@ The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
 container) and [Securely deploying AI agents](https://code.claude.com/docs/en/agent-sdk/secure-deployment)
 (hardened container, gVisor, the proxy pattern, the Unix socket architecture). Where it differs,
-[the last section](#where-we-follow-anthropics-guidance-and-where-we-differ) says how and why.
+[a later section](#where-we-follow-anthropics-guidance-and-where-we-differ) says how and why.
 
 ## Goal
 
@@ -21,9 +21,9 @@ effort.
 ## Complete isolation by default, named openings per Activity
 
 Complete isolation is the baseline every Activity starts from: an empty network (no proxy at all),
-a read-only workspace with no write paths, no credential, the default limits. A non-agent Activity
-(a referee check, a test run) stays exactly that. An agent Activity's baseline adds one thing, the
-`model` proxy, because Claude Code must reach the model; with
+a workspace the agent can read but not change, no credential, the default limits. A non-agent
+Activity (a referee check, a test run) stays exactly that. An agent Activity's baseline adds one
+thing, the `model` proxy, because Claude Code must reach the model; with
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` the model calls are its only traffic. Each Activity's
 sandbox definition then adds only the openings it needs, each one named:
 
@@ -39,6 +39,17 @@ credential inside the container. An Activity that needs something new gets a new
 reviewed like any other trusted code. Finalize checks the returned workspace against the same
 definition, so what a step may write is stated once.
 
+Some paths can never be opened for writing, whatever a definition says (deny wins):
+`.github/` (workflows, composite actions, `CODEOWNERS`, Dependabot), `.claude/`, `.mcp.json`,
+`.gitattributes`, `.gitmodules`, `.devcontainer/`. Files that run at build or test time
+(`Makefile`, `package.json`, `.npmrc`, `pyproject.toml`, `conftest.py`, `go.mod`, `site/`, `CLAUDE.md`)
+are writable only through an opening named for that file, reviewed like a proxy.
+
+Paths in a definition are clean relative paths: no leading `/`, no `..`, no empty segment, no `:`
+or `,`. Each is resolved on the host and must stay under the workspace, with no symlink in any
+component. A definition that breaks this is rejected before any job runs, and each rejected form
+has a unit test.
+
 ## Three jobs, three VMs
 
 A step runs as three GitHub Actions jobs. Each gets a fresh GitHub-hosted VM, and only workflow
@@ -46,18 +57,44 @@ artifacts pass between them.
 
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
-| prepare | yes | `contents: read` | Checks out the repo, builds the workspace from the definition's read paths (no `.git`, no history, no remote, no secret-bearing files), uploads it |
-| sandbox | the job yes, the agent no | `permissions: {}`; the model credential, given to the model proxy only | Starts the proxies and the agent's container, waits, uploads the workspace as the agent left it |
-| finalize | yes | the token to push and open the PR; the Temporal key | Compares the returned workspace with what went in, rejects any change outside the write paths, commits, pushes, opens the PR, completes the Activity |
+| prepare | yes | `contents: read`, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from the definition's read paths (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
+| sandbox | the job yes, the agent no | `permissions: {}`; the model credential, given to the model proxy only | Unpacks the workspace, sets its ownership and permissions, starts the proxies and the agent's container, records the workspace as handed in, and when the container has stopped hands back only a patch (`git diff --binary`) |
+| finalize | yes | the token to push and open the PR (no `workflows` permission); the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch with checks, rejects any change outside the write paths, commits, pushes, opens the PR, completes the Activity |
 
-Finalize treats the returned workspace as data. It never runs anything from it: no build, no
-hooks, no scripts. It diffs, checks paths and pushes.
+Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
+scripts. It checks paths, applies and pushes. The agent's code is never made "safe" here; it is
+reviewed on the PR like any other change. What this design keeps safe is our own tooling: no
+trusted step may follow, run or copy anything the agent made.
+
+**What crosses between jobs: a patch, not the workspace.** Before the agent starts, the sandbox
+job records the workspace as handed in, in a git directory kept outside the workspace (the agent
+never sees it): a fresh `git init` with an empty config and no hooks. When the container has
+stopped, the job stages the workspace against that record and uploads only
+`git diff --cached --binary --no-ext-diff --no-textconv`. git records a symlink as a link, its
+target as text, and never follows it, so a link such as `notes.txt -> /proxy/env` reaches finalize
+as one obvious line in the patch, never as the contents of what it points to. The workspace itself
+is never uploaded or walked by a tool that follows links (such as `actions/upload-artifact` on the
+workspace).
+
+Finalize reads the patch's headers before applying anything (`git apply --numstat --summary`)
+and rejects: a path outside the write paths or on the deny-wins list, `..` or an absolute path, a
+symlink (mode `120000`) or a submodule (`160000`), and a new executable bit unless the definition
+names it. Then `git apply --check` against its own checkout of the commit, then `git apply`. The
+patch artifact is kept for one day and deleted after finalize.
+
+**What crosses as text.** The sandbox job sets no output derived from the agent. Anything finalize
+uses from the run (a summary, a status) comes through `env:` with a fixed schema, never through
+`${{ }}` in a `run:` line.
 
 ## Inside the sandbox job
 
 The job's own steps run as the runner user, which has passwordless sudo. They are our code,
 pinned by commit SHA, and they finish setting up before the agent starts: install gVisor
-(`runsc`), start the proxies, start the agent. No Actions cache is used in this job.
+(`runsc`, from a pinned release checked against its published SHA-512), start each proxy under its
+own user, start the agent's container, and then remove the runner user's sudo, so that even an
+escape from gVisor lands as an unprivileged user. No job in a run that contains a sandbox job
+restores or saves an Actions cache: every job gets `ACTIONS_RUNTIME_TOKEN` whatever its
+`permissions:`, and a cache written there could be restored by trusted jobs.
 
 ### The agent's container
 
@@ -71,53 +108,64 @@ docker run --runtime=runsc \
   --tmpfs /home/agent:rw,noexec,nosuid,size=500m \
   --network none \
   --memory 4g --cpus 2 --pids-limit 600 \
-  --user 1000:1000 \
-  -v "$WORKSPACE":/workspace:ro \
-  -v "$WORKSPACE/<write path>":/workspace/<write path>:rw \
-  -v "$PROXY_DIR":/run/proxy:ro \
+  --user 1000:1000 --group-add 2000 \
+  --mount type=bind,src="$WORKSPACE",dst=/workspace \
+  --mount type=bind,src="$PROXY_DIR/model.sock",dst=/run/proxy/model.sock \
+  --mount type=bind,src="$HOSTS_FILE",dst=/etc/hosts,readonly \
   agent-image@sha256:…
 ```
 
 - **Runtime:** gVisor. The agent's system calls go to gVisor's own kernel, not the VM's.
-- **User:** non-root, no capabilities, no sudo in the image, no Docker socket.
-- **Image:** pinned by digest; holds the Claude CLI at a pinned version and the step's tools.
+- **User:** uid 1000, in group 2000 (the writers group below); no capabilities, no sudo in the
+  image, no Docker socket.
+- **Image:** pulled by digest. It is built only by a workflow on `main` that no agent branch can
+  change, from a lockfile (`npm ci --ignore-scripts`), with build provenance that the sandbox job
+  verifies before `docker run`.
 - **Limits:** CPU, memory and process count on the container; a wall-clock timeout on the job;
   `--max-turns` on the agent.
 - **Permission mode:** `--dangerously-skip-permissions`, which Anthropic allows inside a container
   or VM as a non-root user: the boundary, not prompts, keeps the agent in.
 - **Environment:** no secrets. The model credential stays with the model proxy.
 
-### File system: ACLs the agent can see
+### File system: ownership and permissions the agent can see
 
-The agent should not even think it can write outside its workspace, so the limits are in the
-mounts, not only in finalize's check afterwards:
+The agent should see, with `ls -l`, exactly where it may write, and a write anywhere else should
+fail at once with `Permission denied`. That is done with file ownership and permissions set by the
+sandbox job before the container starts, on one workspace mount:
 
-- The container's root file system is read-only (`--read-only`).
-- The workspace is mounted **read-only** as a whole.
-- Each of the definition's write paths is bind-mounted **read-write** on top of it. Only those
-  directories (and new files inside them) can change.
+- Everything in the workspace is owned by root and readable, not writable, by others: files `644`,
+  directories `755`. The agent owns nothing it was given, so it can't `chmod` it.
+- Each write path's directories are group-owned by the writers group (2000) with mode `2775`
+  (setgid, so new files keep the group); its existing files are `664`.
+- Ownership and modes are set with `chown -h` and `find -P` from the trusted step, so no symlink is
+  followed, and only after each write path has been resolved and checked to stay under the
+  workspace.
 - `/tmp` and the agent's home directory are `tmpfs` for the CLI's own state; they are thrown away
   and never handed back.
 
-A write anywhere else fails at once with `Read-only file system`, which the agent sees and can
-report. Finalize's path check stays as a second line: a mount mistake can't slip a change through.
-Finalize also rejects changes to files that make later steps run code or change an agent's
-settings (`.claude/`, `.mcp.json`, `CLAUDE.md`, `.github/workflows/`, git hooks), unless the
-definition names them; this mirrors the paths sandbox-runtime always denies.
+Files the agent creates belong to it; it can change their modes, which matters only inside its
+write paths. Finalize's path check stays as a second line.
+
+**Why not POSIX ACLs (`setfacl`).** We tested gVisor `release-20261207.4` with a bind-mounted
+directory: inside the sandbox `getfacl` shows no named entries, and a file the agent's user had
+`rw` on through a named ACL entry refused an append. gVisor checks ownership and mode bits, not
+ACLs. Ownership plus a writers group gives the same result under gVisor. ACLs would work under
+Docker's default runtime (`runc`), at the cost of sharing the VM's kernel with the agent.
 
 ### Network: only proxies, only on localhost
 
 This is Anthropic's **Unix socket architecture**. The agent's container has `--network none`: a
 loopback interface and nothing else, so a DNS lookup or a connection to any other host fails.
 
-Each proxy runs **outside** the container, in the sandbox job, and listens on a Unix socket in a
-directory mounted into the container. Claude Code can send its model requests straight to the
-model proxy's socket (`ANTHROPIC_UNIX_SOCKET`, see below). For a tool that only takes a URL, a
-small relay inside the container listens on IPv4 loopback and passes each connection to its
-socket: one address per proxy from `127.0.0.0/8` (`127.0.0.2`, `127.0.0.3`, ...), each on its
-service's usual port, so a proxy can be named in `/etc/hosts` without port numbers. (IPv6 loopback
-is the single address `::1`.) The agent sees only loopback addresses;
-each one leads to exactly one proxy, which decides what goes further.
+Each proxy runs **outside** the container, in the sandbox job, under its own user, and listens on a
+Unix socket. Each socket file is mounted into the container on its own (never a directory), and the
+sandbox job checks before `docker run` that exactly the expected sockets are mounted. Claude Code
+sends its model requests straight to the model proxy's socket (`ANTHROPIC_UNIX_SOCKET`, see below).
+For a tool that only takes a URL, a small relay inside the container listens on IPv4 loopback and
+passes each connection to its socket: one address per proxy from `127.0.0.0/8` (`127.0.0.2`,
+`127.0.0.3`, ...), each on its service's usual port. (IPv6 loopback is the single address `::1`.)
+The agent sees only loopback addresses; each one leads to exactly one proxy, which decides what
+goes further.
 
 **Names.** The loopback addresses get names through a read-only `/etc/hosts` mounted into the
 container, using our own names (`model.gateway`, `github.gateway`, ...); there is no DNS resolver,
@@ -133,10 +181,10 @@ Docker's `network_mode: container:`) share its egress too, so the agent would ha
 internet access. A Unix socket crosses the boundary as a file, not as a network.
 
 gVisor needs one setting for this: `runsc` connects to host Unix sockets only when started with
-host socket access (`--host-uds=open` in its runtime arguments). The POC checks that first. If it
-can't be used, the fallback is a Docker `internal` network holding only the agent and the proxies,
-with DNS turned off: still no route out, but the agent then sees the proxies' addresses instead
-of only localhost.
+`--host-uds=open` (never `create` or `all`). That lets the sandbox connect to any socket it can see
+through a mount, which is why only the named socket files are mounted. If host sockets can't be
+used, the fallback is a Docker `internal` network holding only the agent and the proxies, with DNS
+turned off and each proxy bound to that network only, never `0.0.0.0`.
 
 ### The model proxy
 
@@ -146,23 +194,45 @@ proxy sees each request in plain text (no TLS tunnel, so no domain fronting). Cl
 this variable (its [errors page](https://code.claude.com/docs/en/errors#remote-control-requires-the-anthropic-api)
 says it then "sends its requests through a local socket"), but the environment variable reference
 doesn't list it yet, so the POC confirms it; the fallback is the loopback relay with
-`ANTHROPIC_BASE_URL=http://127.0.0.2`, as Anthropic's guide shows. The proxy:
+`ANTHROPIC_BASE_URL=http://127.0.0.2`, as Anthropic's guide shows.
 
-- accepts only `POST /v1/messages` (and token counting), so no Files API or other endpoint;
-- removes whatever credential the agent sends and adds ours, so the agent can't use another
-  account to send data out;
-- rejects requests that enable server-side tools (web search, web fetch, code execution, MCP
-  connectors), because those make Anthropic's cloud fetch from the internet, outside the boundary;
-- can pin the allowed models, cap tokens and log every request.
+The proxy is an **allow-list**: it parses each request, rejects anything it doesn't know, and
+re-serialises what it forwards. Unknown means rejected, not stripped, so a CLI upgrade that sends
+something new fails loudly instead of passing unchecked.
 
-The agent also gets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and `DISABLE_AUTOUPDATER=1`, as
-Anthropic's dev container sets: no update checks or telemetry, which would fail anyway. Candidates
-for the proxy program are the ones Anthropic lists (Envoy with its `credential_injector` filter,
-LiteLLM) or a small Go proxy in loom; the POC picks one.
+- **Paths:** exactly `POST /v1/messages` and `POST /v1/messages/count_tokens`, after
+  canonicalising (no prefix match, so not `/v1/messages/batches`; no `//`, `%2F`, `..` or query
+  tricks).
+- **Headers:** an allow-list of `anthropic-beta` values (what the pinned CLI sends) and
+  `anthropic-version`; every other `anthropic-*`, `x-api-key`, `authorization` and cookie header is
+  dropped, and our credential is added.
+- **Body:** known top-level fields only (no `mcp_servers`, no `container`); tools only client tools
+  (`name`, `description`, `input_schema`, no `type`), so no server-side tools; content `source.type`
+  only `base64` or `text`, so no URL sources (which make Anthropic's servers fetch a URL) and no
+  `file_id` (which reads the account's file store).
+- **Spend:** a model allow-list and a per-run budget of requests and tokens are mandatory; the
+  proxy fails closed when either is exceeded.
+- **Log:** every request is logged to an artifact, not to the job log.
+
+The credential behind the proxy is meant to be a dedicated Console API key in its own workspace,
+with a spend limit and an empty file store, rather than the subscription's OAuth token (an open
+point below). The agent also gets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and
+`DISABLE_AUTOUPDATER=1`, as Anthropic's dev container sets.
+
+The proxy program is a small Go proxy in loom rather than LiteLLM or Envoy: it holds the
+credential, so it is the most sensitive code here, and a small program with no large dependency
+tree is the easiest to review.
 
 Other services follow Anthropic's **custom tools** pattern: one more proxy (or an MCP server
 whose authenticated requests happen outside), one more socket, its own allow-list, added only to
 the steps whose definition names it. A read-only GitHub API for one repository is an example.
+
+### Logs
+
+The agent's transcript and the proxy's request log go to artifacts (kept one day), not to the job
+log: logs of a public repository are public, and anything the agent prints there would be too.
+What does reach the job log is wrapped in `::stop-commands::<random>`, so the agent can't issue
+workflow commands such as `::add-mask::` or spoofed `::error` annotations.
 
 ## Why the isolation can be complete
 
@@ -170,29 +240,55 @@ The boundary has exactly these ways in and out, and each is ours:
 
 | Channel | Direction | Controlled by |
 |---|---|---|
-| The workspace | in | prepare: only the read paths, no secret-bearing files |
-| The workspace | out | the mounts (write paths only), then finalize's path check and review of the PR |
-| Each proxy socket | both | the proxy's allow-list; the model proxy's request checks |
-| Exit code and logs | out | the sandbox job; for private repositories the transcript goes to an artifact, not the public log |
+| The workspace | in | prepare: only the read paths, regular files only, no secret-bearing files |
+| The write paths | out | permissions inside; handed back as a patch (links stay links); finalize's header checks and path check |
+| Each proxy socket | both | the proxy's allow-list |
+| Exit code and logs | out | the sandbox job; transcript to an artifact, the rest wrapped |
 
-There is no network interface besides loopback, no credential and no token inside, and nothing
-the agent writes is run by a trusted job. Leaving through any other channel means breaking a
-boundary we rely on.
+There is no network interface besides loopback, no credential and no token inside, and finalize
+never runs what the agent wrote.
 
 **Trust assumptions,** stated so they can be reviewed:
 
-1. **gVisor** holds as a boundary between the agent and the VM.
+1. **gVisor** holds as a boundary between the agent and the VM. If it doesn't, the agent lands on
+   a VM where the runner user has lost sudo, the proxies run under other users, and no trusted job
+   restores a cache from this run.
 2. **The GitHub-hosted VM** is fresh per job and isolated from other jobs; artifacts are passed
    intact.
 3. **GitHub** enforces `permissions: {}` and keeps secrets out of jobs that don't name them.
 4. **Anthropic** receives what the agent reads, by design ("isolation does not change what is
-   sent to the model"). It is trusted with the code, and with server-side tools off it fetches
+   sent to the model"). It is trusted with the code, and with the request allow-list it fetches
    nothing on the agent's behalf.
-5. **Our trusted code** (setup steps pinned by SHA, the proxies, finalize) does what it says. This
-   is the code to review closely.
+5. **Our trusted code** (setup steps pinned by SHA, the proxies, the patch step,
+   finalize) does what it says. This is the code to review closest: the proxy's request parser, the
+   patch step and finalize's patch checks, the path validation, and finalize's path check each get a test per
+   rejected form.
+6. **Every job holds Actions runtime tokens**, whatever its `permissions:`. Hence no cache use in
+   runs with a sandbox job, and finalize takes "what went in" from the commit, not an artifact.
+7. **The boundary ends at the push.** Pushing publishes the branch, and opening the PR runs the
+   repository's workflows on it. From there the repository's own workflows and agents must treat
+   the branch as untrusted (next section).
 
-What remains: the agent can still put data into the PR or into its messages to the model. The
-first is reviewed before merge; the second goes to a party already trusted with it.
+What remains: whatever is in the diff is published when it is pushed, and the agent's messages go
+to the model. Finalize writes the PR body from a fixed template, with the agent's text in a fenced
+block; for a step that read anything non-public, it refuses new external links and images in the
+diff before pushing, since GitHub's image proxy would fetch them when someone views the PR.
+
+## After the push: the rest of the factory
+
+The sandbox ends at the push, so the jobs that run on the agent's branch afterwards need the same
+care:
+
+- **ci** on agent branches runs with `contents: read`, no secrets and no cache save, so test code
+  the agent wrote runs with nothing to steal.
+- **Repository default** workflow permissions are read-only.
+- **Finalize's push token** has no `workflows` permission, so `.github/workflows/` can't be pushed
+  even if every other check slipped.
+- **Secrets** (the model credential, the Temporal key) live in environments restricted to `main`.
+- **The fix and chat agents** read CI logs and PR text that an agent may have written. They run
+  through the same sandbox before they read agent output, instead of with a write token today.
+- **Prompt sources:** the agent's task comes from the operator's issue body and operators'
+  comments only, never from anyone's comment on a public repository.
 
 ## Where we follow Anthropic's guidance and where we differ
 
@@ -202,18 +298,19 @@ first is reviewed before merge; the second goes to a party already trusted with 
 | Container flags | Hardened `docker run` | The same flags | |
 | Network | `--network none` plus a Unix socket to a proxy outside | The same | |
 | Egress firewall inside the container | Reference dev container's `init-firewall.sh`, with `NET_ADMIN` and `NET_RAW` | Not used | It needs capabilities inside the boundary; with no network at all there is nothing to filter. The guide says the firewall is optional when other network controls exist |
-| Credentials | Proxy pattern, credential injected outside | The same, plus request checks (endpoints, server-side tools) | Closes the allowed host as an exfiltration path |
-| Code mount | Read-only, writable locations via `tmpfs` or a volume | Read-only workspace, write paths mounted read-write over it | The agent sees exactly where it may write |
+| Credentials | Proxy pattern, credential injected outside | The same, with an allow-list of requests | Closes the allowed host as an exfiltration path |
+| Code mount | Read-only, writable locations via `tmpfs` or a volume | One workspace mount; ownership and modes decide what is writable | The agent sees exactly where it may write, with no per-path mounts |
 | Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare copies only the read paths and leaves those out | |
-| Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing outside the workspace's write paths to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
-| sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. Its always-denied paths inform finalize's check |
-| Output | Review changes before persisting (overlay) | Finalize diffs, checks paths, never runs the output | Same idea, done in a separate trusted job |
+| Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing outside the write paths to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
+| sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. Its always-denied paths inform the deny-wins list |
+| Output | Review changes before persisting (overlay) | The sandbox job hands back a patch; finalize checks and applies it, never runs the output | Same idea, done in a separate trusted job |
 | Cloud | Private subnet, firewall to the proxy only | Later: Cloud Run jobs with Direct VPC egress and a firewall allowing only the proxy or model API | Containers in one Cloud Run instance share a network, so the socket design needs a check there first |
 
 ## Open points for the POC
 
-- `runsc` with host socket access on a hosted runner, or the internal-network fallback.
-- Whether the model proxy can carry the subscription's OAuth credential or needs a Console API key
-  (ADR 0003 keeps that swap in one place).
-- `ANTHROPIC_UNIX_SOCKET` with a proxy, or the loopback relay.
-- Which proxy program to use.
+- `runsc --host-uds=open` on a hosted runner, or the internal-network fallback.
+- `ANTHROPIC_UNIX_SOCKET` with the proxy, or the loopback relay.
+- The credential behind the model proxy: a dedicated Console API key with a spend limit, or the
+  subscription's OAuth token (ADR 0003 keeps that swap in one place).
+- Removing the runner user's sudo after setup, and whether any later step of the sandbox job
+  still needs it.
