@@ -8,8 +8,9 @@
 #                                         installation has accepted. Used by ops.yaml in every
 #                                         privileged run; warnings only.
 #
-# An App reads itself with its own key: Loom's Apps are private, and no other token in a run can
-# read them (GITHUB_TOKEN gets 403 on GET /apps/{slug}), so there is no sweep of every App (#102).
+# There is no sweep of every App: the weekly one read them with GITHUB_TOKEN, which gets 403 on a
+# private App, so it never compared anything (#102). A weekly check of every App is planned in
+# Tackler, which holds the App keys (tunnel49/tackler#156).
 #
 # Exit 0 = compared (drift is a warning), 2 = usage, other = couldn't compare.
 set -euo pipefail
@@ -32,7 +33,7 @@ diff_events() {
 }
 
 if [ "${1:-}" != --self ]; then
-  echo "usage: scripts/app-drift.sh --self <flow>  (each App checks itself with its own key; there is no sweep of every App, #102)" >&2
+  echo "usage: scripts/app-drift.sh --self <flow>  (each App checks itself with its own key; the weekly sweep of every App was retired, #102)" >&2
   exit 2
 fi
 
