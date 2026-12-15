@@ -119,6 +119,15 @@ service's usual port, so a proxy can be named in `/etc/hosts` without port numbe
 is the single address `::1`.) The agent sees only loopback addresses;
 each one leads to exactly one proxy, which decides what goes further.
 
+**Names.** The loopback addresses get names through a read-only `/etc/hosts` mounted into the
+container, using our own names (`model.gateway`, `github.gateway`, ...); there is no DNS resolver,
+so any other name fails to resolve. If a tool insists on a real hostname (`api.github.com`), the
+same file can map it to the proxy's address, with a trade-off: the tool then speaks TLS to the
+proxy, which must either terminate TLS with a certificate from a CA we install in the image (and
+so can inspect and inject) or pass the tunnel through untouched (and so can only allow or deny by
+name). Our own names over plain HTTP to the relay avoid that; a real hostname is an opening the
+definition names.
+
 Why a socket and not a shared network: containers that share a network namespace (a pod, or
 Docker's `network_mode: container:`) share its egress too, so the agent would have the proxy's
 internet access. A Unix socket crosses the boundary as a file, not as a network.
