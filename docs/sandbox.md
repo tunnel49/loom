@@ -60,8 +60,7 @@ Write paths follow the three permission levels in
 made writable unless the definition names that path, and finalize checks protected names again
 whatever the folder's level.
 
-Patterns in a definition are relative: no leading `/`, no `..`, no empty segment, no `:` or `,`
-outside a `{a,b}` group. Each is resolved on the host and must stay under the workspace, with no symlink in any
+Patterns in a definition are relative: no leading `/`, no `..`, no empty segment, no `:` or `,`. Each is resolved on the host and must stay under the workspace, with no symlink in any
 component. A definition that breaks this is rejected before any job runs, and each rejected form
 has a unit test.
 
@@ -193,9 +192,10 @@ docker run --runtime=runsc \
 - **Add-only** is used only where a definition asks for it on a folder, the repository root for
   example: the agent may add new folders there, and nothing else.
 
-**Entries are glob patterns.** Reads and writes are extended glob patterns, matched against the
-commit's paths with [doublestar](https://github.com/bmatcuk/doublestar) (`*`, `**`, `?`, `[...]`,
-`{a,b}`). That is also how a definition says how deep a read goes:
+**Entries are gitignore-style globs,** as in `.gitignore` and `CODEOWNERS`: `*` matches within one
+folder, `**` crosses folders, plus `?` and `[...]`. prepare matches them with git itself
+(`git ls-files -- ':(glob)<pattern>'`), so there is no matcher of ours. That is also how a
+definition says how deep a read goes:
 
 | Read entry | What the agent gets |
 |---|---|
