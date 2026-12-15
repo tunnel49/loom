@@ -111,9 +111,10 @@ This is Anthropic's **Unix socket architecture**. The agent's container has `--n
 loopback interface and nothing else, so a DNS lookup or a connection to any other host fails.
 
 Each proxy runs **outside** the container, in the sandbox job, and listens on a Unix socket in a
-directory mounted into the container. Inside the container a small relay listens on
-loopback (`[::1]:<port>` or `127.0.0.1:<port>`) and passes each connection to its socket; the
-relay is needed because Claude Code takes an HTTP URL, not a socket path. The agent sees only localhost ports;
+directory mounted into the container. Claude Code can send its model requests straight to the
+model proxy's socket (`ANTHROPIC_UNIX_SOCKET`, see below). For a tool that only takes a URL, a
+small relay inside the container listens on loopback (`[::1]:<port>`) and passes each connection
+to its socket. The agent sees only localhost ports;
 each one leads to exactly one proxy, which decides what goes further.
 
 Why a socket and not a shared network: containers that share a network namespace (a pod, or
@@ -129,8 +130,12 @@ of only localhost.
 ### The model proxy
 
 Anthropic's **proxy pattern**: the credential lives outside the boundary and the proxy injects it.
-Claude Code is pointed at it with `ANTHROPIC_BASE_URL=http://[::1]:<port>` (the relay), so the proxy sees
-each request in plain text (no TLS tunnel, so no domain fronting). The proxy:
+Claude Code is pointed at its socket with `ANTHROPIC_UNIX_SOCKET=/run/proxy/model.sock`, so the
+proxy sees each request in plain text (no TLS tunnel, so no domain fronting). Claude Code reads
+this variable (its [errors page](https://code.claude.com/docs/en/errors#remote-control-requires-the-anthropic-api)
+says it then "sends its requests through a local socket"), but the environment variable reference
+doesn't list it yet, so the POC confirms it; the fallback is the loopback relay with
+`ANTHROPIC_BASE_URL=http://[::1]:<port>`, as Anthropic's guide shows. The proxy:
 
 - accepts only `POST /v1/messages` (and token counting), so no Files API or other endpoint;
 - removes whatever credential the agent sends and adds ours, so the agent can't use another
@@ -199,4 +204,5 @@ first is reviewed before merge; the second goes to a party already trusted with 
 - `runsc` with host socket access on a hosted runner, or the internal-network fallback.
 - Whether the model proxy can carry the subscription's OAuth credential or needs a Console API key
   (ADR 0003 keeps that swap in one place).
+- `ANTHROPIC_UNIX_SOCKET` with a proxy, or the loopback relay.
 - Which proxy program to use.
