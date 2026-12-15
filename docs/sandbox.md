@@ -109,7 +109,8 @@ changed with `git diff --cached --name-status -z --no-renames HEAD` and each ent
 
 Reading the result instead of the patch's own headers means quoting, renames or a crafted patch
 can't make a path look like another. The pushed files get their modes from git (`100644` or
-`100755`), never from the sandbox. Anything that fails a check stops the step before the push.
+`100755`), never from the sandbox. Any check that fails rejects the whole patch and stops the step before the push; nothing is
+filtered out to push the rest.
 
 **The patch is encrypted.** In a public repository anyone signed in to GitHub can download a run's
 artifacts while they exist, and the patch is uploaded before finalize has checked it. So the patch
@@ -212,7 +213,9 @@ in the job log; a read pattern that matches nothing stops the step.
    through Bash passes the hook; finalize still refuses it.
 3. **Finalize validates.** It rejects any changed path the patterns don't allow, any protected
    name the definition doesn't name, and the other checks under
-   [what crosses between jobs](#three-jobs-three-vms). This is the check that counts.
+   [what crosses between jobs](#three-jobs-three-vms). This is the check that counts. It never
+   filters: one violation rejects the whole patch and fails the step; nothing is dropped to push
+   the rest.
 
 **Example.** A step that writes Go tests for `internal/`:
 
