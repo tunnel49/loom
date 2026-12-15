@@ -112,8 +112,9 @@ used again. The run's error says so. Start over: delete the App (its page → **
 **Delete GitHub App**), tap **Create** on the bootstrap page again and run app-setup with the
 new code. Until then, a flow that needs the App says it isn't set up.
 
-app-drift (Actions → "Check · Apps match manifests", weekly) compares each App with its manifest and opens an issue
-when they differ. To change an App's permissions: change `apps/<flow>.json` in a PR, then the
+Every privileged run compares its own App with its manifest and warns when they differ (app-drift,
+ADR 0009). The weekly check of every App was retired (#102); one is planned in Tackler
+(tunnel49/tackler#156). To change an App's permissions: change `apps/<flow>.json` in a PR, then the
 App's settings → Permissions & events → Save, then accept on Org → Settings → GitHub Apps.
 
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
@@ -149,7 +150,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check; installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
-| Apps match `apps/*.json` | org | checked weekly by `app-drift` | any |
+| Apps match `apps/*.json` | org | flow Apps checked on each privileged run by `app-drift --self`; the others not checked until tunnel49/tackler#156 | any |
 | Issue types Theme, Proposal, Story, Bug, Change; Task and Feature off | org | `planning` (`config/planning.json`) | any |
 | Project "Loom": Status options, views, open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler) added | org | `planning` | any |
 | New issues of `loom`-topic and listed repos added to the Loom Project | org | `intake`: on open in loom, and every 15 minutes for every Loom repo (ADR 0013) | any |
@@ -274,8 +275,10 @@ To check it: Repo → Settings → Rules → Rulesets → `loom-main`.
 Every PR to the default branch of a Loom repo needs a passing `audit` check from the
 `tunnel49-temple-audit` App. No repo needs a caller or a key for it:
 
-1. `audit-dispatch` in loom (every 5 minutes) lists the open PRs to main of every repo with the
-   `loom` topic, and for each head commit with no `audit` check from the audit App starts
+1. `audit-dispatch` in loom starts the audit for a loom PR as soon as its PR title check finishes
+   (every push, title or description edit; a `workflow_run`, so it runs main's copy, #163). For
+   the other repos it sweeps (every 5 minutes, which GitHub often delays): it lists the open PRs
+   to main of every repo with the `loom` topic, and for each head commit with no `audit` check from the audit App starts
    `audit.yaml` in `tunnel49/temple` (`workflow_dispatch`, as `tunnel49-loom-audit-dispatch`,
    whose only permission is Actions write on temple).
 2. temple's `audit.yaml` calls loom's reusable `audit.yaml`, which posts the `audit` check run on
