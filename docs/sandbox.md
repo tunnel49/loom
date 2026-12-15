@@ -270,15 +270,17 @@ asks for them.
 **What still needs a check of ours.** Some request fields make Anthropic's servers reach out on
 the agent's behalf, and with a subscription token there is no Console switch to turn them off
 (that switch exists only for API keys). The managed settings stop the CLI from using them, but
-not a raw request to the socket. So Envoy also rejects, with a short Lua filter:
+not a raw request to the socket. So Envoy also rejects, with a short Lua filter, a request that:
 
-| Rejected | Why |
-|---|---|
-| a tool with a `type` (`web_search_*`, `web_fetch_*`, code execution, any server tool) | server tools run on Anthropic's side and can fetch or search |
-| an image or document `source` of type `url` or `file` | Anthropic fetches a URL source; a file ID reads the account's file store |
-| an `mcp_servers` or `container` field | Anthropic connects to the named servers or keeps a container |
-| an `anthropic-beta` value not on a short list (what the pinned CLI sends, including the OAuth one) | beta features can add new ways out |
-| any path but `POST /v1/messages` and `POST /v1/messages/count_tokens` | nothing else is needed |
+1. **defines a server tool.** Tools may only be client tools (a name, a description and an input
+   schema, run by the CLI inside the sandbox). Web search, web fetch, code execution and any
+   future server tool all have a `type`, so this one rule covers them.
+2. **has `mcp_servers`,** which makes Anthropic connect to the named servers.
+3. **has a content `source` of type `url`,** which makes Anthropic fetch that URL.
+
+Two plain limits sit around those rules: only `POST /v1/messages` and
+`POST /v1/messages/count_tokens` are forwarded, and an `anthropic-beta` header must be one the
+pinned CLI sends (the OAuth one among them), since a beta feature could add a new way out.
 
 Envoy also drops any `authorization`, `x-api-key` or cookie header the agent sends, before adding
 the token. Each rule gets a test that sends the rejected form through the real Envoy and checks the
