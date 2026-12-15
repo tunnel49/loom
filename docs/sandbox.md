@@ -58,7 +58,7 @@ artifacts pass between them.
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
 | prepare | yes | `contents: read`, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from the definition's read paths (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
-| sandbox | the job yes, the agent no | `permissions: {}`; the model credential, given to the model proxy only | Unpacks the workspace, sets its ownership and permissions, starts the proxies and the agent's container, records the workspace as handed in, and when the container has stopped hands back only a patch (`git diff --binary`) |
+| sandbox | the job yes, the agent no | `permissions: {}`; the model credential, given to the model proxy only | Unpacks the workspace, `chown`s the write paths to the agent user, starts the proxies and the agent's container, records the workspace as handed in, and when the container has stopped hands back only a patch (`git diff --binary`) |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch with checks, rejects any change outside the write paths, commits, pushes, opens the PR, completes the Activity |
 
 Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
@@ -110,7 +110,7 @@ docker run --runtime=runsc \
   --tmpfs /home/agent:rw,noexec,nosuid,size=500m \
   --network none \
   --memory 4g --cpus 2 --pids-limit 600 \
-  --user 1000:1000 --group-add 2000 \
+  --user 1000:1000 \
   --mount type=bind,src="$WORKSPACE",dst=/workspace \
   --mount type=bind,src="$PROXY_DIR/model.sock",dst=/run/proxy/model.sock \
   --mount type=bind,src="$HOSTS_FILE",dst=/etc/hosts,readonly \
@@ -118,7 +118,7 @@ docker run --runtime=runsc \
 ```
 
 - **Runtime:** gVisor. The agent's system calls go to gVisor's own kernel, not the VM's.
-- **User:** uid 1000, in group 2000 (the writers group below); no capabilities, no sudo in the
+- **User:** uid 1000 (the agent user); no capabilities, no sudo in the
   image, no Docker socket.
 - **Image:** pulled by digest. It is built only by a workflow on `main` that no agent branch can
   change, from a lockfile (`npm ci --ignore-scripts`), with build provenance that the sandbox job
@@ -132,34 +132,37 @@ docker run --runtime=runsc \
 ### File system: ownership and permissions the agent can see
 
 The agent should see, with `ls -l`, exactly where it may write, and a write anywhere else should
-fail at once with `Permission denied`. That needs nothing beyond plain Linux ownership and modes:
+fail at once with `Permission denied`. That needs nothing beyond plain Linux ownership:
 the only rights that matter are the agent user's. The default is read-only; the Activity's
-definition lists each permission change explicitly (its write paths), and a trusted step of the
+definition lists the write paths explicitly, and a trusted step of the
 sandbox job applies exactly those before the container starts, on one workspace mount (ownership
 doesn't survive the hand-over between VMs, so it is set where the container runs):
 
 - By default the checkout belongs to a non-agent user (root) and is readable, not writable, by the
-  agent: files `644` (`755` where the commit marks them executable), directories `755`. The agent owns nothing it was given, so it can't `chmod` it.
-- Only the paths the definition names are changed:
-  each write path's directories are group-owned by the writers group (2000) with mode `2775`
-  (setgid, so new files keep the group); its existing files are `664` (`775` where executable).
-- Ownership and modes are set with `chown -h` and `find -P` from the trusted step, so no symlink is
+  agent: files `644` (`755` where the commit marks them executable), directories `755`. The agent
+  owns nothing it was given, so it can't `chmod` it.
+- Only the paths the definition names are changed: each write path (a directory with everything
+  under it, or a single file) is `chown`ed to the agent user. The agent then owns those files and
+  works on them as usual: edit, create, delete, rename, and `chmod`, including the executable bit
+  of files that existed before. No group, no setgid, no extra mode bits.
+- Ownership is set with `chown -h` and `find -P` from the trusted step, so no symlink is
   followed, and only after each write path has been resolved and checked to stay under the
   workspace.
-- None of these modes reach the repository. git stores only a file's type and its executable bit
-  (`100644` or `100755`), never owner, group or the other mode bits, and the patch is made against
-  the workspace as recorded after these modes were set. The trusted step keeps each file's
-  executable bit as the commit has it, so setting the modes is not itself a change.
+- Ownership never reaches the repository. git stores only a file's type and its executable bit
+  (`100644` or `100755`, taken from the owner's `x` bit when staged), never owner, group or the
+  other mode bits. Modes are left as the commit has them, so the `chown` is not itself a change;
+  a `chmod +x` or `-x` by the agent is, and finalize rejects it unless the definition allows it.
 - `/tmp` and the agent's home directory are `tmpfs` for the CLI's own state; they are thrown away
   and never handed back.
 
-Files the agent creates belong to it; it can change their modes, which matters only inside its
-write paths. Finalize's path check stays as a second line.
+Files the agent creates belong to it too, and it can only create them where it owns the
+directory, so everything it can change is inside its write paths. Finalize's path check stays as
+a second line.
 
 **Why not POSIX ACLs (`setfacl`).** We tested gVisor `release-20261207.4` with a bind-mounted
 directory: inside the sandbox `getfacl` shows no named entries, and a file the agent's user had
 `rw` on through a named ACL entry refused an append. gVisor checks ownership and mode bits, not
-ACLs. Ownership plus a writers group gives the same result under gVisor. ACLs would work under
+ACLs. Plain ownership gives the same result under gVisor. ACLs would work under
 Docker's default runtime (`runc`), at the cost of sharing the VM's kernel with the agent.
 
 ### Network: only proxies, only on localhost
@@ -309,7 +312,7 @@ care:
 | Network | `--network none` plus a Unix socket to a proxy outside | The same | |
 | Egress firewall inside the container | Reference dev container's `init-firewall.sh`, with `NET_ADMIN` and `NET_RAW` | Not used | It needs capabilities inside the boundary; with no network at all there is nothing to filter. The guide says the firewall is optional when other network controls exist |
 | Credentials | Proxy pattern, credential injected outside | The same, with an allow-list of requests | Closes the allowed host as an exfiltration path |
-| Code mount | Read-only, writable locations via `tmpfs` or a volume | One workspace mount; ownership and modes decide what is writable | The agent sees exactly where it may write, with no per-path mounts |
+| Code mount | Read-only, writable locations via `tmpfs` or a volume | One workspace mount; ownership decides what is writable | The agent sees exactly where it may write, with no per-path mounts |
 | Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare copies only the read paths and leaves those out | |
 | Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing outside the write paths to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
 | sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. Its always-denied paths inform the deny-wins list |
