@@ -258,32 +258,38 @@ says it then "sends its requests through a local socket"), but the environment v
 doesn't list it yet, so the POC confirms it; the fallback is the loopback relay with
 `ANTHROPIC_BASE_URL=http://127.0.0.2`, as Anthropic's guide shows.
 
-The proxy is an **allow-list**: it parses each request, rejects anything it doesn't know, and
-re-serialises what it forwards. Unknown means rejected, not stripped, so a CLI upgrade that sends
-something new fails loudly instead of passing unchecked.
+**Standard parts first.** Following Anthropic's secure deployment guide, the proxy is
+[Envoy](https://www.envoyproxy.io/) with its
+[`credential_injector`](https://envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/credential_injector_filter)
+filter, not a program of ours. The credential is the subscription's OAuth token
+(`CLAUDE_CODE_OAUTH_TOKEN`, ADR 0003), which Envoy reads from a file only it can read and sends
+as `Authorization: Bearer …`. Inside the image, a root-owned managed settings file
+(`/etc/claude-code/managed-settings.json`) denies `WebSearch` and `WebFetch`, so the CLI never
+asks for them.
 
-- **Paths:** exactly `POST /v1/messages` and `POST /v1/messages/count_tokens`, after
-  canonicalising (no prefix match, so not `/v1/messages/batches`; no `//`, `%2F`, `..` or query
-  tricks).
-- **Headers:** an allow-list of `anthropic-beta` values (what the pinned CLI sends) and
-  `anthropic-version`; every other `anthropic-*`, `x-api-key`, `authorization` and cookie header is
-  dropped, and our credential is added.
-- **Body:** known top-level fields only (no `mcp_servers`, no `container`); tools only client tools
-  (`name`, `description`, `input_schema`, no `type`), so no server-side tools; content `source.type`
-  only `base64` or `text`, so no URL sources (which make Anthropic's servers fetch a URL) and no
-  `file_id` (which reads the account's file store).
-- **Spend:** a model allow-list and a per-run budget of requests and tokens are mandatory; the
-  proxy fails closed when either is exceeded.
-- **Log:** every request is logged to an artifact, not to the job log.
+**What still needs a check of ours.** Some request fields make Anthropic's servers reach out on
+the agent's behalf, and with a subscription token there is no Console switch to turn them off
+(that switch exists only for API keys). The managed settings stop the CLI from using them, but
+not a raw request to the socket. So Envoy also rejects, with a short Lua filter:
 
-The credential behind the proxy is meant to be a dedicated Console API key in its own workspace,
-with a spend limit and an empty file store, rather than the subscription's OAuth token (an open
-point below). The agent also gets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and
-`DISABLE_AUTOUPDATER=1`, as Anthropic's dev container sets.
+| Rejected | Why |
+|---|---|
+| a tool with a `type` (`web_search_*`, `web_fetch_*`, code execution, any server tool) | server tools run on Anthropic's side and can fetch or search |
+| an image or document `source` of type `url` or `file` | Anthropic fetches a URL source; a file ID reads the account's file store |
+| an `mcp_servers` or `container` field | Anthropic connects to the named servers or keeps a container |
+| an `anthropic-beta` value not on a short list (what the pinned CLI sends, including the OAuth one) | beta features can add new ways out |
+| any path but `POST /v1/messages` and `POST /v1/messages/count_tokens` | nothing else is needed |
 
-The proxy program is a small Go proxy in loom rather than LiteLLM or Envoy: it holds the
-credential, so it is the most sensitive code here, and a small program with no large dependency
-tree is the easiest to review.
+Envoy also drops any `authorization`, `x-api-key` or cookie header the agent sends, before adding
+the token. Each rule gets a test that sends the rejected form through the real Envoy and checks the
+refusal; a CLI upgrade that sends something new fails loudly rather than passing unchecked.
+
+**Usage.** The subscription has no spend cap to set; its own usage limits apply. Per run, the
+agent's `--max-turns` and the job's timeout bound it, and Envoy logs every request (method, path,
+model, size, status) to an artifact, not to the job log.
+
+The agent also gets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and `DISABLE_AUTOUPDATER=1`, as
+Anthropic's dev container sets.
 
 Other services follow Anthropic's **custom tools** pattern: one more proxy (or an MCP server
 whose authenticated requests happen outside), one more socket, its own allow-list, added only to
@@ -322,7 +328,7 @@ never runs what the agent wrote.
    sent to the model"). It is trusted with the code, and with the request allow-list it fetches
    nothing on the agent's behalf.
 5. **Our trusted code** (setup steps pinned by SHA, the proxies, the patch step,
-   finalize) does what it says. This is the code to review closest: the proxy's request parser, the
+   finalize) does what it says. This is the code to review closest: the model proxy's rejection rules, the
    patch step and finalize's patch checks, the path validation, and finalize's path check each get a test per
    rejected form.
 6. **Every job holds Actions runtime tokens**, whatever its `permissions:`. Hence no cache use in
@@ -360,7 +366,7 @@ care:
 | Container flags | Hardened `docker run` | The same flags | |
 | Network | `--network none` plus a Unix socket to a proxy outside | The same | |
 | Egress firewall inside the container | Reference dev container's `init-firewall.sh`, with `NET_ADMIN` and `NET_RAW` | Not used | It needs capabilities inside the boundary; with no network at all there is nothing to filter. The guide says the firewall is optional when other network controls exist |
-| Credentials | Proxy pattern, credential injected outside | The same, with an allow-list of requests | Closes the allowed host as an exfiltration path |
+| Credentials | Proxy pattern, credential injected outside | The same, with Envoy's `credential_injector` and the subscription token; a few rules reject requests that make Anthropic fetch or connect | Closes the allowed host as an exfiltration path, where no Console switch applies |
 | Code mount | Read-only, writable locations via `tmpfs` or a volume | One workspace mount; ownership and the sticky bit decide what is writable | The agent sees exactly where it may write, with no per-path mounts |
 | Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare copies only the read paths and leaves those out | |
 | Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing outside the write paths to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
@@ -372,8 +378,8 @@ care:
 
 - `runsc --host-uds=open` on a hosted runner, or the internal-network fallback.
 - `ANTHROPIC_UNIX_SOCKET` with the proxy, or the loopback relay.
-- The credential behind the model proxy: a dedicated Console API key with a spend limit, or the
-  subscription's OAuth token (ADR 0003 keeps that swap in one place).
+- Envoy with the subscription's OAuth token: the beta headers the pinned CLI sends, and that
+  the rejected forms in the model proxy's table are refused end to end.
 - Removing the runner user's sudo after setup, and whether any later step of the sandbox job
   still needs it.
 - Whether `.github/` needs to stay on the deny-wins list, if the factory's repositories don't
