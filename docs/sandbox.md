@@ -21,7 +21,7 @@ effort.
 ## Complete isolation by default, named openings per Activity
 
 Complete isolation is the baseline every Activity starts from: an empty network (no proxy at all),
-a workspace the agent can read but not change, no credential, the default limits. A non-agent
+an empty workspace, no credential, the default limits. A non-agent
 Activity (a referee check, a test run) stays exactly that. An agent Activity's baseline adds one
 thing, the `model` proxy, because Claude Code must reach the model; with
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` the model calls are its only traffic. Each Activity's
@@ -31,7 +31,7 @@ sandbox definition then adds only the openings it needs, each one named:
 |---|---|
 | A proxy, by name, with its own allow-list | a package mirror; a read-only GitHub API for one repository |
 | Read paths | `openspec/`, `tests/` for a test-writing step |
-| Write paths: writable or add-only folders (see [File permissions](#file-permissions-three-levels)) | `tests/behaviour/` writable for that same step; the repository root add-only, only for a step whose definition says so |
+| Write paths: writable or add-only folders (see [File permissions](#file-permissions-what-the-agent-gets)) | `tests/behaviour/` writable for that same step; the repository root add-only, only for a step whose definition says so |
 | Limits | a longer timeout or more memory for a heavy build |
 
 There is no general loosening: no "network on", no writable repository root (it can only be add-only, for new folders), no extra capabilities, no
@@ -56,7 +56,7 @@ normalisation (`.Claude/` and `claude.md` match too), and any name git's `core.p
 `.git`, in any case, is never allowed, even when named.
 
 Write paths follow the three permission levels in
-[File permissions](#file-permissions-three-levels): a folder holding a protected name can't be
+[File permissions](#file-permissions-what-the-agent-gets): a folder holding a protected name can't be
 made writable unless the definition names that path, and finalize checks protected names again
 whatever the folder's level.
 
@@ -182,44 +182,43 @@ docker run --runtime=runsc \
   or VM as a non-root user: the boundary, not prompts, keeps the agent in.
 - **Environment:** no secrets. The model credential stays with the model proxy.
 
-### File permissions: three levels
+### File permissions: what the agent gets
 
-The agent sees with `ls -l` exactly where it may write, and anywhere else a write fails at once
-with `Permission denied`. This uses only ordinary Unix ownership and the sticky bit (the same
-setting `/tmp` has). Nothing else: no ACLs, no extra mounts, no per-file exceptions.
+**In short:**
 
-**The three levels.** Every folder in the workspace has exactly one:
+- **By default the agent gets nothing.** prepare copies into the workspace only the paths the
+  definition lists. Anything not listed isn't there at all, so it can't be read.
+- **Listed read paths** are there, read-only.
+- **Listed write paths** are there (or created empty), and writable all the way down.
+- **Add-only** is used only where a definition asks for it on a folder, the repository root for
+  example: the agent may add new folders there, and nothing else.
 
-| Level | How it is set | The agent can | The agent can't |
+This uses only ordinary Unix ownership and the sticky bit (the setting `/tmp` has): no ACLs, no
+extra mounts, no per-file exceptions. The agent sees with `ls -l` where it may write, and anywhere
+else a write fails at once with `Permission denied`.
+
+| What the definition lists | How it is set | The agent can | The agent can't |
 |---|---|---|---|
-| **Read-only** (the default) | owned by root, files `644`, folders `755` | read everything | change, add, delete or rename anything |
-| **Add-only** | owned by root, mode `1777` (sticky) | create new folders, which are then its own, all the way down | change, delete or rename anything that was already there; a new file directly in this folder (finalize refuses it) |
-| **Writable** | `chown`ed to the agent user, the folder and everything in it | anything inside it: edit, add, delete, rename, `chmod` | write outside it |
+| a read path | owned by root, files `644`, folders `755` | read it | change, add, delete or rename anything in it |
+| a write path | `chown`ed to the agent user, the folder and everything in it | anything inside it: edit, add, delete, rename, `chmod` | write outside it |
+| an add-only folder | owned by root, mode `1777` (sticky) | create new folders, which are then its own | change, delete or rename what was there; add a file directly in the folder (finalize refuses it) |
 
-**The rules.**
+Two more rules:
 
-1. Everything is read-only unless the definition names it, the repository root included. Nothing
-   is add-only or writable by default.
-2. A writable folder is writable all the way down. There are no read-only exceptions inside it,
-   so a folder holding a protected path or an unnamed build-time file can't be made writable;
-   such a definition is rejected before any job runs.
-3. Add-only applies to one folder, not to what is in it. It is for adding new folders (a new
-   package, for example): finalize refuses a new file directly in it, and a new folder may not
-   have a protected name. Its existing subfolders keep their own level (read-only unless the
-   definition names them).
-4. File modes stay as the commit has them. Only ownership, and the sticky bit on add-only folders,
-   are changed.
+- A write path is writable all the way down, so it can't hold a protected name unless the
+  definition names that path; such a definition is rejected before any job runs.
+- File modes stay as the commit has them; only ownership and the sticky bit are set.
 
-A trusted step of the sandbox job sets the levels just before the container starts, because
+A trusted step of the sandbox job sets this up just before the container starts, because
 ownership doesn't survive the hand-over between VMs. It uses `chown -h` and `find -P`, so it never
 follows a symlink, and only after each path has been checked to stay inside the workspace.
 
-**Example.** A step that adds a new package and its tests, with this in its definition:
+**Example.** A step that adds a new package, with this in its definition:
 
 ```yaml
-writes:
-  add-only: ["."]          # the repository root
-  writable: ["internal/"]
+reads: [".github/", "README.md", "cmd/", "internal/"]
+writes: ["internal/"]
+add-only: ["."]            # the repository root
 ```
 
 The agent sees:
