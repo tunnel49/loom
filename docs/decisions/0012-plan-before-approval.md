@@ -27,7 +27,8 @@ the owner approved without seeing what the run would change.
 ## Consequences
 - Until the readonly App exists, Plan says it can't show a plan and Apply runs as before.
 - The readonly App's permissions must cover every read the flows do, or plan and apply would see
-  different states and Apply would refuse. app-drift checks the App against its manifest.
+  different states and Apply would refuse. (app-drift's weekly sweep checked the App against its
+  manifest until it was retired, #102.)
 - `--org` (local only) has no plan mode.
 - A plan never fails its job, and Apply is always still offered behind approval:
   - **Plan not available**: the readonly App isn't set up, or its token couldn't be made (not

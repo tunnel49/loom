@@ -27,8 +27,8 @@ run waits for the operator's Approve. The shared steps are in `.github/workflows
 
 | Flow | App | Repository permissions | Changes |
 |---|---|---|---|
-| repo-setup | `tunnel49-loom-repo-setup` | Administration, Contents, Issues: read and write. **Organization**: Projects: read and write | repo settings, labels, rulesets; links the repo to the Loom Project; creates repos from `loom-template` |
-| planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Projects: read and write (ADR 0008) | org issue types and the Loom Project, from `config/planning.json` |
+| repo-setup | `tunnel49-loom-repo-setup` | Administration, Contents, Issues: read and write. **Organization**: Projects: read and write | repo settings, labels, rulesets; links the repo to the Weave Project; creates repos from `loom-template` |
+| planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Projects: read and write (ADR 0008) | org issue types and the Weave Project, from `config/planning.json` |
 
 The Plan job of both flows uses one more App, `tunnel49-loom-readonly` (environment `readonly`,
 no reviewer): read-only Administration, Contents, Issues, Issue types and Projects (ADR 0012).
@@ -40,7 +40,7 @@ Setting up a flow by hand, here for repo-setup (once; works in a phone browser).
    - Name `tunnel49-loom-repo-setup`, homepage `https://github.com/tunnel49/loom`.
    - Webhook: untick Active.
    - Repository permissions: as in the table (Metadata read is added automatically).
-     Organization permissions: only Projects (read and write), to link the repo to the Loom
+     Organization permissions: only Projects (read and write), to link the repo to the Weave
      Project. No account permissions.
    - Where can this App be installed: Only on this account. Create.
 2. **Key**: on the App's page, note the **Client ID**, then Private keys → Generate a private key
@@ -77,7 +77,10 @@ file downloaded: open it in a text viewer, select all, copy, paste into the secr
 **planning** is set up the same way, with name `tunnel49-loom-planning`, the permissions in the
 table and environment `planning`. Run it from Actions → "Setup · Issue types and project" →
 **Run workflow**, read the plan, then Approve. It applies `config/planning.json`: creates or
-updates the issue types, creates the Loom Project if missing, sets its Status options to the
+updates the issue types, finds the Weave Project by `project.number` (a rename doesn't change
+it) and sets its title from `project.title`, so the name is changed in the config, not in
+GitHub's UI. With no number in the config it creates the project and its log says which number
+to add. It sets the project's Status options to the
 issue statuses (so an issue's status and its project Status stay in sync), makes the views
 match the config (a view that differs is made again; unlisted views such as "View 1" are
 deleted) and adds the open issues of every repo with the `loom` topic. Linking a repo to the
@@ -112,8 +115,9 @@ used again. The run's error says so. Start over: delete the App (its page → **
 **Delete GitHub App**), tap **Create** on the bootstrap page again and run app-setup with the
 new code. Until then, a flow that needs the App says it isn't set up.
 
-app-drift (Actions → "Check · Apps match manifests", weekly) compares each App with its manifest and opens an issue
-when they differ. To change an App's permissions: change `apps/<flow>.json` in a PR, then the
+Every privileged run compares its own App with its manifest and warns when they differ (app-drift,
+ADR 0009). The weekly check of every App was retired (#102); one is planned in Tackler
+(tunnel49/tackler#156). To change an App's permissions: change `apps/<flow>.json` in a PR, then the
 App's settings → Permissions & events → Save, then accept on Org → Settings → GitHub Apps.
 
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
@@ -144,16 +148,16 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-repo-setup` + environment `repo-setup` (ADR 0006) | org + `loom` | `app-setup` from `apps/repo-setup.json` (ADR 0009) | any |
 | App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | `app-setup` from `apps/planning.json` (ADR 0009) | any |
 | App `tunnel49-loom-readonly` + environment `readonly`, no reviewer: read-only token for the Plan step (ADR 0012) | org + `loom` | `app-setup` from `apps/readonly.json` (ADR 0009) | any |
-| App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Loom Project (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
+| App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Weave Project (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
 | App `tunnel49-loom-audit-dispatch` + environment `audit-dispatch`, no reviewer: starts audits in temple; installed on `temple` only (Proposal #110) | org + `loom` | `app-setup` from `apps/audit-dispatch.json` (ADR 0009) | any |
 | App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check; installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
-| Apps match `apps/*.json` | org | checked weekly by `app-drift` | any |
+| Apps match `apps/*.json` | org | flow Apps checked on each privileged run by `app-drift --self`; the others not checked until tunnel49/tackler#156 | any |
 | Issue types Theme, Proposal, Story, Bug, Change; Task and Feature off | org | `planning` (`config/planning.json`) | any |
-| Project "Loom": Status options, views, open issues of `loom`-topic repos added | org | `planning` | any |
-| New issues of `loom`-topic repos added to the Loom Project | org | `intake`: on open in loom, and every 15 minutes for every Loom repo (ADR 0013) | any |
-| Repos linked to the Loom Project | repo | `repo-setup` | any |
+| Project "Weave": Status options, views, open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler) added | org | `planning` | any |
+| New issues of `loom`-topic and listed repos added to the Weave Project | org | `intake`: on open in loom, and every 15 minutes for every Loom repo (ADR 0013) | any |
+| Repos linked to the Weave Project (not tackler, which repo-setup leaves alone) | repo | `repo-setup` | any |
 | Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` compares them and lists steps by hand | any |
 | Public repo, from the `loom-template` template | repo | "Setup · Create a repo" (repo-create) | any |
 | Caller workflows, `ci`, `CLAUDE.md` stub | template | `tunnel49/loom-template` | any |
@@ -274,8 +278,10 @@ To check it: Repo → Settings → Rules → Rulesets → `loom-main`.
 Every PR to the default branch of a Loom repo needs a passing `audit` check from the
 `tunnel49-temple-audit` App. No repo needs a caller or a key for it:
 
-1. `audit-dispatch` in loom (every 5 minutes) lists the open PRs to main of every repo with the
-   `loom` topic, and for each head commit with no `audit` check from the audit App starts
+1. `audit-dispatch` in loom starts the audit for a loom PR as soon as its PR title check finishes
+   (every push, title or description edit; a `workflow_run`, so it runs main's copy, #163). For
+   the other repos it sweeps (every 5 minutes, which GitHub often delays): it lists the open PRs
+   to main of every repo with the `loom` topic, and for each head commit with no `audit` check from the audit App starts
    `audit.yaml` in `tunnel49/temple` (`workflow_dispatch`, as `tunnel49-loom-audit-dispatch`,
    whose only permission is Actions write on temple).
 2. temple's `audit.yaml` calls loom's reusable `audit.yaml`, which posts the `audit` check run on

@@ -377,19 +377,25 @@ create_repo() {
 # repo's Projects tab. Done here, not by planning: linking needs repo rights the planning App
 # doesn't have ("Resource not accessible by integration" with Contents read, 2026-12-09).
 link_project() {
-  local title project
-  title=$(jq -r .project.title "$(dirname "$0")/../config/planning.json")
+  local title project config
+  config="${PLANNING_CONFIG:-$(dirname "$0")/../config/planning.json}"
+  title=$(jq -r .project.title "$config")
+  PROJECT_NUMBER=$(jq -r '.project.number // empty' "$config")
   section "Project link: $title"
   if [ "$PLAN_MODE" = plan ] && [ "$MODE" = new ]; then
     change "link \`$REPO\` to the project $title" link_repo_to_project "$title"
     return
   fi
-  if ! project=$(find_project "$title"); then
-    plan_note "couldn't read the org's projects, so $REPO isn't linked to $title: $(plan_explain || echo "GitHub said: $(cat "$PLAN_ERROR")")"
+  if [ -z "$PROJECT_NUMBER" ]; then
+    plan_note "config/planning.json gives no project.number, so $REPO isn't linked to $title; run Setup · Issue types and project first"
+    return
+  fi
+  if ! project=$(find_project); then
+    plan_note "couldn't read project #$PROJECT_NUMBER, so $REPO isn't linked to $title: $(plan_explain || echo "GitHub said: $(cat "$PLAN_ERROR")")"
     return
   fi
   if [ -z "$project" ]; then
-    plan_note "no open project named $title in ${REPO%%/*}; run Setup · Issue types and project first"
+    plan_note "no open project #$PROJECT_NUMBER in ${REPO%%/*}; run Setup · Issue types and project first"
     return
   fi
   if jq -e --arg r "${REPO#*/}" '.repositories.nodes | any(.name == $r)' <<<"$project" >/dev/null; then
@@ -398,11 +404,17 @@ link_project() {
     change "link \`$REPO\` to the project $title" link_repo_to_project "$title"
   fi
 }
+# find_project: the project by its number (a rename doesn't change it); empty if closed.
+# GitHub's NOT_FOUND for the number means no such project yet (planning creates it): empty too.
 find_project() {
-  api graphql -f query='query($org: String!, $q: String!) { organization(login: $org) {
-      projectsV2(first: 20, query: $q) { nodes { id title closed repositories(first: 100) { nodes { name } } } } } }' \
-    -f org="${REPO%%/*}" -f q="$1" |
-    jq -c --arg t "$1" '[.data.organization.projectsV2.nodes[] | select(.title == $t and (.closed | not))] | .[0] // empty'
+  local out
+  if ! out=$(api graphql -f query='query($org: String!, $n: Int!) { organization(login: $org) {
+      projectV2(number: $n) { id title closed repositories(first: 100) { nodes { name } } } } }' \
+      -f org="${REPO%%/*}" -F n="$PROJECT_NUMBER" 2>/dev/null); then
+    grep -q 'Could not resolve to a ProjectV2' "$PLAN_ERROR" || return 1
+    return 0
+  fi
+  jq -c '.data.organization.projectV2 // empty | select(.closed | not)' <<<"$out"
 }
 link_repo_to_project() {
   local pid rid

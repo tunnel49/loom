@@ -36,4 +36,4 @@ and it can only be set in the UI.
 - An issue in a product repo can take up to about 15 minutes to appear. GitHub can delay
   scheduled runs.
 - The App is created like the others, from the bootstrap page and app-setup (ADR 0009), and
-  app-drift checks it. Until it exists, intake fails with a message saying what to create.
+  (app-drift's weekly sweep checked it until it was retired, #102.) Until it exists, intake fails with a message saying what to create.
