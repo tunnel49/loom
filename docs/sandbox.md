@@ -174,11 +174,10 @@ identity until the job ends. The subscription token lives about a year, so an es
 token is compromised and must be revoked. That is the cost of trust assumption 1 for
 the POC; the later fix is to keep the token off the VM (see the open points).
 
-The referee job (see [Checks](#checks-what-the-result-must-show)) is a second place where gVisor
-is the boundary: it runs the agent's tests and the mutants. It holds no model token, so an escape
-there costs less: root on a VM that could forge the step's facts, and act as the KMS identity if
-the OIDC token were reachable, which is why that token is minted only in the step that encrypts
-the facts, after the last collector container has stopped.
+The referee job (see [Checks](#checks-what-the-result-must-show)) runs the agent's tests and the
+mutants under gVisor too. It holds no model token and no push token, and its facts are quality
+gates, not part of the boundary, so an escape there could at most skew the step's facts, which
+the policy and the PR review still stand behind.
 
 ### The agent's container
 
