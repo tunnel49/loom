@@ -30,16 +30,16 @@ component gets its own product name.
 | **ci** | The CI gate in each repo (build + tests): workflow and job `ci`, the ruleset's required check. Must pass before merge. loom's own ci (workflow "Check · Lint and test", job `ci`) runs actionlint, shellcheck and `tests/run.sh` |
 | **repo-setup** | `scripts/repo-setup.sh`, run by the `repo-setup` workflow — applies repo settings, labels, rulesets and the `loom` topic (how Loom finds its repos) to a repo; creates repos from `loom-template` |
 | **repo-create** | `.github/workflows/repo-create.yaml` — creates a repo (from a template, or empty) and sets it up; runs `scripts/repo-setup.sh --new` with repo-setup's App and environment |
-| **planning** | `scripts/planning.sh`, run by the `planning` workflow — applies org issue types and the Loom Project from `config/planning.json` (ADR 0008) |
+| **planning** | `scripts/planning.sh`, run by the `planning` workflow — applies org issue types and the Weave Project from `config/planning.json` (ADR 0008) |
 | **app-setup** | `scripts/app-setup.sh`, run by the `app-setup` workflow — finishes creating a flow App from `apps/<flow>.json` and stores its key (ADR 0009) |
 | **ops** | `.github/workflows/ops.yaml`, the shared Plan / Apply gate every privileged flow calls (ADR 0006, 0012) |
 | **readonly** | Read-only App `tunnel49-loom-readonly` (environment `readonly`, no reviewer) that the Plan job of every privileged flow uses to show what the run will change before approval (ADR 0012) |
-| **intake** | `scripts/intake.sh`, run by the `intake` workflow — puts each new issue of Loom's repos on the Loom Project, on open and in a 15-minute sweep; App `tunnel49-loom-intake`, environment `intake`, no reviewer (ADR 0013) |
+| **intake** | `scripts/intake.sh`, run by the `intake` workflow — puts each new issue of Loom's repos on the Weave Project, on open and in a 15-minute sweep; App `tunnel49-loom-intake`, environment `intake`, no reviewer (ADR 0013) |
 | **pr-title** | Check that a PR's title and linked issue follow `docs/conventions.md` (ADR 0011); required by the `loom-main` ruleset |
 | **audit-dispatch** | `.github/workflows/audit-dispatch.yaml` + `scripts/audit-dispatch.sh`: every 5 minutes, starts Temple's audit for each open PR to main without one; App `tunnel49-loom-audit-dispatch` (Actions write on temple only), environment `audit-dispatch`, no reviewer (Proposal #110) |
 | **audit** | `.github/workflows/audit.yaml`, reusable, run in `tunnel49/temple`: posts the `audit` check as App `tunnel49-temple-audit`, which the ruleset requires on every PR to main. v0 is a stub (Proposal #110) |
 | **temple** | Governance, a separate component (`tunnel49/temple`, Proposal #110). Agents are kept from reading it |
-| **app-drift** | Weekly check that each App matches its manifest in `apps/` (ADR 0009) |
+| **app-drift** | `scripts/app-drift.sh --self`: each privileged run checks its own App against its manifest in `apps/` (ADR 0009). The weekly sweep of every App was retired (#102); a weekly check moves to Tackler (tunnel49/tackler#156) |
 | **pages** | Publishes `site/` (the App bootstrap page) to GitHub Pages (ADR 0009) |
 | **jacquard** | Placeholder for the future durable orchestrator (Temporal Cloud + worker), a separate component with its own product name. Not built yet — see ADR 0001 |
 | **loom:\*** | Issue state labels: `loom:queued`, `loom:working`, `loom:stuck` |

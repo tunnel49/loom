@@ -9,7 +9,7 @@
 # Template repository: also turn on the repo's "Template repository" setting (unticked: left as is).
 #
 # Runs as the tunnel49-loom-repo-setup GitHub App (repo Administration, Contents, Issues; org Projects
-# to link the repo to the Loom Project), through ops.yaml. Also adds the `loom` topic.
+# to link the repo to the Weave Project), through ops.yaml. Also adds the `loom` topic.
 # Org settings are not automated here: docs/setup.md, or `scripts/repo-setup.sh --org` run locally.
 name: "Setup · Repo settings"
 run-name: "repo-setup: ${{ inputs.repo }}"
