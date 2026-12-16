@@ -74,6 +74,14 @@ list past its limit SHALL fail the step.
 - **WHEN** the tree generates more tests than the limit allows
 - **THEN** the step fails with a message naming the fact and its limit
 
+### Requirement: Facts come from the pipeline's own runs
+Facts SHALL come only from collectors run by the pipeline on the step's commit and patch, never
+from results the sandbox produced or reports the agent wrote into the tree.
+
+#### Scenario: The agent writes its own test report
+- **WHEN** the patch adds a test report or coverage file claiming every test passes
+- **THEN** the facts come from the pipeline's own run of the tests, and the added file has no effect on them
+
 ### Requirement: Code from the tree runs only isolated, after the policy
 Collectors that run code from the tree SHALL run only after the policy's checks passed, with
 no network, no credential and the tree read-only, never where the push or decryption credentials

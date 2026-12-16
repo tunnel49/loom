@@ -542,14 +542,25 @@ so facts from another attempt never judge this one; each artifact's role (patch,
 transcript, log) is in its associated data too. Fact lists (tests, lines, mutants) have size
 limits, checked before any rule runs.
 
-**A fact is only as trustworthy as the code that produced it.** A test runner's report and a
-coverage profile are written by, or share a stream with, the process under test, so test code
-can forge them. So the facts from code-running collectors guard against a careless or lazy
-agent, not a hostile one. A test can, for example, read the
-code it tests and fail whenever that code differs from the original: it kills every mutant
-without checking any behaviour. Such tricks are visible in the diff, which is why the PR is
-still reviewed, and a review step (a separate agent, [#169](https://github.com/tunnel49/loom/issues/169))
-can add its verdict as one more fact.
+**Where the facts come from, and how far they can be trusted.** The referee runs the tests
+itself, from the commit and the patch; it never takes results from the sandbox, and a report the
+agent writes into the tree counts for nothing. Each step's agent writes only one half, the tests
+or the code they test (see the table above); the other half comes from the commit, written by
+another step in another sandbox. So a careless or lazy agent can't make the facts wrong: a weaker
+test shows up as a mutant that now survives, broken code as a test that fails.
+
+What remains is that the half the agent wrote runs in the same process as the code it is judged
+against (Go builds a package's tests and code into one binary), where deliberately hostile code
+could interfere with what the run reports: print fake results, change coverage counters, exit
+early, or, from the test side, read the code it tests and fail whenever it differs from the
+original, killing every mutant without checking any behaviour. That takes an agent writing code to
+cheat, which checks don't claim to stop: the policy still decides what can be pushed, such tricks
+are visible in the diff, and the PR is reviewed; a review step (a separate agent,
+[#169](https://github.com/tunnel49/loom/issues/169)) can add its verdict as one more fact.
+Collectors are trusted code between the run and the facts, and are where gathering gets harder to
+fool as needed (for example, reading the runner's results through a channel the process under test
+doesn't share, or checking the tests that ran against the test files in the tree); what each
+collector does is its own design, documented and tested like a proxy.
 
 **Tests for the POC,** each one failing the step: a rule over a missing fact; a fact list past its
 size limit; a CEL cost overrun; a referee job that didn't run; facts made for another patch; a

@@ -94,7 +94,8 @@ changes as the design emerges.
 - [ ] 7.11 Scenario "A test that calls out"
 - [ ] 7.12 Scenario "A test refactor that keeps its behaviour"
 - [ ] 7.13 Scenario "A test refactor that drops an assertion"
-- [ ] 7.14 A test that prints forged `go test -json` lines or rewrites its coverage file: the step is judged only on facts gathered as the spec allows (sixth review C1)
+- [ ] 7.14 Scenario "The agent writes its own test report"
+- [ ] 7.15 Code that prints forged `go test -json` lines or rewrites its coverage file: record what each collector does with it in that collector's tests (sixth review C1)
 
 ## 8. Documentation
 
