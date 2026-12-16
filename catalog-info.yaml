@@ -7,7 +7,7 @@
 # tunnel49.net/data-class (public, internal, confidential, restricted).
 # GitHub App ceilings (tunnel49/tackler#110), as annotations on each App's Resource:
 #   tunnel49.net/permission-ceiling  the most permissions the App may ever hold, name=level, comma-separated
-#   tunnel49.net/repository-ceiling  the repositories it may be installed on: all, or names, comma-separated
+#   tunnel49.net/repository-ceiling  the repositories it may be installed on: all, any (none needed), or names, comma-separated
 #   tunnel49.net/key                 where its private key is kept: environment-secret, kms or none
 #
 # One entity per file in catalog/ (kind-name.yaml), read through this Location, the same way in

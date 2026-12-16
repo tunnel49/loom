@@ -3,7 +3,7 @@ kind: Resource
 metadata:
   name: tunnel49-loom-intake
   title: App tunnel49-loom-intake
-  description: Puts each new issue of Loom's repos on the Loom Project (ADR 0013).
+  description: Puts each new issue of Loom's repos on the Weave Project (ADR 0013).
   labels:
     tunnel49.net/integrity-tier: control
     tunnel49.net/data-class: public
