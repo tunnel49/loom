@@ -39,9 +39,11 @@ credential inside the container. An Activity that needs something new gets a new
 reviewed like any other trusted code. Finalize checks the returned workspace against the same
 definition, so what a step may write is stated once.
 
-**Where definitions come from.** Sandbox definitions, the protected names, the proxies'
-allow-lists and the image digests are read only from loom's `main` (the trusted workflow's own
-ref), never from the commit being worked on, so no step can change what the next step may do.
+**Where definitions come from.** Everything trusted that shapes a step (its definition, the
+protected names, the proxies, the hooks and managed settings, `run-tests`, the templates, the
+starting context, the setup and finalize code, the image digests) is read only from loom's
+`main` (the trusted workflow's own ref), never from the commit being worked on, so no step can
+change what the next step may do.
 Their files are protected names in every repository.
 
 **Protected names.** Some names steer tools, editors or reviewers rather than being code, so the
@@ -67,11 +69,13 @@ A pattern that would match a protected name (`**`, for example) doesn't open it:
 naming that exact path does, meaning anchored with a leading `/`, no wildcard, no trailing `/`.
 
 Patterns in a definition are relative to the repository root (a leading `/` anchors, as in
-`.gitignore`): no `..`, no empty segment, no `:` or `,`. A `!` pattern under a folder that an
-earlier pattern matches is rejected, because `.gitignore` can't re-include a file whose folder is
-matched, so the exception would silently do nothing. Each is resolved on the host and must stay under the workspace, with no symlink in any
-component. A definition that breaks this is rejected before any job runs, and each rejected form
-has a unit test.
+`.gitignore`): no `..`, no empty segment, no `:` or `,`. A definition that breaks this is rejected
+before any job runs, and each rejected form has a unit test.
+
+**`!` always wins,** a stated departure from `.gitignore`: a path is allowed only if a pattern
+matches it or one of its folders, and no `!` pattern matches it or one of its folders, whatever
+the order. `.gitignore` instead ignores an exception under a matched folder, which would allow
+more than the definition says; this way an exception can only take away.
 
 ## Three jobs, three VMs
 
@@ -80,7 +84,7 @@ artifacts pass between them.
 
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
-| prepare | yes | `contents: read`, checkout with `persist-credentials: false`; the KMS identity | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
+| prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
 | sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system, sets each file's state (hidden, readable, writable), records the workspace as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition, commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
 
@@ -104,7 +108,10 @@ text, and never follows it, so a link such as `notes.txt -> /proxy/env` reaches 
 visible line, never as the contents of what it points to. The workspace itself is never uploaded
 or walked by a tool that follows links.
 
-**Finalize decides on the result, not on the patch text.** It applies the patch to its own
+**Finalize decides on the result, not on the patch text.** Before anything is written, it
+refuses a patch that names `.git` in any path component or writes through a link, and applying
+may change nothing but tracked content of the checkout (no option that loosens git's own path
+checks). Then it applies the patch to its own
 checkout of the commit, then lists what changed in that checkout, with each entry's mode, and
 checks the list against the definition:
 
@@ -113,9 +120,12 @@ checks the list against the definition:
   path;
 - no symlink (`120000`) or submodule (`160000`), and no executable file (`100755`), new or by a
   change of mode, unless the definition names that path;
-- nothing a reviewer can't see on GitHub, unless the definition names the path: no new binary
-  file, no file or patch over a stated size, no bidirectional or invisible Unicode control
-  characters, and no two paths that are equal after case-folding or Unicode normalisation.
+- nothing a reviewer can't see on GitHub, unless the definition names the path: no binary file
+  added or changed; no generated-file marker (such as Go's `// Code generated ... DO NOT EDIT.`)
+  added; no bidirectional or invisible Unicode control characters, nor trailing dots or spaces,
+  in content or path names; no path equal to any other path in the tree after case-folding or
+  Unicode normalisation; and the patch, each file and the number of files below GitHub's own
+  rendering limits.
 
 Reading the result instead of the patch's own headers means quoting, renames or a crafted patch
 can't make a path look like another. The pushed files get their modes from git (`100644` or
@@ -138,9 +148,10 @@ of them holds the token request variables. An agent that reads another stage's o
 analysis, for example) does so through the sandbox like any other agent step. Tests: the uploaded
 files aren't plaintext; another run's file is refused.
 
-**What crosses as text.** The sandbox job sets no output derived from the agent. Anything finalize
-uses from the run (a summary, a status) comes through `env:` with a fixed schema, never through
-`${{ }}` in a `run:` line.
+**What crosses as text.** The sandbox job sets no job output derived from the agent. The agent's
+one piece of text that finalize passes on, its summary for the PR body (and the Activity's result,
+which a later step may get as context), travels in the encrypted artifacts with a size limit, and
+reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line.
 
 ## Inside the sandbox job
 
@@ -154,8 +165,9 @@ a cache entry that a later trusted run restores.
 
 **If gVisor is escaped,** the agent is root on the VM: `runsc` is started by Docker as root, and
 the runner user is in the `docker` group anyway, so removing its sudo would not change that. Root
-can read the model token Envoy holds. The subscription token lives about a year, so an escape
-means that token is compromised and must be revoked. That is the cost of trust assumption 1 for
+can read the model token Envoy holds, and can use the job's OIDC request token to act as the KMS
+identity until the job ends. The subscription token lives about a year, so an escape means that
+token is compromised and must be revoked. That is the cost of trust assumption 1 for
 the POC; the later fix is to keep the token off the VM (see the open points).
 
 ### The agent's container
@@ -394,7 +406,11 @@ is wrapped in `::stop-commands::<random>`.
 
 **Non-public reads.** A definition that opens anything non-public (a private repository, a
 non-public proxy) may only target a repository at least as private; otherwise it is rejected
-before any job runs, since whatever the agent writes is published by the push.
+before any job runs, since whatever the agent writes is published by the push. In such a step a
+proxy may answer only from a set fixed before the agent starts (a mirror filled from the lockfile
+by a trusted step, a GitHub proxy limited to named resources), never by passing an agent-chosen
+name, path or query on to a third party; otherwise the definition is rejected. The model proxy is
+the stated exception (trust assumption 4).
 
 **Out of scope:** the agent harming only its own run (filling its disk, flooding its own sockets,
 killing its own processes). It has many ways to fail its run; the design keeps it from affecting
@@ -418,7 +434,10 @@ never runs what the agent wrote.
 
 **Trust assumptions,** stated so they can be reviewed:
 
-1. **gVisor** holds as a boundary between the agent and the VM. If it doesn't, the agent is root
+1. **gVisor and every host process the agent can talk to** (Envoy, the body check, the trigger
+   service, any other proxy) hold as the boundary. Each of those parses bytes the agent chooses,
+   outside gVisor, so each is pinned, kept patched, runs as its own user with nothing but its
+   socket and its upstream, and a new proxy is reviewed as part of this boundary. If one fails, the agent is root
    on the VM and the model token is compromised (see [Inside the sandbox job](#inside-the-sandbox-job));
    no workflow holding a secret restores a cache it could have written.
 2. **The GitHub-hosted VM** is fresh per job and isolated from other jobs; artifacts are passed
@@ -437,8 +456,8 @@ never runs what the agent wrote.
    repository's workflows on it. From there the repository's own workflows and agents must treat
    the branch as untrusted (next section).
 
-What remains: whatever is in the diff is published when it is pushed, and the agent's messages go
-to the model. Finalize writes the PR title, body and commit message from fixed templates; the
+What remains: whatever is in the diff is published when it is pushed, the agent's messages go
+to the model, and what a proxy forwards reaches that proxy's upstream. Finalize writes the PR title, body and commit message from fixed templates; the
 agent's text goes only into the body, in a code fence longer than the longest run of backticks in
 it, so it can't close the fence and add live images, mentions or `Closes #N`. For a step that read anything non-public, it refuses new external links and images in the
 diff before pushing, since GitHub's image proxy would fetch them when someone views the PR.
@@ -448,16 +467,22 @@ diff before pushing, since GitHub's image proxy would fetch them when someone vi
 The sandbox ends at the push, so the jobs that run on the agent's branch afterwards need the same
 care:
 
-- **ci** on agent branches runs with `contents: read`, no secrets and no cache save, so test code
-  the agent wrote runs with nothing to steal.
+- **ci** on agent branches runs with `contents: read` and no secrets, so test code the agent
+  wrote runs with nothing to steal. Its cache entries stay in the pull request's own scope as
+  long as code from an agent branch never runs in a job on the default branch (no
+  `workflow_run`, `workflow_dispatch` or scheduled job on `main` that runs a PR's code), and no
+  trusted job reads ci's artifacts as anything but agent output.
 - **Repository default** workflow permissions are read-only.
 - **Finalize's push token** has no `workflows` permission, so `.github/workflows/` can't be pushed
   even if every other check slipped.
 - **Secrets** live in environments restricted to `main` (the Temporal key in finalize's).
-- **The fix and chat agents** read CI logs and PR text that an agent may have written. They run
-  through the same sandbox before they read agent output, instead of with a write token today.
+- **The workflows that react to the PR** (fix, chat, merge, audit, pr-title) treat it as untrusted.
+  The fix and chat agents read CI logs and PR text that an agent may have written, so they run
+  through the same sandbox, instead of with a write token today.
 - **Prompt sources:** the agent's task comes from the operator's issue body and operators'
-  comments only, never from anyone's comment on a public repository.
+  comments only. Beyond that, a proxy's allow-list decides who else can speak to the agent: a
+  definition that opens third-party content (a package's README, public issue comments) says so
+  by name, and a GitHub proxy is limited to operators' content where it can be.
 
 ## Where we follow Anthropic's guidance and where we differ
 
@@ -470,7 +495,7 @@ care:
 | Credentials | Proxy pattern, credential injected outside | The same, with Envoy's `credential_injector` and the subscription token; a small service behind Envoy allows only checked requests | Closes the allowed host as an exfiltration path, where no Console switch applies |
 | Code mount | Read-only, writable locations via `tmpfs` or a volume | One workspace; ownership makes each file hidden, readable or writable; new names held to the definition by a hook and by finalize | The agent sees exactly what it may read and change, with no per-path mounts |
 | Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare leaves those out of the workspace | |
-| Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing outside the write paths to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
+| Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing beyond its own workspace to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
 | sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. Its always-denied paths inform the protected names |
 | Output | Review changes before persisting (overlay) | The sandbox job hands back a patch; finalize checks and applies it, never runs the output | Same idea, done in a separate trusted job |
 | Cloud | Private subnet, firewall to the proxy only | Later: Cloud Run jobs with Direct VPC egress and a firewall allowing only the proxy or model API | Containers in one Cloud Run instance share a network, so the socket design needs a check there first |
