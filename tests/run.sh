@@ -531,6 +531,20 @@ test_planning_sets_the_title_of_the_numbered_project() {
   expect_no_changes "the plan after the rename"
 }
 
+test_planning_finds_copied_workflows() {
+  # A built-in workflow can be duplicated on the project (Auto-add, once per repo). Every copy
+  # counts: one switched on is a step by hand, and so is the copy itself.
+  fresh
+  new_project
+  edit '.orgs.tunnel49.projects[0].workflows += [["Auto-add to project", true], ["Auto-add to project (loom-e2e)", false]]'
+  plan planning.sh tunnel49
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  expect_in "$T/out" "workflow 'Auto-add to project': turn it off under Workflows"
+  expect_in "$T/out" "workflow 'Auto-add to project' is on the project 2 times"
+  expect_in "$T/out" "workflow 'Auto-add to project (loom-e2e)' (enabled=false) is not in config/planning.json"
+}
+
 test_planning_stops_without_the_numbered_project() {
   # A configured number that doesn't resolve stops the run with GitHub's message: creating a
   # project then would leave the config pointing at nothing.
