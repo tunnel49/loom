@@ -1,8 +1,8 @@
 {
   "name": "tunnel49-temple-audit",
   "url": "https://github.com/tunnel49/temple",
-  "description": "Temple audit: posts the `audit` check on every PR to main in Loom's repos, from runs in tunnel49/temple. The ruleset requires `audit` from this App only (Proposal #110)",
+  "description": "Temple audit: posts the `audit` check on every PR to main in Loom's repos, from runs in tunnel49/temple, and comments its findings on the PR. The ruleset requires `audit` from this App only (Proposal #110)",
   "public": false,
-  "default_permissions": { "checks": "write", "pull_requests": "read", "metadata": "read" },
+  "default_permissions": { "checks": "write", "pull_requests": "write", "metadata": "read" },
   "default_events": []
 }
