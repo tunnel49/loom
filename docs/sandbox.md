@@ -407,11 +407,7 @@ is wrapped in `::stop-commands::<random>`.
 
 **Non-public reads.** A definition that opens anything non-public (a private repository, a
 non-public proxy) may only target a repository at least as private; otherwise it is rejected
-before any job runs, since whatever the agent writes is published by the push. In such a step a
-proxy may answer only from a set fixed before the agent starts (a mirror filled from the lockfile
-by a trusted step, a GitHub proxy limited to named resources), never by passing an agent-chosen
-name, path or query on to a third party; otherwise the definition is rejected. The model proxy is
-the stated exception (trust assumption 4).
+before any job runs, since whatever the agent writes is published by the push. Proxies, like every other pipeline component, are part of the trusted base.
 
 **Out of scope:** the agent harming only its own run (filling its disk, flooding its own sockets,
 killing its own processes). It has many ways to fail its run; the design keeps it from affecting
