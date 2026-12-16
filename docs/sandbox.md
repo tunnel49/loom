@@ -89,7 +89,7 @@ artifacts pass between them.
 |---|---|---|---|
 | prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
 | sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system, builds the agent's view (only the readable and writable paths) and the full view for `run-tests`, records the agent's view as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
-| referee (only when a check runs code) | the job yes, the tree's code no | `contents: read` and `id-token: write` for the KMS identity, nothing else | Checks out the commit itself, applies the patch in a throwaway container, runs finalize's policy checks first (they run no code) and stops on the first failure, then runs the definition's collectors against the tree before and after in containers with no network, hands back only the facts (see [Checks](#checks-what-the-result-must-show)) |
+| referee (only when a check runs code) | the job yes, the tree's code no | `contents: read` and `id-token: write` for the KMS identity, nothing else | Checks out the commit itself, decrypts the patch (its job needs the run's artifacts) and applies it in a throwaway container, runs finalize's policy checks first (they run no code) and stops on the first failure, then runs the definition's collectors against the tree before and after in containers with no network, hands back only the facts (see [Checks](#checks-what-the-result-must-show)) |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition (the policy, then the checks' rules over the facts), commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
 
 Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
@@ -145,7 +145,7 @@ key declared in Tackler and reached through Workload Identity Federation (no key
 run ID, the attempt and prepare's tree hash are the associated data, so a file from one run won't
 open in another.
 
-Any trusted stage of the pipeline may encrypt and decrypt. The identity is bound to GitHub environments restricted to `main` (GitHub's
+Any trusted stage of the pipeline may encrypt and decrypt, and the stages after the sandbox must: the referee and finalize decrypt the patch to do their work. The identity is bound to GitHub environments restricted to `main` (GitHub's
 OIDC token names no job). The OIDC token is minted only in the steps that encrypt or decrypt,
 outside the containers; the proxies and the trigger service are started with `env -i`, so none
 of them holds the token request variables. An agent that reads another stage's output (trace
@@ -518,7 +518,7 @@ unchanged half stand as the judge of the other.
 rule that fails is listed with its message in the step's result (so a retry can be given the
 reasons) and the step fails. A collector that runs no code from the tree runs in finalize. One
 that does (`tests`, `coverage`, `mutants`) runs in a **referee** job between the sandbox and
-finalize, on its own fresh VM: it checks out the commit itself, applies the patch in a throwaway
+finalize, on its own fresh VM: it checks out the commit itself, decrypts the patch and applies it in a throwaway
 container as finalize does, runs finalize's policy checks (no code runs for them) and stops on
 the first failure, then runs each collector against `before` and `after` in a container like
 `run-tests` (gVisor, no network, no sockets, no model, the tree read-only, a time limit). Each
