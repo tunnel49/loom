@@ -3,6 +3,7 @@ package definition
 
 import (
 	"fmt"
+	"path"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -63,4 +64,75 @@ func checkPattern(p string) error {
 		}
 	}
 	return nil
+}
+
+// Readable reports whether the definition's readable patterns match a file at a repository
+// path (relative, with no leading "/").
+func (d Definition) Readable(file string) bool { return matches(d.Permissions.Readable, file) }
+
+// matches reports whether patterns match a file as .gitignore would: the last pattern that
+// matches a name decides, and a file under a matched folder is matched whatever follows, since
+// an exception can't re-include a file under a folder already matched. "/" matches every file.
+func matches(patterns []string, file string) bool {
+	segs := strings.Split(file, "/")
+	for i := 1; i < len(segs); i++ {
+		if lastMatch(patterns, segs[:i], true) {
+			return true
+		}
+	}
+	return lastMatch(patterns, segs, false)
+}
+
+func lastMatch(patterns []string, segs []string, isDir bool) bool {
+	matched := false
+	for _, p := range patterns {
+		neg := strings.HasPrefix(p, "!")
+		p = strings.TrimPrefix(p, "!")
+		if p == "/" {
+			matched = !neg
+			continue
+		}
+		dirOnly := strings.HasSuffix(p, "/")
+		p = strings.TrimSuffix(p, "/")
+		if dirOnly && !isDir {
+			continue
+		}
+		var ok bool
+		if strings.Contains(p, "/") {
+			ok = globSegs(strings.Split(strings.TrimPrefix(p, "/"), "/"), segs)
+		} else {
+			ok, _ = path.Match(p, segs[len(segs)-1])
+		}
+		if ok {
+			matched = !neg
+		}
+	}
+	return matched
+}
+
+// globSegs matches path segments against pattern segments, where "**" stands for any number of
+// segments (at least one when it ends the pattern, so "a/**" matches what is inside a).
+func globSegs(pat, segs []string) bool {
+	if len(pat) == 0 {
+		return len(segs) == 0
+	}
+	if pat[0] == "**" {
+		min := 0
+		if len(pat) == 1 {
+			min = 1
+		}
+		for i := min; i <= len(segs); i++ {
+			if globSegs(pat[1:], segs[i:]) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(segs) == 0 {
+		return false
+	}
+	if ok, _ := path.Match(pat[0], segs[0]); !ok {
+		return false
+	}
+	return globSegs(pat[1:], segs[1:])
 }
