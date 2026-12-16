@@ -527,6 +527,22 @@ test_planning_creates_the_idea_type() {
   expect_not_in "$T/plan.md" "issue type \`Idea\`"
 }
 
+test_planning_creates_the_signal_type() {
+  # Unrefined observations and incidents get a type of their own, kept in Backlog until refined (#211).
+  fresh
+  project_number null
+  plan planning.sh tunnel49
+  expect_in "$T/plan.md" "issue type \`Signal\`: create"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Signal")]
+         | length == 1 and .[0].is_enabled == true and (.[0].description | test("Backlog"))' \
+    "$FAKE_GH_STATE" >/dev/null || fail "the org has no enabled Signal type that says signals stay in Backlog"
+  project_number 1
+  plan planning.sh tunnel49
+  expect_not_in "$T/plan.md" "issue type \`Signal\`"
+}
+
 test_planning_sets_the_title_of_the_numbered_project() {
   # The project was renamed by hand (Loom -> Weave, #192): it is found by its number and gets
   # the configured title back, instead of a second project being created under the new name.
