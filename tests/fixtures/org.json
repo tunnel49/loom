@@ -50,6 +50,20 @@
    "rulesets": [],
    "files": [ ".github/workflows/ci.yaml", ".github/workflows/pr-title.yaml" ],
    "issues": [ { "number": 5, "node_id": "I_e2e_5", "title": "An e2e issue" } ]
+  },
+  "tunnel49/tackler": {
+   "node_id": "R_tackler",
+   "settings": { "private": true, "has_wiki": false, "has_issues": true, "is_template": false,
+    "allow_squash_merge": true, "allow_merge_commit": false, "allow_rebase_merge": false, "allow_auto_merge": false,
+    "allow_update_branch": false, "delete_branch_on_merge": true, "use_squash_pr_title_as_default": true,
+    "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY",
+    "merge_commit_title": "MERGE_MESSAGE", "merge_commit_message": "PR_TITLE",
+    "pull_request_creation_policy": "all" },
+   "topics": [],
+   "labels": [],
+   "rulesets": [],
+   "files": [],
+   "issues": [ { "number": 2, "node_id": "I_tackler_2", "title": "A tackler issue, listed by name in config/planning.json" } ]
   }
  }
 }

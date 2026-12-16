@@ -61,7 +61,7 @@ flowchart LR
     op -. "once per org / repo" .-> repo-setup
     repo-setup -. "labels, settings,<br/>ruleset" .-> gh
     op -. "when planning config changes" .-> planning
-    planning -. "issue types,<br/>Loom Project" .-> gh
+    planning -. "issue types,<br/>Weave Project" .-> gh
     callers -- "uses: @main" --> agents
     callers -- "uses: @main" --> merge
     agents -- "claude-code-action" --> claude
@@ -85,10 +85,10 @@ the workflow from Loom. The next two diagrams show which event starts which agen
 | planning | `workflow_dispatch` workflow running `scripts/planning.sh` | no | the operator, after changing `config/planning.json` (ADR 0008) |
 | pr-title | check, reusable by product repos | no | every PR: title, description headings and footers, and linked issue (ADR 0011) |
 | app-setup | `workflow_dispatch` workflow running `scripts/app-setup.sh` | no | the operator, after creating an App on the bootstrap page (ADR 0009) |
-| intake | workflow in loom running `scripts/intake.sh` | no | an issue opened or reopened in loom, and every 15 minutes for every Loom repo: adds open issues to the Loom Project (ADR 0013) |
+| intake | workflow in loom running `scripts/intake.sh` | no | an issue opened or reopened in loom, and every 15 minutes for every Loom repo: adds open issues to the Weave Project (ADR 0013) |
 | audit-dispatch | workflow in loom running `scripts/audit-dispatch.sh` | no | every 5 minutes: starts Temple's audit for each open PR to main in a Loom repo that has no `audit` check yet (Proposal #110) |
 | audit | reusable workflow, run in `tunnel49/temple` | no | started by audit-dispatch: posts the `audit` check on the PR's head commit as `tunnel49-temple-audit`; required by the `loom-main` ruleset. v0 is a stub with no rules (Proposal #110) |
-| app-drift | scheduled check running `scripts/app-drift.sh` | no | weekly: opens an issue when an App differs from `apps/<flow>.json` (ADR 0009) |
+| app-drift | step of ops.yaml running `scripts/app-drift.sh --self` | no | every privileged run: warns when the flow's App or its installation differs from `apps/<flow>.json` (ADR 0009; the weekly sweep was retired, #102) |
 
 repo-setup and planning are privileged flows: each run shows a Plan of what it will change
 (read-only App `tunnel49-loom-readonly`), then waits for the operator's approval before Apply

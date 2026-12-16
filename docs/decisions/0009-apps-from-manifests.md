@@ -41,6 +41,10 @@ nothing records what the App's permissions should be. GitHub offers:
   also needs "Enable Device Flow" ticked once; manifests can't set it.
 - Changing permissions stays a manual step (edit the manifest in a PR, then change the App to
   match on its settings page); app-drift makes any difference visible within a week.
+- 2026-12-15 amendment (#102): the weekly sweep is retired. It read each App with the workflow's
+  `GITHUB_TOKEN`, which gets 403 on a private App, so it never compared anything. The per-run
+  check in ops.yaml stays; a weekly check of every App, each read as itself, is planned in
+  Tackler (tunnel49/tackler#156).
 - An App can't be recreated under its existing name: delete it first. The existing
   `tunnel49-loom-warp` App is replaced by `tunnel49-loom-repo-setup` in the wider rename (#39, ADR 0010).
 - The device-flow token can't be revoked without a client secret, which loom doesn't keep; it
