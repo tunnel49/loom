@@ -1,5 +1,6 @@
 # ci — loom's own check on every PR (#91): checks that YAML files end in .yaml, lints the
-# workflows and scripts and runs the setup script tests against a fake GitHub (tests/run.sh, #79).
+# workflows and scripts, runs the setup script tests against a fake GitHub (tests/run.sh, #79)
+# and validates the OpenSpec specs and changes (openspec/).
 # Every product repo runs loom's workflows from `main`, so mistakes should stop here.
 #
 # The job is named `ci`, like a product repo's ci job: that is the check name the ruleset requires
@@ -57,3 +58,12 @@ jobs:
 
       - name: Setup script tests (tests/run.sh, fake GitHub)
         run: tests/run.sh
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: OpenSpec specs and changes are valid
+        env:
+          OPENSPEC_VERSION: "2.3.0"
+        run: npx -y "@fission-ai/openspec@$OPENSPEC_VERSION" validate --all --strict --no-interactive
