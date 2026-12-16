@@ -1,4 +1,4 @@
-# planning — apply planning as code: the org's issue types and the Loom Project. ADR 0006, ADR 0008.
+# planning — apply planning as code: the org's issue types and the Weave Project. ADR 0006, ADR 0008.
 #
 # Actions → "Setup · Issue types and project" → Run workflow, then Approve the run (the `planning` environment requires it).
 # Runs scripts/planning.sh with config/planning.json as the tunnel49-loom-planning GitHub App:

@@ -1,5 +1,5 @@
 <!--
-Title: type(scope): outcome, e.g. "fix(merge): close the issue after merging" (docs/conventions.md).
+Title: type(scope): outcome, at most 60 characters, e.g. "fix(merge): close the issue after merging" (docs/conventions.md).
 The description becomes the squash commit's body: keep the headings, in this order, and
 end with a footer paragraph after a blank line. Attribution goes above "## What", never below
 the footers. Replace these comments with your text.

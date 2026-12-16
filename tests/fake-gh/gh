@@ -451,7 +451,10 @@ def graphql(s, q, v):
         return {"updateProjectV2Field": {"projectV2Field": {"id": f["id"]}}}
     if "updateProjectV2(" in q:
         _, p = find_node(s, v["id"])
-        p["shortDescription"] = v["d"]
+        if "d" in v:
+            p["shortDescription"] = v["d"]
+        if "t" in v:
+            p["title"] = v["t"]
         return {"updateProjectV2": {"projectV2": {"id": p["id"]}}}
     if "addProjectV2ItemById(" in q:
         _, p = find_node(s, v["p"])
@@ -469,6 +472,14 @@ def graphql(s, q, v):
             raise gql_fail("NOT_FOUND", f"Could not resolve to a Repository with the name '{v['o']}/{v['n']}'.", ["repository"])
         hidden = READONLY and r.get("hide_issue_policy_from_readonly")
         return {"repository": {"issueCreationPolicy": None if hidden else r.get("issue_creation_policy", "ALL")}}
+    if "projectV2(number:" in q:
+        o = s["orgs"].get(v["org"])
+        if o is None:
+            raise gql_fail("NOT_FOUND", f"Could not resolve to an Organization with the login of '{v['org']}'.", ["organization"])
+        p = next((p for p in o.get("projects", []) if p["number"] == int(v["n"])), None)
+        if p is None:
+            raise gql_fail("NOT_FOUND", f"Could not resolve to a ProjectV2 with the number {v['n']}.", ["organization", "projectV2"])
+        return {"organization": {"projectV2": gql_project(p, False)}}
     if "projectsV2(" in q:
         o = s["orgs"].get(v["org"])
         if o is None:

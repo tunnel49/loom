@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # GraphQL variables live in single-quoted queries
-# intake — put the open issues of Loom's repos on the Loom project (ADR 0013).
+# intake — put the open issues of Loom's repos on the Weave project (ADR 0013).
 #
 #   scripts/intake.sh tunnel49                         every open issue that isn't on it yet
 #   scripts/intake.sh tunnel49 <issue node id> <ref>   one issue (ref such as loom#12, for the log)
@@ -15,19 +15,26 @@ set -euo pipefail
 ORG="${1:-}"; [ -n "$ORG" ] || { sed -n '4,5p' "$0" | sed 's/^# *//' >&2; exit 2; }
 NODE="${2:-}"; REF="${3:-$NODE}"
 CONFIG="${PLANNING_CONFIG:-$(dirname "$0")/../config/planning.json}"
-TITLE=$(jq -r .project.title "$CONFIG")
+NUMBER=$(jq -r '.project.number // empty' "$CONFIG")
 gql() { gh api graphql "$@"; }
 
-project=$(gql -f query='query($org: String!, $q: String!) {
-    organization(login: $org) { projectsV2(first: 50, query: $q) { nodes { id number title closed } } } }' \
-  -f org="$ORG" -f q="$TITLE" |
-  jq -c --arg t "$TITLE" '[.data.organization.projectsV2.nodes[] | select(.title == $t and (.closed | not))] | .[0] // empty')
-if [ -z "$project" ]; then
-  echo "::error::No open project named $TITLE in $ORG. Run Setup · Issue types and project first."
+if [ -z "$NUMBER" ]; then
+  echo "::error::config/planning.json gives no project.number. Run Setup · Issue types and project, then set the number it reports."
+  exit 1
+fi
+# By number, which a rename doesn't change. gh shows GitHub's own message if it can't be read.
+project=$(gql -f query='query($org: String!, $n: Int!) {
+    organization(login: $org) { projectV2(number: $n) { id number title closed } } }' \
+  -f org="$ORG" -F n="$NUMBER" | jq -c '.data.organization.projectV2 // empty') || {
+  echo "::error::Can't read project #$NUMBER of $ORG (project.number in config/planning.json)."
+  exit 1
+}
+if [ -z "$project" ] || [ "$(jq -r .closed <<<"$project")" = true ]; then
+  echo "::error::No open project #$NUMBER in $ORG. Run Setup · Issue types and project first."
   exit 1
 fi
 PID=$(jq -r .id <<<"$project")
-echo "==> Project $TITLE: https://github.com/orgs/$ORG/projects/$(jq -r .number <<<"$project")"
+echo "==> Project $(jq -r .title <<<"$project"): https://github.com/orgs/$ORG/projects/$NUMBER"
 
 # Issues already on the project.
 on_project='[]'; cursor=null

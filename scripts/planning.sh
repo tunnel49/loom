@@ -82,14 +82,27 @@ done < <(jq -r --argjson declared "$(cfg '[.issue_types[].name | ascii_downcase]
 plan_section "Issue types" plan_issue_types
 
 # --------------------------------------------------------------------------- project
+# The project is found by its number, which never changes; its title is set from the config, so a
+# rename is a change to config/planning.json, not something to chase. With no number yet, the
+# project is created and the run says which number to put in the config.
 TITLE=$(jq -r .project.title "$CONFIG")
-section "Project '$TITLE'"
+WANT_NUMBER=$(jq -r '.project.number // empty' "$CONFIG")
+section "Project #${WANT_NUMBER:-new} '$TITLE'"
 
 find_project() {
-  gql -f query='query($org: String!, $q: String!) {
-      organization(login: $org) { projectsV2(first: 50, query: $q) { nodes { id number title closed } } } }' \
-    -f org="$ORG" -f q="$TITLE" |
-    jq -c --arg t "$TITLE" '[.data.organization.projectsV2.nodes[] | select(.title == $t and (.closed | not))] | .[0] // empty'
+  local found
+  if ! found=$(gql -f query='query($org: String!, $n: Int!) {
+      organization(login: $org) { projectV2(number: $n) { id number title closed } } }' \
+      -f org="$ORG" -F n="$WANT_NUMBER"); then
+    echo "::error::Can't read project #$WANT_NUMBER of $ORG (project.number in config/planning.json). GitHub said: $(cat "$PLAN_ERROR")" >&2
+    return 1
+  fi
+  found=$(jq -c '.data.organization.projectV2' <<<"$found")
+  if [ "$(jq -r .closed <<<"$found")" = true ]; then
+    echo "::error::Project #$WANT_NUMBER of $ORG is closed. Reopen it, or point project.number in config/planning.json at another project." >&2
+    return 1
+  fi
+  printf '%s' "$found"
 }
 
 create_project() {
@@ -98,14 +111,26 @@ create_project() {
   project=$(gql -f query='mutation($owner: ID!, $title: String!) {
       createProjectV2(input: {ownerId: $owner, title: $title}) { projectV2 { id number title } } }' \
     -f owner="$owner_id" -f title="$TITLE" | jq -c .data.createProjectV2.projectV2)
+  echo "::notice title=Project created::Project #$(jq -r .number <<<"$project") '$TITLE' was created. Set \"number\": $(jq -r .number <<<"$project") under project in config/planning.json, so the next runs find it."
 }
-project=$(find_project)
-[ -n "$project" ] || change "project \`$TITLE\`: create (private)" create_project
+if [ -n "$WANT_NUMBER" ]; then
+  project=$(find_project) || exit 1
+else
+  project=""
+  change "project \`$TITLE\`: create (private); then set its number in config/planning.json" create_project
+fi
 # In a plan for a project that doesn't exist yet, everything below is listed as new.
 [ -n "$project" ] || project='{}'
 PID=$(jq -r '.id // empty' <<<"$project")
 NUMBER=$(jq -r '.number // "new"' <<<"$project")
 echo "    #$NUMBER: https://github.com/orgs/$ORG/projects/$NUMBER"
+
+have_title=$(jq -r '.title // empty' <<<"$project")
+if [ -n "$PID" ] && [ "$have_title" != "$TITLE" ]; then
+  change "project title: \"$have_title\" → \"$TITLE\"" gql -f query='mutation($id: ID!, $t: String!) {
+      updateProjectV2(input: {projectId: $id, title: $t}) { projectV2 { id } } }' \
+    -f id="$PID" -f t="$TITLE" >/dev/null
+fi
 
 load_state() {
   [ -n "$PID" ] || { echo '{"shortDescription":null,"repositories":{"nodes":[]},"fields":{"nodes":[]},"views":{"nodes":[]}}'; return; }
@@ -129,6 +154,7 @@ fi
 # The project's repos: every repo in the org with the topic in config (repo-setup sets `loom`),
 # plus any listed by name. Search returns public repos and repos this token can read.
 topic=$(jq -r '.project.repositories_topic // empty' "$CONFIG")
+LISTED=$(jq -r '.project.repositories // [] | .[]' "$CONFIG")
 REPOS=$( {
   jq -r '.project.repositories // [] | .[]' "$CONFIG"
   if [ -n "$topic" ] && ! api "search/repositories?q=org:$ORG+topic:$topic&per_page=100" --jq '.items[].name'; then
@@ -142,6 +168,9 @@ while IFS= read -r repo; do
   [ -n "$repo" ] || continue
   if jq -e --arg r "$repo" '.repositories.nodes | any(.name == $r)' <<<"$state" >/dev/null; then
     echo "    $repo: linked"
+  elif grep -qxF "$repo" <<<"$LISTED"; then
+    # Listed by name (tackler, #155): Repo settings, which links, never runs on it.
+    echo "    $repo: listed by name, not linked (Setup · Repo settings doesn't run on it)"
   else
     plan_note "$repo isn't linked to the project yet: run Setup · Repo settings for $repo"
   fi
