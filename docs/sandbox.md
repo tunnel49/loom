@@ -442,9 +442,9 @@ and after it (the commit with the patch applied). Expressiveness lives in both h
   and reviewed like a proxy, each with a documented output and a unit test per field. A
   definition names the collectors it needs and their parameters. Adding what a check can see
   means adding a collector, not loosening anything.
-- **Rules** are expressions over those facts, written in the definition with a message each. The
-  language is a small, side-effect-free expression language with a bounded cost (see the open
-  points), strong enough for comparisons, set operations and "for every ... there is ...", so a
+- **Rules** are expressions over those facts, written in the definition with a message each, in
+  [CEL](https://cel.dev/) (with its `sets` extension): no side effects, a bounded cost, facts as
+  JSON, and strong enough for comparisons, set operations and "for every ... there is ...", so a
   new kind of check is usually a new rule, not new code.
 
 | Collector | Facts, for `before` and `after` | Runs code from the tree? |
@@ -612,9 +612,6 @@ care:
 - Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
   Tackler (Cloud Run), with the sandbox job holding only a credential that expires with the run.
 - Whether the model proxy's body check stays a small service of ours (deferred, not decided).
-- The checks' rule language: [CEL](https://cel.dev/) (bounded cost, no side effects, an
-  expression per rule) is assumed in the examples; the alternative is Rego (OPA), which adds
-  named, reusable rules at the cost of a larger language. Facts as JSON either way.
 - Which mutation tool per language, and a cap on mutants so a check fits the step's time limit.
 - Whether `.github/` needs protecting if the factory's repositories don't need workflows of their
   own. Until decided it stays protected, as every dot-name is.
