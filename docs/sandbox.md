@@ -89,7 +89,7 @@ artifacts pass between them.
 |---|---|---|---|
 | prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
 | sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system, builds the agent's view (only the readable and writable paths) and the full view for `run-tests`, records the agent's view as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
-| referee (only when a check runs code) | the job yes, the tree's code no | `permissions: id-token: write` only, for the KMS identity | Checks out the commit itself, applies the patch in a throwaway container, runs the definition's collectors against the tree before and after in containers with no network, hands back only the facts (see [Checks](#checks-what-the-result-must-show)) |
+| referee (only when a check runs code) | the job yes, the tree's code no | `contents: read` and `id-token: write` for the KMS identity, nothing else | Checks out the commit itself, applies the patch in a throwaway container, runs finalize's policy checks first (they run no code) and stops on the first failure, then runs the definition's collectors against the tree before and after in containers with no network, hands back only the facts (see [Checks](#checks-what-the-result-must-show)) |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition (the policy, then the checks' rules over the facts), commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
 
 Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
@@ -174,6 +174,12 @@ identity until the job ends. The subscription token lives about a year, so an es
 token is compromised and must be revoked. That is the cost of trust assumption 1 for
 the POC; the later fix is to keep the token off the VM (see the open points).
 
+The referee job (see [Checks](#checks-what-the-result-must-show)) is a second place where gVisor
+is the boundary: it runs the agent's tests and the mutants. It holds no model token, so an escape
+there costs less: root on a VM that could forge the step's facts, and act as the KMS identity if
+the OIDC token were reachable, which is why that token is minted only in the step that encrypts
+the facts, after the last collector container has stopped.
+
 ### The agent's container
 
 Anthropic's hardened container, run under gVisor:
@@ -225,8 +231,15 @@ policy:                   # what the agent may change, told up front, enforced b
 (`.github/`, `.devcontainer/`, build and tool configuration) that no step's agent needs. So the
 agent's `/workspace` is a projection of the checkout: only the paths `readable` and `writable`
 match, at their repository paths. Everything else is not there at all, not even its name. The
-container's own mount namespace does this; there is no chroot or namespace inside it. Each file
-in the projection has one of two states:
+sandbox job builds the projection as a copy on the workspace's fixed-size file system (not as a
+mount per path), so a readable file is an ordinary file there; there is no chroot or namespace
+inside the container. The two lists are read separately, each with its own `!`, and where both
+match a file, `writable` wins. As for changes, a pattern doesn't make a protected name readable
+unless it names that exact path, so `*.md` or `/` never brings a nested `CLAUDE.md`, `.claude/`
+or `.mcp.json` into view; a step that should follow the repository's `CLAUDE.md` names it. The
+managed settings also keep the CLI from loading project settings, hooks or MCP servers, since
+the agent can create such files in a folder it owns. Each file in the projection has one of two
+states:
 
 | State | How | The agent |
 |---|---|---|
@@ -239,13 +252,14 @@ The agent learns about builds only from what a step makes readable and from `run
 Owning a folder also lets the agent delete or rename anything in it, including a readable file
 it then rewrites; the policy and finalize catch that, the permissions don't claim to. The sandbox
 job applies the states before the agent starts. The workspace's file system is mounted
-`nodev,nosuid`.
+`nodev,nosuid`. A new file under the name of a hidden one arrives in the patch as a new file, which
+applying refuses because the path exists; the step fails with a message that says so.
 
 A build or test needs the whole repository, so it runs in a second container, `run-tests`: the
-same image with a different command, as `builder`. Its `/workspace` is the full view: the
-checkout read-only, with the agent's projection overlaid on top, an overlay the trusted step
-mounts on the host before either container starts. So it builds the agent's current files with
-everything around them. A file the agent deleted still shows through from the checkout there;
+same image with a different command, as `builder`. Its `/workspace` is the full view, built afresh by the
+trigger service for each call: a copy of the checkout with the agent's current files copied over
+it (links copied as links, never followed), so no overlay sits on a layer the agent is changing.
+So it builds the agent's current files with everything around them. A file the agent deleted still shows through from the checkout there;
 the patch, not this view, is what counts.
 
 ```bash
@@ -493,7 +507,7 @@ strongest of these: a dropped or weakened assertion shows up as a mutant that no
 
 | Step | Its checks, as outcomes |
 |---|---|
-| Write the behaviour tests | each new test names a scenario of the change; each fails on `before` (red) and builds; no existing test changes |
+| Write the behaviour tests | each new test names a scenario of the change; each builds and fails on `after` (the commit plus the new tests: red); no existing test changes |
 | Make it pass | the step's failing tests pass on `after`; every test that passed on `before` still passes; no test changes |
 | Refactor the code | no test changes; the same tests pass and fail as on `before` |
 | Refactor the tests | as in the example |
@@ -506,17 +520,44 @@ rule that fails is listed with its message in the step's result (so a retry can 
 reasons) and the step fails. A collector that runs no code from the tree runs in finalize. One
 that does (`tests`, `coverage`, `mutants`) runs in a **referee** job between the sandbox and
 finalize, on its own fresh VM: it checks out the commit itself, applies the patch in a throwaway
-container as finalize does, and runs each collector against `before` and `after` in a container
-like `run-tests` (gVisor, no network, no sockets, no model, the tree read-only, a time limit).
-Its only output is the facts, encrypted like every artifact. Each collector reads the results
-of a pinned tool (a test runner's report, exit codes), never what the tree's code prints.
+container as finalize does, runs finalize's policy checks (no code runs for them) and stops on
+the first failure, then runs each collector against `before` and `after` in a container like
+`run-tests` (gVisor, no network, no sockets, no model, the tree read-only, a time limit). Each
+collector parses its tool's report inside that container; its only output is the facts, which
+the referee's own steps read as data (strict JSON, size limits) and encrypt like every artifact.
+A patch that changes protected build or test configuration (`go.mod`, `conftest.py`, ...) gets no
+code-running checks unless its definition says how `before` and `after` compare, since the two
+would be run by different harnesses.
 
-**What checks can and can't prove.** The facts come from running code the agent wrote, so they
-guard against a careless or lazy agent, not a hostile one. A test can, for example, read the
+Collectors in finalize run only after the policy's checks have passed, and read the tree's
+content from git (the result's blobs), never through the file system, so even a link a
+definition names is read as its target text and never followed.
+
+**Checks fail closed.** A rule passes only when it evaluates to exactly `true`; an error (a
+missing field, a type mismatch), an unknown or the cost limit is a failure with its own message.
+Facts a definition needs but finalize doesn't have (the referee didn't run, failed, or a
+collector produced nothing) fail the step, whatever the job graph says. Each facts file names
+the commit and the SHA-256 of the patch it describes, and finalize checks both against its own,
+so facts from another attempt never judge this one; each artifact's role (patch, facts,
+transcript, log) is in its associated data too. Fact lists (tests, lines, mutants) have size
+limits, checked before any rule runs.
+
+**A fact is only as trustworthy as the code that produced it.** A test runner's report and a
+coverage profile are written by, or share a stream with, the process under test, so test code
+can forge them. So the facts from code-running collectors guard against a careless or lazy
+agent, not a hostile one. A test can, for example, read the
 code it tests and fail whenever that code differs from the original: it kills every mutant
 without checking any behaviour. Such tricks are visible in the diff, which is why the PR is
 still reviewed, and a review step (a separate agent, [#169](https://github.com/tunnel49/loom/issues/169))
 can add its verdict as one more fact.
+
+**Tests for the POC,** each one failing the step: a rule over a missing fact; a fact list past its
+size limit; a CEL cost overrun; a referee job that didn't run; facts made for another patch; a
+patch changing `go.mod` or `conftest.py`, stopped before any collector runs; a test that prints
+forged `go test -json` lines or rewrites its coverage file, judged only as the facts above allow;
+a named link to `/proc/self/environ` read by a finalize collector as a link; a new file under a
+hidden file's name, refused at apply. And `readable: ["*.md"]` on a tree with a nested
+`CLAUDE.md`, which stays hidden.
 
 ## Why the isolation can be complete
 
@@ -538,7 +579,8 @@ never runs what the agent wrote.
 **Trust assumptions,** stated so they can be reviewed:
 
 1. **gVisor and every host process the agent can talk to** (Envoy, the body check, the trigger
-   service, any other proxy) hold as the boundary. Each of those parses bytes the agent chooses,
+   service, the copy that builds `run-tests`' view, any other proxy) hold as the boundary, here
+   and in the referee job, where the agent's tests run under gVisor too. Each of those parses bytes the agent chooses,
    outside gVisor, so each is pinned, kept patched, runs as its own user with nothing but its
    socket and its upstream, and a new proxy is reviewed as part of this boundary. If one fails, the agent is root
    on the VM and the model token is compromised (see [Inside the sandbox job](#inside-the-sandbox-job));
