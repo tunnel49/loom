@@ -4,6 +4,7 @@
     { "name": "Theme",    "color": "purple", "enabled": true,  "description": "A grouping of issues by reference: a current focus or a long-lived area" },
     { "name": "Signal",   "color": "orange", "enabled": true,  "description": "An unrefined observation or incident; stays in Backlog until refined into proposals, stories or bugs" },
     { "name": "Proposal", "color": "yellow", "enabled": true,  "description": "A design discussion (RFC); produces stories and an ADR when accepted" },
+    { "name": "Idea",     "color": "pink",   "enabled": true,  "description": "A thought worth keeping, not planned; stays in Backlog until it becomes a proposal or story" },
     { "name": "Story",    "color": "green",  "enabled": true,  "description": "A need plus acceptance criteria; may span repos" },
     { "name": "Bug",      "color": "red",    "enabled": true,  "description": "Something is wrong; same role as a story" },
     { "name": "Change",   "color": "blue",   "enabled": true,  "description": "One OpenSpec change in its target repo; a sub-issue of its story" },
@@ -11,10 +12,14 @@
     { "name": "Feature",  "enabled": false }
   ],
   "project": {
-    "title": "Loom",
+    "_number": "The project is found by its number, which a rename doesn't change; planning sets its title from \"title\". With no number, planning creates the project and says which number to put here.",
+    "number": 2,
+    "title": "Weave",
     "short_description": "Planning across loom and the product repos",
     "_repositories_topic": "Repos on the project: every org repo with this topic. Setup · Repo settings adds it to each repo it sets up. Add \"repositories\": [\"name\"] to include others by name.",
     "repositories_topic": "loom",
+    "_repositories": "Repos on the project by name, beside the topic: tackler uses the Weave board but not Setup · Repo settings, which would apply loom's rulesets over its own (#155).",
+    "repositories": ["tackler"],
     "views": [
       { "name": "By type", "layout": "table", "filter": "is:open", "group_by": "Type" },
       { "name": "Board",   "layout": "board", "filter": "",        "vertical_group_by": "Status" }

@@ -1,0 +1,22 @@
+# Loom in tunnel49's Backstage software catalogue (tunnel49/loom#175), in Backstage's own
+# descriptor format: https://backstage.io/docs/features/software-catalog/descriptor-format
+# Group and User entities come from GitHub through Backstage's GitHub org entity provider, so
+# owners here are GitHub team slugs (group:<team>), today the team maintainers.
+#
+# Labels on every entity: tunnel49.net/integrity-tier (control, product, sandbox) and
+# tunnel49.net/data-class (public, internal, confidential, restricted).
+# GitHub App ceilings (tunnel49/tackler#110), as annotations on each App's Resource:
+#   tunnel49.net/permission-ceiling  the most permissions the App may ever hold, name=level, comma-separated
+#   tunnel49.net/repository-ceiling  the repositories it may be installed on: all, any (none needed), or names, comma-separated
+#   tunnel49.net/key                 where its private key is kept: environment-secret, kms or none
+#
+# One entity per file in catalog/ (kind-name.yaml), read through this Location, the same way in
+# every repo. Add an entity by adding a file there.
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: loom
+  description: The entities that describe loom, one per file.
+spec:
+  targets:
+    - ./catalog/*.yaml

@@ -1,0 +1,18 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tunnel49-loom-intake
+  title: App tunnel49-loom-intake
+  description: Puts each new issue of Loom's repos on the Weave Project (ADR 0013).
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: public
+  annotations:
+    backstage.io/view-url: https://github.com/tunnel49/loom/blob/main/apps/intake.json
+    tunnel49.net/permission-ceiling: issues=read,organization_projects=write,metadata=read
+    tunnel49.net/repository-ceiling: all
+    tunnel49.net/key: environment-secret
+spec:
+  type: github-app
+  owner: group:maintainers
+  system: loom

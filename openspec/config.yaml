@@ -1,0 +1,60 @@
+schema: spec-driven
+# Skills live in this repository (.agents/skills, linked from .claude/skills), not per machine.
+skillsScope: project
+
+# Constraints an agent can't infer from the code. Behaviour itself belongs in openspec/specs/.
+context: |
+  Loom is tunnel49's AI factory: GitHub issues go in, reviewed pull requests come out. This is
+  its control repo (reusable workflows, setup scripts, decision records); product repos call
+  its workflows. Setup scripts are bash, tested by tests/run.sh against a fake GitHub. The
+  factory on Temporal (#204, #206) is new code in Go, tested with go test.
+  Work is spec-first: no behaviour without a spec scenario, and no code without a failing test
+  first. Every test names the spec scenario it covers.
+  Agents never call GitHub, Google Cloud, Temporal or the model for real in tests: tests use
+  fakes. Everything in loom is public, Actions logs included: no secrets or private data.
+
+rules:
+  proposal:
+    - Name the spec requirements the change adds, modifies or removes
+    - Link the issue the change works on
+  specs:
+    - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
+    - Describe outcomes seen from outside (workflows, jobs, files, artifacts, requests, the pull
+      request), not code structure or mechanics; mechanics go in design.md and unit tests
+  design:
+    - The change's behaviour is fixed in advance by its spec scenarios; only the implementation
+      design emerges through TDD. Write design.md only for a real choice the specs leave open (an
+      approach picked over another, a risk, a migration); never fix file names, functions, flags
+      or call shapes in advance
+  tasks:
+    - tasks.md is the test list, taken from the spec scenarios and their cases - one line per
+      behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
+    - Add no tasks for code structure or for writing tests ahead; the loop adds and removes items
+      as it learns
+    - End with a task to update the documentation (README.md, CLAUDE.md, docs/) so it reflects
+      the change
+
+operations:
+  apply:
+    guidance:
+      - >-
+        The behaviour is known in advance: the change's spec scenarios. Only the implementation
+        design emerges here. Canon TDD (Kent Beck): take one item from the test list in
+        tasks.md, turn it into one concrete, runnable test, and watch it fail for the expected
+        reason (red). Never write the tests for several items ahead.
+      - >-
+        Write the least code that makes that test and every earlier test pass (green). Never
+        delete an assertion, and never paste a computed value in as the expected one.
+      - >-
+        Refactor while everything stays green, only as far as this change needs. Commit and push
+        after each cycle, then tick the item.
+      - >-
+        Add cases you discover to the test list instead of handling them right away; remove items
+        the design made moot. When a case is outside the spec, stop and propose a spec change
+        rather than implementing it.
+      - >-
+        Behaviour tests call the code's API in-process with its dependencies passed in (a runner
+        for external programs, API base URLs, environment, working directory, standard streams),
+        never a built binary. If a behaviour can't be tested through the API, restructure the
+        code first so that it can.
+      - Every test names the spec scenario it covers, and runs in ci
