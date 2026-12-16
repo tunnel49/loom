@@ -154,6 +154,7 @@ fi
 # The project's repos: every repo in the org with the topic in config (repo-setup sets `loom`),
 # plus any listed by name. Search returns public repos and repos this token can read.
 topic=$(jq -r '.project.repositories_topic // empty' "$CONFIG")
+LISTED=$(jq -r '.project.repositories // [] | .[]' "$CONFIG")
 REPOS=$( {
   jq -r '.project.repositories // [] | .[]' "$CONFIG"
   if [ -n "$topic" ] && ! api "search/repositories?q=org:$ORG+topic:$topic&per_page=100" --jq '.items[].name'; then
@@ -167,6 +168,9 @@ while IFS= read -r repo; do
   [ -n "$repo" ] || continue
   if jq -e --arg r "$repo" '.repositories.nodes | any(.name == $r)' <<<"$state" >/dev/null; then
     echo "    $repo: linked"
+  elif grep -qxF "$repo" <<<"$LISTED"; then
+    # Listed by name (tackler, #155): Repo settings, which links, never runs on it.
+    echo "    $repo: listed by name, not linked (Setup · Repo settings doesn't run on it)"
   else
     plan_note "$repo isn't linked to the project yet: run Setup · Repo settings for $repo"
   fi
