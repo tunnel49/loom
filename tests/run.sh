@@ -28,6 +28,16 @@ fresh() {
   export FAKE_GH_STATE="$T/state.json" FAKE_GH_LOG="$T/calls.jsonl"
   jq 'del(._comment)' "$HERE/fixtures/org.json" > "$FAKE_GH_STATE"
   : > "$FAKE_GH_LOG"
+  # The scripts read this copy of config/planning.json, so a test can change it.
+  export PLANNING_CONFIG="$T/planning.json"
+  cp "$LOOM_ROOT/config/planning.json" "$PLANNING_CONFIG"
+}
+# new_project: planning creates the project (#1 in a fresh fake) and the config gets its number.
+new_project() { project_number null; setup planning.sh tunnel49; project_number 1; }
+# project_number <n|null>: the project.number config/planning.json gives (null: none yet).
+project_number() {
+  jq --argjson n "$1" 'if $n == null then del(.project.number) else .project.number = $n end' \
+    "$PLANNING_CONFIG" > "$T/planning.tmp" && mv "$T/planning.tmp" "$PLANNING_CONFIG"
 }
 # edit <jq filter>: change the fake GitHub's state, as if someone changed a setting by hand.
 edit() { jq "$1" "$FAKE_GH_STATE" > "$T/state.tmp" && mv "$T/state.tmp" "$FAKE_GH_STATE"; }
@@ -99,7 +109,7 @@ test_repo_setup_control_round_trip() {
   # A plan, an Apply held to it, and then nothing left to do: the second plan is empty. Catches
   # settings that never settle, like the backup ruleset's update_allows_fetch_and_merge (#74).
   fresh
-  setup planning.sh tunnel49
+  new_project
   setup repo-setup.sh --control tunnel49/loom
   expect_in "$T/out" "ruleset \`backup\`: create"
   plan repo-setup.sh --control tunnel49/loom
@@ -111,7 +121,7 @@ test_repo_setup_control_requires_its_ci() {
   # loom's own ci is required once loom has ci.yaml (#91), and not before, so a set-up run before
   # the workflow merges doesn't block every PR.
   fresh
-  setup planning.sh tunnel49
+  new_project
   setup repo-setup.sh --control tunnel49/loom
   jq -e '[.repos["tunnel49/loom"].rulesets[] | select(.name == "loom-main") | .rules[]
           | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] == ["pr-title"]' \
@@ -132,7 +142,7 @@ test_repo_setup_control_requires_an_approval() {
   # Every repo needs 1 approval, loom included: sessions open PRs as a machine user (#107) that
   # the operator approves.
   fresh
-  setup planning.sh tunnel49
+  new_project
   setup repo-setup.sh --control tunnel49/loom
   jq -e '[.repos["tunnel49/loom"].rulesets[] | select(.name == "loom-main") | .rules[]
           | select(.type == "pull_request") | .parameters
@@ -142,7 +152,7 @@ test_repo_setup_control_requires_an_approval() {
 
 test_repo_setup_product_round_trip() {
   fresh
-  setup planning.sh tunnel49
+  new_project
   setup repo-setup.sh tunnel49/loom-e2e
   expect_in "$T/out" "label \`weft:queued\` → \`loom:queued\`"
   plan repo-setup.sh tunnel49/loom-e2e
@@ -158,7 +168,7 @@ test_repo_setup_accepts_yml_workflows() {
   # A repo whose workflows still end in .yml, from before the .yaml convention, keeps ci and
   # pr-title required: setting it up again mustn't drop its checks.
   fresh
-  setup planning.sh tunnel49
+  new_project
   edit '.repos["tunnel49/loom-e2e"].files = [".github/workflows/ci.yml", ".github/workflows/pr-title.yml"]'
   setup repo-setup.sh tunnel49/loom-e2e
   jq -e '.repos["tunnel49/loom-e2e"].rulesets[] | select(.name == "loom-main")
@@ -171,7 +181,7 @@ test_repo_setup_hidden_settings_match_apply() {
   # The readonly token doesn't see the merge settings, Apply's token does. Apply must hold the run
   # to the plan without refusing it for what only Apply can see (#69, #73, #74).
   fresh
-  setup planning.sh tunnel49
+  new_project
   setup repo-setup.sh --control tunnel49/loom
   edit '.repos["tunnel49/loom"].settings.allow_rebase_merge = false'
   plan repo-setup.sh --control tunnel49/loom
@@ -195,7 +205,7 @@ test_repo_setup_issues_from_collaborators_only() {
   # Only collaborators may open issues (ADR 0002). GitHub has the setting only in GraphQL
   # (issueCreationPolicy): the plan reads it and shows the change, Apply sets it, then it settles.
   fresh
-  setup planning.sh tunnel49
+  new_project
   plan repo-setup.sh tunnel49/loom-e2e
   expect_in "$T/plan.md" "issues: creation allowed by: \`ALL\` → \`COLLABORATORS_ONLY\`"
   apply repo-setup.sh tunnel49/loom-e2e
@@ -213,7 +223,7 @@ test_repo_setup_issue_policy_hidden_from_plan() {
   # If the readonly token can't read the policy, the plan says so and Apply, held to that plan,
   # still sets it and names it in its summary.
   fresh
-  setup planning.sh tunnel49
+  new_project
   edit '.repos["tunnel49/loom-e2e"].hide_issue_policy_from_readonly = true'
   plan repo-setup.sh tunnel49/loom-e2e
   [[ "$PLAN_SHA" == *+*repo.issueCreationPolicy* ]] || fail "PLAN_SHA doesn't name the unread issue policy: $PLAN_SHA" "$T/out"
@@ -229,7 +239,7 @@ test_repo_setup_issue_policy_hidden_from_plan() {
 test_repo_setup_issue_policy_refused() {
   # If GitHub refuses the issue setting, Apply says so and still sets up the rest.
   fresh
-  setup planning.sh tunnel49
+  new_project
   edit '.repos["tunnel49/loom-e2e"].refuse_issue_policy = true'
   plan repo-setup.sh tunnel49/loom-e2e
   apply repo-setup.sh tunnel49/loom-e2e
@@ -243,7 +253,7 @@ test_repo_setup_several_repos() {
   # Several repos in one plan and one Apply: each line names its repo, --control applies only to
   # the repo after it, and a value only one repo's plan couldn't read doesn't refuse the run.
   fresh
-  setup planning.sh tunnel49
+  new_project
   edit '.repos["tunnel49/loom-e2e"].hide_issue_policy_from_readonly = true'
   plan repo-setup.sh tunnel49/loom-e2e --control tunnel49/loom tunnel49/loom-template
   expect_in "$T/plan.md" "\`tunnel49/loom-e2e\`: label \`weft:queued\` → \`loom:queued\`"
@@ -275,7 +285,7 @@ test_repo_setup_several_repos() {
 test_repo_setup_commit_message_sent_with_title() {
   # Only the squash commit message differs: GitHub refuses it without its title (422, #77).
   fresh
-  setup planning.sh tunnel49
+  new_project
   setup repo-setup.sh --control tunnel49/loom
   edit '.repos["tunnel49/loom"].settings.squash_merge_commit_message = "BLANK"'
   plan repo-setup.sh --control tunnel49/loom
@@ -290,7 +300,7 @@ test_repo_setup_commit_message_sent_with_title() {
 test_repo_setup_refuses_a_stale_plan() {
   # Something the plan could see changed between Plan and Apply: nothing is applied.
   fresh
-  setup planning.sh tunnel49
+  new_project
   setup repo-setup.sh --control tunnel49/loom
   plan repo-setup.sh --control tunnel49/loom
   edit '.repos["tunnel49/loom"].settings.has_wiki = true'
@@ -303,7 +313,7 @@ test_repo_setup_refuses_a_stale_plan() {
 
 test_repo_setup_new_repo() {
   fresh
-  setup planning.sh tunnel49
+  new_project
   plan repo-setup.sh --new tunnel49/loom-new
   # The plan is complete before the repo exists: both rulesets created, the template's workflows
   # found, no 404 blamed on the readonly App (#86). So Apply can hold the run to it.
@@ -321,7 +331,7 @@ test_repo_setup_requires_audit_from_its_app() {
   # Proposal #110: `audit` is required once the audit App exists, pinned to that App's id so an
   # `audit` from anything else doesn't count. Before it exists, the plan says why it isn't.
   fresh
-  setup planning.sh tunnel49
+  new_project
   setup repo-setup.sh tunnel49/loom-e2e
   expect_in "$T/summary.md" "tunnel49-temple-audit doesn't exist"
   edit '.apps["tunnel49-temple-audit"] = {id: 4242, permissions: {checks: "write", pull_requests: "read", metadata: "read"}, events: []}'
@@ -392,7 +402,7 @@ test_repo_setup_new_repo_without_the_template() {
   local t
   for t in missing not-a-template; do
     fresh
-    setup planning.sh tunnel49
+    new_project
     if [ "$t" = missing ]; then edit 'del(.repos["tunnel49/loom-template"])'
     else edit '.repos["tunnel49/loom-template"].settings.is_template = false'; fi
     plan repo-setup.sh --new tunnel49/temple
@@ -404,7 +414,7 @@ test_repo_setup_new_repo_without_the_template() {
   expect_in "$T/out" "isn't marked as a template repository"
   # An empty repo: no checks required until it has ci.yaml.
   fresh
-  setup planning.sh tunnel49
+  new_project
   edit 'del(.repos["tunnel49/loom-template"])'
   plan repo-setup.sh --new --template none tunnel49/temple
   expect_in "$T/plan.md" "create \`tunnel49/temple\` (public, empty with a README)"
@@ -434,7 +444,7 @@ test_repo_setup_marks_a_template_only_when_asked() {
   # The "Template repository" box: any repo can be marked; a run without the box leaves the
   # setting as it is (it used to depend on the name loom-template).
   fresh
-  setup planning.sh tunnel49
+  new_project
   setup repo-setup.sh --is-template tunnel49/loom-e2e
   jq -e '.repos["tunnel49/loom-e2e"].settings.is_template == true' "$FAKE_GH_STATE" >/dev/null ||
     fail "loom-e2e wasn't marked as a template"
@@ -450,7 +460,7 @@ test_repo_setup_notes_a_missing_license() {
   # Loom's repos are MIT-licensed: the plan notes a repo without a LICENSE, and stops noting it
   # once the file is there. A note, not a change: the plan still matches.
   fresh
-  setup planning.sh tunnel49
+  new_project
   setup repo-setup.sh tunnel49/loom-e2e
   plan repo-setup.sh tunnel49/loom-e2e
   expect_in "$T/plan.md" "tunnel49/loom-e2e has no LICENSE"
@@ -466,13 +476,17 @@ test_repo_setup_notes_a_missing_license() {
 
 test_planning_round_trip() {
   fresh
+  project_number null
   edit '.repos["tunnel49/loom"].topics = ["loom"]'
   plan planning.sh tunnel49
-  expect_in "$T/plan.md" "project \`Loom\`: create"
+  expect_in "$T/plan.md" "project \`Weave\`: create"
   expect_in "$T/plan.md" "issue type \`Theme\`: create"
   expect_in "$T/plan.md" "project items: add 1 open issue(s): loom#1"
   apply planning.sh tunnel49
   expect_rc 0 "Apply"
+  # The run says which number to put in the config; the next runs find the project by it.
+  expect_in "$T/out" 'Set "number": 1 under project in config/planning.json'
+  project_number 1
   plan planning.sh tunnel49
   expect_no_changes "the second plan"
   # The project's workflows can't be switched by the API, and the readonly token can't see them.
@@ -482,6 +496,48 @@ test_planning_round_trip() {
   expect_readonly_wrote_nothing
 }
 
+test_planning_sets_the_title_of_the_numbered_project() {
+  # The project was renamed by hand (Loom -> Weave, #192): it is found by its number and gets
+  # the configured title back, instead of a second project being created under the new name.
+  fresh
+  new_project
+  edit '.orgs.tunnel49.projects[0].title = "Renamed by hand"'
+  intake tunnel49
+  expect_rc 0 "intake with the project renamed"
+  plan planning.sh tunnel49
+  expect_rc 0 "the plan"
+  expect_in "$T/plan.md" 'project title: "Renamed by hand" → "Weave"'
+  expect_not_in "$T/plan.md" "create"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  jq -e '.orgs.tunnel49.projects | length == 1 and .[0].title == "Weave"' "$FAKE_GH_STATE" >/dev/null ||
+    fail "the numbered project isn't the only one, titled Weave"
+  plan planning.sh tunnel49
+  expect_no_changes "the plan after the rename"
+}
+
+test_planning_stops_without_the_numbered_project() {
+  # A configured number that doesn't resolve stops the run with GitHub's message: creating a
+  # project then would leave the config pointing at nothing.
+  fresh
+  plan planning.sh tunnel49
+  [ -z "$PLAN_SHA" ] || fail "the plan is complete, so Apply could run it" "$T/out"
+  expect_in "$T/out" "Can't read project #2 of tunnel49"
+  expect_in "$T/out" "Could not resolve to a ProjectV2 with the number 2"
+  jq -e '.orgs.tunnel49.projects == []' "$FAKE_GH_STATE" >/dev/null || fail "a project was created"
+}
+
+test_repo_setup_links_the_numbered_project() {
+  fresh
+  new_project
+  edit '.orgs.tunnel49.projects[0].title = "Renamed by hand"'
+  plan repo-setup.sh --control tunnel49/loom
+  expect_in "$T/plan.md" "link \`tunnel49/loom\` to the project Weave"
+  apply repo-setup.sh --control tunnel49/loom
+  jq -e '.orgs.tunnel49.projects[0].repositories == ["loom"]' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom isn't linked to the numbered project" "$T/out"
+}
+
 # intake: run intake.sh as the intake workflow does, with the intake App's token. Log in $T/out.
 intake() { GH_TOKEN=app "$LOOM_ROOT/scripts/intake.sh" "$@" > "$T/out" 2>&1; RC=$?; }
 
@@ -489,7 +545,7 @@ test_intake_adds_new_issues() {
   # Issues opened after planning's last run reach the project without it (ADR 0013).
   fresh
   edit '.repos["tunnel49/loom"].topics = ["loom"]'
-  setup planning.sh tunnel49
+  new_project
   # A new issue in loom, and a repo that became a Loom repo after planning ran.
   edit '.repos["tunnel49/loom"].issues += [{number: 4, node_id: "I_loom_4", title: "Opened later"}]
         | .repos["tunnel49/loom-e2e"].topics = ["loom"]'
@@ -510,7 +566,8 @@ test_intake_without_project_says_so() {
   fresh
   intake tunnel49
   expect_rc 1 "intake"
-  expect_in "$T/out" "No open project named Loom in tunnel49"
+  expect_in "$T/out" "Can't read project #2 of tunnel49"
+  expect_in "$T/out" "Could not resolve to a ProjectV2 with the number 2"
 }
 
 test_app_drift_has_no_sweep() {
