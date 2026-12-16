@@ -453,9 +453,9 @@ care:
 - **Repository default** workflow permissions are read-only.
 - **Finalize's push token** has no `workflows` permission, so `.github/workflows/` can't be pushed
   even if every other check slipped.
-- **Secrets** live in environments restricted to `main`: the model credential only in the sandbox job's
-  (no longer an org secret every repository's workflows can read), the Temporal key in
-  finalize's.
+- **Secrets** live in environments restricted to `main` (the Temporal key in finalize's). Narrowing
+  the model token, today an organisation secret, is proposed in
+  [#210](https://github.com/tunnel49/loom/issues/210).
 - **The fix and chat agents** read CI logs and PR text that an agent may have written. They run
   through the same sandbox before they read agent output, instead of with a write token today.
 - **Prompt sources:** the agent's task comes from the operator's issue body and operators'
