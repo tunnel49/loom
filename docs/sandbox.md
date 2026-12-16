@@ -122,16 +122,16 @@ can't make a path look like another. The pushed files get their modes from git (
 `100755`), never from the sandbox. Any check that fails rejects the whole patch and stops the step before the push; nothing is
 filtered out to push the rest.
 
-**Every artifact is encrypted.** In a public repository anyone signed in to GitHub can download a
-run's artifacts while they exist, so every artifact is treated the same: the workspace, the patch,
+**Every artifact is encrypted.** Artifacts exist so later stages can read them; encryption exists
+only to keep secrets from leaking to third parties, since in a public repository anyone signed in
+to GitHub can download a run's artifacts. Every artifact is treated the same: the workspace, the patch,
 the transcript and the request log are all encrypted before upload. Envelope encryption with
 AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
 key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). The
 run ID, the attempt and prepare's tree hash are the associated data, so a file from one run won't
 open in another.
 
-Any trusted stage of the pipeline may encrypt and decrypt: later stages reading what earlier ones
-produced is the point. The identity is bound to GitHub environments restricted to `main` (GitHub's
+Any trusted stage of the pipeline may encrypt and decrypt. The identity is bound to GitHub environments restricted to `main` (GitHub's
 OIDC token names no job). The OIDC token is minted only in the steps that encrypt or decrypt,
 outside the containers; the proxies and the trigger service are started with `env -i`, so none
 of them holds the token request variables. An agent that reads another stage's output (trace
