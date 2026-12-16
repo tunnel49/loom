@@ -16,6 +16,8 @@
     "short_description": "Planning across loom and the product repos",
     "_repositories_topic": "Repos on the project: every org repo with this topic. Setup · Repo settings adds it to each repo it sets up. Add \"repositories\": [\"name\"] to include others by name.",
     "repositories_topic": "loom",
+    "_repositories": "Repos on the project by name, beside the topic: tackler uses the Weave board but not Setup · Repo settings, which would apply loom's rulesets over its own (#155).",
+    "repositories": ["tackler"],
     "views": [
       { "name": "By type", "layout": "table", "filter": "is:open", "group_by": "Type" },
       { "name": "Board",   "layout": "board", "filter": "",        "vertical_group_by": "Status" }

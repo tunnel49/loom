@@ -386,6 +386,17 @@ test_audit_dispatch_starts_missing_audits() {
     fail "not dispatched on temple's main audit.yaml"
 }
 
+test_audit_dispatch_skips_repos_listed_by_name() {
+  # #155: tackler is on the project by name, not by topic. It is private, so loom's GITHUB_TOKEN
+  # can't read it, and temple's run names are public: audit-dispatch must leave it alone.
+  fresh; audit_fixture
+  edit '.repos["tunnel49/tackler"].pulls = [{number: 9, head_sha: "9999999999999999999999999999999999999999"}]'
+  audit_dispatch
+  expect_rc 0 "audit-dispatch"
+  expect_not_in "$T/out" "tackler"
+  [ "$(dispatched)" = '["loom-e2e#1 1111111","loom-e2e#3 3333333"]' ] || fail "dispatched a PR outside the topic's repos"
+}
+
 test_audit_dispatch_reruns_one_pr() {
   fresh; audit_fixture
   audit_dispatch "loom-e2e#2"
@@ -481,7 +492,7 @@ test_planning_round_trip() {
   plan planning.sh tunnel49
   expect_in "$T/plan.md" "project \`Weave\`: create"
   expect_in "$T/plan.md" "issue type \`Theme\`: create"
-  expect_in "$T/plan.md" "project items: add 1 open issue(s): loom#1"
+  expect_in "$T/plan.md" "project items: add 2 open issue(s): loom#1, tackler#2"
   apply planning.sh tunnel49
   expect_rc 0 "Apply"
   # The run says which number to put in the config; the next runs find the project by it.
@@ -491,7 +502,7 @@ test_planning_round_trip() {
   expect_no_changes "the second plan"
   # The project's workflows can't be switched by the API, and the readonly token can't see them.
   expect_in "$T/plan.md" "built-in workflows not compared"
-  jq -e '.orgs.tunnel49.projects[0] | (.views | map(.name)) == ["By type", "Board"] and .items == ["I_loom_1"]' \
+  jq -e '.orgs.tunnel49.projects[0] | (.views | map(.name)) == ["By type", "Board"] and .items == ["I_loom_1", "I_tackler_2"]' \
     "$FAKE_GH_STATE" >/dev/null || fail "the project doesn't have the configured views and the open issue"
   expect_readonly_wrote_nothing
 }
@@ -558,7 +569,7 @@ test_intake_adds_new_issues() {
   expect_not_in "$T/out" "added loom#"
   intake tunnel49
   expect_in "$T/out" "already on the project: every open issue"
-  jq -e '.orgs.tunnel49.projects[0].items | sort == ["I_e2e_5", "I_loom_1", "I_loom_4"]' "$FAKE_GH_STATE" >/dev/null ||
+  jq -e '.orgs.tunnel49.projects[0].items | sort == ["I_e2e_5", "I_loom_1", "I_loom_4", "I_tackler_2"]' "$FAKE_GH_STATE" >/dev/null ||
     fail "the project doesn't have exactly the open issues"
 }
 
