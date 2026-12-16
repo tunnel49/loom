@@ -1,6 +1,7 @@
 # ci — loom's own check on every PR (#91): checks that YAML files end in .yaml, lints the
-# workflows and scripts, runs the setup script tests against a fake GitHub (tests/run.sh, #79)
-# and validates the OpenSpec specs and changes (openspec/).
+# workflows and scripts, runs the setup script tests against a fake GitHub (tests/run.sh, #79),
+# runs the Go tests (go test ./..., the sandbox's code) and validates the OpenSpec specs and
+# changes (openspec/).
 # Every product repo runs loom's workflows from `main`, so mistakes should stop here.
 #
 # The job is named `ci`, like a product repo's ci job: that is the check name the ruleset requires
@@ -58,6 +59,13 @@ jobs:
 
       - name: Setup script tests (tests/run.sh, fake GitHub)
         run: tests/run.sh
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Go tests
+        run: go test ./...
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
