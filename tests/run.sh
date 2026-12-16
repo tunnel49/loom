@@ -578,16 +578,16 @@ test_planning_apply_after_intake_added_the_issue() {
   edit '.repos["tunnel49/loom"].topics = ["loom"]'
   new_project
   edit '.repos["tunnel49/loom"].issues += [{number: 4, node_id: "I_loom_4", title: "Opened later"}]'
-  jq '.issue_types += [{"name": "Signal", "color": "orange", "enabled": true, "description": "New"}]' \
+  jq '.issue_types += [{"name": "Added for 221", "color": "orange", "enabled": true, "description": "New"}]' \
     "$PLANNING_CONFIG" > "$T/cfg" && mv "$T/cfg" "$PLANNING_CONFIG"
   plan planning.sh tunnel49
   expect_in "$T/plan.md" "loom#4"
-  expect_in "$T/plan.md" "issue type \`Signal\`: create"
+  expect_in "$T/plan.md" "issue type \`Added for 221\`: create"
   intake tunnel49
   expect_in "$T/out" "added loom#4"
   apply planning.sh tunnel49
   expect_rc 0 "Apply after intake added the issue"
-  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Signal")] | length == 1' "$FAKE_GH_STATE" >/dev/null ||
+  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Added for 221")] | length == 1' "$FAKE_GH_STATE" >/dev/null ||
     fail "Apply didn't create the issue type"
   jq -e '[.orgs.tunnel49.projects[0].items[] | select(. == "I_loom_4")] | length == 1' "$FAKE_GH_STATE" >/dev/null ||
     fail "loom#4 isn't on the project exactly once"
