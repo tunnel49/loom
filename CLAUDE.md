@@ -27,7 +27,7 @@ component gets its own product name.
 | **fix** | Fix agent: CI failed on an implement branch → reads logs → pushes a fix (max 3 attempts) |
 | **chat** | Chat agent: responds to `@claude` comments from the operator |
 | **merge** | Lands an implement PR once the operator approved its head commit and ci passed; clears `loom:*` labels after a merge (ADR 0005) |
-| **ci** | The CI gate in each repo (build + tests): workflow and job `ci`, the ruleset's required check. Must pass before merge. loom's own ci (workflow "Check · Lint and test", job `ci`) runs actionlint, shellcheck and `tests/run.sh` |
+| **ci** | The CI gate in each repo (build + tests): workflow and job `ci`, the ruleset's required check. Must pass before merge. loom's own ci (workflow "Check · Lint and test", job `ci`) runs actionlint, shellcheck, `tests/run.sh` and `openspec validate --all --strict` |
 | **repo-setup** | `scripts/repo-setup.sh`, run by the `repo-setup` workflow — applies repo settings, labels, rulesets and the `loom` topic (how Loom finds its repos) to a repo; creates repos from `loom-template` |
 | **repo-create** | `.github/workflows/repo-create.yaml` — creates a repo (from a template, or empty) and sets it up; runs `scripts/repo-setup.sh --new` with repo-setup's App and environment |
 | **planning** | `scripts/planning.sh`, run by the `planning` workflow — applies org issue types and the Weave Project from `config/planning.json` (ADR 0008) |
@@ -87,5 +87,9 @@ component gets its own product name.
   workflows that only other repos call; product repos' callers use the same name without it.
 - Setup scripts (`scripts/`): `tests/run.sh` tests them against a fake GitHub, no token
   needed (docs/usage.md). Add a test for each bug you fix there; it should fail without the fix.
+- Spec-first with OpenSpec (`openspec/`, skills in `.claude/skills/`): behaviour is defined in
+  `openspec/specs/` through changes in `openspec/changes/`, built test first; CLI
+  `npx -y @fission-ai/openspec@2.3.0` (Node 22.20+, `OPENSPEC_TELEMETRY=0` outside CI), and ci runs
+  `openspec validate --all --strict`.
 - Decision records: `docs/decisions/NNNN-short-title.md` (Context / Decision / Consequences).
 - Keep this file short and current; it is the first thing every agent reads.
