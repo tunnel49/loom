@@ -593,6 +593,32 @@ test_planning_apply_after_intake_added_the_issue() {
     fail "loom#4 isn't on the project exactly once"
 }
 
+test_planning_apply_adds_an_issue_opened_after_the_plan() {
+  # Scenario "An issue opened between the plan and the approval" (spec planning-run, #221).
+  fresh
+  edit '.repos["tunnel49/loom"].topics = ["loom"]'
+  new_project
+  plan planning.sh tunnel49
+  edit '.repos["tunnel49/loom"].issues += [{number: 4, node_id: "I_loom_4", title: "Opened later"}]'
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply after an issue was opened"
+  jq -e '[.orgs.tunnel49.projects[0].items[] | select(. == "I_loom_4")] | length == 1' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom#4 isn't on the project"
+}
+
+test_planning_apply_stops_when_a_type_changed_after_the_plan() {
+  # Scenario "An issue type changed by hand after the plan" (spec planning-run, #221).
+  fresh
+  new_project
+  plan planning.sh tunnel49
+  edit '(.orgs.tunnel49.issue_types[] | select(.name == "Story") | .description) = "Changed by hand"'
+  apply planning.sh tunnel49
+  expect_rc 1 "Apply after a type changed"
+  expect_in "$T/out" "The current state no longer matches the plan you approved"
+  jq -e '.orgs.tunnel49.issue_types[] | select(.name == "Story") | .description == "Changed by hand"' "$FAKE_GH_STATE" >/dev/null ||
+    fail "Apply changed the type anyway"
+}
+
 test_intake_adds_new_issues() {
   # Issues opened after planning's last run reach the project without it (ADR 0013).
   fresh
