@@ -43,7 +43,7 @@
       "Item added to project": "off: it forces Todo on every added item, and through the status sync onto the issue too; an issue's own status should decide",
       "Pull request linked to issue": "on: an issue with a PR shows as being worked on (the same move GitHub makes on the issue's own status)",
       "Sync with issue status": "on: keeps an issue's status and its project Status the same, which the Status options above are built for",
-      "Item reopened": "on: a reopened issue leaves Done",
+      "Item reopened": "on, setting Status Todo (set by hand; the API shows only on or off): a reopened issue leaves Done and is ready to work on again",
       "Auto-archive items": "off: Done items stay on the board; the views filter them",
       "Code changes requested": "off: only issues are on the project, and their status comes from the issue",
       "Code review approved": "off: as Code changes requested",
