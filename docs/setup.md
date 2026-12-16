@@ -77,7 +77,10 @@ file downloaded: open it in a text viewer, select all, copy, paste into the secr
 **planning** is set up the same way, with name `tunnel49-loom-planning`, the permissions in the
 table and environment `planning`. Run it from Actions → "Setup · Issue types and project" →
 **Run workflow**, read the plan, then Approve. It applies `config/planning.json`: creates or
-updates the issue types, creates the Weave Project if missing, sets its Status options to the
+updates the issue types, finds the Weave Project by `project.number` (a rename doesn't change
+it) and sets its title from `project.title`, so the name is changed in the config, not in
+GitHub's UI. With no number in the config it creates the project and its log says which number
+to add. It sets the project's Status options to the
 issue statuses (so an issue's status and its project Status stay in sync), makes the views
 match the config (a view that differs is made again; unlisted views such as "View 1" are
 deleted) and adds the open issues of every repo with the `loom` topic. Linking a repo to the
