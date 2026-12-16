@@ -1,0 +1,657 @@
+# Sandbox isolation for agent steps
+
+Design for running one agent step in isolation ([#206](https://github.com/tunnel49/loom/issues/206),
+theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
+Status: proposal for the POC; nothing here is built yet.
+
+The design follows Anthropic's guidance for running Claude Code unattended:
+[Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
+container) and [Securely deploying AI agents](https://code.claude.com/docs/en/agent-sdk/secure-deployment)
+(hardened container, gVisor, the proxy pattern, the Unix socket architecture). Where it differs,
+[a later section](#where-we-follow-anthropics-guidance-and-where-we-differ) says how and why.
+
+## Goal
+
+An agent step can read only what its sandbox definition hands it, write only the paths it may
+write, and talk to nothing but the proxies it is given. It cannot reach GitHub, the runner, the
+internet or a credential. Within the trust assumptions below, every way in and out of the
+**security boundary** is one we built and check, so the isolation is complete rather than best
+effort.
+
+## Complete isolation by default, named openings per Activity
+
+Complete isolation is the baseline every Activity starts from: an empty network (no proxy at all),
+a workspace the agent can read nothing in, no credential, the default limits. A non-agent
+Activity (a referee check, a test run) stays exactly that. An agent Activity's baseline adds one
+thing, the `model` proxy, because Claude Code must reach the model; with
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` the model calls are its only traffic. Each Activity's
+sandbox definition then adds only the openings it needs, each one named:
+
+| Opening | Example |
+|---|---|
+| A proxy, by name, with its own allow-list | a package mirror; a read-only GitHub API for one repository |
+| Permissions: readable and writable files (see [Files](#files-permissions-and-policy)) | `openspec/**` readable, `tests/behaviour/**` writable for a test-writing step |
+| Policy: the changes allowed (same section) | `tests/behaviour/**` for that same step |
+| Limits | a longer timeout or more memory for a heavy build |
+| Checks: what the result must show (see [Checks](#checks-what-the-result-must-show)) | the old tests' killed mutants are still killed, for a test refactor |
+
+There is no general loosening: no "network on", no "write anything", no extra capabilities, no
+credential inside the container. An Activity that needs something new gets a new named proxy,
+reviewed like any other trusted code. Finalize checks the returned workspace against the same
+definition, so what a step may write is stated once.
+
+**Where definitions come from.** Everything trusted that shapes a step (its definition, the
+protected names, the proxies, the hooks and managed settings, `run-tests`, the templates, the
+starting context, the setup and finalize code, the image digests) is read only from loom's
+`main` (the trusted workflow's own ref), never from the commit being worked on, so no step can
+change what the next step may do.
+Their files are protected names in every repository.
+
+**Protected names.** Some names steer tools, editors or reviewers rather than being code, so the
+agent may not create, change or delete them unless the definition names that exact path, reviewed like a
+proxy. They are matched at any depth, not only at the root, after case-folding and Unicode
+normalisation (`.Claude/` and `claude.md` match too), and any name git's `core.protectHFS` or
+`core.protectNTFS` would refuse is rejected outright:
+
+- **Any name starting with a dot**: `.github/`, `.claude/`, `.mcp.json`, `.gitattributes`,
+  `.gitmodules`, `.git`, `.devcontainer/`, `.vscode/`, `.envrc`, `.npmrc`, `.husky/`,
+  `.pre-commit-config.yaml` and every other. One rule instead of a list that can miss one.
+- **Instructions for agents**: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `docs/conventions.md`,
+  `openspec/config.yaml`, and any file an instruction file imports or a workflow hands an agent
+  as instructions.
+- **Build, test and tool configuration**: `Makefile`, `package.json`, `go.mod`,
+  `go.work`, `pyproject.toml`, `conftest.py`, `pytest.ini`, `tox.ini`, `sitecustomize.py`,
+  `CODEOWNERS`, `renovate.json`, `catalog-info.yaml`, `site/`. This list grows when a new tool
+  joins a repository.
+
+`.git`, in any case, is never allowed, even when named.
+
+A pattern that would match a protected name (`**`, for example) doesn't open it: only a pattern
+naming that exact path does, meaning anchored with a leading `/`, no wildcard, no trailing `/`.
+
+Patterns in a definition are relative to the repository root (a leading `/` anchors, as in
+`.gitignore`): no `..`, no empty segment, no `:` or `,`. A definition that breaks this is rejected
+before any job runs, and each rejected form has a unit test.
+
+**`!` follows `.gitignore` exactly,** including its one trap: an exception can't re-include a file
+under a folder that is already matched. `/internal/` or `/internal/**` with `!*_test.go` still
+matches the tests (both match `internal/run/` as a folder); `/internal/**/*.go` with `!*_test.go`
+works, because it matches files, not folders. So where a definition needs an exception, its
+pattern matches files.
+
+## Three jobs, three VMs
+
+A step runs as three GitHub Actions jobs, four when its checks need code run (a referee job,
+see [Checks](#checks-what-the-result-must-show)). Each gets a fresh GitHub-hosted VM, and only workflow
+artifacts pass between them.
+
+| Job | Trusted? | Holds | Does |
+|---|---|---|---|
+| prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
+| sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system, builds the agent's view (only the readable and writable paths) and the full view for `run-tests`, records the agent's view as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
+| referee (only when a check runs code) | the job yes, the tree's code no | `contents: read` and `id-token: write` for the KMS identity, nothing else | Checks out the commit itself, decrypts the patch (its job needs the run's artifacts) and applies it in a throwaway container, runs finalize's policy checks first (they run no code) and stops on the first failure, then runs the definition's collectors against the tree before and after in containers with no network, hands back only the facts (see [Checks](#checks-what-the-result-must-show)) |
+| finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition (the policy, then the checks' rules over the facts), commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
+
+Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
+scripts. It checks paths, applies and pushes. The agent's code is never made "safe" here; it is
+reviewed on the PR like any other change. What this design keeps safe is our own tooling: no
+trusted step may follow, run or copy anything the agent made.
+
+**What crosses between jobs: a patch, not the workspace.** No trusted step on the VM runs git on
+the agent's files. Both git steps run in their own throwaway gVisor container, with no network,
+the workspace mounted read-only, and git configured so that nothing in the workspace (its own
+`.git`, attributes, hooks, filters) can change what git does.
+
+1. **Record**, before the agent starts: the workspace as handed in.
+2. **Diff**, after the agent's container has stopped: any entry named `.git` is rejected first,
+   then a binary diff against the record, without rename detection. The container can read files
+   the agent made unreadable, so that is not a failed step.
+
+The container's only output is the patch file, which is encrypted before upload (below). git records a symlink as a link, its target as
+text, and never follows it, so a link such as `notes.txt -> /proxy/env` reaches finalize as one
+visible line, never as the contents of what it points to. The workspace itself is never uploaded
+or walked by a tool that follows links.
+
+**Finalize decides on the result, not on the patch text.** Before anything is written, it
+refuses a patch that names `.git` in any path component or writes through a link, and applying
+may change nothing but tracked content of the checkout (no option that loosens git's own path
+checks). Then it applies the patch to its own
+checkout of the commit, then lists what changed in that checkout, with each entry's mode, and
+checks the list against the definition:
+
+- every changed, added or deleted path matches the policy's `allow` patterns;
+- no protected name (see above) is added, changed or deleted unless the definition names that
+  path;
+- no symlink (`120000`) or submodule (`160000`), and no executable file (`100755`), new or by a
+  change of mode, unless the definition names that path;
+- nothing a reviewer can't see on GitHub, unless the definition names the path: no binary file
+  added or changed; no generated-file marker (such as Go's `// Code generated ... DO NOT EDIT.`)
+  added; no bidirectional or invisible Unicode control characters, nor trailing dots or spaces,
+  in content or path names; no path equal to any other path in the tree after case-folding or
+  Unicode normalisation; and the patch, each file and the number of files below GitHub's own
+  rendering limits.
+
+Reading the result instead of the patch's own headers means quoting, renames or a crafted patch
+can't make a path look like another. The pushed files get their modes from git (`100644` or
+`100755`), never from the sandbox. Any check that fails rejects the whole patch and stops the step before the push; nothing is
+filtered out to push the rest.
+
+**Every artifact is encrypted.** Artifacts exist so later stages can read them; encryption exists
+only to keep secrets from leaking to third parties, since in a public repository anyone signed in
+to GitHub can download a run's artifacts. Every artifact is treated the same: the workspace, the patch,
+the transcript and the request log are all encrypted before upload. Envelope encryption with
+AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
+key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). The
+run ID, the attempt and prepare's tree hash are the associated data, so a file from one run won't
+open in another.
+
+Any trusted stage of the pipeline may encrypt and decrypt, and the stages after the sandbox must: the referee and finalize decrypt the patch to do their work. The identity is bound to GitHub environments restricted to `main` (GitHub's
+OIDC token names no job). The OIDC token is minted only in the steps that encrypt or decrypt,
+outside the containers; the proxies and the trigger service are started with `env -i`, so none
+of them holds the token request variables. An agent that reads another stage's output (trace
+analysis, for example) does so through the sandbox like any other agent step. Tests: the uploaded
+files aren't plaintext; another run's file is refused.
+
+**What crosses as text.** The sandbox job sets no job output derived from the agent. The agent's
+one piece of text that finalize passes on, its summary for the PR body (and the Activity's result,
+which a later step may get as context), travels in the encrypted artifacts with a size limit, and
+reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line.
+
+## Inside the sandbox job
+
+The job's own steps run as the runner user, which has passwordless sudo. They are our code,
+pinned by commit SHA, and they finish setting up before the agent starts: install gVisor
+(`runsc`, from a pinned release checked against its published SHA-512), start each proxy under its
+own user, then start the agent's container. No job in a run that contains a sandbox job restores
+or saves an Actions cache, and no workflow that holds a secret restores one at all: every job gets
+`ACTIONS_RUNTIME_TOKEN` whatever its `permissions:`, so an agent that escaped gVisor could save
+a cache entry that a later trusted run restores.
+
+**If gVisor is escaped,** the agent is root on the VM: `runsc` is started by Docker as root, and
+the runner user is in the `docker` group anyway, so removing its sudo would not change that. Root
+can read the model token Envoy holds, and can use the job's OIDC request token to act as the KMS
+identity until the job ends. The subscription token lives about a year, so an escape means that
+token is compromised and must be revoked. That is the cost of trust assumption 1 for
+the POC; the later fix is to keep the token off the VM (see the open points).
+
+The referee job (see [Checks](#checks-what-the-result-must-show)) runs the agent's tests and the
+mutants under gVisor too. It holds no model token and no push token, and its facts are quality
+gates, not part of the boundary, so an escape there could at most skew the step's facts, which
+the policy and the PR review still stand behind.
+
+### The agent's container
+
+Anthropic's hardened container, run under gVisor:
+
+```bash
+docker run --runtime=runsc \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=100m \
+  --tmpfs /home/agent:rw,noexec,nosuid,size=500m \
+  --network none \
+  --memory 4g --cpus 2 --pids-limit 600 \
+  --user 64000:64000 \
+  --mount type=bind,src="$WORKSPACE",dst=/workspace \
+  --mount type=bind,src="$PROXY_DIR/model.sock",dst=/run/proxy/model.sock \
+  --mount type=bind,src="$PROXY_DIR/run-tests.sock",dst=/run/proxy/run-tests.sock \
+  --mount type=bind,src="$HOSTS_FILE",dst=/etc/hosts,readonly \
+  agent-image@sha256:…
+```
+
+- **Runtime:** gVisor. The agent's system calls go to gVisor's own kernel, not the VM's.
+- **User:** uid 64000 (the agent user), a uid no account on the VM has, so files it leaves map to
+  nobody; no capabilities, no sudo in the
+  image, no Docker socket.
+- **Image:** pulled by digest. It is built only by a workflow on `main` that no agent branch can
+  change, from a lockfile (`npm ci --ignore-scripts`), with build provenance that the sandbox job
+  verifies before `docker run`.
+- **Limits:** CPU, memory and process count on the container; the workspace on a file system of
+  fixed size (a loop-mounted image), so the agent can't fill the VM's disk; a wall-clock timeout on the job;
+  `--max-turns` on the agent.
+- **Permission mode:** `--dangerously-skip-permissions`, which Anthropic allows inside a container
+  or VM as a non-root user: the boundary, not prompts, keeps the agent in.
+- **Environment:** no secrets. The model credential stays with the model proxy.
+
+### Files: permissions and policy
+
+Two separate systems, each configured on its own in the definition. Neither is derived from the
+other.
+
+```yaml
+permissions:              # file ownership, set by the trusted step before the agent starts
+  readable: ["/README.md", "/go.mod", "/internal/", "/openspec/specs/"]
+  writable: ["/internal/**/*_test.go"]
+policy:                   # what the agent may change, told up front, enforced by a hook,
+  allow: ["/internal/**/*_test.go"]  # validated by finalize
+```
+
+**Permissions.** The repository is not the unit the agent works on: it also holds support files
+(`.github/`, `.devcontainer/`, build and tool configuration) that no step's agent needs. So the
+agent's `/workspace` is a projection of the checkout: only the paths `readable` and `writable`
+match, at their repository paths. Everything else is not there at all, not even its name. The
+sandbox job builds the projection as a copy on the workspace's fixed-size file system (not as a
+mount per path), so a readable file is an ordinary file there; there is no chroot or namespace
+inside the container. The two lists are read separately, each with its own `!`, and where both
+match a file, `writable` wins. As for changes, a pattern doesn't make a protected name readable
+unless it names that exact path, so `*.md` or `/` never brings a nested `CLAUDE.md`, `.claude/`
+or `.mcp.json` into view; a step that should follow the repository's `CLAUDE.md` names it. The
+managed settings also keep the CLI from loading project settings, hooks or MCP servers, since
+the agent can create such files in a folder it owns. Each file in the projection has one of two
+states:
+
+| State | How | The agent |
+|---|---|---|
+| hidden (the default) | left out of the projection | doesn't see it exists |
+| `readable` | owned by `builder`, mode `644` | reads it, can't change its content |
+| `writable` | `chown`ed to the agent, with the folders it sits in | reads and changes it, and can add files beside it |
+
+The agent learns about builds only from what a step makes readable and from `run-tests`' output.
+
+Owning a folder also lets the agent delete or rename anything in it, including a readable file
+it then rewrites; the policy and finalize catch that, the permissions don't claim to. The sandbox
+job applies the states before the agent starts. The workspace's file system is mounted
+`nodev,nosuid`. A new file under the name of a hidden one arrives in the patch as a new file, which
+applying refuses because the path exists; the step fails with a message that says so.
+
+A build or test needs the whole repository, so it runs in a second container, `run-tests`: the
+same image with a different command, as `builder`. Its `/workspace` is the full view, built afresh by the
+trigger service for each call: a copy of the checkout with the agent's current files copied over
+it (links copied as links, never followed), so no overlay sits on a layer the agent is changing.
+So it builds the agent's current files with everything around them. A file the agent deleted still shows through from the checkout there;
+the patch, not this view, is what counts.
+
+```bash
+docker run --rm --runtime=runsc --network none \
+  --cap-drop ALL --security-opt no-new-privileges --read-only \
+  --memory 4g --cpus 2 --pids-limit 600 --user builder \
+  --mount type=bind,src="$FULL_VIEW",dst=/workspace,readonly \
+  --tmpfs /tmp --tmpfs /home/builder \
+  --env HOME=/home/builder --env TMPDIR=/tmp --env GOCACHE=/tmp/go-cache \
+  agent-image@sha256:… run-tests
+```
+
+It sees the workspace read-only, writes only to its own `tmpfs` (gVisor overlays the rest), and
+has no sockets. So the test code the agent wrote, which `run-tests` runs, can't change the
+workspace, and nothing it writes (caches, coverage) reaches the patch. It is not secrecy: such a
+test could deliberately print a hidden file, which keeps this a control against being steered by
+sources the agent shouldn't see.
+
+The agent triggers it from a hook through one socket, served by a small trigger service on the
+host that reads nothing from the connection and starts a fixed command, so the agent can only say
+"run the tests" and gets back only the output. `run-tests` having access the agent doesn't is the
+point: permissions and policy govern the agent, not the stages around it. There is no `sudo` in the agent's container.
+
+**Policy.** The `allow` patterns say which changes the step may make, whatever the permissions
+happen to let through (a new file's name, for example):
+
+1. **Told up front:** they are in the agent's starting context
+   ([#208](https://github.com/tunnel49/loom/issues/208)).
+2. **A hook while it works:** a `PreToolUse` hook in the root-owned managed settings refuses an
+   Edit or Write the patterns don't allow, so the agent learns at once. A change made through
+   Bash passes the hook; finalize still catches it.
+3. **Finalize validates:** it rejects any changed path the patterns don't allow, any protected
+   name the definition doesn't name, and the other checks under
+   [what crosses between jobs](#three-jobs-three-vms). This is the check that counts. It never
+   filters: one violation rejects the whole patch and fails the step.
+
+**Patterns** in both follow `.gitignore` semantics, `!` included. As in `.gitignore`, a pattern
+without a slash matches at any depth, and a pattern that matches a folder covers everything in it:
+
+| Entry | Means |
+|---|---|
+| `/README.md` | that one file at the root |
+| `/internal/` | `internal/` and everything under it |
+| `/internal/*`, `!/internal/*/` | the files directly in `internal/`, not its subfolders |
+| `*_test.go` | Go tests anywhere |
+| `*.go`, `!*_test.go` | Go code that isn't a test |
+
+If a step's access can't be said in these patterns, that is a sign the repository's layout needs
+fixing, not a reason to extend the pattern language.
+
+**In the example,** the agent can read the listed files and nothing else, and `run-tests` builds
+against the rest. It can change existing tests under `internal/`; writing into `internal/run/run.go`
+gets `Permission denied`, and replacing it is caught by the policy. If it creates `internal/run/helper.go` beside a test, the hook refuses
+it, and if it does so through Bash, finalize rejects the patch and the step fails.
+
+**Nothing of the sandbox reaches the repository.** git stores a file's content, its type and one
+permission bit, whether it is executable (`100644` or `100755`). Finalize applies the patch to its
+own checkout, so the pushed files get their modes from git, and a change to a file's executable
+bit is refused unless the definition allows it.
+
+`/tmp` and the agent's home folder are `tmpfs` for the CLI's own state; they are thrown away and
+never handed back.
+
+### Network: only proxies, only on localhost
+
+This is Anthropic's **Unix socket architecture**. The agent's container has `--network none`: a
+loopback interface and nothing else, so a DNS lookup or a connection to any other host fails.
+
+Each proxy runs **outside** the container, in the sandbox job, under its own user, and listens on a
+Unix socket. Each socket file is mounted into the container on its own (never a directory), and the
+sandbox job checks before `docker run` that exactly the expected sockets are mounted. Claude Code
+sends its model requests straight to the model proxy's socket (`ANTHROPIC_UNIX_SOCKET`, see below).
+For a tool that only takes a URL, a small relay inside the container listens on IPv4 loopback and
+passes each connection to its socket: one address per proxy from `127.0.0.0/8` (`127.0.0.2`,
+`127.0.0.3`, ...), each on its service's usual port. (IPv6 loopback is the single address `::1`.)
+The agent sees only loopback addresses; each one leads to exactly one proxy, which decides what
+goes further.
+
+**Names.** The loopback addresses get names through a read-only `/etc/hosts` mounted into the
+container, using our own names (`model.gateway`, `github.gateway`, ...); there is no DNS resolver,
+so any other name fails to resolve. If a tool insists on a real hostname (`api.github.com`), the
+same file can map it to the proxy's address, with a trade-off: the tool then speaks TLS to the
+proxy, which must either terminate TLS with a certificate from a CA we install in the image (and
+so can inspect and inject) or pass the tunnel through untouched (and so can only allow or deny by
+name). Our own names over plain HTTP to the relay avoid that; a real hostname is an opening the
+definition names.
+
+Why a socket and not a shared network: containers that share a network namespace (a pod, or
+Docker's `network_mode: container:`) share its egress too, so the agent would have the proxy's
+internet access. A Unix socket crosses the boundary as a file, not as a network.
+
+gVisor needs one setting for this: `runsc` connects to host Unix sockets only when started with
+`--host-uds=open` (never `create` or `all`). That lets the sandbox connect to any socket it can see
+through a mount, which is why only the named socket files are mounted. If host sockets can't be
+used, the fallback is a Docker `internal` network holding only the agent and the proxies, with DNS
+turned off and each proxy bound to that network only, never `0.0.0.0`.
+
+### The model proxy
+
+Anthropic's **proxy pattern**: the credential lives outside the boundary and the proxy injects it.
+Claude Code is pointed at its socket with `ANTHROPIC_UNIX_SOCKET=/run/proxy/model.sock`, so the
+proxy sees each request in plain text (no TLS tunnel, so no domain fronting). Claude Code reads
+this variable (its [errors page](https://code.claude.com/docs/en/errors#remote-control-requires-the-anthropic-api)
+says it then "sends its requests through a local socket"), but the environment variable reference
+doesn't list it yet, so the POC confirms it; the fallback is the loopback relay with
+`ANTHROPIC_BASE_URL=http://127.0.0.2`, as Anthropic's guide shows.
+
+**Standard parts first.** Following Anthropic's secure deployment guide, the proxy is
+[Envoy](https://www.envoyproxy.io/) with its
+[`credential_injector`](https://envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/credential_injector_filter)
+filter, not a program of ours. The credential is the subscription's OAuth token
+(`CLAUDE_CODE_OAUTH_TOKEN`, ADR 0003), which Envoy reads from a file only it can read and sends
+as `Authorization: Bearer …`. Inside the image, a root-owned managed settings file
+(`/etc/claude-code/managed-settings.json`) denies `WebSearch` and `WebFetch`, so the CLI never
+asks for them.
+
+**What still needs a check of ours.** Some request fields make Anthropic's servers reach out on
+the agent's behalf, and with a subscription token there is no Console switch to turn them off
+(that switch exists only for API keys). The managed settings stop the CLI from using them, but not
+a raw request to the socket. Three things must never get through:
+
+1. **a server tool.** Only client tools (a name, a description and an input schema, run by the
+   CLI inside the sandbox). Web search, web fetch, code execution and any future server tool all
+   have a `type`.
+2. **`mcp_servers`,** which makes Anthropic connect to the named servers.
+3. **a content `source` that isn't inline data** (`url` makes Anthropic fetch it, `file` reads the
+   account's file store), at any depth, including inside tool results and documents.
+
+**How: parse, allow, re-send.** Matching those three as text doesn't hold: JSON escapes
+(`"mcp\u005fservers"`), duplicate keys, compressed bodies and new fields all slip past a
+"reject if it contains X" filter. So Envoy hands each body to a small Go service of ours through
+its `ext_proc` filter, which:
+
+- parses the JSON, rejecting duplicate keys, invalid UTF-8 and any compression
+  (`content-encoding` other than none);
+- checks it against an allow-list: known top-level fields, known content block types and their
+  fields, recursively; anything unknown is rejected, not stripped, so a CLI upgrade that sends
+  something new fails loudly;
+- checks the model against an allow-list and `max_tokens` against a ceiling;
+- forwards the body **re-serialised from what it parsed**, so Anthropic sees exactly what was
+  checked.
+
+Envoy keeps the rest, configured rather than written: only `POST /v1/messages` and
+`POST /v1/messages/count_tokens` after normalising the path (`?beta=true` allowed, any other
+query, `//`, `%2F` or `..` refused); headers on an allow-list, with `anthropic-beta` values limited
+to what the pinned CLI sends (the OAuth one among them); a request rate limit and a request cap
+per run, failing closed; and the token. The configuration traps found in review (token overwrite, header removal order, upstream TLS,
+`ext_proc` buffering and failure mode, `content-length`, Go's lenient JSON) are pinned in the
+implementation, each with a test.
+
+Each rejected form gets a test through the real Envoy and service.
+
+**Usage.** The subscription has no spend cap to set; its own usage limits apply. The rate limit,
+the request cap and the `max_tokens` ceiling bound a run even when something other than the CLI
+uses the socket, since `--max-turns` only bounds the CLI. Envoy logs every request (method, path,
+model, size, status) to an artifact.
+
+The agent also gets `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and `DISABLE_AUTOUPDATER=1`, as
+Anthropic's dev container sets.
+
+Other services follow Anthropic's **custom tools** pattern: one more proxy (or an MCP server
+whose authenticated requests happen outside), one more socket, its own allow-list, added only to
+the steps whose definition names it. A read-only GitHub API for one repository is an example.
+
+### Logs
+
+The agent's transcript and the proxy's request log go to encrypted artifacts (above), not to the
+job log: logs of a public repository are public, and anything the agent prints there would be too.
+Nothing derived from the agent reaches the job log beyond a fixed status (CLI errors, `run-tests`
+output and the proxy's rejections go to the encrypted artifacts). What our own steps write there
+is wrapped in `::stop-commands::<random>`.
+
+**Non-public reads.** A definition that opens anything non-public (a private repository, a
+non-public proxy) may only target a repository at least as private; otherwise it is rejected
+before any job runs, since whatever the agent writes is published by the push. Proxies, like every other pipeline component, are part of the trusted base.
+
+**Out of scope:** the agent harming only its own run (filling its disk, flooding its own sockets,
+killing its own processes). It has many ways to fail its run; the design keeps it from affecting
+anything else.
+
+## Checks: what the result must show
+
+Permissions and policy are about *where* the agent may change things. Many steps also need rules
+about *what* the change does, which no path pattern can say. A test refactor is the clearest
+case: its paths are easy (tests only), but it is valid only if the tests still check the same
+behaviour, none weakened and none dropped. So a definition has a third part, `checks`, beside
+the other two and configured on its own: the same kind of step in the pipeline as the policy
+(validated before the push, one failure rejects the whole patch), but a different type of rule.
+
+**Facts and rules.** A check is a rule over **facts** about the tree before the step (the commit)
+and after it (the commit with the patch applied). Expressiveness lives in both halves:
+
+- **Facts** are gathered by **collectors**: trusted code in loom's `main`, each named, versioned
+  and reviewed like a proxy, each with a documented output and a unit test per field. A
+  definition names the collectors it needs and their parameters. Adding what a check can see
+  means adding a collector, not loosening anything.
+- **Rules** are expressions over those facts, written in the definition with a message each, in
+  [CEL](https://cel.dev/) (with its `sets` extension): no side effects, a bounded cost, facts as
+  JSON, and strong enough for comparisons, set operations and "for every ... there is ...", so a
+  new kind of check is usually a new rule, not new code.
+
+| Collector | Facts, for `before` and `after` | Runs code from the tree? |
+|---|---|---|
+| `paths` | changed, added and deleted paths with modes; what the policy checks | no |
+| `tests` | every test by name, with its result; whether the build passed | yes |
+| `scenarios` | which spec scenario each test names (`openspec/specs/`), and which scenarios have none | no |
+| `coverage` | lines and branches each test reaches | yes |
+| `mutants` | for mutants of the files a parameter names, made by a pinned mutation tool from the `before` tree: which tests fail on each (it is *killed*) and which survive | yes |
+| `diff` | per file, whether only formatting, names or order changed | no |
+
+The policy's own checks (above) are fixed and run on every step; `checks` adds to them and can't
+turn any of them off.
+
+**Example: refactor the tests.** The step may change only tests, and must show that they still
+check what they checked:
+
+```yaml
+permissions:
+  readable: ["/internal/", "/openspec/specs/"]
+  writable: ["/internal/**/*_test.go"]
+policy:
+  allow: ["/internal/**/*_test.go"]
+checks:
+  collect:
+    tests: {}
+    scenarios: {}
+    coverage: {}
+    mutants: {of: ["/internal/**/*.go", "!*_test.go"]}
+  rules:
+    - rule: after.tests.build && after.tests.failed.size() == 0
+      message: the refactored tests don't all pass on the unchanged code
+    - rule: before.scenarios.covered.all(s, s in after.scenarios.covered)
+      message: a spec scenario lost its last test
+    - rule: before.mutants.killed.all(m, m in after.mutants.killed)
+      message: a mutant the old tests caught now survives
+    - rule: sets.contains(after.coverage.lines, before.coverage.lines)
+      message: the tests reach fewer lines than before
+```
+
+So the step passes when the new tests pass, every scenario that had a test still has one, every
+mutant the old tests killed is still killed, and no line lost its coverage. The mutants are the
+strongest of these: a dropped or weakened assertion shows up as a mutant that now survives.
+
+**Other steps say their own rules the same way,** for example:
+
+| Step | Its checks, as outcomes |
+|---|---|
+| Write the behaviour tests | each new test names a scenario of the change; each builds and fails on `after` (the commit plus the new tests: red); no existing test changes |
+| Make it pass | the step's failing tests pass on `after`; every test that passed on `before` still passes; no test changes |
+| Refactor the code | no test changes; the same tests pass and fail as on `before` |
+| Refactor the tests | as in the example |
+
+A refactor changes either the code or its tests, never both in one step: that is what lets the
+unchanged half stand as the judge of the other.
+
+**Where checks run.** Rules are evaluated in finalize, over the facts, before it commits; every
+rule that fails is listed with its message in the step's result (so a retry can be given the
+reasons) and the step fails. A collector that runs no code from the tree runs in finalize. One
+that does (`tests`, `coverage`, `mutants`) runs in a **referee** job between the sandbox and
+finalize, on its own fresh VM: it checks out the commit itself, decrypts the patch and applies it in a throwaway
+container as finalize does, runs finalize's policy checks (no code runs for them) and stops on
+the first failure, then runs each collector against `before` and `after` in a container like
+`run-tests` (gVisor, no network, no sockets, no model, the tree read-only, a time limit). Each
+collector parses its tool's report inside that container; its only output is the facts, which
+the referee's own steps read as data and encrypt like every artifact.
+A patch that changes protected build or test configuration (`go.mod`, `conftest.py`, ...) gets no
+code-running checks unless its definition says how `before` and `after` compare, since the two
+would be run by different harnesses.
+
+Collectors in finalize run only after the policy's checks have passed, and read the tree's
+content from git (the result's blobs), never through the file system, so even a link a
+definition names is read as its target text and never followed.
+
+**Where the facts come from, and how far they can be trusted.** The referee runs the tests
+itself, from the commit and the patch; it never takes results from the sandbox, and a report the
+agent writes into the tree counts for nothing. Each step's agent writes only one half, the tests
+or the code they test (see the table above); the other half comes from the commit, written by
+another step in another sandbox. So a careless or lazy agent can't make the facts wrong: a weaker
+test shows up as a mutant that now survives, broken code as a test that fails.
+
+What remains is that the half the agent wrote runs in the same process as the code it is judged
+against (Go builds a package's tests and code into one binary), where deliberately hostile code
+could interfere with what the run reports: print fake results, change coverage counters, exit
+early, or, from the test side, read the code it tests and fail whenever it differs from the
+original, killing every mutant without checking any behaviour. That takes an agent writing code to
+cheat, which checks don't claim to stop: the policy still decides what can be pushed, such tricks
+are visible in the diff, and the PR is reviewed; a review step (a separate agent,
+[#169](https://github.com/tunnel49/loom/issues/169)) can add its verdict as one more fact.
+Collectors are trusted code between the run and the facts, and are where gathering gets harder to
+fool as needed (for example, reading the runner's results through a channel the process under test
+doesn't share, or checking the tests that ran against the test files in the tree); what each
+collector does is its own design, documented and tested like a proxy.
+
+**Tests for the POC,** each one failing the step: a patch changing `go.mod` or `conftest.py`,
+stopped before any collector runs; a named link to `/proc/self/environ` read by a finalize
+collector as a link; a new file under a hidden file's name, refused at apply. And
+`readable: ["*.md"]` on a tree with a nested `CLAUDE.md`, which stays hidden.
+
+## Why the isolation can be complete
+
+The boundary has exactly these ways in and out, and each is ours:
+
+| Channel | Direction | Controlled by |
+|---|---|---|
+| The workspace | in | prepare: the commit's files, regular files only, no secret-bearing files; the agent's view holds only its readable and writable paths |
+| The changes | out | permissions and the hook inside; a patch made in a throwaway container (links stay links); finalize's checks of the applied result |
+| Each proxy socket | both | the proxy's allow-list |
+| The `run-tests` trigger socket | both | the trigger service: no input read, a fixed command |
+| `run-tests` itself | runs agent code | its own container: workspace read-only, no network, no sockets |
+| The referee's facts | out | collectors run the tree's code in containers like `run-tests`; finalize only evaluates rules over the facts |
+| Exit code and logs | out | the sandbox job; transcript encrypted, the rest wrapped |
+
+There is no network interface besides loopback, no credential and no token inside, and finalize
+never runs what the agent wrote.
+
+**Trust assumptions,** stated so they can be reviewed:
+
+1. **gVisor and every host process the agent can talk to** (Envoy, the body check, the trigger
+   service, the copy that builds `run-tests`' view, any other proxy) hold as the boundary, here
+   and in the referee job, where the agent's tests run under gVisor too. Each of those parses bytes the agent chooses,
+   outside gVisor, so each is pinned, kept patched, runs as its own user with nothing but its
+   socket and its upstream, and a new proxy is reviewed as part of this boundary. If one fails, the agent is root
+   on the VM and the model token is compromised (see [Inside the sandbox job](#inside-the-sandbox-job));
+   no workflow holding a secret restores a cache it could have written.
+2. **The GitHub-hosted VM** is fresh per job and isolated from other jobs; artifacts are passed
+   intact.
+3. **GitHub** enforces each job's `permissions:` and keeps secrets out of jobs that don't name them.
+4. **Anthropic** receives what the agent reads, by design ("isolation does not change what is
+   sent to the model"). It is trusted with the code, and with the model proxy's checks it
+   fetches nothing on the agent's behalf.
+5. **Our trusted code** (setup steps pinned by SHA, the proxies, the patch step,
+   finalize) does what it says. This is the code to review closest: the model proxy's body check, the
+   git steps and finalize's checks of the result, the path validation, and finalize's path check each get a test per
+   rejected form.
+6. **Every job holds Actions runtime tokens**, whatever its `permissions:`. Hence no cache use in
+   runs with a sandbox job, and finalize takes "what went in" from the commit, not an artifact.
+7. **The boundary ends at the push.** Pushing publishes the branch, and opening the PR runs the
+   repository's workflows on it. From there the repository's own workflows and agents must treat
+   the branch as untrusted (next section).
+
+What remains: whatever is in the diff is published when it is pushed, the agent's messages go
+to the model, and what a proxy forwards reaches that proxy's upstream. Finalize writes the PR title, body and commit message from fixed templates; the
+agent's text goes only into the body, in a code fence longer than the longest run of backticks in
+it, so it can't close the fence and add live images, mentions or `Closes #N`. For a step that read anything non-public, it refuses new external links and images in the
+diff before pushing, since GitHub's image proxy would fetch them when someone views the PR.
+
+## After the push: the rest of the factory
+
+The sandbox ends at the push, so the jobs that run on the agent's branch afterwards need the same
+care:
+
+- **ci** on agent branches runs with `contents: read` and no secrets, so test code the agent
+  wrote runs with nothing to steal. Its cache entries stay in the pull request's own scope as
+  long as code from an agent branch never runs in a job on the default branch (no
+  `workflow_run`, `workflow_dispatch` or scheduled job on `main` that runs a PR's code), and no
+  trusted job reads ci's artifacts as anything but agent output.
+- **Repository default** workflow permissions are read-only.
+- **Finalize's push token** has no `workflows` permission, so `.github/workflows/` can't be pushed
+  even if every other check slipped.
+- **Secrets** live in environments restricted to `main` (the Temporal key in finalize's).
+- **The workflows that react to the PR** (fix, chat, merge, audit, pr-title) treat it as untrusted.
+  The fix and chat agents read CI logs and PR text that an agent may have written, so they run
+  through the same sandbox, instead of with a write token today.
+- **Prompt sources:** the agent's task comes from the operator's issue body and operators'
+  comments only. Beyond that, a proxy's allow-list decides who else can speak to the agent: a
+  definition that opens third-party content (a package's README, public issue comments) says so
+  by name, and a GitHub proxy is limited to operators' content where it can be.
+
+## Where we follow Anthropic's guidance and where we differ
+
+| Topic | Anthropic's guidance | This design | Why |
+|---|---|---|---|
+| Approach | Custom container, or a VM, for unattended runs | Custom container under gVisor, on a throwaway VM | gVisor rated "excellent (with correct setup)"; the VM adds a second boundary for free |
+| Container flags | Hardened `docker run` | The same flags | |
+| Network | `--network none` plus a Unix socket to a proxy outside | The same | |
+| Egress firewall inside the container | Reference dev container's `init-firewall.sh`, with `NET_ADMIN` and `NET_RAW` | Not used | It needs capabilities inside the boundary; with no network at all there is nothing to filter. The guide says the firewall is optional when other network controls exist |
+| Credentials | Proxy pattern, credential injected outside | The same, with Envoy's `credential_injector` and the subscription token; a small service behind Envoy allows only checked requests | Closes the allowed host as an exfiltration path, where no Console switch applies |
+| Code mount | Read-only, writable locations via `tmpfs` or a volume | The agent's workspace is a projection holding only its readable and writable paths, ownership makes each readable or writable; `run-tests` gets a fresh copy of the full checkout with the agent's current files copied over it; new names held to the definition by a hook and by finalize | The agent sees exactly what it may read and change; support files don't exist for it |
+| Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare leaves those out of the workspace | |
+| Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing beyond its own workspace to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
+| sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. Its always-denied paths inform the protected names |
+| Output | Review changes before persisting (overlay) | The sandbox job hands back a patch; finalize checks and applies it, never runs the output | Same idea, done in a separate trusted job |
+| Cloud | Private subnet, firewall to the proxy only | Later: Cloud Run jobs with Direct VPC egress and a firewall allowing only the proxy or model API | Containers in one Cloud Run instance share a network, so the socket design needs a check there first |
+
+## Open points for the POC
+
+- `runsc --host-uds=open` on a hosted runner, or the internal-network fallback.
+- `ANTHROPIC_UNIX_SOCKET` with the proxy, or the loopback relay.
+- Envoy with the subscription's OAuth token: the beta headers the pinned CLI sends, and that
+  each rejected form is refused end to end.
+- Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
+  Tackler (Cloud Run), with the sandbox job holding only a credential that expires with the run.
+- Whether the model proxy's body check stays a small service of ours (deferred, not decided).
+- Which mutation tool per language, and a cap on mutants so a check fits the step's time limit.
+- Whether `.github/` needs protecting if the factory's repositories don't need workflows of their
+  own. Until decided it stays protected, as every dot-name is.
