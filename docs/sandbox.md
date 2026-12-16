@@ -72,10 +72,11 @@ Patterns in a definition are relative to the repository root (a leading `/` anch
 `.gitignore`): no `..`, no empty segment, no `:` or `,`. A definition that breaks this is rejected
 before any job runs, and each rejected form has a unit test.
 
-**`!` always wins,** a stated departure from `.gitignore`: a path is allowed only if a pattern
-matches it or one of its folders, and no `!` pattern matches it or one of its folders, whatever
-the order. `.gitignore` instead ignores an exception under a matched folder, which would allow
-more than the definition says; this way an exception can only take away.
+**`!` follows `.gitignore` exactly,** including its one trap: an exception can't re-include a file
+under a folder that is already matched. `/internal/` or `/internal/**` with `!*_test.go` still
+matches the tests (both match `internal/run/` as a folder); `/internal/**/*.go` with `!*_test.go`
+works, because it matches files, not folders. So where a definition needs an exception, its
+pattern matches files.
 
 ## Three jobs, three VMs
 
