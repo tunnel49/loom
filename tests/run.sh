@@ -495,6 +495,10 @@ test_planning_round_trip() {
   expect_in "$T/plan.md" "project items: add 2 open issue(s): loom#1, tackler#2"
   apply planning.sh tunnel49
   expect_rc 0 "Apply"
+  # tackler is on the project by name and Repo settings never runs on it, so its missing link
+  # is no warning; loom's (topic) still is.
+  expect_not_in "$T/out" "tackler isn't linked"
+  expect_in "$T/out" "loom isn't linked to the project yet"
   # The run says which number to put in the config; the next runs find the project by it.
   expect_in "$T/out" 'Set "number": 1 under project in config/planning.json'
   project_number 1
