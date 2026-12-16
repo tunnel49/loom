@@ -482,6 +482,20 @@ test_planning_round_trip() {
   expect_readonly_wrote_nothing
 }
 
+test_planning_creates_the_signal_type() {
+  # Unrefined observations and incidents get a type of their own, kept in Backlog until refined (#211).
+  fresh
+  plan planning.sh tunnel49
+  expect_in "$T/plan.md" "issue type \`Signal\`: create"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Signal")]
+         | length == 1 and .[0].is_enabled == true and (.[0].description | test("Backlog"))' \
+    "$FAKE_GH_STATE" >/dev/null || fail "the org has no enabled Signal type that says signals stay in Backlog"
+  plan planning.sh tunnel49
+  expect_not_in "$T/plan.md" "issue type \`Signal\`"
+}
+
 # intake: run intake.sh as the intake workflow does, with the intake App's token. Log in $T/out.
 intake() { GH_TOKEN=app "$LOOM_ROOT/scripts/intake.sh" "$@" > "$T/out" 2>&1; RC=$?; }
 
