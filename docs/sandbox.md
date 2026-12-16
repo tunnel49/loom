@@ -86,7 +86,7 @@ artifacts pass between them.
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
 | prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
-| sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system, sets each file's state (hidden, readable, writable), records the workspace as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
+| sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system, builds the agent's view (only the readable and writable paths) and the full view for `run-tests`, records the agent's view as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition, commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
 
 Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
@@ -218,28 +218,38 @@ policy:                   # what the agent may change, told up front, enforced b
   allow: ["/internal/**/*_test.go"]  # validated by finalize
 ```
 
-**Permissions.** The whole checkout is in the workspace, so builds and tests work. It belongs to a
-separate `builder` user, and each file gets one of three states:
+**Permissions.** The repository is not the unit the agent works on: it also holds support files
+(`.github/`, `.devcontainer/`, build and tool configuration) that no step's agent needs. So the
+agent's `/workspace` is a projection of the checkout: only the paths `readable` and `writable`
+match, at their repository paths. Everything else is not there at all, not even its name. The
+container's own mount namespace does this; there is no chroot or namespace inside it. Each file
+in the projection has one of two states:
 
 | State | How | The agent |
 |---|---|---|
-| hidden (the default) | `builder`, mode `600` (folders `755`, so names stay visible) | can't open it |
-| `readable` | `builder`, mode `644` | reads it, can't change its content |
+| hidden (the default) | left out of the projection | doesn't see it exists |
+| `readable` | owned by `builder`, mode `644` | reads it, can't change its content |
 | `writable` | `chown`ed to the agent, with the folders it sits in | reads and changes it, and can add files beside it |
+
+The agent learns about builds only from what a step makes readable and from `run-tests`' output.
 
 Owning a folder also lets the agent delete or rename anything in it, including a readable file
 it then rewrites; the policy and finalize catch that, the permissions don't claim to. The sandbox
 job applies the states before the agent starts. The workspace's file system is mounted
 `nodev,nosuid`.
 
-A build or test that needs hidden files runs in a second container, `run-tests`: the same image
-with a different command, as `builder`:
+A build or test needs the whole repository, so it runs in a second container, `run-tests`: the
+same image with a different command, as `builder`. Its `/workspace` is the full view: the
+checkout read-only, with the agent's projection overlaid on top, an overlay the trusted step
+mounts on the host before either container starts. So it builds the agent's current files with
+everything around them. A file the agent deleted still shows through from the checkout there;
+the patch, not this view, is what counts.
 
 ```bash
 docker run --rm --runtime=runsc --network none \
   --cap-drop ALL --security-opt no-new-privileges --read-only \
   --memory 4g --cpus 2 --pids-limit 600 --user builder \
-  --mount type=bind,src="$WORKSPACE",dst=/workspace,readonly \
+  --mount type=bind,src="$FULL_VIEW",dst=/workspace,readonly \
   --tmpfs /tmp --tmpfs /home/builder \
   --env HOME=/home/builder --env TMPDIR=/tmp --env GOCACHE=/tmp/go-cache \
   agent-image@sha256:… run-tests
@@ -419,7 +429,7 @@ The boundary has exactly these ways in and out, and each is ours:
 
 | Channel | Direction | Controlled by |
 |---|---|---|
-| The workspace | in | prepare: the commit's files, regular files only, no secret-bearing files; unlisted files hidden by permissions |
+| The workspace | in | prepare: the commit's files, regular files only, no secret-bearing files; the agent's view holds only its readable and writable paths |
 | The changes | out | permissions and the hook inside; a patch made in a throwaway container (links stay links); finalize's checks of the applied result |
 | Each proxy socket | both | the proxy's allow-list |
 | The `run-tests` trigger socket | both | the trigger service: no input read, a fixed command |
@@ -490,7 +500,7 @@ care:
 | Network | `--network none` plus a Unix socket to a proxy outside | The same | |
 | Egress firewall inside the container | Reference dev container's `init-firewall.sh`, with `NET_ADMIN` and `NET_RAW` | Not used | It needs capabilities inside the boundary; with no network at all there is nothing to filter. The guide says the firewall is optional when other network controls exist |
 | Credentials | Proxy pattern, credential injected outside | The same, with Envoy's `credential_injector` and the subscription token; a small service behind Envoy allows only checked requests | Closes the allowed host as an exfiltration path, where no Console switch applies |
-| Code mount | Read-only, writable locations via `tmpfs` or a volume | One workspace; ownership makes each file hidden, readable or writable; new names held to the definition by a hook and by finalize | The agent sees exactly what it may read and change, with no per-path mounts |
+| Code mount | Read-only, writable locations via `tmpfs` or a volume | The agent's workspace is a projection holding only its readable and writable paths, ownership makes each readable or writable; `run-tests` gets the full checkout with the projection overlaid; new names held to the definition by a hook and by finalize | The agent sees exactly what it may read and change; support files don't exist for it |
 | Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare leaves those out of the workspace | |
 | Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing beyond its own workspace to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
 | sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. Its always-denied paths inform the protected names |
