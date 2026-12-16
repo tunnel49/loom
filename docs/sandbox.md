@@ -39,8 +39,13 @@ credential inside the container. An Activity that needs something new gets a new
 reviewed like any other trusted code. Finalize checks the returned workspace against the same
 definition, so what a step may write is stated once.
 
+**Where definitions come from.** Sandbox definitions, the protected names, the proxies'
+allow-lists and the image digests are read only from loom's `main` (the trusted workflow's own
+ref), never from the commit being worked on, so no step can change what the next step may do.
+Their files are protected names in every repository.
+
 **Protected names.** Some names steer tools, editors or reviewers rather than being code, so the
-agent may not create or change them unless the definition names that exact path, reviewed like a
+agent may not create, change or delete them unless the definition names that exact path, reviewed like a
 proxy. They are matched at any depth, not only at the root, after case-folding and Unicode
 normalisation (`.Claude/` and `claude.md` match too), and any name git's `core.protectHFS` or
 `core.protectNTFS` would refuse is rejected outright:
@@ -48,17 +53,23 @@ normalisation (`.Claude/` and `claude.md` match too), and any name git's `core.p
 - **Any name starting with a dot**: `.github/`, `.claude/`, `.mcp.json`, `.gitattributes`,
   `.gitmodules`, `.git`, `.devcontainer/`, `.vscode/`, `.envrc`, `.npmrc`, `.husky/`,
   `.pre-commit-config.yaml` and every other. One rule instead of a list that can miss one.
-- **Build, test and tool configuration**: `CLAUDE.md`, `Makefile`, `package.json`, `go.mod`,
+- **Instructions for agents**: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `docs/conventions.md`,
+  `openspec/config.yaml`, and any file an instruction file imports or a workflow hands an agent
+  as instructions.
+- **Build, test and tool configuration**: `Makefile`, `package.json`, `go.mod`,
   `go.work`, `pyproject.toml`, `conftest.py`, `pytest.ini`, `tox.ini`, `sitecustomize.py`,
   `CODEOWNERS`, `renovate.json`, `catalog-info.yaml`, `site/`. This list grows when a new tool
   joins a repository.
 
 `.git`, in any case, is never allowed, even when named.
 
-A write pattern that would match a protected name (`**`, for example) doesn't open it: only a
-pattern naming that exact path does.
+A pattern that would match a protected name (`**`, for example) doesn't open it: only a pattern
+naming that exact path does, meaning anchored with a leading `/`, no wildcard, no trailing `/`.
 
-Patterns in a definition are relative: no leading `/`, no `..`, no empty segment, no `:` or `,`. Each is resolved on the host and must stay under the workspace, with no symlink in any
+Patterns in a definition are relative to the repository root (a leading `/` anchors, as in
+`.gitignore`): no `..`, no empty segment, no `:` or `,`. A `!` pattern under a folder that an
+earlier pattern matches is rejected, because `.gitignore` can't re-include a file whose folder is
+matched, so the exception would silently do nothing. Each is resolved on the host and must stay under the workspace, with no symlink in any
 component. A definition that breaks this is rejected before any job runs, and each rejected form
 has a unit test.
 
@@ -69,9 +80,9 @@ artifacts pass between them.
 
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
-| prepare | yes | `contents: read`, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
-| sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the encrypt-only KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system, sets each file's state (hidden, readable, writable), records the workspace as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
-| finalize | yes | the token to push and open the PR (no `workflows` permission); the decrypt-only KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition, commits, pushes, opens the PR, completes the Activity |
+| prepare | yes | `contents: read`, checkout with `persist-credentials: false`; the KMS identity | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
+| sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system, sets each file's state (hidden, readable, writable), records the workspace as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
+| finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition, commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
 
 Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
 scripts. It checks paths, applies and pushes. The agent's code is never made "safe" here; it is
@@ -98,33 +109,34 @@ checkout of the commit, then lists what changed in that checkout, with each entr
 checks the list against the definition:
 
 - every changed, added or deleted path matches the policy's `allow` patterns;
-- no protected name (see above) is added or changed unless the definition names that path;
-- no symlink (`120000`) or submodule (`160000`), and no change to a file's executable bit unless
-  the definition names that path.
+- no protected name (see above) is added, changed or deleted unless the definition names that
+  path;
+- no symlink (`120000`) or submodule (`160000`), and no executable file (`100755`), new or by a
+  change of mode, unless the definition names that path;
+- nothing a reviewer can't see on GitHub, unless the definition names the path: no new binary
+  file, no file or patch over a stated size, no bidirectional or invisible Unicode control
+  characters, and no two paths that are equal after case-folding or Unicode normalisation.
 
 Reading the result instead of the patch's own headers means quoting, renames or a crafted patch
 can't make a path look like another. The pushed files get their modes from git (`100644` or
 `100755`), never from the sandbox. Any check that fails rejects the whole patch and stops the step before the push; nothing is
 filtered out to push the rest.
 
-**What the agent produced is encrypted.** In a public repository anyone signed in to GitHub can
-download a run's artifacts while they exist. So the patch, the transcript and the request log are
-all encrypted before upload: envelope encryption with AES-256-GCM (a fresh data key and nonce per
-file), the data key wrapped by a symmetric Cloud KMS key declared in Tackler and reached through
-Workload Identity Federation (no key in GitHub). The run ID, the attempt and prepare's tree hash
-are the associated data, given to KMS as `additionalAuthenticatedData` too, so a file from one run
-won't open in another.
+**Every artifact is encrypted.** In a public repository anyone signed in to GitHub can download a
+run's artifacts while they exist, so every artifact is treated the same: the workspace, the patch,
+the transcript and the request log are all encrypted before upload. Envelope encryption with
+AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
+key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). The
+run ID, the attempt and prepare's tree hash are the associated data, so a file from one run won't
+open in another.
 
-Two GitHub environments bind the identities, since GitHub's OIDC token names no job: the sandbox
-job runs in environment `sandbox` and may only encrypt (`cloudkms.cryptoKeyEncrypter`, granted to
-`sub` = `repo:tunnel49/loom:environment:sandbox`), and finalize runs in environment `finalize`,
-restricted to `main`, and may only decrypt (`cloudkms.cryptoKeyDecrypter`, `sub` =
-`repo:tunnel49/loom:environment:finalize`). The OIDC token is minted only in the step that
-encrypts, after the containers have stopped; the proxies and the trigger service are started with
-`env -i` and an explicit environment, so none of them holds the token request variables. Tests:
-the uploaded files aren't plaintext; a token from the sandbox job can't decrypt; another run's
-file is refused. Traces (loom#209) are decrypted where they are analysed. prepare's workspace holds
-only what the commit already has, so it is as public as the repository.
+Any trusted stage of the pipeline may encrypt and decrypt: later stages reading what earlier ones
+produced is the point. The identity is bound to GitHub environments restricted to `main` (GitHub's
+OIDC token names no job). The OIDC token is minted only in the steps that encrypt or decrypt,
+outside the containers; the proxies and the trigger service are started with `env -i`, so none
+of them holds the token request variables. An agent that reads another stage's output (trace
+analysis, for example) does so through the sandbox like any other agent step. Tests: the uploaded
+files aren't plaintext; another run's file is refused.
 
 **What crosses as text.** The sandbox job sets no output derived from the agent. Anything finalize
 uses from the run (a summary, a status) comes through `env:` with a fixed schema, never through
@@ -161,6 +173,7 @@ docker run --runtime=runsc \
   --user 64000:64000 \
   --mount type=bind,src="$WORKSPACE",dst=/workspace \
   --mount type=bind,src="$PROXY_DIR/model.sock",dst=/run/proxy/model.sock \
+  --mount type=bind,src="$PROXY_DIR/run-tests.sock",dst=/run/proxy/run-tests.sock \
   --mount type=bind,src="$HOSTS_FILE",dst=/etc/hosts,readonly \
   agent-image@sha256:…
 ```
@@ -226,11 +239,9 @@ test could deliberately print a hidden file, which keeps this a control against 
 sources the agent shouldn't see.
 
 The agent triggers it from a hook through one socket, served by a small trigger service on the
-host. The service reads nothing from the connection, so the agent can only say "run the tests";
-it runs one at a time (a second connection gets "busy"), kills a run after a fixed time, caps the
-output it sends back and the runs per step, and starts a fixed command line with no environment
-from the request. Any `run-tests` still running is killed before the diff container starts. A
-test for each limit goes through the real socket. There is no `sudo` in the agent's container.
+host that reads nothing from the connection and starts a fixed command, so the agent can only say
+"run the tests" and gets back only the output. `run-tests` having access the agent doesn't is the
+point: permissions and policy govern the agent, not the stages around it. There is no `sudo` in the agent's container.
 
 **Policy.** The `allow` patterns say which changes the step may make, whatever the permissions
 happen to let through (a new file's name, for example):
@@ -377,8 +388,17 @@ the steps whose definition names it. A read-only GitHub API for one repository i
 
 The agent's transcript and the proxy's request log go to encrypted artifacts (above), not to the
 job log: logs of a public repository are public, and anything the agent prints there would be too.
-What does reach the job log is wrapped in `::stop-commands::<random>`, so the agent can't issue
-workflow commands such as `::add-mask::` or spoofed `::error` annotations.
+Nothing derived from the agent reaches the job log beyond a fixed status (CLI errors, `run-tests`
+output and the proxy's rejections go to the encrypted artifacts). What our own steps write there
+is wrapped in `::stop-commands::<random>`.
+
+**Non-public reads.** A definition that opens anything non-public (a private repository, a
+non-public proxy) may only target a repository at least as private; otherwise it is rejected
+before any job runs, since whatever the agent writes is published by the push.
+
+**Out of scope:** the agent harming only its own run (filling its disk, flooding its own sockets,
+killing its own processes). It has many ways to fail its run; the design keeps it from affecting
+anything else.
 
 ## Why the isolation can be complete
 
@@ -389,7 +409,7 @@ The boundary has exactly these ways in and out, and each is ours:
 | The workspace | in | prepare: the commit's files, regular files only, no secret-bearing files; unlisted files hidden by permissions |
 | The changes | out | permissions and the hook inside; a patch made in a throwaway container (links stay links); finalize's checks of the applied result |
 | Each proxy socket | both | the proxy's allow-list |
-| The `run-tests` trigger socket | both | the trigger service: no input read, one run at a time, time, output and run caps |
+| The `run-tests` trigger socket | both | the trigger service: no input read, a fixed command |
 | `run-tests` itself | runs agent code | its own container: workspace read-only, no network, no sockets |
 | Exit code and logs | out | the sandbox job; transcript encrypted, the rest wrapped |
 
@@ -433,7 +453,9 @@ care:
 - **Repository default** workflow permissions are read-only.
 - **Finalize's push token** has no `workflows` permission, so `.github/workflows/` can't be pushed
   even if every other check slipped.
-- **Secrets** (the model credential, the Temporal key) live in environments restricted to `main`.
+- **Secrets** live in environments restricted to `main`: the model credential only in the sandbox job's
+  (no longer an org secret every repository's workflows can read), the Temporal key in
+  finalize's.
 - **The fix and chat agents** read CI logs and PR text that an agent may have written. They run
   through the same sandbox before they read agent output, instead of with a write token today.
 - **Prompt sources:** the agent's task comes from the operator's issue body and operators'
