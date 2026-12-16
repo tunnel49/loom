@@ -28,6 +28,7 @@ PLAN_MODE=apply
 # shellcheck disable=SC2034  # PLAN_ARGS is read by the script that sources this file
 if [ "${1:-}" = --plan ]; then PLAN_MODE=plan; shift; PLAN_ARGS=("$@"); else PLAN_ARGS=("$@"); fi
 PLAN_LIST=$(mktemp)
+PLAN_SEALED=$(mktemp)    # the changes Apply is held to (PLAN_LIST but `change_unsealed` ones)
 PLAN_NOTES=$(mktemp)
 PLAN_SECTION=$(mktemp)   # the section being worked on (a file, so a subshell can set it)
 PLAN_ERROR=$(mktemp)     # GitHub's answer to the last refused call
@@ -67,6 +68,13 @@ api() {
 
 # change <description> <command…>: list it; in apply mode also run it.
 change() {
+  echo "- $(scoped "$1")" >> "$PLAN_SEALED"
+  change_unsealed "$@"
+}
+# change_unsealed <description> <command…>: like change, but left out of PLAN_SHA, so Apply isn't
+# held to it: for changes another flow makes without approval in the meantime (intake adds open
+# issues to the project, ADR 0013), where Apply makes whatever is still needed then (#221).
+change_unsealed() {
   local what; what=$(scoped "$1"); shift
   echo "- $what" >> "$PLAN_LIST"
   if [ "$PLAN_MODE" = apply ]; then
@@ -110,13 +118,14 @@ plan_explain() {
 # a failure there marks only this section "not compared" (dropping what it had listed, since that
 # came from partial reads) and the plan goes on. In apply mode it just runs.
 plan_section() {
-  local name rc mark why; name=$(scoped "$1"); shift
+  local name rc mark smark why; name=$(scoped "$1"); shift
   section "$name"
   if [ "$PLAN_MODE" = apply ]; then "$@"; return; fi
-  : > "$PLAN_ERROR"; mark=$(wc -l < "$PLAN_LIST")
+  : > "$PLAN_ERROR"; mark=$(wc -l < "$PLAN_LIST"); smark=$(wc -l < "$PLAN_SEALED")
   set +e; ( set -e; "$@" ); rc=$?; set -e
   [ "$rc" = 0 ] && { : > "$PLAN_ERROR"; return 0; }
   head -n "$mark" "$PLAN_LIST" > "$PLAN_LIST.tmp"; mv "$PLAN_LIST.tmp" "$PLAN_LIST"
+  head -n "$smark" "$PLAN_SEALED" > "$PLAN_SEALED.tmp"; mv "$PLAN_SEALED.tmp" "$PLAN_SEALED"
   if why=$(plan_explain); then
     echo "- **$name**: not compared: $why. GitHub said: \`$(cat "$PLAN_ERROR")\`" >> "$PLAN_SKIPPED"
   else
@@ -128,7 +137,7 @@ plan_section() {
 
 plan_sha() {
   local blind; blind=$(sort -u "$PLAN_BLIND" | paste -sd, -)
-  printf '%s%s' "$(sha256sum "$PLAN_LIST" | cut -c1-16)" "${blind:++$blind}"
+  printf '%s%s' "$(sha256sum "$PLAN_SEALED" | cut -c1-16)" "${blind:++$blind}"
 }
 
 # plan_run <function> <args…>
@@ -177,8 +186,8 @@ plan_run() {
       echo "Now it would do:"; cat "$PLAN_LIST"
       exit 1
     fi
-    cp "$PLAN_LIST" "$PLAN_APPROVED"
-    : > "$PLAN_LIST"; : > "$PLAN_NOTES"; : > "$PLAN_BLIND"
+    cp "$PLAN_SEALED" "$PLAN_APPROVED"
+    : > "$PLAN_LIST"; : > "$PLAN_SEALED"; : > "$PLAN_NOTES"; : > "$PLAN_BLIND"
   fi
   "$@"
   [ -s "$PLAN_LIST" ] || echo "==> No changes were needed."
@@ -191,7 +200,7 @@ plan_run() {
 plan_report() {
   local extra
   [ -s "$PLAN_LIST" ] || return 0
-  extra=$(grep -vxF -f "$PLAN_APPROVED" "$PLAN_LIST" || true)
+  extra=$(grep -vxF -f "$PLAN_APPROVED" "$PLAN_SEALED" || true)
   [ -n "${EXPECT_PLAN_SHA:-}" ] || extra=""
   {
     echo "### Changed by this run"

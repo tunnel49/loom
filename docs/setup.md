@@ -83,7 +83,9 @@ GitHub's UI. With no number in the config it creates the project and its log say
 to add. It sets the project's Status options to the
 issue statuses (so an issue's status and its project Status stay in sync), makes the views
 match the config (a view that differs is made again; unlisted views such as "View 1" are
-deleted) and adds the open issues of every repo with the `loom` topic. Linking a repo to the
+deleted) and adds the open issues of every repo with the `loom` topic. Apply isn't held to the
+issues the plan listed to add: intake adds them too, without approval, so Apply adds whichever
+are still missing when it runs (#221). Any other difference from the plan still stops it. Linking a repo to the
 Project is done by repo-setup, which has the repo rights; the plan lists repos not linked yet.
 The Project's built-in workflows (auto-add, item closed → Done, …) can't be switched by the
 API: they are compared with the config and differences are listed as steps by hand.

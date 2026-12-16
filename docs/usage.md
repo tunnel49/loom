@@ -215,7 +215,8 @@ still count. To restart fix anyway, delete those "fix attempt" comments, swap
 serving `tests/fixtures/org.json`): no token, no network, under a minute. Each test plays a
 whole run: the Plan with the readonly token, which can't see a repo's merge settings or a
 ruleset's bypass list, then Apply with the flow App's token, held to the plan's `PLAN_SHA` as
-ops.yaml does. Most also plan a second time and expect no changes.
+ops.yaml does (every change but those listed with `change_unsealed`, such as the project items
+intake also adds). Most also plan a second time and expect no changes.
 
 - `tests/run.sh` runs every test; `tests/run.sh <name>` runs one (the run lists the names).
 - `LOOM_ROOT=<other checkout> tests/run.sh` runs the same tests against older scripts, to check
