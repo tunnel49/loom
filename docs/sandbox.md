@@ -33,6 +33,7 @@ sandbox definition then adds only the openings it needs, each one named:
 | Permissions: readable and writable files (see [Files](#files-permissions-and-policy)) | `openspec/**` readable, `tests/behaviour/**` writable for a test-writing step |
 | Policy: the changes allowed (same section) | `tests/behaviour/**` for that same step |
 | Limits | a longer timeout or more memory for a heavy build |
+| Checks: what the result must show (see [Checks](#checks-what-the-result-must-show)) | the old tests' killed mutants are still killed, for a test refactor |
 
 There is no general loosening: no "network on", no "write anything", no extra capabilities, no
 credential inside the container. An Activity that needs something new gets a new named proxy,
@@ -80,14 +81,16 @@ pattern matches files.
 
 ## Three jobs, three VMs
 
-A step runs as three GitHub Actions jobs. Each gets a fresh GitHub-hosted VM, and only workflow
+A step runs as three GitHub Actions jobs, four when its checks need code run (a referee job,
+see [Checks](#checks-what-the-result-must-show)). Each gets a fresh GitHub-hosted VM, and only workflow
 artifacts pass between them.
 
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
 | prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
 | sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace onto a fixed-size file system, builds the agent's view (only the readable and writable paths) and the full view for `run-tests`, records the agent's view as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
-| finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition, commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
+| referee (only when a check runs code) | the job yes, the tree's code no | `permissions: id-token: write` only, for the KMS identity | Checks out the commit itself, applies the patch in a throwaway container, runs the definition's collectors against the tree before and after in containers with no network, hands back only the facts (see [Checks](#checks-what-the-result-must-show)) |
+| finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition (the policy, then the checks' rules over the facts), commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
 
 Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
 scripts. It checks paths, applies and pushes. The agent's code is never made "safe" here; it is
@@ -423,6 +426,98 @@ before any job runs, since whatever the agent writes is published by the push. P
 killing its own processes). It has many ways to fail its run; the design keeps it from affecting
 anything else.
 
+## Checks: what the result must show
+
+Permissions and policy are about *where* the agent may change things. Many steps also need rules
+about *what* the change does, which no path pattern can say. A test refactor is the clearest
+case: its paths are easy (tests only), but it is valid only if the tests still check the same
+behaviour, none weakened and none dropped. So a definition has a third part, `checks`, beside
+the other two and configured on its own: the same kind of step in the pipeline as the policy
+(validated before the push, one failure rejects the whole patch), but a different type of rule.
+
+**Facts and rules.** A check is a rule over **facts** about the tree before the step (the commit)
+and after it (the commit with the patch applied). Expressiveness lives in both halves:
+
+- **Facts** are gathered by **collectors**: trusted code in loom's `main`, each named, versioned
+  and reviewed like a proxy, each with a documented output and a unit test per field. A
+  definition names the collectors it needs and their parameters. Adding what a check can see
+  means adding a collector, not loosening anything.
+- **Rules** are expressions over those facts, written in the definition with a message each. The
+  language is a small, side-effect-free expression language with a bounded cost (see the open
+  points), strong enough for comparisons, set operations and "for every ... there is ...", so a
+  new kind of check is usually a new rule, not new code.
+
+| Collector | Facts, for `before` and `after` | Runs code from the tree? |
+|---|---|---|
+| `paths` | changed, added and deleted paths with modes; what the policy checks | no |
+| `tests` | every test by name, with its result; whether the build passed | yes |
+| `scenarios` | which spec scenario each test names (`openspec/specs/`), and which scenarios have none | no |
+| `coverage` | lines and branches each test reaches | yes |
+| `mutants` | for mutants of the files a parameter names, made by a pinned mutation tool from the `before` tree: which tests fail on each (it is *killed*) and which survive | yes |
+| `diff` | per file, whether only formatting, names or order changed | no |
+
+The policy's own checks (above) are fixed and run on every step; `checks` adds to them and can't
+turn any of them off.
+
+**Example: refactor the tests.** The step may change only tests, and must show that they still
+check what they checked:
+
+```yaml
+permissions:
+  readable: ["/internal/", "/openspec/specs/"]
+  writable: ["/internal/**/*_test.go"]
+policy:
+  allow: ["/internal/**/*_test.go"]
+checks:
+  collect:
+    tests: {}
+    scenarios: {}
+    coverage: {}
+    mutants: {of: ["/internal/**/*.go", "!*_test.go"]}
+  rules:
+    - rule: after.tests.build && after.tests.failed.size() == 0
+      message: the refactored tests don't all pass on the unchanged code
+    - rule: before.scenarios.covered.all(s, s in after.scenarios.covered)
+      message: a spec scenario lost its last test
+    - rule: before.mutants.killed.all(m, m in after.mutants.killed)
+      message: a mutant the old tests caught now survives
+    - rule: sets.contains(after.coverage.lines, before.coverage.lines)
+      message: the tests reach fewer lines than before
+```
+
+So the step passes when the new tests pass, every scenario that had a test still has one, every
+mutant the old tests killed is still killed, and no line lost its coverage. The mutants are the
+strongest of these: a dropped or weakened assertion shows up as a mutant that now survives.
+
+**Other steps say their own rules the same way,** for example:
+
+| Step | Its checks, as outcomes |
+|---|---|
+| Write the behaviour tests | each new test names a scenario of the change; each fails on `before` (red) and builds; no existing test changes |
+| Make it pass | the step's failing tests pass on `after`; every test that passed on `before` still passes; no test changes |
+| Refactor the code | no test changes; the same tests pass and fail as on `before` |
+| Refactor the tests | as in the example |
+
+A refactor changes either the code or its tests, never both in one step: that is what lets the
+unchanged half stand as the judge of the other.
+
+**Where checks run.** Rules are evaluated in finalize, over the facts, before it commits; every
+rule that fails is listed with its message in the step's result (so a retry can be given the
+reasons) and the step fails. A collector that runs no code from the tree runs in finalize. One
+that does (`tests`, `coverage`, `mutants`) runs in a **referee** job between the sandbox and
+finalize, on its own fresh VM: it checks out the commit itself, applies the patch in a throwaway
+container as finalize does, and runs each collector against `before` and `after` in a container
+like `run-tests` (gVisor, no network, no sockets, no model, the tree read-only, a time limit).
+Its only output is the facts, encrypted like every artifact. Each collector reads the results
+of a pinned tool (a test runner's report, exit codes), never what the tree's code prints.
+
+**What checks can and can't prove.** The facts come from running code the agent wrote, so they
+guard against a careless or lazy agent, not a hostile one. A test can, for example, read the
+code it tests and fail whenever that code differs from the original: it kills every mutant
+without checking any behaviour. Such tricks are visible in the diff, which is why the PR is
+still reviewed, and a review step (a separate agent, [#169](https://github.com/tunnel49/loom/issues/169))
+can add its verdict as one more fact.
+
 ## Why the isolation can be complete
 
 The boundary has exactly these ways in and out, and each is ours:
@@ -434,6 +529,7 @@ The boundary has exactly these ways in and out, and each is ours:
 | Each proxy socket | both | the proxy's allow-list |
 | The `run-tests` trigger socket | both | the trigger service: no input read, a fixed command |
 | `run-tests` itself | runs agent code | its own container: workspace read-only, no network, no sockets |
+| The referee's facts | out | collectors run the tree's code in containers like `run-tests`; finalize only evaluates rules over the facts |
 | Exit code and logs | out | the sandbox job; transcript encrypted, the rest wrapped |
 
 There is no network interface besides loopback, no credential and no token inside, and finalize
@@ -516,5 +612,9 @@ care:
 - Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
   Tackler (Cloud Run), with the sandbox job holding only a credential that expires with the run.
 - Whether the model proxy's body check stays a small service of ours (deferred, not decided).
+- The checks' rule language: [CEL](https://cel.dev/) (bounded cost, no side effects, an
+  expression per rule) is assumed in the examples; the alternative is Rego (OPA), which adds
+  named, reusable rules at the cost of a larger language. Facts as JSON either way.
+- Which mutation tool per language, and a cap on mutants so a check fits the step's time limit.
 - Whether `.github/` needs protecting if the factory's repositories don't need workflows of their
   own. Until decided it stays protected, as every dot-name is.
