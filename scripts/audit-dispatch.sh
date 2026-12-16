@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # audit-dispatch — start Temple's audit for each open PR to main that has none yet (Proposal #110).
 #
-#   scripts/audit-dispatch.sh tunnel49                 every Loom repo (as intake: topic `loom`,
-#                                                      config/planning.json): each open PR to the
+#   scripts/audit-dispatch.sh tunnel49                 every repo with the `loom` topic
+#                                                      (config/planning.json): each open PR to the
 #                                                      default branch whose head has no `audit`
 #                                                      check from the audit App and no audit run
 #                                                      queued for it
@@ -47,11 +47,11 @@ if [ -n "$ONE" ]; then
   exit 0
 fi
 
+# The topic only: repos listed by name in project.repositories (tackler, #155) are on the project
+# but aren't Loom repos. tackler is private, GH_TOKEN can't read it, and temple's run names are
+# public; its rulesets don't require `audit`.
 topic=$(jq -r '.project.repositories_topic // empty' "$CONFIG")
-repos=$( {
-  jq -r '.project.repositories // [] | .[]' "$CONFIG"
-  [ -z "$topic" ] || gh api "search/repositories?q=org:$ORG+topic:$topic&per_page=100" --jq '.items[].name'
-} | sort -u)
+repos=$( [ -z "$topic" ] || gh api "search/repositories?q=org:$ORG+topic:$topic&per_page=100" --jq '.items[].name' | sort -u)
 echo "==> Repositories (topic ${topic:-none}): $(echo $repos)"
 
 started=0
