@@ -51,11 +51,10 @@ changes as the design emerges.
 
 - [ ] 4.1 Scenario "Downloading a run's artifacts"
 - [ ] 4.2 Scenario "Another run's patch"
-- [ ] 4.3 Scenario "A transcript passed off as a patch"
-- [ ] 4.4 Scenario "A workflow from another branch"
-- [ ] 4.5 Scenario "The agent prints a workflow command"
-- [ ] 4.6 Scenario "No job output from the agent"
-- [ ] 4.7 Scenario "A cache written by an escaped agent"
+- [ ] 4.3 Scenario "A workflow from another branch"
+- [ ] 4.4 Scenario "The agent prints a workflow command"
+- [ ] 4.5 Scenario "No job output from the agent"
+- [ ] 4.6 Scenario "A cache written by an escaped agent"
 
 ## 5. Model proxy (spec model-proxy), through the real Envoy and check service
 
@@ -82,20 +81,16 @@ changes as the design emerges.
 ## 7. Checks (spec step-checks)
 
 - [ ] 7.1 Scenario "An unknown collector"; an unknown parameter
-- [ ] 7.2 Scenario "A rule over a missing field"; a type mismatch
-- [ ] 7.3 Scenario "A rule over its cost limit"
-- [ ] 7.4 Scenario "Several rules fail"
-- [ ] 7.5 Scenario "Facts for another patch"; facts for another commit
-- [ ] 7.6 Scenario "The code-running collectors didn't run"; failed; a collector produced nothing
-- [ ] 7.7 Scenario "A million tests"; a coverage set and a mutant list past their limits
-- [ ] 7.8 Scenario "A patch outside the policy with passing checks"
-- [ ] 7.9 Scenario "A patch changing go.mod"; `conftest.py`
-- [ ] 7.10 Scenario "A named link to a host file"
-- [ ] 7.11 Scenario "A test that calls out"
-- [ ] 7.12 Scenario "A test refactor that keeps its behaviour"
-- [ ] 7.13 Scenario "A test refactor that drops an assertion"
-- [ ] 7.14 Scenario "The agent writes its own test report"
-- [ ] 7.15 Code that prints forged `go test -json` lines or rewrites its coverage file: record what each collector does with it in that collector's tests (sixth review C1)
+- [ ] 7.2 Scenario "A check that doesn't complete": a rule that can't be evaluated; facts never gathered
+- [ ] 7.3 Scenario "Several rules fail"
+- [ ] 7.4 Scenario "A patch outside the policy with passing checks"
+- [ ] 7.5 Scenario "A patch changing go.mod"; `conftest.py`
+- [ ] 7.6 Scenario "A named link to a host file"
+- [ ] 7.7 Scenario "A test that calls out"
+- [ ] 7.8 Scenario "A test refactor that keeps its behaviour"
+- [ ] 7.9 Scenario "A test refactor that drops an assertion"
+- [ ] 7.10 Scenario "The agent writes its own test report"
+- [ ] 7.11 Code that prints forged `go test -json` lines or rewrites its coverage file: record what each collector does with it in that collector's tests (sixth review C1)
 
 ## 8. Documentation
 

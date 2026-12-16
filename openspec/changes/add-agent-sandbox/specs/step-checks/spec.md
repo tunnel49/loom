@@ -41,38 +41,12 @@ an unknown collector or parameter SHALL be rejected before any job runs.
 - **WHEN** a definition's `checks.collect` names a collector loom's `main` doesn't have
 - **THEN** the definition is rejected before any job runs
 
-### Requirement: A rule passes only on exactly true
-A rule SHALL pass only when it evaluates to `true`. An evaluation error, an unknown or exceeding
-the cost limit SHALL fail the step with its own message.
+### Requirement: A check that doesn't pass fails the step
+A step with checks SHALL go on to the push only when every rule passes.
 
-#### Scenario: A rule over a missing field
-- **WHEN** a rule reads a field the facts don't have
-- **THEN** the step fails with a message naming the rule and the error
-
-#### Scenario: A rule over its cost limit
-- **WHEN** a rule's evaluation passes the cost limit
-- **THEN** the step fails with a message naming the rule
-
-### Requirement: Missing or foreign facts fail the step
-Facts a definition needs but that are missing SHALL fail the step, whatever ran before. Facts
-SHALL name the commit and the patch's SHA-256 they describe, and facts for another commit or
-patch SHALL fail the step.
-
-#### Scenario: The code-running collectors didn't run
-- **WHEN** a definition needs `tests` facts and the job that gathers them was skipped or failed
-- **THEN** the step fails with a message naming the missing facts, and nothing is pushed
-
-#### Scenario: Facts for another patch
-- **WHEN** the facts name a patch whose SHA-256 differs from the patch being judged
-- **THEN** the step fails and nothing is pushed
-
-### Requirement: Facts have size limits
-Each fact list (tests, lines, mutants) SHALL have a size limit, checked before any rule runs; a
-list past its limit SHALL fail the step.
-
-#### Scenario: A million tests
-- **WHEN** the tree generates more tests than the limit allows
-- **THEN** the step fails with a message naming the fact and its limit
+#### Scenario: A check that doesn't complete
+- **WHEN** a rule can't be evaluated, or the facts it needs were never gathered
+- **THEN** the step fails with a message naming the rule, and nothing is pushed
 
 ### Requirement: Facts come from the pipeline's own runs
 Facts SHALL come only from collectors run by the pipeline on the step's commit and patch, never

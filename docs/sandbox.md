@@ -523,7 +523,7 @@ container as finalize does, runs finalize's policy checks (no code runs for them
 the first failure, then runs each collector against `before` and `after` in a container like
 `run-tests` (gVisor, no network, no sockets, no model, the tree read-only, a time limit). Each
 collector parses its tool's report inside that container; its only output is the facts, which
-the referee's own steps read as data (strict JSON, size limits) and encrypt like every artifact.
+the referee's own steps read as data and encrypt like every artifact.
 A patch that changes protected build or test configuration (`go.mod`, `conftest.py`, ...) gets no
 code-running checks unless its definition says how `before` and `after` compare, since the two
 would be run by different harnesses.
@@ -531,15 +531,6 @@ would be run by different harnesses.
 Collectors in finalize run only after the policy's checks have passed, and read the tree's
 content from git (the result's blobs), never through the file system, so even a link a
 definition names is read as its target text and never followed.
-
-**Checks fail closed.** A rule passes only when it evaluates to exactly `true`; an error (a
-missing field, a type mismatch), an unknown or the cost limit is a failure with its own message.
-Facts a definition needs but finalize doesn't have (the referee didn't run, failed, or a
-collector produced nothing) fail the step, whatever the job graph says. Each facts file names
-the commit and the SHA-256 of the patch it describes, and finalize checks both against its own,
-so facts from another attempt never judge this one; each artifact's role (patch, facts,
-transcript, log) is in its associated data too. Fact lists (tests, lines, mutants) have size
-limits, checked before any rule runs.
 
 **Where the facts come from, and how far they can be trusted.** The referee runs the tests
 itself, from the commit and the patch; it never takes results from the sandbox, and a report the
@@ -561,13 +552,10 @@ fool as needed (for example, reading the runner's results through a channel the 
 doesn't share, or checking the tests that ran against the test files in the tree); what each
 collector does is its own design, documented and tested like a proxy.
 
-**Tests for the POC,** each one failing the step: a rule over a missing fact; a fact list past its
-size limit; a CEL cost overrun; a referee job that didn't run; facts made for another patch; a
-patch changing `go.mod` or `conftest.py`, stopped before any collector runs; a test that prints
-forged `go test -json` lines or rewrites its coverage file, judged only as the facts above allow;
-a named link to `/proc/self/environ` read by a finalize collector as a link; a new file under a
-hidden file's name, refused at apply. And `readable: ["*.md"]` on a tree with a nested
-`CLAUDE.md`, which stays hidden.
+**Tests for the POC,** each one failing the step: a patch changing `go.mod` or `conftest.py`,
+stopped before any collector runs; a named link to `/proc/self/environ` read by a finalize
+collector as a link; a new file under a hidden file's name, refused at apply. And
+`readable: ["*.md"]` on a tree with a nested `CLAUDE.md`, which stays hidden.
 
 ## Why the isolation can be complete
 

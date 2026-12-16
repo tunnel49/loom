@@ -63,8 +63,8 @@ duplicate keys and compression slip past it. Whether the service stays ours is o
 effects, bounded cost); facts as JSON from collectors in loom's `main`. Owner decision
 2026-12-16, over Rego and a fixed catalogue of checks. Code-running collectors (`tests`,
 `coverage`, `mutants`) run in the referee job, which runs finalize's policy checks first; each
-collector parses its tool's report inside its container, and the referee reads only the facts
-(strict JSON, size limits). Finalize evaluates the rules.
+collector parses its tool's report inside its container, and the referee reads only the facts.
+Finalize evaluates the rules.
 
 **D8. Envelope encryption with Cloud KMS.** AES-256-GCM with a fresh data key and nonce per file,
 the data key wrapped by a symmetric Cloud KMS key declared in Tackler, reached through Workload

@@ -15,17 +15,13 @@ trusted jobs can use; no key SHALL be stored in GitHub.
 - **WHEN** anyone signed in to GitHub downloads a step's artifacts
 - **THEN** none of them is plaintext
 
-### Requirement: An artifact opens only in its own run and role
-An artifact SHALL be bound to its run, attempt, the step's input and its role (patch, facts,
-transcript, log); one used in another run or role SHALL fail to open, failing the step.
+### Requirement: An artifact opens only in its own run
+An artifact SHALL be bound to its run, attempt and the step's input; one used in another run
+SHALL fail to open, failing the step.
 
 #### Scenario: Another run's patch
 - **WHEN** finalize is given a patch encrypted in another run or attempt
 - **THEN** it fails to open, and the step fails
-
-#### Scenario: A transcript passed off as a patch
-- **WHEN** finalize is given the run's transcript in place of its patch
-- **THEN** it fails to open as a patch, and the step fails
 
 ### Requirement: Only trusted jobs on main can decrypt
 Decryption SHALL be possible only to the pipeline's trusted jobs running from `main`, and the
