@@ -87,9 +87,5 @@ component gets its own product name.
   workflows that only other repos call; product repos' callers use the same name without it.
 - Setup scripts (`scripts/`): `tests/run.sh` tests them against a fake GitHub, no token
   needed (docs/usage.md). Add a test for each bug you fix there; it should fail without the fix.
-- Spec-first with OpenSpec (`openspec/`, skills in `.claude/skills/`): behaviour is defined in
-  `openspec/specs/` through changes in `openspec/changes/`, built test first; CLI
-  `npx -y @fission-ai/openspec@2.3.0` (Node 22.20+, `OPENSPEC_TELEMETRY=0` outside CI), and ci runs
-  `openspec validate --all --strict`.
 - Decision records: `docs/decisions/NNNN-short-title.md` (Context / Decision / Consequences).
 - Keep this file short and current; it is the first thing every agent reads.
