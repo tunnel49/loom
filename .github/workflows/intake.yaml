@@ -1,4 +1,4 @@
-# intake — puts the open issues of Loom's repos on the Loom project (ADR 0013).
+# intake — puts the open issues of Loom's repos on the Weave project (ADR 0013).
 #
 # An issue opened or reopened in loom is added at once. Every 15 minutes a sweep adds any open
 # issue of a Loom repo (topic `loom`, config/planning.json) that isn't on the project yet: issues
