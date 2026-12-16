@@ -402,8 +402,12 @@ if [ -n "$PID" ]; then
   fi
 fi
 [ -z "$workflows" ] || while IFS=$'\t' read -r wname want; do
-  got=$(jq -r --arg n "$wname" '[.nodes[] | select(.name == $n) | .enabled] | if length == 0 then false else .[0] end' <<<"$workflows")
-  # A workflow that GitHub doesn't list (such as Auto-add before it's set up) is off.
+  # A workflow that GitHub doesn't list (such as Auto-add before it's set up) is off. A copy of
+  # one (Duplicate, e.g. Auto-add once per repo) counts too: on if any copy is on.
+  got=$(jq -r --arg n "$wname" '[.nodes[] | select(.name == $n) | .enabled] | any' <<<"$workflows")
+  copies=$(jq -r --arg n "$wname" '[.nodes[] | select(.name == $n)] | length' <<<"$workflows")
+  [ "$copies" -le 1 ] ||
+    manual "workflow '$wname' is on the project $copies times: delete the copies under Workflows"
   if [ "$got" = "$want" ]; then
     echo "    $wname: enabled=$got, as configured"
   else
