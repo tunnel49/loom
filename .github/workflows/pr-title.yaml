@@ -56,8 +56,8 @@ jobs:
           if ! [[ "$TITLE" =~ $re ]]; then
             err "Title must be 'type(scope): outcome', type one of ${types//|/, }; scope is optional, lower-case kebab; no trailing period. Got: $TITLE"
           fi
-          if [ "${#TITLE}" -gt 72 ]; then
-            err "Title is ${#TITLE} characters; keep it to 72 (the merge adds ' (#PR)')."
+          if [ "${#TITLE}" -gt 60 ]; then
+            err "Title is ${#TITLE} characters; keep it to 60, so the PR number the merge adds (' (#PR)') stays visible in the Actions run list."
           fi
           if [[ "$TITLE" =~ \#[0-9] ]]; then
             err "No issue or PR numbers in the title: the merge adds (#PR). Link issues with 'Closes #N' in the description."

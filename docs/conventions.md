@@ -15,8 +15,10 @@ source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
   - `scope`: optional. In loom, Loom's role name (`implement`, `repo-setup`, `app-setup`, …,
     see CLAUDE.md); in a product repo, the area of the product. Lower-case kebab.
   - `outcome`: what is true after the merge, in plain words. No step names, ticket jargon or
-    file paths. Lower-case start, no trailing period, whole title at most 72 characters.
-  - No issue or PR numbers in the title. The squash merge adds ` (#PR)`.
+    file paths. Lower-case start, no trailing period, whole title at most 60 characters.
+  - No issue or PR numbers in the title. The squash merge adds ` (#PR)`. A push run on `main`
+    is named after that commit title, and the Actions run list cuts names at about 70
+    characters: 60 keeps the PR number in view.
   - Examples: `feat(app-setup): derive the App from the manifest code`,
     `fix(merge): close the issue after merging`, `docs: setup steps for a new repo`.
 - **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes:
