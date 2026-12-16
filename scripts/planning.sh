@@ -217,7 +217,7 @@ add_items() {
   done
 }
 if [ "$(jq length <<<"$missing")" -gt 0 ]; then
-  change "project items: add $(jq length <<<"$missing") open issue(s): $(jq -r 'map(.ref) | join(", ")' <<<"$missing")" add_items
+  change_unsealed "project items: add $(jq length <<<"$missing") open issue(s): $(jq -r 'map(.ref) | join(", ")' <<<"$missing")" add_items
 else
   echo "    every open issue is on the project"
 fi

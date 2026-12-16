@@ -572,6 +572,27 @@ test_repo_setup_links_the_numbered_project() {
 # intake: run intake.sh as the intake workflow does, with the intake App's token. Log in $T/out.
 intake() { GH_TOKEN=app "$LOOM_ROOT/scripts/intake.sh" "$@" > "$T/out" 2>&1; RC=$?; }
 
+test_planning_apply_after_intake_added_the_issue() {
+  # Scenario "intake adds the issue between the plan and the approval" (spec planning-run, #221).
+  fresh
+  edit '.repos["tunnel49/loom"].topics = ["loom"]'
+  new_project
+  edit '.repos["tunnel49/loom"].issues += [{number: 4, node_id: "I_loom_4", title: "Opened later"}]'
+  jq '.issue_types += [{"name": "Signal", "color": "orange", "enabled": true, "description": "New"}]' \
+    "$PLANNING_CONFIG" > "$T/cfg" && mv "$T/cfg" "$PLANNING_CONFIG"
+  plan planning.sh tunnel49
+  expect_in "$T/plan.md" "loom#4"
+  expect_in "$T/plan.md" "issue type \`Signal\`: create"
+  intake tunnel49
+  expect_in "$T/out" "added loom#4"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply after intake added the issue"
+  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Signal")] | length == 1' "$FAKE_GH_STATE" >/dev/null ||
+    fail "Apply didn't create the issue type"
+  jq -e '[.orgs.tunnel49.projects[0].items[] | select(. == "I_loom_4")] | length == 1' "$FAKE_GH_STATE" >/dev/null ||
+    fail "loom#4 isn't on the project exactly once"
+}
+
 test_intake_adds_new_issues() {
   # Issues opened after planning's last run reach the project without it (ADR 0013).
   fresh
