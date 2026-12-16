@@ -1,0 +1,27 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: loom
+  title: Loom workflows
+  description: Reusable agent and check workflows, actions and setup scripts that every Loom repo calls.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: public
+  annotations:
+    github.com/project-slug: tunnel49/loom
+    backstage.io/source-location: url:https://github.com/tunnel49/loom/tree/main/
+  links:
+    - url: https://github.com/tunnel49/loom/blob/main/docs/design.md
+      title: Design
+spec:
+  type: library
+  lifecycle: production
+  owner: group:maintainers
+  system: loom
+  dependsOn:
+    - resource:tunnel49-loom-app-setup
+    - resource:tunnel49-loom-repo-setup
+    - resource:tunnel49-loom-planning
+    - resource:tunnel49-loom-readonly
+    - resource:tunnel49-loom-intake
+    - resource:tunnel49-loom-audit-dispatch

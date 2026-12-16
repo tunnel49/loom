@@ -1,0 +1,18 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tunnel49-loom-planning
+  title: App tunnel49-loom-planning
+  description: Applies the org's issue types and the Weave Project (ADR 0008).
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: public
+  annotations:
+    backstage.io/view-url: https://github.com/tunnel49/loom/blob/main/apps/planning.json
+    tunnel49.net/permission-ceiling: issue_types=write,organization_projects=write,issues=read,metadata=read
+    tunnel49.net/repository-ceiling: all
+    tunnel49.net/key: environment-secret
+spec:
+  type: github-app
+  owner: group:maintainers
+  system: loom

@@ -1,0 +1,14 @@
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: loom
+  title: Loom
+  description: The AI factory. GitHub issues go in, reviewed pull requests come out.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: public
+  annotations:
+    github.com/project-slug: tunnel49/loom
+spec:
+  owner: group:maintainers
+  domain: platform
