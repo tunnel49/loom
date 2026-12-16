@@ -42,7 +42,12 @@
       "Auto-close issue": "on: Done on the board means the issue is closed, so the two never disagree",
       "Item added to project": "off: it forces Todo on every added item, and through the status sync onto the issue too; an issue's own status should decide",
       "Pull request linked to issue": "on: an issue with a PR shows as being worked on (the same move GitHub makes on the issue's own status)",
-      "Sync with issue status": "on, set by hand: keeps an issue's status and its project Status the same (the Status options above rely on it). The API doesn't list this workflow, so planning can't compare it and it isn't under workflows"
+      "Sync with issue status": "on: keeps an issue's status and its project Status the same, which the Status options above are built for",
+      "Item reopened": "on: a reopened issue leaves Done",
+      "Auto-archive items": "off: Done items stay on the board; the views filter them",
+      "Code changes requested": "off: only issues are on the project, and their status comes from the issue",
+      "Code review approved": "off: as Code changes requested",
+      "_absent": "GitHub's API lists some workflows only once they exist on the project (2026-12-16: 7 of 12); planning reads one it doesn't list as off"
     },
     "workflows": {
       "Item closed": true,
@@ -51,7 +56,12 @@
       "Auto-add sub-issues to project": true,
       "Auto-close issue": true,
       "Item added to project": false,
-      "Pull request linked to issue": true
+      "Pull request linked to issue": true,
+      "Sync with issue status": true,
+      "Item reopened": true,
+      "Auto-archive items": false,
+      "Code changes requested": false,
+      "Code review approved": false
     }
   }
 }
