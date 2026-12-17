@@ -38,7 +38,7 @@ changes as the design emerges.
 - [x] 3.4 Scenario "A protected name in another case"
 - [x] 3.5 Scenario "A patch adding a git hook and a filter"
 - [x] 3.6 Scenario "A symlink"; a write through a link; a submodule
-- [ ] 3.7 Scenario "An executable bit"
+- [x] 3.7 Scenario "An executable bit"
 - [ ] 3.8 Scenario "A new file under a hidden file's name"
 - [ ] 3.9 Scenario "A hidden Unicode control"; trailing dots or spaces in a name
 - [ ] 3.10 Scenario "Paths that collide" (case and Unicode normalisation)

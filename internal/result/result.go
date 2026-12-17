@@ -27,14 +27,14 @@ type Result struct {
 // Entry is a path the result holds and what it is.
 type Entry struct {
 	Path string
-	Kind string // "symlink", "submodule"
+	Kind string // "symlink", "submodule" or "executable"
 }
 
 // Passed reports whether the patch may be pushed.
 func (r Result) Passed() bool { return len(r.Outside) == 0 && len(r.Unsafe) == 0 && r.Refused == "" }
 
 // kinds names the modes an entry may have only where the definition names its path.
-var kinds = map[string]string{"120000": "symlink", "160000": "submodule"}
+var kinds = map[string]string{"120000": "symlink", "160000": "submodule", "100755": "executable"}
 
 // emptyTree is git's empty tree. Attributes are read from it, never from the checkout or the
 // patch, so no filter or other conversion runs.
@@ -79,7 +79,8 @@ func Judge(d definition.Definition, checkout string, patch []byte) (Result, erro
 		if !d.Allowed(p) {
 			r.Outside = append(r.Outside, p)
 		}
-		if kind, ok := kinds[header[1]]; ok && !d.Named(p) {
+		// Only a new entry of such a mode counts: content changed under the same mode doesn't.
+		if kind, ok := kinds[header[1]]; ok && header[0] != ":"+header[1] && !d.Named(p) {
 			r.Unsafe = append(r.Unsafe, Entry{Path: p, Kind: kind})
 		}
 	}
