@@ -33,42 +33,17 @@ query but `beta=true`, and only allowed headers.
 - **THEN** the proxy refuses it
 
 ### Requirement: Nothing that makes Anthropic reach out
-The proxy SHALL refuse a request holding a server tool, `mcp_servers`, or a content source that
-isn't inline data, at any depth, however the JSON is written.
+The proxy SHALL refuse a request that defines a server tool, has `mcp_servers`, or has a content
+`source` of type `url`.
 
 #### Scenario: A server tool
 - **WHEN** a request's tools hold a web search, web fetch or code execution tool
 - **THEN** the proxy refuses it and nothing reaches Anthropic
 
-#### Scenario: An escaped field name
-- **WHEN** a request holds `"mcp_servers"`, or a key twice
-- **THEN** the proxy refuses it
+#### Scenario: An MCP server
+- **WHEN** a request has an `mcp_servers` field
+- **THEN** the proxy refuses it and nothing reaches Anthropic
 
 #### Scenario: A URL source inside a tool result
-- **WHEN** a tool result holds an image or document whose source is a URL or a file
+- **WHEN** a tool result holds an image or document whose source is a URL
 - **THEN** the proxy refuses it
-
-### Requirement: Only known fields, sent as checked
-The proxy SHALL refuse a request with an unknown field or block type, invalid UTF-8, a
-compressed body, a model outside its allow-list or `max_tokens` over its ceiling, and SHALL
-forward exactly the request it checked.
-
-#### Scenario: A new field
-- **WHEN** a request holds a top-level field the proxy doesn't know
-- **THEN** the proxy refuses it with a message naming the field
-
-#### Scenario: A compressed body
-- **WHEN** a request has `content-encoding: gzip`
-- **THEN** the proxy refuses it
-
-#### Scenario: A checked request
-- **WHEN** a request passes every check
-- **THEN** Anthropic receives the same fields and values the proxy checked
-
-### Requirement: A run's model use is bounded
-The proxy SHALL enforce a request rate and a request cap per run, failing closed, and log every
-request (method, path, model, size, status) to the run's encrypted request log.
-
-#### Scenario: Past the cap
-- **WHEN** the agent sends a request after the run's cap is reached
-- **THEN** the proxy refuses it and the refusal is in the request log

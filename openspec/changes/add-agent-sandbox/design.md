@@ -14,13 +14,18 @@ credential; Tackler declares cloud resources.
 - Every way in and out of the agent's boundary is one we built and test, within the trust
   assumptions in `docs/sandbox.md` ("Why the isolation can be complete").
 - Each rejected form (pattern, patch entry, model request, check failure) has its own test.
+- Guards only where one failure is enough to do harm. The per-step allow-list, the sandbox and
+  review of the pull request are the gate; a threat that needs a faulty pipeline, a faulty
+  definition, a malicious agent and a reviewer who misses it, all at once, gets no code, and
+  nothing is guarded by a block list (owner, 2026-12-17; the audit on #206).
 
 **Non-Goals:**
 - Keeping the model token off the VM (a later change, #210).
 - Making the agent's code safe: it is reviewed on the pull request.
 - Guarding against a hostile agent with checks: facts from code the agent wrote guard only against
   a careless one; the pull request review stays the backstop.
-- The agent harming only its own run.
+- The agent harming only its own run: filling its disk, flooding its own sockets, spending its
+  run's model use. The step's time limit and `--max-turns` bound it.
 
 ## Decisions
 
@@ -32,8 +37,7 @@ token and the agent would share a VM.
 **D2. gVisor container as the boundary, started by rootless Podman.** Anthropic's hardened
 container flags under `runsc`, started by the runner user through rootless Podman after the job
 has stopped Docker and dropped its own sudo, so nothing after setup runs as root,
-`--network none`, uid 64000, read-only root, limits on CPU, memory, processes, and a fixed-size
-loop-mounted workspace. Alternatives: a bubblewrap or sandbox-runtime layer (shares the host
+`--network none`, uid 64000, read-only root, limits on CPU, memory and processes. Alternatives: a bubblewrap or sandbox-runtime layer (shares the host
 kernel; left out), rootful Docker with `userns-remap` (`--userns=host` still wrote the host's
 `/etc` in a 2026-12-17 trial; rejected), a setuid launcher in front of Docker (the socket stays
 root-equivalent; replaced), rootless Docker (a daemon, and no way found to map the `workspace`
@@ -41,7 +45,7 @@ group in), `runsc` alone with our own bundle (can't map the group in), a firewal
 container (needs capabilities; nothing to filter with no network).
 
 **D3. The workspace is a copy, not mounts.** The sandbox job copies the readable and writable
-paths onto the workspace file system; every file stays `builder`'s, readable ones with mode `644`,
+paths into the workspace folder; every file stays `builder`'s, readable ones with mode `644`,
 writable ones `664` in a dedicated `workspace` group, which is mapped into the agent's container
 (a `/etc/subgid` line for the runner user, `--gidmap`, `--group-add`),
 their folders `1775` (sticky). Nothing needs root, unlike a `chown` to the agent or a setuid
@@ -51,7 +55,7 @@ per path (files become mount points the agent can't rename) and an overlay on a 
 changes (undefined in the kernel); both rejected (sixth review C6, C7).
 
 **D3a. An optional scratch volume, outside the workspace.** `scratch: <size>` gets the agent an
-empty `/scratch` on its own fixed-size file system, made in setup like the workspace's, writable
+empty `/scratch` on its own fixed-size file system, made in setup, writable
 through the `workspace` group, mounted only in the agent's container and thrown away with the job.
 Being outside `/workspace`, it never reaches the patch and needs no permission or policy pattern.
 Alternatives: a larger `/tmp` (`tmpfs` lives in memory, and a build's output can be gigabytes), a
@@ -70,10 +74,13 @@ URL-only tools an address per proxy, with names in a read-only `/etc/hosts`. Fal
 sockets don't work on hosted runners: an `--internal` Podman network with only the agent and the
 proxies.
 
-**D6. Model proxy: Envoy plus a small check service.** Envoy (`credential_injector`, routes,
-header allow-list, rate limit, request cap) with an `ext_proc` service of ours that parses each
-body strictly and forwards it re-serialised. Alternative: text matching; rejected because escapes,
-duplicate keys and compression slip past it. Whether the service stays ours is open.
+**D6. Model proxy: Envoy with a short filter.** Envoy (`credential_injector`, the two routes, the
+CLI's beta headers) with a short filter for three rules: no server tool, no `mcp_servers`, no
+`url` source (owner, [360a5fb](https://github.com/tunnel49/loom/commit/360a5fb)). Alternative:
+an `ext_proc` service of ours that parses each body, allows known fields only and re-serialises
+it, against escapes, duplicate keys and compression; dropped (audit on #206) because they guard
+against requests the CLI never sends, made by a hostile process, and a whole extra service is
+too much for that.
 
 **D7. Checks in CEL over collector facts.** Rules in CEL with the `sets` extension (no side
 effects, bounded cost); facts as JSON from collectors in loom's `main`. Owner decision
@@ -84,9 +91,12 @@ Finalize evaluates the rules.
 
 **D8. Envelope encryption with Cloud KMS.** AES-256-GCM with a fresh data key and nonce per file,
 the data key wrapped by a symmetric Cloud KMS key declared in Tackler, reached through Workload
-Identity Federation bound to environments restricted to `main`. Associated data: run ID, attempt,
-prepare's tree hash and the artifact's role. The OIDC token is minted only in the steps that
-encrypt or decrypt, after the last container that runs agent or tree code has stopped.
+Identity Federation bound to environments restricted to `main`. No binding of a file to its run:
+each job fetches its own run's artifacts, so using another run's file needs a broken pipeline.
+
+**D9. The job log, wrapped.** The agent's and `run-tests`' output go to the job log inside
+`::stop-commands::<random>`, so logs stay usable for troubleshooting and no line acts as a
+workflow command. A step that read anything non-public sends them only to encrypted artifacts.
 
 ## Risks / Trade-offs
 
@@ -97,8 +107,8 @@ encrypt or decrypt, after the last container that runs agent or tree code has st
 - [Every host process the agent talks to parses agent-chosen bytes outside gVisor] → pinned,
   patched, own user, nothing but its socket and upstream, a test per rejected form.
 - [Mutation testing is slow] → a cap on mutants per step, picked with the mutation tool.
-- [A CLI upgrade sends a new request field] → the model proxy refuses it loudly; the allow-list
-  is updated with the pinned CLI.
+- [A CLI upgrade sends a new beta header] → the model proxy refuses it loudly; the list is updated
+  with the pinned CLI.
 
 ## Migration Plan
 

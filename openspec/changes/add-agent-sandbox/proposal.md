@@ -17,16 +17,16 @@ testable outcomes, so it can be built test first.
   writable, has no network but the proxies its definition names, holds no credential, can run
   the repository's tests and see their output, and hands back nothing but a patch.
 - **The step's result is validated before the push**: a patch that changes anything the policy
-  doesn't allow, or anything a reviewer couldn't see on GitHub, is rejected whole. A valid one is
+  doesn't allow is rejected whole. A valid one is
   pushed only to the step's own branch and opened as a pull request from fixed templates.
-- **A model proxy** is the agent's only route to the model: it holds the credential and lets
-  through only checked model requests, nothing that makes Anthropic reach out on the agent's
-  behalf.
+- **A model proxy** is the agent's only route to the model: it holds the credential and refuses
+  requests that make Anthropic reach out on the agent's behalf.
 - **Checks**: rules over facts gathered about the tree before and after the step, so a step such
   as a test refactor must show that its tests still check the same behaviour. Checks fail
   closed.
-- **Run artifacts** (workspace, patch, facts, transcript, request log) are encrypted, bound to
-  their run, and nothing the agent produced reaches the public job log.
+- **Run artifacts** (workspace, patch, facts) are encrypted, and nothing the agent prints acts as
+  a workflow command; a step that read anything non-public keeps its output out of the public
+  job log.
 
 Out of scope here: the Temporal Workflow and Activity that schedule a step, and the jobs' callers
 on loom-e2e (#206's other tasks); keeping the model token off the VM (a later change); hardening
@@ -47,8 +47,8 @@ the rest of the factory after the push (fix, chat, merge running through the san
   sandbox.
 - `step-checks`: rules over facts about the tree before and after a step, where those facts come
   from, and how checks fail.
-- `step-artifacts`: how a run's artifacts and logs are protected from third parties and from
-  being swapped between runs.
+- `step-artifacts`: how a run's artifacts and logs are protected from third parties, and the
+  workflow from the agent's output.
 
 ### Modified Capabilities
 
@@ -59,7 +59,7 @@ None: loom has no specs yet; this change also sets up OpenSpec in loom.
 - New: `openspec/` (config, this change), the OpenSpec skills in `.agents/skills/` (linked from
   `.claude/skills/`), and an OpenSpec validation step in ci.
 - To build: reusable workflows for the prepare, sandbox, referee and finalize jobs; the agent
-  image and its build workflow; the model proxy (Envoy plus a request check service); the
+  image and its build workflow; the model proxy (Envoy with a short request filter); the
   `run-tests` trigger; the patch, policy and check evaluation code in Go; a Cloud KMS key and
   Workload Identity binding declared in Tackler.
 - Depends on: [#208](https://github.com/tunnel49/loom/issues/208) (the agent's starting context),

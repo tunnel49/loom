@@ -2,8 +2,9 @@
 
 ## Purpose
 
-Keeps what an agent step produces (workspace, patch, facts, transcript, request log) away from
-third parties in a public repository, and keeps one run's files from being used in another.
+Keeps what an agent step produces (workspace, patch, facts, and the output of a step that read
+anything non-public) away from third parties in a public repository, and keeps the agent's output
+from acting on the workflow.
 
 ## ADDED Requirements
 
@@ -15,40 +16,26 @@ trusted jobs can use; no key SHALL be stored in GitHub.
 - **WHEN** anyone signed in to GitHub downloads a step's artifacts
 - **THEN** none of them is plaintext
 
-### Requirement: An artifact opens only in its own run
-An artifact SHALL be bound to its run, attempt and the step's input; one used in another run
-SHALL fail to open, failing the step.
-
-#### Scenario: Another run's patch
-- **WHEN** finalize is given a patch encrypted in another run or attempt
-- **THEN** it fails to open, and the step fails
-
 ### Requirement: Only trusted jobs on main can decrypt
-Decryption SHALL be possible only to the pipeline's trusted jobs running from `main`, and the
-credential for it SHALL exist only in the steps that encrypt or decrypt, outside every container
-that runs the agent's or the tree's code.
+Decryption SHALL be possible only to the pipeline's trusted jobs running from `main`.
 
 #### Scenario: A workflow from another branch
 - **WHEN** a workflow run from a branch other than `main` asks for the key
 - **THEN** it is refused
 
-### Requirement: Nothing from the agent in the job log
-The job log SHALL hold only a fixed status from the sandbox and code-running jobs; the agent's
-output, `run-tests` output and proxy refusals SHALL go only to encrypted artifacts, and nothing
-SHALL act as a workflow command.
+### Requirement: Nothing from the agent acts on the workflow
+The agent's output and `run-tests` output SHALL reach the job log only as text that no line can
+turn into a workflow command; for a step that read anything non-public they SHALL go only to
+encrypted artifacts.
 
 #### Scenario: The agent prints a workflow command
 - **WHEN** the agent or a test prints `::set-output name=x::y` or `::add-mask::`
-- **THEN** the line is not in the job log and no output or mask is set
+- **THEN** the line is in the job log as text, and no output or mask is set
+
+#### Scenario: Output of a step that read anything non-public
+- **WHEN** a step that read a private repository finishes
+- **THEN** the job log holds none of the agent's or `run-tests`' output, and the encrypted artifacts hold it
 
 #### Scenario: No job output from the agent
 - **WHEN** a step finishes
 - **THEN** the sandbox job sets no job output derived from the agent, and the agent's summary reaches later jobs only inside the encrypted artifacts
-
-### Requirement: No shared cache in a run with an agent
-No job in a run that holds a sandbox job SHALL restore or save an Actions cache, and no workflow
-holding a secret SHALL restore one.
-
-#### Scenario: A cache written by an escaped agent
-- **WHEN** a run holds a sandbox job
-- **THEN** none of its jobs restores or saves a cache entry
