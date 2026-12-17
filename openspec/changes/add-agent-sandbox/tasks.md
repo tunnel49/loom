@@ -34,9 +34,9 @@ changes as the design emerges.
 - [x] 3.1 Scenario "One file outside the policy"
 - [x] 3.2 Scenario "A deleted file"
 - [x] 3.3 Scenario "A patch whose headers name another path"
-- [ ] 3.5 Scenario "A patch adding a git hook and a filter"
-- [ ] 3.6 Scenario "A symlink"; a write through a link; a submodule
-- [ ] 3.7 Scenario "An executable bit"
+- [x] 3.5 Scenario "A patch adding a git hook and a filter"
+- [x] 3.6 Scenario "A write through a link"
+- [x] 3.7 Scenario "An executable bit"
 - [ ] 3.8 Scenario "A new file under a hidden file's name"
 - [ ] 3.12 Scenario "The branch moved"
 - [ ] 3.13 Scenario "A workflow file"

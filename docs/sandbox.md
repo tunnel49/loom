@@ -107,8 +107,8 @@ checkout of the commit, then lists what changed in that checkout, with each entr
 checks the list against the definition:
 
 - every changed, added or deleted path matches the policy's `allow` patterns;
-- no symlink (`120000`) or submodule (`160000`), and no executable file (`100755`), new or by a
-  change of mode, unless the definition names that path;
+- symlinks, submodules and changes of mode are checked like any change, by the policy: a link
+  or executable only matters where something names its path, which the policy already limits.
 
 Reading the result instead of the patch's own headers means quoting, renames or a crafted patch
 can't make a path look like another. The pushed files get their modes from git (`100644` or

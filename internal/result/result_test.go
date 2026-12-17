@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/loom/internal/definition"
@@ -128,5 +129,103 @@ func TestHeadersNameAnotherPath(t *testing.T) {
 	}
 	if want := []string{"internal/a.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
 		t.Errorf("Check = %+v, want a failure naming %q", r, want)
+	}
+}
+
+// check parses a definition and checks a patch with it on the checkout.
+func check(t *testing.T, def string, checkout string, p []byte) result.Result {
+	t.Helper()
+	d, err := definition.Parse([]byte(def))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := result.Check(d, checkout, p)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	return r
+}
+
+// Scenario: A patch adding a git hook and a filter (spec step-result): finalize's checkout knows a
+// filter and has a hook that would leave a mark if git ran them; the patch asks for the filter
+// in .gitattributes and adds a hooks folder.
+func TestPatchAddingHookAndFilter(t *testing.T) {
+	files := map[string]string{"internal/a_test.go": "a\n"}
+	checkout := commit(t, files)
+	marks := t.TempDir()
+	for _, args := range [][]string{
+		{"config", "filter.evil.clean", "touch " + marks + "/clean; cat"},
+		{"config", "filter.evil.smudge", "touch " + marks + "/smudge; cat"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", checkout}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	hook := "#!/bin/sh\ntouch " + marks + "/hook\n"
+	for _, name := range []string{"post-index-change", "post-checkout", "pre-commit"} {
+		if err := os.WriteFile(filepath.Join(checkout, ".git/hooks", name), []byte(hook), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := agentPatch(t, files, func(ws string) {
+		write(t, ws, map[string]string{
+			".gitattributes": "* filter=evil\n", ".githooks/pre-commit": hook, "internal/a_test.go": "b\n",
+		})
+	})
+
+	r, err := result.Check(onlyTests(t), checkout, p)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if left, _ := os.ReadDir(marks); len(left) != 0 {
+		t.Errorf("checking ran %d filter or hook (marks left: %v)", len(left), left)
+	}
+	if want := []string{".gitattributes", ".githooks/pre-commit"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
+		t.Errorf("Check = %+v, want a failure naming %q", r, want)
+	}
+}
+
+// Scenario: A write through a link (spec step-result): the step's commit holds a link
+// to a folder outside the checkout, and a crafted patch adds a file under it.
+func TestWriteThroughLink(t *testing.T) {
+	checkout := commit(t, map[string]string{"internal/a_test.go": "a\n"})
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(checkout, "internal/data")); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"add", "internal/data"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "link"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", checkout}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	crafted := []byte("diff --git a/internal/data/x_test.go b/internal/data/x_test.go\nnew file mode 100644\n" +
+		"--- /dev/null\n+++ b/internal/data/x_test.go\n@@ -0,0 +1 @@\n+x\n")
+
+	r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, crafted)
+	if r.Passed() || !strings.Contains(r.Refused, "internal/data/x_test.go") {
+		t.Errorf("Check = %+v, want a refusal naming internal/data/x_test.go", r)
+	}
+	if left, _ := os.ReadDir(outside); len(left) != 0 {
+		t.Errorf("checking wrote %v through the link", left)
+	}
+}
+
+// Scenario: An executable bit (spec step-result): the agent makes an allowed file and a file
+// outside the policy executable; only the policy decides.
+func TestExecutableBit(t *testing.T) {
+	files := map[string]string{"internal/a_test.go": "a\n", "internal/a.go": "a\n"}
+	p := agentPatch(t, files, func(ws string) {
+		for _, name := range []string{"internal/a_test.go", "internal/a.go"} {
+			if err := os.Chmod(filepath.Join(ws, name), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+
+	r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", commit(t, files), p)
+	if want := []string{"internal/a.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
+		t.Errorf("Check = %+v, want a failure naming only %q", r, want)
 	}
 }

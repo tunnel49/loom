@@ -17,14 +17,24 @@ import (
 type Result struct {
 	// Outside lists the added, changed or deleted paths the policy doesn't allow.
 	Outside []string
+	// Refused is git's reason when it refuses to apply the patch, such as a write through a
+	// link; nothing else is checked then.
+	Refused string
 }
 
 // Passed reports whether the patch may be pushed.
-func (r Result) Passed() bool { return len(r.Outside) == 0 }
+func (r Result) Passed() bool { return len(r.Outside) == 0 && r.Refused == "" }
 
-// git runs git in the checkout, reading no configuration but this call's.
+// emptyTree is git's empty tree. Attributes are read from it, never from the checkout or the
+// patch, so no filter or other conversion runs.
+const emptyTree = "4b825dc642cb6eb5a25d68b35b5e4f2e04e53c62"
+
+// git runs git in the checkout, reading no configuration but the checkout's and this call's,
+// with no hook and no attribute.
 func git(checkout string, stdin []byte, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", append([]string{"-C", checkout}, args...)...)
+	base := []string{"-C", checkout, "--attr-source=" + emptyTree,
+		"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"}
+	cmd := exec.Command("git", append(base, args...)...)
 	cmd.Env = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "HOME=/nonexistent",
 		"PATH=" + os.Getenv("PATH")}
 	cmd.Stdin = bytes.NewReader(stdin)
@@ -37,11 +47,11 @@ func git(checkout string, stdin []byte, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-// Check applies the patch to the checkout of the step's commit and checks the paths the result
-// changed, never the patch's headers.
+// Check applies the patch to the index of the checkout of the step's commit, never writing its
+// working tree, and checks the paths the result changed, never the patch's headers.
 func Check(d definition.Definition, checkout string, patch []byte) (Result, error) {
-	if _, err := git(checkout, patch, "apply", "--index", "--binary", "-"); err != nil {
-		return Result{}, err
+	if _, err := git(checkout, patch, "apply", "--cached", "--binary", "-"); err != nil {
+		return Result{Refused: err.Error()}, nil
 	}
 	out, err := git(checkout, nil, "diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD")
 	if err != nil {
