@@ -142,12 +142,12 @@ jobs:
           set -x
           export XDG_RUNTIME_DIR=/tmp/xdg-probe-f; mkdir -p $XDG_RUNTIME_DIR; chmod 700 $XDG_RUNTIME_DIR
           podman system migrate
-          # Intermediate ids: 0 = probe, 1..65536 = probe's subordinate range, 65537 = host gid 1600.
+          # Intermediate ids: 0 = probe, then probe's subordinate ranges sorted by host id: gid 1 = host 1600.
           # Agent uid 64000 -> a subordinate uid (owns nothing on the host); gid 1600 -> workspace.
           for rt in crun /usr/local/bin/runsc; do
             extra=""; [ "$rt" = crun ] || extra="--runtime-flag ignore-cgroups"
             podman --cgroup-manager=cgroupfs run --rm --runtime $rt $extra --network none \
-              --uidmap 0:1:1 --uidmap 64000:2:1 --gidmap 0:1:1 --gidmap 64000:2:1 --gidmap 1600:65537:1 \
+              --uidmap 0:1:1 --uidmap 64000:2:1 --gidmap 1600:1:1 --gidmap 0:2:1 --gidmap 64000:3:1 \
               --user 64000:64000 --group-add 1600 --read-only -v /srv/workspace:/workspace \
               docker.io/library/alpine sh -c 'id; ls -ln /workspace; echo x >> /workspace/w.txt && echo GROUP-WRITE-OK || echo GROUP-WRITE-DENIED; echo x >> /workspace/r.txt && echo READONLY-WRITTEN || echo READONLY-DENIED; chmod 666 /workspace/r.txt && echo CHMOD-OK || echo CHMOD-DENIED; touch /workspace/new && echo CREATE-OK || echo CREATE-DENIED; wget -T3 -q -O- http://1.1.1.1 && echo NET-OK || echo NET-BLOCKED'
           done
