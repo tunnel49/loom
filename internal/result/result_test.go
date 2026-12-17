@@ -165,3 +165,42 @@ func TestProtectedNameInAnotherCase(t *testing.T) {
 		t.Errorf("Judge = %+v, want a pass when the exact paths are named", named)
 	}
 }
+
+// Scenario: A patch adding a git hook and a filter (spec step-result): finalize's checkout knows a
+// filter and has a hook that would leave a mark if git ran them; the patch asks for the filter
+// in .gitattributes and adds a hooks folder.
+func TestPatchAddingHookAndFilter(t *testing.T) {
+	files := map[string]string{"internal/a_test.go": "a\n"}
+	checkout := commit(t, files)
+	marks := t.TempDir()
+	for _, args := range [][]string{
+		{"config", "filter.evil.clean", "touch " + marks + "/clean; cat"},
+		{"config", "filter.evil.smudge", "touch " + marks + "/smudge; cat"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", checkout}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	hook := "#!/bin/sh\ntouch " + marks + "/hook\n"
+	for _, name := range []string{"post-index-change", "post-checkout", "pre-commit"} {
+		if err := os.WriteFile(filepath.Join(checkout, ".git/hooks", name), []byte(hook), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := agentPatch(t, files, func(ws string) {
+		write(t, ws, map[string]string{
+			".gitattributes": "* filter=evil\n", ".githooks/pre-commit": hook, "internal/a_test.go": "b\n",
+		})
+	})
+
+	r, err := result.Judge(onlyTests(t), checkout, p)
+	if err != nil {
+		t.Fatalf("Judge: %v", err)
+	}
+	if left, _ := os.ReadDir(marks); len(left) != 0 {
+		t.Errorf("judging ran %d filter or hook (marks left: %v)", len(left), left)
+	}
+	if want := []string{".gitattributes", ".githooks/pre-commit"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
+		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
+	}
+}
