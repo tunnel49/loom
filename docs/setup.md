@@ -28,10 +28,10 @@ run waits for the operator's Approve. The shared steps are in `.github/workflows
 | Flow | App | Repository permissions | Changes |
 |---|---|---|---|
 | repo-setup | `tunnel49-loom-repo-setup` | Administration, Contents, Issues: read and write. **Organization**: Projects: read and write | repo settings, labels, rulesets; links the repo to the Weave Project; creates repos from `loom-template` |
-| planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Projects: read and write (ADR 0008) | org issue types and the Weave Project, from `config/planning.json` |
+| planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Issue fields, Projects: read and write (ADR 0008) | org issue types, issue fields and the Weave Project, from `config/planning.json` |
 
 The Plan job of both flows uses one more App, `tunnel49-loom-readonly` (environment `readonly`,
-no reviewer): read-only Administration, Contents, Issues, Issue types and Projects (ADR 0012).
+no reviewer): read-only Administration, Contents, Issues, Issue types, Issue fields and Projects (ADR 0012).
 
 Setting up a flow by hand, here for repo-setup (once; works in a phone browser). Prefer
 [Creating an App from its manifest](#creating-an-app-from-its-manifest-adr-0009), which does steps 1, 2 and 4 for you:
@@ -77,7 +77,7 @@ file downloaded: open it in a text viewer, select all, copy, paste into the secr
 **planning** is set up the same way, with name `tunnel49-loom-planning`, the permissions in the
 table and environment `planning`. Run it from Actions → "Setup · Issue types and project" →
 **Run workflow**, read the plan, then Approve. It applies `config/planning.json`: creates or
-updates the issue types, finds the Weave Project by `project.number` (a rename doesn't change
+updates the issue types and issue fields (a field or option the config doesn't name is reported, never deleted; a field whose data type differs stops the run, since GitHub can't change it), finds the Weave Project by `project.number` (a rename doesn't change
 it) and sets its title from `project.title`, so the name is changed in the config, not in
 GitHub's UI. With no number in the config it creates the project and its log says which number
 to add. It sets the project's Status options to the
@@ -156,7 +156,9 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | flow Apps checked on each privileged run by `app-drift --self`; the others not checked until tunnel49/tackler#156 | any |
-| Issue types Theme, Signal, Proposal, Idea, Story, Bug, Change, Task; Feature off | org | `planning` (`config/planning.json`) | any |
+| Issue types Theme, Capture, Signal, Proposal, Idea, Story, Bug, Change, Task; Feature off (Signal and Idea until their issues are Capture, #252) | org | `planning` (`config/planning.json`) | any |
+| Issue field Capture kind (Signal, Idea) | org | `planning` (`config/planning.json`) | any |
+| Capture kind pinned to the Capture type | org | manual, once: no API pins a field to a type. Org → Settings → Planning → Issue fields → Capture kind → Pin to types: Capture → Save field (`pin_to` in `config/planning.json`) | any |
 | Project "Weave": Status options, views, open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler) added | org | `planning` | any |
 | New issues of `loom`-topic and listed repos added to the Weave Project | org | `intake`: on open in loom, and every 15 minutes for every Loom repo (ADR 0013) | any |
 | Repos linked to the Weave Project (not tackler, which repo-setup leaves alone) | repo | `repo-setup` | any |

@@ -45,6 +45,17 @@ cfg() { jq -c "$@" "$CONFIG"; }
 
 setup_planning() {
 MANUAL=()
+# GitHub can't change an issue field's data type: a declared field of another type stops the run
+# before anything changes. A field list the token can't read is left to the Issue fields section.
+if fields=$(api "orgs/$ORG/issue-fields" 2>/dev/null); then
+  while IFS=$'\t' read -r fname have_type want_type; do
+    echo "::error::issue field \`$fname\` is $have_type on GitHub and $want_type in config/planning.json. GitHub can't change a field's type: rename the field on GitHub or in the config." >&2
+    exit 1
+  done < <(jq -r --argjson want "$(cfg '[.issue_fields // [] | .[] | {name: (.name | ascii_downcase), data_type}]')" \
+    '.[] | (.name | ascii_downcase) as $n | . as $f | $want[] | select(.name == $n and .data_type != $f.data_type)
+     | [$f.name, $f.data_type, .data_type] | @tsv' <<<"$fields")
+fi
+: > "$PLAN_ERROR"
 # ------------------------------------------------------------------------ issue types
 plan_issue_types() {
 existing=$(api "orgs/$ORG/issue-types")
@@ -80,6 +91,56 @@ done < <(jq -r --argjson declared "$(cfg '[.issue_types[].name | ascii_downcase]
   '.[] | select((.name | ascii_downcase) as $n | $declared | index($n) | not) | .name' <<<"$existing")
 }
 plan_section "Issue types" plan_issue_types
+
+# ----------------------------------------------------------------------- issue fields
+# The org's issue fields (#252). Created as declared; never deleted.
+plan_issue_fields() {
+existing=$(api "orgs/$ORG/issue-fields")
+while IFS= read -r f; do
+  name=$(jq -r .name <<<"$f")
+  body=$(jq -c '{name, data_type} + (if has("description") then {description} else {} end)
+               + (if has("visibility") then {visibility} else {} end)
+               + {options: [.options // [] | to_entries[] | .value + {priority: (.key + 1)}
+                   | {name, color, priority} + (if has("description") then {description} else {} end)]}' <<<"$f")
+  have=$(jq -c --arg n "$name" 'map(select(.name | ascii_downcase == ($n | ascii_downcase))) | .[0] // empty' <<<"$existing")
+  if [ -z "$have" ]; then
+    change "issue field \`$name\`: create" api -X POST "orgs/$ORG/issue-fields" --input - <<<"$body" >/dev/null
+    continue
+  fi
+  # An update replaces the whole option set: options GitHub has keep their ID (so issues keep
+  # their values), declared ones as declared, the rest as they are after them; new ones last.
+  want=$(jq -c --argjson have "$have" '
+      def key: .name | ascii_downcase;
+      ($have.options // [] | sort_by(.priority // 0)) as $old
+      | [.options[] | . as $o | ($old | map(select(key == ($o | key))) | .[0]) as $m
+          | (if $m then {id: $m.id} else {} end) + {name: $o.name, color: $o.color, description: $o.description}]
+        + [$old[] | . as $x | select([$o_names[] | . == ($x | key)] | any | not)
+           | {id, name, color, description}]
+      | to_entries | map(.value + {priority: (.key + 1)})' \
+      --argjson o_names "$(jq -c '[.options // [] | .[] | .name | ascii_downcase]' <<<"$body")" <<<"$body")
+  while IFS= read -r extra; do
+    drift "option '$extra' of issue field '$name' is not in config/planning.json"
+  done < <(jq -r --argjson o_names "$(jq -c '[.options[] | .name | ascii_downcase]' <<<"$body")" \
+    '.options // [] | .[] | select((.name | ascii_downcase) as $n | $o_names | index($n) | not) | .name' <<<"$have")
+  same=$(jq -n --argjson h "$have" --argjson b "$body" --argjson w "$want" '
+      ($h.options // [] | sort_by(.priority // 0) | map({id, name, color, description})) == ($w | map(del(.priority)))
+      and (($b.description // $h.description) == $h.description)
+      and ((($b.visibility // $h.visibility) | sub("restricted"; "organization_members_only")) == $h.visibility)')
+  if [ "$same" = true ]; then
+    echo "    $name: ok"
+  else
+    change "issue field \`$name\`: update" api -X PATCH "orgs/$ORG/issue-fields/$(jq -r .id <<<"$have")" --input - \
+      <<<"$(jq -c --argjson w "$want" '{description, visibility, options: $w} | with_entries(select(.value != null))' <<<"$body")" >/dev/null
+  fi
+done < <(cfg '.issue_fields // [] | .[]')
+
+# Fields on GitHub that the config doesn't name: report, never delete (issues may hold values).
+while IFS= read -r extra; do
+  drift "issue field '$extra' exists on $ORG but is not in config/planning.json"
+done < <(jq -r --argjson declared "$(cfg '[.issue_fields // [] | .[].name | ascii_downcase]')" \
+  '.[] | select((.name | ascii_downcase) as $n | $declared | index($n) | not) | .name' <<<"$existing")
+}
+plan_section "Issue fields" plan_issue_fields
 
 # --------------------------------------------------------------------------- project
 # The project is found by its number, which never changes; its title is set from the config, so a
@@ -246,6 +307,10 @@ else
   new_opts=$(jq -c --argjson cur "$(jq -c .options <<<"$status")" 'map(. as $w
       | ($cur | map(select((.name | ascii_downcase) == ($w.name | ascii_downcase))) | .[0]) as $c
       | {name, color, description: (.description // "")} + (if $c then {id: $c.id} else {} end))' <<<"$want_opts")
+  while IFS= read -r extra; do
+    drift "option '$extra' of issue field '$name' is not in config/planning.json"
+  done < <(jq -r --argjson o_names "$(jq -c '[.options[] | .name | ascii_downcase]' <<<"$body")" \
+    '.options // [] | .[] | select((.name | ascii_downcase) as $n | $o_names | index($n) | not) | .name' <<<"$have")
   same=$(jq -n --argjson cur "$(jq -c .options <<<"$status")" --argjson want "$new_opts" \
     '($cur | map({name, color, description: (.description // "")})) == ($want | map({name, color, description}))')
   if [ "$same" = true ]; then
