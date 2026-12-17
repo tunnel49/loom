@@ -107,6 +107,10 @@ while IFS= read -r f; do
            | {id, name, color, description}]
       | to_entries | map(.value + {priority: (.key + 1)})' \
       --argjson o_names "$(jq -c '[.options // [] | .[] | .name | ascii_downcase]' <<<"$body")" <<<"$body")
+  while IFS= read -r extra; do
+    drift "option '$extra' of issue field '$name' is not in config/planning.json"
+  done < <(jq -r --argjson o_names "$(jq -c '[.options[] | .name | ascii_downcase]' <<<"$body")" \
+    '.options // [] | .[] | select((.name | ascii_downcase) as $n | $o_names | index($n) | not) | .name' <<<"$have")
   same=$(jq -n --argjson h "$have" --argjson b "$body" --argjson w "$want" '
       ($h.options // [] | sort_by(.priority // 0) | map({id, name, color, description})) == ($w | map(del(.priority)))
       and (($b.description // $h.description) == $h.description)
@@ -292,6 +296,10 @@ else
   new_opts=$(jq -c --argjson cur "$(jq -c .options <<<"$status")" 'map(. as $w
       | ($cur | map(select((.name | ascii_downcase) == ($w.name | ascii_downcase))) | .[0]) as $c
       | {name, color, description: (.description // "")} + (if $c then {id: $c.id} else {} end))' <<<"$want_opts")
+  while IFS= read -r extra; do
+    drift "option '$extra' of issue field '$name' is not in config/planning.json"
+  done < <(jq -r --argjson o_names "$(jq -c '[.options[] | .name | ascii_downcase]' <<<"$body")" \
+    '.options // [] | .[] | select((.name | ascii_downcase) as $n | $o_names | index($n) | not) | .name' <<<"$have")
   same=$(jq -n --argjson cur "$(jq -c .options <<<"$status")" --argjson want "$new_opts" \
     '($cur | map({name, color, description: (.description // "")})) == ($want | map({name, color, description}))')
   if [ "$same" = true ]; then
