@@ -36,15 +36,12 @@ SHALL reject the whole patch and fail the step; nothing SHALL be filtered out to
 - **THEN** the step fails and nothing is pushed
 
 ### Requirement: Unsafe entries are rejected
-A patch SHALL be rejected when it names `.git` in any path, writes through a link, adds a
-symlink whose target is absolute, leads out of the repository or into `.git` or a protected name,
-or adds a submodule, unless the definition names that path for the last two. A symlink whose
-target stays inside the repository, and a file made executable, are judged like any other
-change, by the policy alone.
+A patch SHALL be rejected when it names `.git` in any path or writes through a link. Symlinks,
+submodules and executable bits are judged like any other change, by the policy alone.
 
-#### Scenario: A symlink
-- **WHEN** the patch adds, at a path the policy allows, a symlink to a file in the repository and one to `../../etc/passwd`, and the definition names neither
-- **THEN** the step fails naming only the link that leads out of the repository, and nothing is pushed
+#### Scenario: A write through a link
+- **WHEN** the step's commit holds a link to a folder and the patch adds a file under it
+- **THEN** applying refuses it, nothing is written through the link, and the step fails
 
 #### Scenario: An executable bit
 - **WHEN** the patch makes an allowed file and a file outside the policy executable

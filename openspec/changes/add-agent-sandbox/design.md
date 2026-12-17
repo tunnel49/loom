@@ -67,14 +67,10 @@ rejected because a trusted step would walk agent-made files and links.
 **D4a. Finalize applies to the index only.** Finalize applies the patch with `git apply --cached`
 to its checkout of the step's commit, so the working tree is never written; attributes come from
 the empty tree (`--attr-source`) and hooks from nowhere (`core.hooksPath=/dev/null`), so nothing
-in the patch or the checkout can make judging run a filter or hook. It judges `git diff --cached
---raw` against `HEAD`: paths and modes. A new submodule passes only where `policy.allow` holds the exact path (`/` and the path,
-no wildcard); so does a new symlink whose target (read from the applied blob, never followed) is
-absolute or, joined to the link's folder, leaves the repository or reaches `.git` or a protected
-name. Other links pass on the policy alone: the path policy already limits where they go, and
-their target is what later checkouts follow (owner, 2026-12-17). An executable bit is judged by
-the policy alone: whatever runs a file names its path, which the policy limits (owner,
-2026-12-17). A refusal by `git apply`, such as a path beyond a link, fails the step with
+in the patch or the checkout can make judging run a filter or hook. It judges the paths `git diff --cached` lists
+against `HEAD` by the policy alone: symlinks, submodules and executable bits get no check of their
+own (owner, 2026-12-17: the path policy already limits what a link, submodule or executable can
+reach; a submodule needs `.gitmodules`, a protected name). A refusal by `git apply`, such as a path beyond a link, fails the step with
 git's own message. Alternative: `--index`, which writes files and runs `post-index-change` hooks.
 
 **D5. Proxies outside, on Unix sockets.** Each proxy runs as its own container and user and listens on a socket

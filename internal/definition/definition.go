@@ -148,17 +148,6 @@ func (d Definition) Writable(file string) bool { return opens(d.Permissions.Writ
 // only through a pattern naming its exact path.
 func (d Definition) Allowed(file string) bool { return opens(d.Policy.Allow, file) }
 
-// Named reports whether the policy names a path exactly: a pattern that is its whole path, with
-// no wildcard.
-func (d Definition) Named(file string) bool {
-	for _, p := range d.Policy.Allow {
-		if p == "/"+file {
-			return true
-		}
-	}
-	return false
-}
-
 // opens reports whether patterns open a file: as .gitignore would match it, except that a
 // protected name opens only through patterns naming its exact path.
 func opens(patterns []string, file string) bool {
@@ -189,17 +178,6 @@ var (
 	}
 	protectedPaths = []string{"docs/conventions.md", "openspec/config.yaml"}
 )
-
-// Protected reports whether a repository path is .git, as isGit reads it, or a protected name,
-// or lies under one.
-func Protected(file string) bool {
-	for _, seg := range strings.Split(file, "/") {
-		if isGit(seg) {
-			return true
-		}
-	}
-	return protected(file)
-}
 
 // protected reports whether a file is or lies under a protected name: any name starting with a
 // dot, or one of the names above, in any case.
