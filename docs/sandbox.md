@@ -163,21 +163,25 @@ The job's own steps run as the runner user, which has passwordless sudo. They ar
 pinned by commit SHA, and they run in two phases. **Setup**, the only steps with sudo: install
 gVisor (`runsc`, from a pinned release checked against its published SHA-512) and register it
 with Docker, create the `workspace` group and the workspace folder in it (setgid, so every file
-copied in takes that group), put the runner user in the group, and install the launcher: a
-small program built from loom's `main`, setuid root and executable only by its group (mode
-`4750`, group `launch`, which the runner user joins), that starts the proxies and the agent's
-container with fixed flags (`--group-add workspace` among them) and takes nothing from its caller
-but the workspace's path. A compiled program, since Linux ignores setuid on scripts; no sudoers
-rule. **Drop:** the job removes its own sudoers entry and takes the runner user out of the
-`docker` group (whose socket is as good as root) before anything reads the tree. Every later step runs unprivileged: building the workspace
+copied in takes that group), put the runner user in the group, create the `sandbox` user (in the
+`docker` group, nothing else) and install the launcher: a small Go program built with the agent's
+image and checked against its SHA-256, setuid `sandbox`, not root, and executable only by its
+group (mode `4750`, owner `sandbox`, group `launch`, which the runner user joins). It clears its
+environment, takes nothing from its caller but the workspace's path, and starts the proxies and
+the agent's container, each as a container with fixed flags (`--group-add workspace` among them).
+A compiled program, since Linux ignores setuid on scripts; no sudoers rule. The Docker socket
+still makes `sandbox` root-equivalent; the launcher's fixed flags are what keep a caller from
+using that, and a bug in the launcher's own code runs as `sandbox`, not root. **Drop:** the job
+removes its own sudoers entry and takes the runner user out of the `docker` group (whose socket is
+as good as root) before anything reads the tree. Every later step runs unprivileged: building the workspace
 (writable files are writable by `workspace`, see Permissions), then the launcher, which can start
-the sandbox and nothing else. No job in a run that contains a sandbox job restores
+the sandbox and nothing else. Root is used only in setup. No job in a run that contains a sandbox job restores
 or saves an Actions cache, and no workflow that holds a secret restores one at all: every job gets
 `ACTIONS_RUNTIME_TOKEN` whatever its `permissions:`, so an agent that escaped gVisor could save
 a cache entry that a later trusted run restores.
 
-**If gVisor is escaped,** the agent is root on the VM: `runsc` is started by Docker as root, and
-the runner user is in the `docker` group anyway, so removing its sudo would not change that. Root
+**If gVisor is escaped,** the agent is root on the VM: `runsc` is started by Docker as root, so
+the drop above doesn't change that; it limits our own steps, not an escape. Root
 can read the model token Envoy holds, and can use the job's OIDC request token to act as the KMS
 identity until the job ends. The subscription token lives about a year, so an escape means that
 token is compromised and must be revoked. That is the cost of trust assumption 1 for
@@ -338,7 +342,7 @@ never handed back.
 This is Anthropic's **Unix socket architecture**. The agent's container has `--network none`: a
 loopback interface and nothing else, so a DNS lookup or a connection to any other host fails.
 
-Each proxy runs **outside** the container, in the sandbox job, under its own user, and listens on a
+Each proxy runs **outside** the agent's container, in the sandbox job, as its own container under its own user, and listens on a
 Unix socket. Each socket file is mounted into the container on its own (never a directory), and the
 sandbox job checks before `docker run` that exactly the expected sockets are mounted. Claude Code
 sends its model requests straight to the model proxy's socket (`ANTHROPIC_UNIX_SOCKET`, see below).

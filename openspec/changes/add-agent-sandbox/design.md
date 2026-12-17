@@ -51,7 +51,7 @@ no network and git configured to ignore anything in the workspace. Finalize appl
 its own checkout and judges the result's paths and modes. Alternative: upload the workspace;
 rejected because a trusted step would walk agent-made files and links.
 
-**D5. Proxies outside, on Unix sockets.** Each proxy runs as its own user and listens on a socket
+**D5. Proxies outside, on Unix sockets.** Each proxy runs as its own container and user and listens on a socket
 file mounted alone into the container (`runsc --host-uds=open`); a loopback relay inside gives
 URL-only tools an address per proxy, with names in a read-only `/etc/hosts`. Fallback if host
 sockets don't work on hosted runners: a Docker `internal` network with only the agent and the
