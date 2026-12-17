@@ -64,6 +64,15 @@ no network and git configured to ignore anything in the workspace. Finalize appl
 its own checkout and checks the result's paths and modes. Alternative: upload the workspace;
 rejected because a trusted step would walk agent-made files and links.
 
+**D4a. Finalize applies to the index only.** Finalize applies the patch with `git apply --cached`
+to its checkout of the step's commit, so the working tree is never written; attributes come from
+the empty tree (`--attr-source`) and hooks from nowhere (`core.hooksPath=/dev/null`), so nothing
+in the patch or the checkout can make checking run a filter or hook. It checks the paths `git diff --cached` lists
+against `HEAD` by the policy alone: symlinks, submodules and executable bits get no check of their
+own (owner, 2026-12-17: the path policy and review already limit what a link, submodule or
+executable can reach). A refusal by `git apply`, such as a path beyond a link, fails the step with
+git's own message. Alternative: `--index`, which writes files and runs `post-index-change` hooks.
+
 **D5. Proxies outside, on Unix sockets.** Each proxy runs as its own container and user and listens on a socket
 file mounted alone into the container (`runsc --host-uds=open`); a loopback relay inside gives
 URL-only tools an address per proxy, with names in a read-only `/etc/hosts`. Fallback if host

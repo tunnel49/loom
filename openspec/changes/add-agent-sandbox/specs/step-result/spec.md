@@ -36,17 +36,16 @@ SHALL reject the whole patch and fail the step; nothing SHALL be filtered out to
 - **THEN** the step fails and nothing is pushed
 
 ### Requirement: Unsafe entries are rejected
-A patch SHALL be rejected when it names `.git` in any path, writes through a link, or adds a
-symlink, submodule or executable file (new or by a mode change), unless the definition names
-that path for the last three.
+A patch SHALL be rejected when it names `.git` in any path or writes through a link. Symlinks,
+submodules and executable bits are checked like any other change, by the policy alone.
 
-#### Scenario: A symlink
-- **WHEN** the patch adds a symlink the definition doesn't name
-- **THEN** the step fails and nothing is pushed
+#### Scenario: A write through a link
+- **WHEN** the step's commit holds a link to a folder and the patch adds a file under it
+- **THEN** applying refuses it, nothing is written through the link, and the step fails
 
 #### Scenario: An executable bit
-- **WHEN** the patch makes an allowed file executable and the definition doesn't name it
-- **THEN** the step fails and nothing is pushed
+- **WHEN** the patch makes an allowed file and a file outside the policy executable
+- **THEN** the step fails naming only the file outside the policy, and nothing is pushed
 
 #### Scenario: A new file under a hidden file's name
 - **WHEN** the agent creates a file with the path of a file hidden from it
