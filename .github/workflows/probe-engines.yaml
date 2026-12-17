@@ -137,7 +137,7 @@ jobs:
           echo "probe:1600:1" | sudo tee -a /etc/subgid
           cat /etc/subuid /etc/subgid
           # A file only readable: owned by runner, so unmapped inside.
-          echo ro > /srv/workspace/r.txt; chmod 644 /srv/workspace/r.txt; ls -ln /srv/workspace
+          echo ro | sudo tee /srv/workspace/r.txt; sudo chown runner /srv/workspace/r.txt; sudo chmod 644 /srv/workspace/r.txt; ls -ln /srv/workspace
           cat > /tmp/f.sh <<'SH'
           set -x
           export XDG_RUNTIME_DIR=/tmp/xdg-probe-f; mkdir -p $XDG_RUNTIME_DIR; chmod 700 $XDG_RUNTIME_DIR
