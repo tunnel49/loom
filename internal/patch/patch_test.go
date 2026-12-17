@@ -46,3 +46,25 @@ func TestLinkToSecretFile(t *testing.T) {
 		t.Errorf("patch holds the target's content:\n%s", text)
 	}
 }
+
+// Scenario: A .git folder made by the agent (spec agent-sandbox).
+func TestGitMadeByAgent(t *testing.T) {
+	for name, make := range map[string]func(dir string) error{
+		"folder": func(dir string) error { return os.MkdirAll(filepath.Join(dir, ".git", "hooks"), 0o755) },
+		"file":   func(dir string) error { return os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: /proxy\n"), 0o644) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			workspace, store := record(t)
+			dir := filepath.Join(workspace, "src")
+			if err := os.Mkdir(dir, 0o775); err != nil {
+				t.Fatal(err)
+			}
+			if err := make(dir); err != nil {
+				t.Fatal(err)
+			}
+			if p, err := patch.Diff(workspace, store); err == nil || !strings.Contains(err.Error(), "src/.git") {
+				t.Errorf("Diff = %q, %v; want an error naming src/.git", p, err)
+			}
+		})
+	}
+}

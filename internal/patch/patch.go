@@ -5,7 +5,9 @@ package patch
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,9 +61,25 @@ func Record(workspace, store string) error {
 	return os.WriteFile(filepath.Join(store, "recorded"), []byte(tree), 0o644)
 }
 
+// noGit refuses any entry named .git in the workspace, before git looks at it: git would take
+// one for a repository of its own.
+func noGit(workspace string) error {
+	return filepath.WalkDir(workspace, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.Name() != ".git" {
+			return err
+		}
+		rel, _ := filepath.Rel(workspace, p)
+		return errors.New("the agent made " + filepath.ToSlash(rel) + "; no patch is made")
+	})
+}
+
 // Diff returns the patch from the recorded workspace to its current state: binary, without
-// rename detection. A link is recorded as a link, its target as text, and never followed.
+// rename detection. A link is recorded as a link, its target as text, and never followed. An
+// entry named .git anywhere in the workspace fails it before any patch is made.
 func Diff(workspace, store string) ([]byte, error) {
+	if err := noGit(workspace); err != nil {
+		return nil, err
+	}
 	recorded, err := os.ReadFile(filepath.Join(store, "recorded"))
 	if err != nil {
 		return nil, err
