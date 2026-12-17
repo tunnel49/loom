@@ -296,6 +296,26 @@ def project_by_number(o, number):
     return p
 
 
+def field_visibility(v):
+    """GitHub answers organization_members_only for a restricted field, whatever was sent."""
+    return "all" if v == "all" else "organization_members_only"
+
+
+def field_options(s, have, sent):
+    """An update replaces the whole set: an option sent with its id keeps it, one without is new."""
+    if sent is None:
+        return have
+    by_id = {o["id"]: o for o in have}
+    out = []
+    for o in sent:
+        if "id" in o and o["id"] not in by_id:
+            raise Fail(422, f"Validation Failed: no option {o['id']}")
+        oid = o["id"] if "id" in o else new_id(s)
+        out.append({"id": oid, "name": o["name"], "description": o.get("description"),
+                    "color": o["color"], "priority": o["priority"]})
+    return out
+
+
 def rest_org(s, method, name, rest, body):
     o = org(s, name)
     if rest == "" and method == "GET":
@@ -307,6 +327,28 @@ def rest_org(s, method, name, rest, body):
              "color": body.get("color"), "is_enabled": body.get("is_enabled", True)}
         o.setdefault("issue_types", []).append(t)
         return t
+    if rest == "issue-fields" and method == "GET":
+        return o.get("issue_fields", [])
+    if rest == "issue-fields" and method == "POST":
+        f = {"id": new_id(s), "node_id": f"IF_{s['next_id']}", "name": body["name"],
+             "description": body.get("description"), "data_type": body["data_type"],
+             "visibility": field_visibility(body.get("visibility")),
+             "options": field_options(s, [], body.get("options"))}
+        o.setdefault("issue_fields", []).append(f)
+        return f
+    m = re.fullmatch(r"issue-fields/([0-9]+)", rest)
+    if m and method == "PATCH":
+        f = next((f for f in o.get("issue_fields", []) if f["id"] == int(m.group(1))), None)
+        if f is None:
+            raise not_found()
+        if "data_type" in body:
+            raise Fail(422, "Validation Failed: data_type can't be changed")
+        f.update({k: v for k, v in body.items() if k in ("name", "description")})
+        if "visibility" in body:
+            f["visibility"] = field_visibility(body["visibility"])
+        if "options" in body:
+            f["options"] = field_options(s, f["options"], body["options"])
+        return f
     if rest == "repos" and method == "POST":
         target = f"{name}/{body['name']}"
         if target in s["repos"]:

@@ -11,6 +11,15 @@
     { "name": "Task",     "color": "gray",   "enabled": true,  "description": "A unit of work, only ever a sub-issue of the issue it serves; routine maintenance may stand alone" },
     { "name": "Feature",  "enabled": false }
   ],
+  "_issue_fields": "Org issue fields (#252). planning creates and updates them; it never deletes a field or an option, and stops when a field's data type differs (GitHub can't change it). Options are matched by name. GitHub has no API to pin a field to an issue type: pin_to names the types to pin it to by hand (docs/setup.md); planning doesn't read it.",
+  "issue_fields": [
+    { "name": "Capture kind", "data_type": "single_select", "visibility": "all", "pin_to": ["Capture"],
+      "description": "What a Capture issue holds: something observed, owed triage, or something wanted, owed nothing",
+      "options": [
+        { "name": "Signal", "color": "orange", "description": "Something observed, such as an incident or an odd result; owed triage: refine it or close it" },
+        { "name": "Idea",   "color": "pink",   "description": "Something wanted; owed nothing, it may wait" }
+      ] }
+  ],
   "project": {
     "_number": "The project is found by its number, which a rename doesn't change; planning sets its title from \"title\". With no number, planning creates the project and says which number to put here.",
     "number": 2,

@@ -4,8 +4,8 @@ The test list, from the spec scenarios, in the order they will be taken.
 
 ## 1. Issue fields (spec planning-issue-fields)
 
-- [ ] 1.1 Scenario "A declared field is missing"
-- [ ] 1.2 Scenario "A declared field differs"
+- [x] 1.1 Scenario "A declared field is missing"
+- [x] 1.2 Scenario "A declared field differs"
 - [ ] 1.3 Scenario "A declared option is missing"
 - [ ] 1.4 Scenario "A field made by hand"
 - [ ] 1.5 Scenario "An option added by hand"

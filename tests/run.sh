@@ -706,6 +706,53 @@ test_app_drift_has_no_sweep() {
   [ ! -s "$FAKE_GH_LOG" ] || fail "app-drift called GitHub without --self" "$FAKE_GH_LOG"
 }
 
+# capture_kind: the org's Capture kind field, as the fake holds it ("null" when it has none).
+capture_kind() { jq -c '[.orgs.tunnel49.issue_fields // [] | .[] | select(.name == "Capture kind")] | .[0]' "$FAKE_GH_STATE"; }
+
+test_planning_creates_a_missing_issue_field() {
+  # Scenario "A declared field is missing" (spec planning-issue-fields, #252).
+  fresh
+  new_project
+  edit 'del(.orgs.tunnel49.issue_fields)'
+  plan planning.sh tunnel49
+  expect_in "$T/plan.md" "issue field \`Capture kind\`: create"
+  expect_readonly_wrote_nothing
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  capture_kind | jq -e '.data_type == "single_select" and .visibility == "all"
+      and ([.options[] | [.name, .color]] == [["Signal", "orange"], ["Idea", "pink"]])
+      and (.options[0].description | test("triage"))' >/dev/null ||
+    fail "the org has no single-select Capture kind field with options Signal and Idea" "$FAKE_GH_STATE"
+  plan planning.sh tunnel49
+  expect_no_changes "the plan after Apply"
+}
+
+# a_capture_kind <jq filter>: the fake org gets the Capture kind field, as planning would make it,
+# changed by the filter (as if someone edited it by hand). Option IDs 501 and 502.
+a_capture_kind() {
+  jq --argjson cfg "$(jq -c '.issue_fields[] | select(.name == "Capture kind")' "$PLANNING_CONFIG")" \
+    '.orgs.tunnel49.issue_fields = [$cfg | {id: 500, node_id: "IF_500", name, description, data_type, visibility,
+       options: [.options | to_entries[] | {id: (501 + .key), name: .value.name, description: .value.description,
+                 color: .value.color, priority: (.key + 1)}]} | '"$1"']' \
+    "$FAKE_GH_STATE" > "$T/state.tmp" && mv "$T/state.tmp" "$FAKE_GH_STATE"
+}
+
+test_planning_updates_a_field_that_differs() {
+  # Scenario "A declared field differs" (spec planning-issue-fields, #252).
+  fresh
+  new_project
+  a_capture_kind '(.options[1].color = "gray") | (.options[0].description = "Changed by hand")'
+  plan planning.sh tunnel49
+  expect_in "$T/plan.md" "issue field \`Capture kind\`: update"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  capture_kind | jq -e '[.options[] | [.id, .name, .color]] == [[501, "Signal", "orange"], [502, "Idea", "pink"]]
+      and (.options[0].description | test("triage"))' >/dev/null ||
+    fail "Capture kind's options weren't set back as declared with their IDs kept" "$FAKE_GH_STATE"
+  plan planning.sh tunnel49
+  expect_no_changes "the plan after Apply"
+}
+
 # -------------------------------------------------------------------------------- run
 mapfile -t ALL < <(declare -F | sed -n 's/^declare -f test_//p')
 WANT=("$@"); [ "${#WANT[@]}" -gt 0 ] || WANT=("${ALL[@]}")

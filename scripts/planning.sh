@@ -81,6 +81,46 @@ done < <(jq -r --argjson declared "$(cfg '[.issue_types[].name | ascii_downcase]
 }
 plan_section "Issue types" plan_issue_types
 
+# ----------------------------------------------------------------------- issue fields
+# The org's issue fields (#252). Created as declared; never deleted.
+plan_issue_fields() {
+existing=$(api "orgs/$ORG/issue-fields")
+while IFS= read -r f; do
+  name=$(jq -r .name <<<"$f")
+  body=$(jq -c '{name, data_type} + (if has("description") then {description} else {} end)
+               + (if has("visibility") then {visibility} else {} end)
+               + {options: [.options // [] | to_entries[] | .value + {priority: (.key + 1)}
+                   | {name, color, priority} + (if has("description") then {description} else {} end)]}' <<<"$f")
+  have=$(jq -c --arg n "$name" 'map(select(.name | ascii_downcase == ($n | ascii_downcase))) | .[0] // empty' <<<"$existing")
+  if [ -z "$have" ]; then
+    change "issue field \`$name\`: create" api -X POST "orgs/$ORG/issue-fields" --input - <<<"$body" >/dev/null
+    continue
+  fi
+  # An update replaces the whole option set: options GitHub has keep their ID (so issues keep
+  # their values), declared ones as declared, the rest as they are after them; new ones last.
+  want=$(jq -c --argjson have "$have" '
+      def key: .name | ascii_downcase;
+      ($have.options // [] | sort_by(.priority // 0)) as $old
+      | [.options[] | . as $o | ($old | map(select(key == ($o | key))) | .[0]) as $m
+          | (if $m then {id: $m.id} else {} end) + {name: $o.name, color: $o.color, description: $o.description}]
+        + [$old[] | . as $x | select([$o_names[] | . == ($x | key)] | any | not)
+           | {id, name, color, description}]
+      | to_entries | map(.value + {priority: (.key + 1)})' \
+      --argjson o_names "$(jq -c '[.options // [] | .[] | .name | ascii_downcase]' <<<"$body")" <<<"$body")
+  same=$(jq -n --argjson h "$have" --argjson b "$body" --argjson w "$want" '
+      ($h.options // [] | sort_by(.priority // 0) | map({id, name, color, description})) == ($w | map(del(.priority)))
+      and (($b.description // $h.description) == $h.description)
+      and ((($b.visibility // $h.visibility) | sub("restricted"; "organization_members_only")) == $h.visibility)')
+  if [ "$same" = true ]; then
+    echo "    $name: ok"
+  else
+    change "issue field \`$name\`: update" api -X PATCH "orgs/$ORG/issue-fields/$(jq -r .id <<<"$have")" --input - \
+      <<<"$(jq -c --argjson w "$want" '{description, visibility, options: $w} | with_entries(select(.value != null))' <<<"$body")" >/dev/null
+  fi
+done < <(cfg '.issue_fields // [] | .[]')
+}
+plan_section "Issue fields" plan_issue_fields
+
 # --------------------------------------------------------------------------- project
 # The project is found by its number, which never changes; its title is set from the config, so a
 # rename is a change to config/planning.json, not something to chase. With no number yet, the
