@@ -32,7 +32,7 @@ changes as the design emerges.
 
 ## 3. The step's result (spec step-result)
 
-- [ ] 3.1 Scenario "One file outside the policy"
+- [x] 3.1 Scenario "One file outside the policy"
 - [ ] 3.2 Scenario "A deleted file"
 - [ ] 3.3 Scenario "A patch whose headers name another path"
 - [ ] 3.4 Scenario "A protected name in another case"
