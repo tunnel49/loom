@@ -130,3 +130,38 @@ func TestHeadersNameAnotherPath(t *testing.T) {
 		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
 	}
 }
+
+// judge parses a definition and judges a patch with it on the checkout.
+func judge(t *testing.T, def string, checkout string, p []byte) result.Result {
+	t.Helper()
+	d, err := definition.Parse([]byte(def))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := result.Judge(d, checkout, p)
+	if err != nil {
+		t.Fatalf("Judge: %v", err)
+	}
+	return r
+}
+
+// Scenario: A protected name in another case (spec sandbox-definition): broad patterns match
+// docs/.Claude/settings.json and Claude.MD, but only a pattern naming the exact path allows a
+// protected name.
+func TestProtectedNameInAnotherCase(t *testing.T) {
+	files := map[string]string{"docs/a.md": "a\n"}
+	checkout := commit(t, files)
+	p := agentPatch(t, files, func(ws string) {
+		write(t, ws, map[string]string{"docs/.Claude/settings.json": "{}\n", "Claude.MD": "x\n", "docs/a.md": "b\n"})
+	})
+
+	r := judge(t, "policy:\n  allow: [\"/docs/\", \"*.md\", \"*.MD\"]\n", checkout, p)
+	if want := []string{"Claude.MD", "docs/.Claude/settings.json"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
+		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
+	}
+
+	named := judge(t, "policy:\n  allow: [\"/docs/a.md\", \"/Claude.MD\", \"/docs/.Claude/settings.json\"]\n", commit(t, files), p)
+	if !named.Passed() {
+		t.Errorf("Judge = %+v, want a pass when the exact paths are named", named)
+	}
+}
