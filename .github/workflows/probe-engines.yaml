@@ -1,0 +1,109 @@
+# probe-engines — one-off experiment for #206 (docs/sandbox.md, open points): which container
+# engine can run the agent's container under gVisor (runsc) on a GitHub-hosted runner without
+# its socket being root-equivalent, and with the workspace group reaching the agent.
+# Runs only on pushes to this probe branch; never merged.
+name: "Check · Container engine probe (one-off)"
+
+on:
+  push:
+    branches: [probe/container-engines]
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GVISOR_RELEASE: "20261214.0"
+      GVISOR_SHA512: d35b77097cb495e00b506532a66fd0459563cf20aee32df660eed4c51da48f4f39af2551b30cdca0d4e68c51c421ea78a92da22d6e6d4655d756887df9298181
+    steps:
+      - name: Setup (the only privileged phase)
+        run: |
+          set -x
+          uname -a; cat /etc/os-release | head -2; docker version --format '{{.Server.Version}}'
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone || true
+          curl -fsSL -o /tmp/gvisor.tar.bz2 "https://storage.googleapis.com/gvisor/releases/release/$GVISOR_RELEASE/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  /tmp/gvisor.tar.bz2" | sha512sum -c -
+          sudo tar -xjf /tmp/gvisor.tar.bz2 -C /usr/local/bin runsc containerd-shim-runsc-v1
+          runsc --version
+          # An unprivileged user to hold each engine: not in sudo or docker.
+          sudo useradd -m -u 1500 -s /bin/bash probe
+          sudo groupadd -g 1600 workspace
+          sudo usermod -aG workspace probe
+          id probe
+          sudo loginctl enable-linger probe || true
+          # Rootless engines need unprivileged user namespaces, which Ubuntu 24.04's AppArmor restricts.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq uidmap podman docker-ce-rootless-extras >/dev/null 2>&1 || sudo apt-get install -y -qq uidmap podman
+          grep probe /etc/subuid /etc/subgid
+          podman --version; ls /usr/bin/dockerd-rootless* || true
+          # A workspace the agent (uid 64000, group workspace) should be able to write.
+          sudo install -d -o probe -g workspace -m 2775 /srv/workspace
+          sudo -u probe sh -c 'echo hi > /srv/workspace/w.txt && chmod 664 /srv/workspace/w.txt'
+          ls -ln /srv/workspace
+
+      - name: A. rootful Docker with userns-remap and runsc
+        continue-on-error: true
+        run: |
+          set -x
+          echo '{"userns-remap":"default","runtimes":{"runsc":{"path":"/usr/local/bin/runsc"}}}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker; sleep 3
+          docker run --rm --runtime runsc --network none alpine sh -c 'id; ip addr 2>/dev/null | grep -c inet; wget -T3 -q -O- http://1.1.1.1 && echo NET-OK || echo NET-BLOCKED'
+          echo "--- root in a container writing the host's /etc (expect denied):"
+          docker run --rm -v /:/host alpine sh -c 'touch /host/etc/probe-A && echo WROTE-HOST-ETC || echo DENIED'
+          echo "--- the same with --userns=host (the bypass a socket holder has):"
+          docker run --rm --userns=host -v /:/host alpine sh -c 'touch /host/etc/probe-A2 && echo WROTE-HOST-ETC || echo DENIED'
+          echo "--- agent as 64000 with the workspace group:"
+          docker run --rm --runtime runsc --network none --user 64000 --group-add 1600 -v /srv/workspace:/workspace alpine sh -c 'id; echo x >> /workspace/w.txt && echo GROUP-WRITE-OK || echo GROUP-WRITE-DENIED'
+          sudo rm -f /etc/docker/daemon.json; sudo systemctl restart docker
+
+      - name: B. rootless Docker with runsc
+        continue-on-error: true
+        run: |
+          set -x
+          sudo -iu probe bash -lc '
+            export XDG_RUNTIME_DIR=/run/user/1500
+            dockerd-rootless-setuptool.sh install --skip-iptables 2>&1 | tail -5
+            mkdir -p ~/.config/docker
+            echo "{\"runtimes\":{\"runsc\":{\"path\":\"/usr/local/bin/runsc\",\"runtimeArgs\":[\"--ignore-cgroups\"]}}}" > ~/.config/docker/daemon.json
+            systemctl --user restart docker; sleep 3
+            export DOCKER_HOST=unix:///run/user/1500/docker.sock
+            docker info --format "{{.SecurityOptions}}"
+            docker run --rm --runtime runsc --network none alpine sh -c "id; wget -T3 -q -O- http://1.1.1.1 && echo NET-OK || echo NET-BLOCKED"
+            echo "--- root in a container writing the host /etc (expect denied):"
+            docker run --rm -v /:/host alpine sh -c "touch /host/etc/probe-B && echo WROTE-HOST-ETC || echo DENIED"
+            docker run --rm --privileged -v /:/host alpine sh -c "touch /host/etc/probe-B2 && echo WROTE-HOST-ETC || echo DENIED"
+            echo "--- agent as 64000 with the workspace group:"
+            docker run --rm --runtime runsc --network none --user 64000 --group-add 1600 -v /srv/workspace:/workspace alpine sh -c "id; ls -ln /workspace; echo x >> /workspace/w.txt && echo GROUP-WRITE-OK || echo GROUP-WRITE-DENIED"
+          '
+
+      - name: C. rootless Podman with runsc
+        continue-on-error: true
+        run: |
+          set -x
+          sudo -iu probe bash -lc '
+            export XDG_RUNTIME_DIR=/run/user/1500
+            podman info --format "{{.Host.Security.Rootless}}"
+            podman run --rm --runtime /usr/local/bin/runsc --runtime-flag ignore-cgroups --network none docker.io/library/alpine sh -c "id; wget -T3 -q -O- http://1.1.1.1 && echo NET-OK || echo NET-BLOCKED"
+            echo "--- root in a container writing the host /etc (expect denied):"
+            podman run --rm -v /:/host docker.io/library/alpine sh -c "touch /host/etc/probe-C && echo WROTE-HOST-ETC || echo DENIED"
+            podman run --rm --privileged -v /:/host docker.io/library/alpine sh -c "touch /host/etc/probe-C2 && echo WROTE-HOST-ETC || echo DENIED"
+            echo "--- agent as 64000 with the workspace group (keep-groups passes the caller'"'"'s groups):"
+            podman run --rm --runtime /usr/local/bin/runsc --runtime-flag ignore-cgroups --network none --user 64000 --group-add keep-groups -v /srv/workspace:/workspace docker.io/library/alpine sh -c "id; ls -ln /workspace; echo x >> /workspace/w.txt && echo GROUP-WRITE-OK || echo GROUP-WRITE-DENIED"
+            podman run --rm --network none --user 64000 --group-add keep-groups -v /srv/workspace:/workspace docker.io/library/alpine sh -c "id; echo x >> /workspace/w.txt && echo GROUP-WRITE-OK-crun || echo GROUP-WRITE-DENIED-crun"
+          '
+
+      - name: D. runsc rootless on its own
+        continue-on-error: true
+        run: |
+          set -x
+          sudo -iu probe bash -lc '
+            runsc --rootless --network=none do id
+            runsc --rootless --network=none do sh -c "touch /etc/probe-D && echo WROTE-HOST-ETC || echo DENIED"
+          '
+
+      - name: Host files written (any is a failure of isolation)
+        if: always()
+        run: ls -l /etc/probe-* 2>/dev/null || echo "none"
