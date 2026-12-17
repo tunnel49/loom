@@ -38,10 +38,10 @@ the rest of the factory after the push (fix, chat, merge running through the san
 ### New Capabilities
 
 - `sandbox-definition`: what a step's definition holds, where it comes from, and which
-  definitions are rejected before any job runs (patterns, protected names, non-public reads).
+  definitions are rejected before any job runs (patterns, `.git`, non-public reads).
 - `agent-sandbox`: what the agent can see, change and reach while it works, and what leaves the
   sandbox (only a patch).
-- `step-result`: how the returned patch is judged against the definition, and how a valid one is
+- `step-result`: how the returned patch is checked against the definition, and how a valid one is
   pushed and opened as a pull request.
 - `model-proxy`: which model requests reach Anthropic, with the credential added outside the
   sandbox.

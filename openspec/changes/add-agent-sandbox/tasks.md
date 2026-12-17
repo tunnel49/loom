@@ -10,7 +10,7 @@ changes as the design emerges.
 - [x] 1.2 Scenario "An exception under a matched folder" (`.gitignore` semantics, `!` included)
 - [x] 1.3 Scenario "A general loosening" (network on, any path writable, capability, credential)
 - [x] 1.4 Scenario "A definition naming .git" (any case, protectHFS and protectNTFS names)
-- [x] 1.5 Scenario "A protected name named exactly"
+- [x] 1.5 Scenario "A broad pattern opens what it matches" (`*.md` opens a nested `CLAUDE.md`)
 - [x] 1.6 Scenario "A private read for a public repository"
 - [ ] 1.7 Scenario "A commit that changes its own definition"
 - [ ] 1.8 Scenario "A definition with no openings" (no scratch volume either)
@@ -20,7 +20,6 @@ changes as the design emerges.
 
 - [x] 2.1 Scenario "A commit with a symlink and an .env file"
 - [x] 2.2 Scenario "A hidden file"
-- [x] 2.3 Scenario "A broad pattern over a protected name" (`readable: ["*.md"]`, nested `CLAUDE.md` stays hidden)
 - [ ] 2.4 Scenario "Writing a readable file"; the workspace's side done (mode 644: only its owner, the builder, writes it), the denied write is shown in the container (section 6)
 - [ ] 2.5 Scenario "Writing a writable file" (and writable wins where both lists match); the workspace's side done (the file and its folder writable by the builder's group, which the agent is given; the folder sticky); both changes in the patch (internal/patch); the writes are shown in the container (section 6)
 - [x] 2.6 Scenario "A link to a secret file"
@@ -35,7 +34,6 @@ changes as the design emerges.
 - [x] 3.1 Scenario "One file outside the policy"
 - [x] 3.2 Scenario "A deleted file"
 - [x] 3.3 Scenario "A patch whose headers name another path"
-- [ ] 3.4 Scenario "A protected name in another case"
 - [x] 3.5 Scenario "A patch adding a git hook and a filter"
 - [x] 3.6 Scenario "A write through a link"
 - [x] 3.7 Scenario "An executable bit"
@@ -86,7 +84,6 @@ changes as the design emerges.
 - [ ] 7.2 Scenario "A check that doesn't complete": a rule that can't be evaluated; facts never gathered
 - [ ] 7.3 Scenario "Several rules fail"
 - [ ] 7.4 Scenario "A patch outside the policy with passing checks"
-- [ ] 7.5 Scenario "A patch changing go.mod"; `conftest.py`
 - [ ] 7.6 Scenario "A named link to a host file"
 - [ ] 7.7 Scenario "A test that calls out"
 - [ ] 7.8 Scenario "A test refactor that keeps its behaviour"

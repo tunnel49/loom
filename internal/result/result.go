@@ -1,4 +1,4 @@
-// Package result judges an agent step's patch against its definition in finalize, on the result
+// Package result checks an agent step's patch against its definition in finalize, on the result
 // of applying it to finalize's own checkout of the step's commit (docs/sandbox.md, "Finalize
 // decides on the result, not on the patch text"; spec step-result).
 package result
@@ -13,12 +13,12 @@ import (
 	"github.com/tunnel49/loom/internal/definition"
 )
 
-// Result is what judging a patch found.
+// Result is what checking a patch found.
 type Result struct {
 	// Outside lists the added, changed or deleted paths the policy doesn't allow.
 	Outside []string
 	// Refused is git's reason when it refuses to apply the patch, such as a write through a
-	// link; nothing else is judged then.
+	// link; nothing else is checked then.
 	Refused string
 }
 
@@ -47,9 +47,9 @@ func git(checkout string, stdin []byte, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-// Judge applies the patch to the index of the checkout of the step's commit, never writing its
-// working tree, and judges the paths the result changed, never the patch's headers.
-func Judge(d definition.Definition, checkout string, patch []byte) (Result, error) {
+// Check applies the patch to the index of the checkout of the step's commit, never writing its
+// working tree, and checks the paths the result changed, never the patch's headers.
+func Check(d definition.Definition, checkout string, patch []byte) (Result, error) {
 	if _, err := git(checkout, patch, "apply", "--cached", "--binary", "-"); err != nil {
 		return Result{Refused: err.Error()}, nil
 	}

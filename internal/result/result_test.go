@@ -84,12 +84,12 @@ func TestOneFileOutsidePolicy(t *testing.T) {
 		})
 	})
 
-	r, err := result.Judge(onlyTests(t), checkout, p)
+	r, err := result.Check(onlyTests(t), checkout, p)
 	if err != nil {
-		t.Fatalf("Judge: %v", err)
+		t.Fatalf("Check: %v", err)
 	}
 	if r.Passed() {
-		t.Errorf("Judge passed a patch changing internal/run/helper.go")
+		t.Errorf("Check passed a patch changing internal/run/helper.go")
 	}
 	if want := []string{"internal/run/helper.go"}; !reflect.DeepEqual(r.Outside, want) {
 		t.Errorf("Outside = %q, want %q", r.Outside, want)
@@ -107,12 +107,12 @@ func TestDeletedFile(t *testing.T) {
 		}
 	})
 
-	r, err := result.Judge(onlyTests(t), checkout, p)
+	r, err := result.Check(onlyTests(t), checkout, p)
 	if err != nil {
-		t.Fatalf("Judge: %v", err)
+		t.Fatalf("Check: %v", err)
 	}
 	if want := []string{"internal/run/helper.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
-		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
+		t.Errorf("Check = %+v, want a failure naming %q", r, want)
 	}
 }
 
@@ -123,25 +123,25 @@ func TestHeadersNameAnotherPath(t *testing.T) {
 	crafted := []byte("diff --git a/internal/a_test.go b/internal/a_test.go\n" +
 		"--- a/internal/a.go\n+++ b/internal/a.go\n@@ -1 +1 @@\n-a\n+b\n")
 
-	r, err := result.Judge(onlyTests(t), checkout, crafted)
+	r, err := result.Check(onlyTests(t), checkout, crafted)
 	if err != nil {
-		t.Fatalf("Judge: %v", err)
+		t.Fatalf("Check: %v", err)
 	}
 	if want := []string{"internal/a.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
-		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
+		t.Errorf("Check = %+v, want a failure naming %q", r, want)
 	}
 }
 
-// judge parses a definition and judges a patch with it on the checkout.
-func judge(t *testing.T, def string, checkout string, p []byte) result.Result {
+// check parses a definition and checks a patch with it on the checkout.
+func check(t *testing.T, def string, checkout string, p []byte) result.Result {
 	t.Helper()
 	d, err := definition.Parse([]byte(def))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := result.Judge(d, checkout, p)
+	r, err := result.Check(d, checkout, p)
 	if err != nil {
-		t.Fatalf("Judge: %v", err)
+		t.Fatalf("Check: %v", err)
 	}
 	return r
 }
@@ -173,15 +173,15 @@ func TestPatchAddingHookAndFilter(t *testing.T) {
 		})
 	})
 
-	r, err := result.Judge(onlyTests(t), checkout, p)
+	r, err := result.Check(onlyTests(t), checkout, p)
 	if err != nil {
-		t.Fatalf("Judge: %v", err)
+		t.Fatalf("Check: %v", err)
 	}
 	if left, _ := os.ReadDir(marks); len(left) != 0 {
-		t.Errorf("judging ran %d filter or hook (marks left: %v)", len(left), left)
+		t.Errorf("checking ran %d filter or hook (marks left: %v)", len(left), left)
 	}
 	if want := []string{".gitattributes", ".githooks/pre-commit"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
-		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
+		t.Errorf("Check = %+v, want a failure naming %q", r, want)
 	}
 }
 
@@ -203,12 +203,12 @@ func TestWriteThroughLink(t *testing.T) {
 	crafted := []byte("diff --git a/internal/data/x_test.go b/internal/data/x_test.go\nnew file mode 100644\n" +
 		"--- /dev/null\n+++ b/internal/data/x_test.go\n@@ -0,0 +1 @@\n+x\n")
 
-	r := judge(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, crafted)
+	r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, crafted)
 	if r.Passed() || !strings.Contains(r.Refused, "internal/data/x_test.go") {
-		t.Errorf("Judge = %+v, want a refusal naming internal/data/x_test.go", r)
+		t.Errorf("Check = %+v, want a refusal naming internal/data/x_test.go", r)
 	}
 	if left, _ := os.ReadDir(outside); len(left) != 0 {
-		t.Errorf("judging wrote %v through the link", left)
+		t.Errorf("checking wrote %v through the link", left)
 	}
 }
 
@@ -224,8 +224,8 @@ func TestExecutableBit(t *testing.T) {
 		}
 	})
 
-	r := judge(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", commit(t, files), p)
+	r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", commit(t, files), p)
 	if want := []string{"internal/a.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
-		t.Errorf("Judge = %+v, want a failure naming only %q", r, want)
+		t.Errorf("Check = %+v, want a failure naming only %q", r, want)
 	}
 }

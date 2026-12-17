@@ -2,22 +2,22 @@
 
 ## Purpose
 
-Says how an agent step's patch is judged against its definition before anything is pushed, and
+Says how an agent step's patch is checked against its definition before anything is pushed, and
 how a valid one becomes a pull request.
 
 ## ADDED Requirements
 
-### Requirement: Judged on the applied result, against the step's commit
+### Requirement: Checked on the applied result, against the step's commit
 The patch SHALL be applied to a fresh checkout of the commit the step started from, never to
 what the sandbox handed back as its input, and the changed paths and modes of that result SHALL
-be what is judged, never the patch's own headers.
+be what is checked, never the patch's own headers.
 
 #### Scenario: A patch whose headers name another path
 - **WHEN** a crafted patch's headers name `internal/a_test.go` but applying it changes `internal/a.go`
-- **THEN** the step is judged on `internal/a.go` and rejected by a policy that allows only tests
+- **THEN** the step is checked on `internal/a.go` and rejected by a policy that allows only tests
 
 ### Requirement: Nothing from the patch is run
-Judging and applying the patch SHALL run nothing it contains: no build, hook, filter or script.
+Checking and applying the patch SHALL run nothing it contains: no build, hook, filter or script.
 
 #### Scenario: A patch adding a git hook and a filter
 - **WHEN** the patch adds `.gitattributes` with a filter and a hooks folder, and the definition names neither
@@ -37,7 +37,7 @@ SHALL reject the whole patch and fail the step; nothing SHALL be filtered out to
 
 ### Requirement: Unsafe entries are rejected
 A patch SHALL be rejected when it names `.git` in any path or writes through a link. Symlinks,
-submodules and executable bits are judged like any other change, by the policy alone.
+submodules and executable bits are checked like any other change, by the policy alone.
 
 #### Scenario: A write through a link
 - **WHEN** the step's commit holds a link to a folder and the patch adds a file under it

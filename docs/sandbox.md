@@ -42,33 +42,19 @@ reviewed like any other trusted code. Finalize checks the returned workspace aga
 definition, so what a step may write is stated once.
 
 **Where definitions come from.** Everything trusted that shapes a step (its definition, the
-protected names, the proxies, the hooks and managed settings, `run-tests`, the templates, the
+proxies, the hooks and managed settings, `run-tests`, the templates, the
 starting context, the setup and finalize code, the image digests) is read only from loom's
 `main` (the trusted workflow's own ref), never from the commit being worked on, so no step can
 change what the next step may do.
-Their files are protected names in every repository.
 
-**Protected names.** Some names steer tools, editors or reviewers rather than being code, so the
-agent may not create, change or delete them unless the definition names that exact path, reviewed like a
-proxy. They are matched at any depth, not only at the root, after case-folding and Unicode
-normalisation (`.Claude/` and `claude.md` match too), and any name git's `core.protectHFS` or
-`core.protectNTFS` would refuse is rejected outright:
-
-- **Any name starting with a dot**: `.github/`, `.claude/`, `.mcp.json`, `.gitattributes`,
-  `.gitmodules`, `.git`, `.devcontainer/`, `.vscode/`, `.envrc`, `.npmrc`, `.husky/`,
-  `.pre-commit-config.yaml` and every other. One rule instead of a list that can miss one.
-- **Instructions for agents**: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `docs/conventions.md`,
-  `openspec/config.yaml`, and any file an instruction file imports or a workflow hands an agent
-  as instructions.
-- **Build, test and tool configuration**: `Makefile`, `package.json`, `go.mod`,
-  `go.work`, `pyproject.toml`, `conftest.py`, `pytest.ini`, `tox.ini`, `sitecustomize.py`,
-  `CODEOWNERS`, `renovate.json`, `catalog-info.yaml`, `site/`. This list grows when a new tool
-  joins a repository.
-
-`.git`, in any case, is never allowed, even when named.
-
-A pattern that would match a protected name (`**`, for example) doesn't open it: only a pattern
-naming that exact path does, meaning anchored with a leading `/`, no wildcard, no trailing `/`.
+**No protected names.** A pattern opens exactly what it matches, as `.gitignore` would: `*.md`
+opens a nested `CLAUDE.md` like any other Markdown file. There is no list of names that steer
+tools, editors or reviewers; such lists grow without end and still miss one. What keeps those
+files safe is a narrow allow-list per step (a step that writes tests allows test files, not
+`.github/` or `go.mod`), the sandbox, and review of the PR. The one exception is `.git`: a path
+with a component named `.git`, in any case, or a name git's `core.protectHFS` or
+`core.protectNTFS` would refuse, is never opened, even when named, because git itself would act
+on it.
 
 Patterns in a definition are relative to the repository root (a leading `/` anchors, as in
 `.gitignore`): no `..`, no empty segment, no `:` or `,`. A definition that breaks this is rejected
@@ -121,11 +107,8 @@ checkout of the commit, then lists what changed in that checkout, with each entr
 checks the list against the definition:
 
 - every changed, added or deleted path matches the policy's `allow` patterns;
-- no protected name (see above) is added, changed or deleted unless the definition names that
-  path;
-- symlinks, submodules and changes of mode are judged like any change, by the policy: a submodule
-  is fetched only through `.gitmodules`, a protected name, and a link or executable only matters
-  where something names its path, which the policy already limits;
+- symlinks, submodules and changes of mode are checked like any change, by the policy: a link
+  or executable only matters where something names its path, which the policy already limits;
 - nothing a reviewer can't see on GitHub, unless the definition names the path: no binary file
   added or changed; no generated-file marker (such as Go's `// Code generated ... DO NOT EDIT.`)
   added; no bidirectional or invisible Unicode control characters, nor trailing dots or spaces,
@@ -252,12 +235,9 @@ match, at their repository paths. Everything else is not there at all, not even 
 sandbox job builds the projection as a copy on the workspace's fixed-size file system (not as a
 mount per path), so a readable file is an ordinary file there; there is no chroot or namespace
 inside the container. The two lists are read separately, each with its own `!`, and where both
-match a file, `writable` wins. As for changes, a pattern doesn't make a protected name readable
-unless it names that exact path, so `*.md` or `/` never brings a nested `CLAUDE.md`, `.claude/`
-or `.mcp.json` into view; a step that should follow the repository's `CLAUDE.md` names it. The
-managed settings also keep the CLI from loading project settings, hooks or MCP servers, since
-the agent can create such files in a folder it owns. Each file in the projection has one of two
-states:
+match a file, `writable` wins. The managed settings keep the CLI from loading project settings,
+hooks or MCP servers, since the agent can create such files in a folder it owns. Each file in
+the projection has one of two states:
 
 | State | How | The agent |
 |---|---|---|
@@ -311,10 +291,9 @@ happen to let through (a new file's name, for example):
 2. **A hook while it works:** a `PreToolUse` hook in the root-owned managed settings refuses an
    Edit or Write the patterns don't allow, so the agent learns at once. A change made through
    Bash passes the hook; finalize still catches it.
-3. **Finalize validates:** it rejects any changed path the patterns don't allow, any protected
-   name the definition doesn't name, and the other checks under
-   [what crosses between jobs](#three-jobs-three-vms). This is the check that counts. It never
-   filters: one violation rejects the whole patch and fails the step.
+3. **Finalize validates:** it rejects any changed path the patterns don't allow, and the
+   other checks under [what crosses between jobs](#three-jobs-three-vms). This is the check that
+   counts. It never filters: one violation rejects the whole patch and fails the step.
 
 **Patterns** in both follow `.gitignore` semantics, `!` included. As in `.gitignore`, a pattern
 without a slash matches at any depth, and a pattern that matches a folder covers everything in it:
@@ -542,7 +521,7 @@ strongest of these: a dropped or weakened assertion shows up as a mutant that no
 | Refactor the tests | as in the example |
 
 A refactor changes either the code or its tests, never both in one step: that is what lets the
-unchanged half stand as the judge of the other.
+unchanged half stand as the check on the other.
 
 **Where checks run.** Rules are evaluated in finalize, over the facts, before it commits; every
 rule that fails is listed with its message in the step's result (so a retry can be given the
@@ -554,9 +533,6 @@ the first failure, then runs each collector against `before` and `after` in a co
 `run-tests` (gVisor, no network, no sockets, no model, the tree read-only, a time limit). Each
 collector parses its tool's report inside that container; its only output is the facts, which
 the referee's own steps read as data and encrypt like every artifact.
-A patch that changes protected build or test configuration (`go.mod`, `conftest.py`, ...) gets no
-code-running checks unless its definition says how `before` and `after` compare, since the two
-would be run by different harnesses.
 
 Collectors in finalize run only after the policy's checks have passed, and read the tree's
 content from git (the result's blobs), never through the file system, so even a link a
@@ -569,7 +545,7 @@ or the code they test (see the table above); the other half comes from the commi
 another step in another sandbox. So a careless or lazy agent can't make the facts wrong: a weaker
 test shows up as a mutant that now survives, broken code as a test that fails.
 
-What remains is that the half the agent wrote runs in the same process as the code it is judged
+What remains is that the half the agent wrote runs in the same process as the code it is tested
 against (Go builds a package's tests and code into one binary), where deliberately hostile code
 could interfere with what the run reports: print fake results, change coverage counters, exit
 early, or, from the test side, read the code it tests and fail whenever it differs from the
@@ -582,10 +558,8 @@ fool as needed (for example, reading the runner's results through a channel the 
 doesn't share, or checking the tests that ran against the test files in the tree); what each
 collector does is its own design, documented and tested like a proxy.
 
-**Tests for the POC,** each one failing the step: a patch changing `go.mod` or `conftest.py`,
-stopped before any collector runs; a named link to `/proc/self/environ` read by a finalize
-collector as a link; a new file under a hidden file's name, refused at apply. And
-`readable: ["*.md"]` on a tree with a nested `CLAUDE.md`, which stays hidden.
+**Tests for the POC,** each one failing the step: a named link to `/proc/self/environ` read by
+a finalize collector as a link; a new file under a hidden file's name, refused at apply.
 
 ## Why the isolation can be complete
 
@@ -669,7 +643,7 @@ care:
 | Code mount | Read-only, writable locations via `tmpfs` or a volume | The agent's workspace is a projection holding only its readable and writable paths, ownership makes each readable or writable; `run-tests` gets a fresh copy of the full checkout with the agent's current files copied over it; new names held to the definition by a hook and by finalize | The agent sees exactly what it may read and change; support files don't exist for it |
 | Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare leaves those out of the workspace | |
 | Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing beyond its own workspace to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
-| sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. Its always-denied paths inform the protected names |
+| sandbox-runtime | Lightweight option, beta | Not used as the boundary | Shares the host kernel; gVisor is stronger. |
 | Output | Review changes before persisting (overlay) | The sandbox job hands back a patch; finalize checks and applies it, never runs the output | Same idea, done in a separate trusted job |
 | Cloud | Private subnet, firewall to the proxy only | Later: Cloud Run jobs with Direct VPC egress and a firewall allowing only the proxy or model API | Containers in one Cloud Run instance share a network, so the socket design needs a check there first |
 
@@ -689,5 +663,3 @@ care:
   workspace's sticky folders refuse the rename on a writable file (see Permissions).
 - Whether the model proxy's body check stays a small service of ours (deferred, not decided).
 - Which mutation tool per language, and a cap on mutants so a check fits the step's time limit.
-- Whether `.github/` needs protecting if the factory's repositories don't need workflows of their
-  own. Until decided it stays protected, as every dot-name is.
