@@ -51,6 +51,26 @@ func Parse(data []byte) (Definition, error) {
 	return d, nil
 }
 
+// isGit reports whether a path segment names .git in any case, or as git's core.protectHFS
+// (characters HFS+ ignores) or core.protectNTFS (trailing dots and spaces, the short name
+// git~1) would see it.
+func isGit(seg string) bool {
+	seg = strings.Map(func(r rune) rune {
+		if hfsIgnored(r) {
+			return -1
+		}
+		return r
+	}, seg)
+	seg = strings.ToLower(strings.TrimRight(seg, ". "))
+	return seg == ".git" || seg == "git~1"
+}
+
+// hfsIgnored holds the code points git's is_hfs_dotgit skips (utf8.c, next_hfs_char).
+func hfsIgnored(r rune) bool {
+	return (r >= 0x200c && r <= 0x200f) || (r >= 0x202a && r <= 0x202e) ||
+		(r >= 0x206a && r <= 0x206f) || r == 0xfeff
+}
+
 // matchesEverything reports whether a pattern matches every path: "/" or nothing but wildcard
 // segments.
 func matchesEverything(p string) bool {
@@ -82,6 +102,9 @@ func checkPattern(p string) error {
 			return fmt.Errorf("has an empty segment")
 		case "..":
 			return fmt.Errorf("has a %q segment", "..")
+		}
+		if isGit(seg) {
+			return fmt.Errorf("names .git, which is never opened")
 		}
 	}
 	return nil

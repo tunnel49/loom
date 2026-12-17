@@ -1,6 +1,7 @@
 package definition_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -97,5 +98,30 @@ func TestGeneralLooseningIsRejected(t *testing.T) {
 				t.Fatalf("definition accepted:\n%s", def)
 			}
 		})
+	}
+}
+
+// Scenario: A definition naming .git (spec sandbox-definition): in any list, in any case, and
+// under any name git's core.protectHFS or core.protectNTFS would refuse.
+func TestDefinitionNamingGitIsRejected(t *testing.T) {
+	for _, pattern := range []string{
+		"/.git/config", ".git", "/sub/.GIT/hooks/", "!/.Git/config",
+		"/.git./config", "/.git /config", // NTFS drops trailing dots and spaces
+		"/git~1/config",      // NTFS short name
+		"/.g\u200cit/config", // HFS ignores zero-width characters
+		"/.git\ufeff/config",
+	} {
+		for _, list := range []string{"permissions:\n  readable", "permissions:\n  writable", "policy:\n  allow"} {
+			t.Run(pattern+" "+list, func(t *testing.T) {
+				_, err := definition.Parse([]byte(list + ": [\"" + pattern + "\"]\n"))
+				if err == nil {
+					t.Fatalf("definition naming %q was accepted", pattern)
+				}
+				// Quoted, so a hidden character shows in the message.
+				if !strings.Contains(err.Error(), strconv.Quote(pattern)) {
+					t.Errorf("error %q doesn't name the pattern", err)
+				}
+			})
+		}
 	}
 }
