@@ -11,7 +11,7 @@ changes as the design emerges.
 - [x] 1.3 Scenario "A general loosening" (network on, any path writable, capability, credential)
 - [x] 1.4 Scenario "A definition naming .git" (any case, protectHFS and protectNTFS names)
 - [x] 1.5 Scenario "A protected name named exactly"
-- [ ] 1.6 Scenario "A private read for a public repository"
+- [x] 1.6 Scenario "A private read for a public repository"
 - [ ] 1.7 Scenario "A commit that changes its own definition"
 - [ ] 1.8 Scenario "A definition with no openings"
 
