@@ -286,3 +286,26 @@ func TestPushFastForward(t *testing.T) {
 		t.Errorf("pushed internal/a_test.go = %q, want %q", got, "b")
 	}
 }
+
+// Scenario: The branch moved (spec step-result): the step's branch has a commit the step didn't
+// start from.
+func TestPushBranchMoved(t *testing.T) {
+	files := map[string]string{"internal/a_test.go": "a\n"}
+	checkout := commit(t, files)
+	remote := remoteWithBranch(t, checkout, "implement/1-a")
+	other := commit(t, map[string]string{"internal/a_test.go": "someone else's\n"})
+	gitOut(t, other, "push", "--quiet", "--force", remote, "HEAD:refs/heads/implement/1-a")
+	moved := gitOut(t, remote, "rev-parse", "implement/1-a")
+	p := agentPatch(t, files, func(ws string) { write(t, ws, map[string]string{"internal/a_test.go": "b\n"}) })
+	if r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, p); !r.Passed() {
+		t.Fatalf("Check = %+v, want a pass", r)
+	}
+
+	err := result.Push(checkout, remote, "implement/1-a", "test: change a")
+	if err == nil || !strings.Contains(err.Error(), "rejected") {
+		t.Errorf("Push = %v, want git's refusal", err)
+	}
+	if now := gitOut(t, remote, "rev-parse", "implement/1-a"); now != moved {
+		t.Errorf("branch = %s after a refused push, want it left at %s", now, moved)
+	}
+}
