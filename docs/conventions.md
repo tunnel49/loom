@@ -35,9 +35,12 @@ dashed arrow is a reference or a refinement, not a sub-issue.
 
 ```mermaid
 flowchart TB
-  Signal["Signal<br/>Backlog until refined"]
   Theme["Theme<br/>a focus or an area"]
-  Idea["Idea<br/>Backlog, not planned"]
+
+  subgraph captured["Captured, not yet work"]
+    Signal["Signal<br/>owed triage"]
+    Idea["Idea<br/>owed nothing"]
+  end
 
   subgraph planned["Planned issues"]
     Proposal
@@ -70,8 +73,9 @@ flowchart TB
   Maint ==> PR
 ```
 
-A Theme lists issues by reference rather than as sub-issues, and Signals and Ideas turn into
-other issues once refined. Every piece of work hangs under a Task (bold arrows): the Task holds
+A Theme lists issues by reference rather than as sub-issues. Signals and Ideas are captured,
+not yet work: both wait in Backlog and turn into planned issues. A Signal (something observed)
+is owed triage: refine it or close it. An Idea (something wanted) is owed nothing and may wait. Every piece of work hangs under a Task (bold arrows): the Task holds
 its PRs and issue artifacts, and each PR names the Task it does. How an issue gets closed
 by its PRs is the closing rule under Pull requests below; [#245](https://github.com/tunnel49/loom/issues/245)
 proposes changing it and is not decided.
