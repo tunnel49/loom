@@ -17,5 +17,7 @@ The test list, from the spec scenarios, in the order they will be taken.
 
 ## 3. Documentation
 
-- [ ] 3.1 docs/setup.md (App permissions, pinning step, owned-by table), docs/conventions.md
-      (Capture and its kind, the diagram), CLAUDE.md if it names the types
+- [x] 3.1 docs/setup.md (App permissions, pinning step, owned-by table), apps/planning.json and
+      apps/readonly.json (Issue fields)
+- [ ] 3.2 docs/conventions.md: Capture and its kind in the Issues section and its diagram (after
+      PR 248, which adds the diagram, merges)
