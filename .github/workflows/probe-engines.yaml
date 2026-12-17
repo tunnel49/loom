@@ -87,7 +87,7 @@ jobs:
           echo "--- agent as 64000 with the workspace group:"
           docker run --rm --runtime runsc --network none --user 64000 --group-add 1600 -v /srv/workspace:/workspace alpine sh -c 'id; ls -ln /workspace; echo x >> /workspace/w.txt && echo GROUP-WRITE-OK || echo GROUP-WRITE-DENIED'
           SH
-          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/bin:/usr/bin:/bin bash /tmp/b.sh
+          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin bash /tmp/b.sh
 
       - name: C. rootless Podman with runsc
         continue-on-error: true
@@ -103,7 +103,7 @@ jobs:
           echo "--- agent as 64000 with the workspace group (keep-groups passes the caller's groups):"
           podman run --rm --runtime /usr/local/bin/runsc --runtime-flag ignore-cgroups --network none --user 64000 --group-add keep-groups -v /srv/workspace:/workspace docker.io/library/alpine sh -c 'id; ls -ln /workspace; echo x >> /workspace/w.txt && echo GROUP-WRITE-OK || echo GROUP-WRITE-DENIED'
           SH
-          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/bin:/usr/bin:/bin bash /tmp/c.sh
+          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin bash /tmp/c.sh
 
       - name: D. runsc rootless on its own (runsc do)
         continue-on-error: true
@@ -113,7 +113,7 @@ jobs:
           runsc --root /tmp/runsc-d --rootless --network=none do id
           runsc --root /tmp/runsc-d --rootless --network=none do sh -c 'touch /etc/probe-D && echo WROTE-HOST-ETC || echo DENIED'
           SH
-          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/bin:/usr/bin:/bin bash /tmp/d.sh
+          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin bash /tmp/d.sh
 
       - name: E. runsc rootless with our own OCI bundle (no engine)
         continue-on-error: true
@@ -128,7 +128,32 @@ jobs:
               | .mounts += [{destination: "/workspace", type: "bind", source: "/srv/workspace", options: ["rbind","rw","nodev","nosuid"]}]' config.json > c2 && mv c2 config.json
           runsc --root /tmp/runsc-e --rootless --network=none --ignore-cgroups run probe-e
           SH
-          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/bin:/usr/bin:/bin bash /tmp/e.sh
+          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin bash /tmp/e.sh
+
+      - name: F. rootless Podman mapping only the workspace group in
+        continue-on-error: true
+        run: |
+          # Setup's grant: probe may map host gid 1600 (workspace) into its containers.
+          echo "probe:1600:1" | sudo tee -a /etc/subgid
+          cat /etc/subuid /etc/subgid
+          # A file only readable: owned by runner, so unmapped inside.
+          echo ro > /srv/workspace/r.txt; chmod 644 /srv/workspace/r.txt; ls -ln /srv/workspace
+          cat > /tmp/f.sh <<'SH'
+          set -x
+          export XDG_RUNTIME_DIR=/tmp/xdg-probe-f; mkdir -p $XDG_RUNTIME_DIR; chmod 700 $XDG_RUNTIME_DIR
+          podman system migrate
+          # Intermediate ids: 0 = probe, 1..65536 = probe's subordinate range, 65537 = host gid 1600.
+          # Agent uid 64000 -> a subordinate uid (owns nothing on the host); gid 1600 -> workspace.
+          for rt in crun /usr/local/bin/runsc; do
+            extra=""; [ "$rt" = crun ] || extra="--runtime-flag ignore-cgroups"
+            podman --cgroup-manager=cgroupfs run --rm --runtime $rt $extra --network none \
+              --uidmap 0:1:1 --uidmap 64000:2:1 --gidmap 0:1:1 --gidmap 64000:2:1 --gidmap 1600:65537:1 \
+              --user 64000:64000 --group-add 1600 --read-only -v /srv/workspace:/workspace \
+              docker.io/library/alpine sh -c 'id; ls -ln /workspace; echo x >> /workspace/w.txt && echo GROUP-WRITE-OK || echo GROUP-WRITE-DENIED; echo x >> /workspace/r.txt && echo READONLY-WRITTEN || echo READONLY-DENIED; chmod 666 /workspace/r.txt && echo CHMOD-OK || echo CHMOD-DENIED; touch /workspace/new && echo CREATE-OK || echo CREATE-DENIED; wget -T3 -q -O- http://1.1.1.1 && echo NET-OK || echo NET-BLOCKED'
+          done
+          SH
+          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin bash /tmp/f.sh
+          ls -ln /srv/workspace; cat /srv/workspace/w.txt /srv/workspace/r.txt
 
       - name: Host files written (any is a failure of isolation)
         if: always()
