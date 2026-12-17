@@ -25,14 +25,18 @@ func secret(name string) bool {
 	return false
 }
 
-// Owner is the user and group the agent runs as.
-type Owner struct{ UID, GID uint32 }
+// GiveTo returns the function Build hands writable files and folders to the agent with: it
+// makes them belong to the agent's user and group (which needs root, as the sandbox job has).
+func GiveTo(uid, gid int) func(path string) error {
+	return func(path string) error { return os.Chown(path, uid, gid) }
+}
 
 // Build copies the files of the checkout src that d opens into dst, at their repository paths.
-// Readable files belong to the caller, mode 644; writable ones (where both lists match, writable
-// wins) and their folders belong to the agent. Every other file is left out, name included, and so are links, special files and secret-bearing
-// files, whatever d says.
-func Build(src, dst string, agent Owner, d definition.Definition) error {
+// Every file is mode 644 and belongs to the caller, so the agent, another user, can read but not
+// change it; Build hands writable files (where both lists match, writable wins) and their folders
+// to the agent with giveToAgent. Every other file is left out, name included, and so are links,
+// special files and secret-bearing files, whatever d says.
+func Build(src, dst string, giveToAgent func(path string) error, d definition.Definition) error {
 	return filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
 		if err != nil || !e.Type().IsRegular() {
 			return err // folders are made as their files need them; links and special files never come in
@@ -62,7 +66,7 @@ func Build(src, dst string, agent Owner, d definition.Definition) error {
 		}
 		// The agent's, with its folder, so it can change the file and add files beside it.
 		for _, p := range []string{out, filepath.Dir(out)} {
-			if err := os.Chown(p, int(agent.UID), int(agent.GID)); err != nil {
+			if err := giveToAgent(p); err != nil {
 				return err
 			}
 		}
