@@ -118,6 +118,12 @@ while IFS= read -r f; do
       <<<"$(jq -c --argjson w "$want" '{description, visibility, options: $w} | with_entries(select(.value != null))' <<<"$body")" >/dev/null
   fi
 done < <(cfg '.issue_fields // [] | .[]')
+
+# Fields on GitHub that the config doesn't name: report, never delete (issues may hold values).
+while IFS= read -r extra; do
+  drift "issue field '$extra' exists on $ORG but is not in config/planning.json"
+done < <(jq -r --argjson declared "$(cfg '[.issue_fields // [] | .[].name | ascii_downcase]')" \
+  '.[] | select((.name | ascii_downcase) as $n | $declared | index($n) | not) | .name' <<<"$existing")
 }
 plan_section "Issue fields" plan_issue_fields
 

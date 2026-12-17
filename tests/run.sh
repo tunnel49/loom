@@ -766,6 +766,22 @@ test_planning_adds_a_missing_option() {
     fail "Capture kind didn't get Idea beside the Signal it had" "$FAKE_GH_STATE"
 }
 
+test_planning_keeps_a_field_made_by_hand() {
+  # Scenario "A field made by hand" (spec planning-issue-fields, #252).
+  fresh
+  new_project
+  a_capture_kind '.'
+  edit '.orgs.tunnel49.issue_fields += [{id: 600, node_id: "IF_600", name: "Effort", data_type: "number",
+         description: null, visibility: "organization_members_only", options: null}]'
+  plan planning.sh tunnel49
+  expect_in "$T/plan.md" "issue field 'Effort' exists on tunnel49 but is not in config/planning.json"
+  expect_no_changes "the plan"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  jq -e '[.orgs.tunnel49.issue_fields[] | .name] == ["Capture kind", "Effort"]' "$FAKE_GH_STATE" >/dev/null ||
+    fail "the field made by hand is gone" "$FAKE_GH_STATE"
+}
+
 # -------------------------------------------------------------------------------- run
 mapfile -t ALL < <(declare -F | sed -n 's/^declare -f test_//p')
 WANT=("$@"); [ "${#WANT[@]}" -gt 0 ] || WANT=("${ALL[@]}")
