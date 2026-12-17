@@ -165,3 +165,43 @@ func TestProtectedNamesOpenOnlyByExactPath(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A private read for a public repository (spec sandbox-definition): a definition that
+// opens anything non-public targets only a repository at least as private.
+func TestPrivateReadForPublicRepository(t *testing.T) {
+	proxies := definition.Proxies{
+		"packages":     {Visibility: definition.Public},
+		"loom-private": {Visibility: definition.Private},
+	}
+	for _, tc := range []struct {
+		proxy  string
+		target definition.Visibility
+		ok     bool
+	}{
+		{"loom-private", definition.Public, false},
+		{"loom-private", definition.Internal, false},
+		{"loom-private", definition.Private, true},
+		{"packages", definition.Public, true},
+		{"unknown", definition.Private, false}, // a proxy that isn't known can't be judged
+		{"loom-private", "secret", false},      // nor can a target that isn't known
+	} {
+		t.Run(tc.proxy+" for "+string(tc.target), func(t *testing.T) {
+			d, err := definition.Parse([]byte("proxies: [" + tc.proxy + "]\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = d.CheckTarget(tc.target, proxies)
+			if tc.ok && err != nil {
+				t.Fatalf("rejected: %v", err)
+			}
+			if !tc.ok {
+				if err == nil {
+					t.Fatalf("proxy %q accepted for a %s repository", tc.proxy, tc.target)
+				}
+				if !strings.Contains(err.Error(), tc.proxy) {
+					t.Errorf("error %q doesn't name the proxy", err)
+				}
+			}
+		})
+	}
+}
