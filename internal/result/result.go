@@ -17,10 +17,21 @@ import (
 type Result struct {
 	// Outside lists the added, changed or deleted paths the policy doesn't allow.
 	Outside []string
+	// Unsafe lists the entries the result may hold only where the definition names their path.
+	Unsafe []Entry
+}
+
+// Entry is a path the result holds and what it is.
+type Entry struct {
+	Path string
+	Kind string // "symlink"
 }
 
 // Passed reports whether the patch may be pushed.
-func (r Result) Passed() bool { return len(r.Outside) == 0 }
+func (r Result) Passed() bool { return len(r.Outside) == 0 && len(r.Unsafe) == 0 }
+
+// kinds names the modes an entry may have only where the definition names its path.
+var kinds = map[string]string{"120000": "symlink"}
 
 // emptyTree is git's empty tree. Attributes are read from it, never from the checkout or the
 // patch, so no filter or other conversion runs.
@@ -50,14 +61,23 @@ func Judge(d definition.Definition, checkout string, patch []byte) (Result, erro
 	if _, err := git(checkout, patch, "apply", "--cached", "--binary", "-"); err != nil {
 		return Result{}, err
 	}
-	out, err := git(checkout, nil, "diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD")
+	out, err := git(checkout, nil, "diff", "--cached", "--raw", "--no-renames", "-z", "HEAD")
 	if err != nil {
 		return Result{}, err
 	}
 	var r Result
-	for _, p := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
-		if p != "" && !d.Allowed(p) {
+	// Each change is ":<old mode> <new mode> <old id> <new id> <status>" then its path.
+	fields := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		header, p := strings.Fields(fields[i]), fields[i+1]
+		if len(header) != 5 {
+			return Result{}, fmt.Errorf("git diff: unexpected change %q", fields[i])
+		}
+		if !d.Allowed(p) {
 			r.Outside = append(r.Outside, p)
+		}
+		if kind, ok := kinds[header[1]]; ok && !d.Named(p) {
+			r.Unsafe = append(r.Unsafe, Entry{Path: p, Kind: kind})
 		}
 	}
 	return r, nil

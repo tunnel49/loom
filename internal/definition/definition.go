@@ -148,6 +148,17 @@ func (d Definition) Writable(file string) bool { return opens(d.Permissions.Writ
 // only through a pattern naming its exact path.
 func (d Definition) Allowed(file string) bool { return opens(d.Policy.Allow, file) }
 
+// Named reports whether the policy names a path exactly: a pattern that is its whole path, with
+// no wildcard.
+func (d Definition) Named(file string) bool {
+	for _, p := range d.Policy.Allow {
+		if p == "/"+file {
+			return true
+		}
+	}
+	return false
+}
+
 // opens reports whether patterns open a file: as .gitignore would match it, except that a
 // protected name opens only through patterns naming its exact path.
 func opens(patterns []string, file string) bool {

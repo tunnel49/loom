@@ -204,3 +204,24 @@ func TestPatchAddingHookAndFilter(t *testing.T) {
 		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
 	}
 }
+
+// Scenario: A symlink (spec step-result): the agent adds a link at a path the policy allows, and
+// the definition doesn't name that path.
+func TestSymlink(t *testing.T) {
+	files := map[string]string{"internal/run/a_test.go": "a\n"}
+	p := agentPatch(t, files, func(ws string) {
+		if err := os.Symlink("../../secret", filepath.Join(ws, "internal/run/b_test.go")); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	r := judge(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", commit(t, files), p)
+	if want := []result.Entry{{Path: "internal/run/b_test.go", Kind: "symlink"}}; r.Passed() || !reflect.DeepEqual(r.Unsafe, want) {
+		t.Errorf("Judge = %+v, want a failure naming the symlink %q", r, want)
+	}
+
+	named := judge(t, "policy:\n  allow: [\"/internal/run/b_test.go\"]\n", commit(t, files), p)
+	if !named.Passed() {
+		t.Errorf("Judge = %+v, want a pass when the definition names the link's path", named)
+	}
+}
