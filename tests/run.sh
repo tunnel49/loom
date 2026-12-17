@@ -511,36 +511,20 @@ test_planning_round_trip() {
   expect_readonly_wrote_nothing
 }
 
-test_planning_creates_the_idea_type() {
-  # Ideas get a type of their own, apart from Proposal, kept in Backlog until picked up (#185).
+test_planning_turns_off_signal_and_idea() {
+  # Signal and Idea were folded into Capture and its Capture kind field (#252, #255): planning
+  # turns the two types off and never deletes them, so closed issues keep their type.
   fresh
-  project_number null
+  new_project
+  edit '.orgs.tunnel49.issue_types += [{id: 90, name: "Signal", description: "Old", color: "orange", is_enabled: true},
+                                       {id: 91, name: "Idea", description: "Old", color: "pink", is_enabled: true}]'
   plan planning.sh tunnel49
-  expect_in "$T/plan.md" "issue type \`Idea\`: create"
+  expect_in "$T/plan.md" "issue type \`Signal\`: update (enabled: false)"
+  expect_in "$T/plan.md" "issue type \`Idea\`: update (enabled: false)"
   apply planning.sh tunnel49
   expect_rc 0 "Apply"
-  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Idea")]
-         | length == 1 and .[0].is_enabled == true and (.[0].description | test("Backlog"))' \
-    "$FAKE_GH_STATE" >/dev/null || fail "the org has no enabled Idea type that says ideas stay in Backlog"
-  project_number 1
-  plan planning.sh tunnel49
-  expect_not_in "$T/plan.md" "issue type \`Idea\`"
-}
-
-test_planning_creates_the_signal_type() {
-  # Unrefined observations and incidents get a type of their own, kept in Backlog until refined (#211).
-  fresh
-  project_number null
-  plan planning.sh tunnel49
-  expect_in "$T/plan.md" "issue type \`Signal\`: create"
-  apply planning.sh tunnel49
-  expect_rc 0 "Apply"
-  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Signal")]
-         | length == 1 and .[0].is_enabled == true and (.[0].description | test("Backlog"))' \
-    "$FAKE_GH_STATE" >/dev/null || fail "the org has no enabled Signal type that says signals stay in Backlog"
-  project_number 1
-  plan planning.sh tunnel49
-  expect_not_in "$T/plan.md" "issue type \`Signal\`"
+  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Signal" or .name == "Idea") | .is_enabled] == [false, false]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "Signal and Idea are still on, or were deleted" "$FAKE_GH_STATE"
 }
 
 test_planning_turns_on_the_task_type_for_child_work() {
@@ -771,14 +755,14 @@ test_planning_keeps_a_field_made_by_hand() {
   fresh
   new_project
   a_capture_kind '.'
-  edit '.orgs.tunnel49.issue_fields += [{id: 600, node_id: "IF_600", name: "Effort", data_type: "number",
+  edit '.orgs.tunnel49.issue_fields += [{id: 600, node_id: "IF_600", name: "Severity", data_type: "number",
          description: null, visibility: "organization_members_only", options: null}]'
   plan planning.sh tunnel49
-  expect_in "$T/plan.md" "issue field 'Effort' exists on tunnel49 but is not in config/planning.json"
+  expect_in "$T/plan.md" "issue field 'Severity' exists on tunnel49 but is not in config/planning.json"
   expect_no_changes "the plan"
   apply planning.sh tunnel49
   expect_rc 0 "Apply"
-  jq -e '[.orgs.tunnel49.issue_fields[] | .name] == ["Capture kind", "Effort"]' "$FAKE_GH_STATE" >/dev/null ||
+  jq -e '[.orgs.tunnel49.issue_fields[] | .name] == ["Capture kind", "Severity"]' "$FAKE_GH_STATE" >/dev/null ||
     fail "the field made by hand is gone" "$FAKE_GH_STATE"
 }
 
@@ -832,6 +816,25 @@ test_planning_creates_the_capture_type() {
   project_number 1
   plan planning.sh tunnel49
   expect_no_changes "the plan after Apply"
+}
+
+test_planning_keeps_a_field_named_only() {
+  # Scenario "GitHub's default fields" (spec planning-issue-fields, #255).
+  fresh
+  new_project
+  a_capture_kind '.'
+  edit '.orgs.tunnel49.issue_fields += [{id: 610, node_id: "IF_610", name: "Priority", data_type: "single_select",
+         description: "Level of importance", visibility: "organization_members_only",
+         options: [{id: 611, name: "Urgent", description: null, color: "red", priority: 1}]}]'
+  jq '.issue_fields += [{"name": "Priority"}]' "$PLANNING_CONFIG" > "$T/planning.tmp" && mv "$T/planning.tmp" "$PLANNING_CONFIG"
+  plan planning.sh tunnel49
+  expect_no_changes "the plan"
+  expect_not_in "$T/plan.md" "Priority"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  expect_not_in "$T/out" "Priority' exists"
+  jq -e '.orgs.tunnel49.issue_fields[] | select(.name == "Priority") | .options == [{id: 611, name: "Urgent", description: null, color: "red", priority: 1}]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "Priority was changed" "$FAKE_GH_STATE"
 }
 
 # -------------------------------------------------------------------------------- run

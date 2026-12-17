@@ -51,7 +51,7 @@ if fields=$(api "orgs/$ORG/issue-fields" 2>/dev/null); then
   while IFS=$'\t' read -r fname have_type want_type; do
     echo "::error::issue field \`$fname\` is $have_type on GitHub and $want_type in config/planning.json. GitHub can't change a field's type: rename the field on GitHub or in the config." >&2
     exit 1
-  done < <(jq -r --argjson want "$(cfg '[.issue_fields // [] | .[] | {name: (.name | ascii_downcase), data_type}]')" \
+  done < <(jq -r --argjson want "$(cfg '[.issue_fields // [] | .[] | select(has("data_type")) | {name: (.name | ascii_downcase), data_type}]')" \
     '.[] | (.name | ascii_downcase) as $n | . as $f | $want[] | select(.name == $n and .data_type != $f.data_type)
      | [$f.name, $f.data_type, .data_type] | @tsv' <<<"$fields")
 fi
@@ -98,6 +98,11 @@ plan_issue_fields() {
 existing=$(api "orgs/$ORG/issue-fields")
 while IFS= read -r f; do
   name=$(jq -r .name <<<"$f")
+  # Named only (GitHub's default fields, #255): kept as GitHub has it, neither compared nor made.
+  if ! jq -e 'has("data_type")' <<<"$f" >/dev/null; then
+    echo "    $name: named only, kept as GitHub has it"
+    continue
+  fi
   body=$(jq -c '{name, data_type} + (if has("description") then {description} else {} end)
                + (if has("visibility") then {visibility} else {} end)
                + {options: [.options // [] | to_entries[] | .value + {priority: (.key + 1)}
