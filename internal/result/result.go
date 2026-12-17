@@ -65,3 +65,21 @@ func Check(d definition.Definition, checkout string, patch []byte) (Result, erro
 	}
 	return r, nil
 }
+
+// Push commits the checkout's index, as Check left it, on top of the step's commit and pushes
+// it to the step's branch on remote, never forced, so the branch only moves forward from the
+// step's commit. The commit's modes come from git's index, never from the sandbox.
+func Push(checkout, remote, branch, message string) error {
+	tree, err := git(checkout, nil, "write-tree")
+	if err != nil {
+		return err
+	}
+	commit, err := git(checkout, []byte(message), "-c", "user.name=Loom", "-c",
+		"user.email=loom@users.noreply.github.com", "commit-tree", strings.TrimSpace(string(tree)), "-p", "HEAD")
+	if err != nil {
+		return err
+	}
+	_, err = git(checkout, nil, "push", "--quiet", remote,
+		strings.TrimSpace(string(commit))+":refs/heads/"+branch)
+	return err
+}

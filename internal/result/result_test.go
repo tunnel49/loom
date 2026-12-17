@@ -244,3 +244,45 @@ func TestNewFileUnderHiddenName(t *testing.T) {
 		t.Errorf("Check = %+v, want a refusal saying internal/secret_test.go already exists", r)
 	}
 }
+
+// gitOut runs git in dir and returns its trimmed output.
+func gitOut(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// remoteWithBranch makes a bare remote holding the checkout's commit on the step's branch.
+func remoteWithBranch(t *testing.T, checkout, branch string) string {
+	t.Helper()
+	remote := t.TempDir()
+	gitOut(t, remote, "init", "--quiet", "--bare")
+	gitOut(t, checkout, "push", "--quiet", remote, "HEAD:refs/heads/"+branch)
+	return remote
+}
+
+// Scenario: The branch moved (spec step-result): case "the branch at the step's commit gets the
+// result as a fast-forward".
+func TestPushFastForward(t *testing.T) {
+	files := map[string]string{"internal/a_test.go": "a\n"}
+	checkout := commit(t, files)
+	start := gitOut(t, checkout, "rev-parse", "HEAD")
+	remote := remoteWithBranch(t, checkout, "implement/1-a")
+	p := agentPatch(t, files, func(ws string) { write(t, ws, map[string]string{"internal/a_test.go": "b\n"}) })
+	if r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, p); !r.Passed() {
+		t.Fatalf("Check = %+v, want a pass", r)
+	}
+
+	if err := result.Push(checkout, remote, "implement/1-a", "test: change a"); err != nil {
+		t.Fatalf("Push: %v", err)
+	}
+	if parent := gitOut(t, remote, "rev-parse", "implement/1-a^"); parent != start {
+		t.Errorf("pushed commit's parent = %s, want the step's commit %s", parent, start)
+	}
+	if got := gitOut(t, remote, "show", "implement/1-a:internal/a_test.go"); got != "b" {
+		t.Errorf("pushed internal/a_test.go = %q, want %q", got, "b")
+	}
+}

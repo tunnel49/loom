@@ -38,6 +38,7 @@ changes as the design emerges.
 - [x] 3.6 Scenario "A write through a link"
 - [x] 3.7 Scenario "An executable bit"
 - [x] 3.8 Scenario "A new file under a hidden file's name"
+- [x] 3.12a Case "the branch at the step's commit gets the result as a fast-forward"
 - [ ] 3.12 Scenario "The branch moved"
 - [ ] 3.13 Scenario "A workflow file"
 - [ ] 3.14 Scenario "A summary that tries to close its fence"
