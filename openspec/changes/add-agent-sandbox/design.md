@@ -50,6 +50,14 @@ call with the agent's current files copied over it (links as links). Alternative
 per path (files become mount points the agent can't rename) and an overlay on a layer the agent
 changes (undefined in the kernel); both rejected (sixth review C6, C7).
 
+**D3a. An optional scratch volume, outside the workspace.** `scratch: <size>` gets the agent an
+empty `/scratch` on its own fixed-size file system, made in setup like the workspace's, writable
+through the `workspace` group, mounted only in the agent's container and thrown away with the job.
+Being outside `/workspace`, it never reaches the patch and needs no permission or policy pattern.
+Alternatives: a larger `/tmp` (`tmpfs` lives in memory, and a build's output can be gigabytes), a
+writable folder in the workspace (it would have to be kept out of the patch by a rule rather than
+by where it is).
+
 **D4. A patch, made in a throwaway container.** git records the workspace before the agent starts
 and diffs it after (binary, no rename detection, `.git` refused first) in a gVisor container with
 no network and git configured to ignore anything in the workspace. Finalize applies the patch to

@@ -32,6 +32,7 @@ sandbox definition then adds only the openings it needs, each one named:
 | A proxy, by name, with its own allow-list | a package mirror; a read-only GitHub API for one repository |
 | Permissions: readable and writable files (see [Files](#files-permissions-and-policy)) | `openspec/**` readable, `tests/behaviour/**` writable for a test-writing step |
 | Policy: the changes allowed (same section) | `tests/behaviour/**` for that same step |
+| A scratch volume, by size (see [Files](#files-permissions-and-policy)) | `scratch: 4G` for a step that builds or downloads more than `/tmp` holds |
 | Limits | a longer timeout or more memory for a heavy build |
 | Checks: what the result must show (see [Checks](#checks-what-the-result-must-show)) | the old tests' killed mutants are still killed, for a test refactor |
 
@@ -202,6 +203,7 @@ podman run --runtime=runsc \
   --read-only \
   --tmpfs /tmp:rw,noexec,nosuid,size=100m \
   --tmpfs /home/agent:rw,noexec,nosuid,size=500m \
+  --mount type=bind,src="$SCRATCH",dst=/scratch \
   --network none \
   --memory 4g --cpus 2 --pids-limit 600 \
   --user 64000:64000 \
@@ -220,8 +222,10 @@ podman run --runtime=runsc \
 - **Image:** pulled by digest. It is built only by a workflow on `main` that no agent branch can
   change, from a lockfile (`npm ci --ignore-scripts`), with build provenance that the sandbox job
   verifies before `podman run`.
-- **Limits:** CPU, memory and process count on the container; the workspace on a file system of
-  fixed size (a loop-mounted image), so the agent can't fill the VM's disk; a wall-clock timeout on the job;
+- **Scratch:** `/scratch` is mounted only when the definition names a scratch volume (see
+  Files).
+- **Limits:** CPU, memory and process count on the container; the workspace (and the scratch
+  volume) each on a file system of fixed size (a loop-mounted image), so the agent can't fill the VM's disk; a wall-clock timeout on the job;
   `--max-turns` on the agent.
 - **Permission mode:** `--dangerously-skip-permissions`, which Anthropic allows inside a container
   or VM as a non-root user: the boundary, not prompts, keeps the agent in.
@@ -337,6 +341,15 @@ bit is refused unless the definition allows it.
 
 `/tmp` and the agent's home folder are `tmpfs` for the CLI's own state; they are thrown away and
 never handed back.
+
+**Scratch volume.** A definition may add `scratch: <size>` (whole megabytes or gigabytes, as
+`512M` or `4G`) for a step that needs room beyond `/tmp`: build output, caches, downloads through
+a proxy. Setup, which already makes the workspace's fixed-size file system, makes a second one of
+that size, empty, mounted `nodev,nosuid`, its root folder in the `workspace` group with mode
+`2770`, so the agent writes there and the job's other users can't. It is bound at `/scratch` in
+the agent's container only, not in `run-tests`' and not in the patch step's, so nothing on it
+reaches the patch, and it is thrown away with the job. Filling it fails only its own writes. With
+no `scratch` entry there is no `/scratch` at all.
 
 ### Network: only proxies, only on localhost
 
