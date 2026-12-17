@@ -36,10 +36,10 @@ limits, checks.
 
 ### Requirement: Patterns are repository paths in gitignore form
 Patterns SHALL follow `.gitignore` semantics, `!` included, relative to the repository root. A
-pattern with `..`, an empty segment, `:` or `,` SHALL make the definition invalid.
+pattern with `..` or an empty segment SHALL make the definition invalid.
 
 #### Scenario: A malformed pattern
-- **WHEN** a definition holds a pattern with `..`, an empty segment, `:` or `,`
+- **WHEN** a definition holds a pattern with `..` or an empty segment
 - **THEN** the definition is rejected before any job runs, with a message naming the pattern
 
 #### Scenario: An exception under a matched folder

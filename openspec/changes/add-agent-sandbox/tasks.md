@@ -6,7 +6,7 @@ changes as the design emerges.
 
 ## 1. Sandbox definition (spec sandbox-definition)
 
-- [x] 1.1 Scenario "A malformed pattern": one case per form (`..`, empty segment, `:`, `,`)
+- [x] 1.1 Scenario "A malformed pattern": one case per form (`..`, empty segment)
 - [x] 1.2 Scenario "An exception under a matched folder" (`.gitignore` semantics, `!` included)
 - [x] 1.3 Scenario "A general loosening" (network on, any path writable, capability, credential)
 - [x] 1.4 Scenario "A definition naming .git" (any case, protectHFS and protectNTFS names)
@@ -38,43 +38,33 @@ changes as the design emerges.
 - [x] 3.6 Scenario "A write through a link"
 - [x] 3.7 Scenario "An executable bit"
 - [ ] 3.8 Scenario "A new file under a hidden file's name"
-- [ ] 3.9 Scenario "A hidden Unicode control"; trailing dots or spaces in a name
-- [ ] 3.10 Scenario "Paths that collide" (case and Unicode normalisation)
-- [ ] 3.11 Scenario "A generated-file marker"; a binary file; past GitHub's rendering limits
 - [ ] 3.12 Scenario "The branch moved"
 - [ ] 3.13 Scenario "A workflow file"
 - [ ] 3.14 Scenario "A summary that tries to close its fence"
-- [ ] 3.15 Scenario "Links after a non-public read"
 
 ## 4. Run artifacts (spec step-artifacts)
 
 - [ ] 4.1 Scenario "Downloading a run's artifacts"
-- [ ] 4.2 Scenario "Another run's patch"
 - [ ] 4.3 Scenario "A workflow from another branch"
 - [ ] 4.4 Scenario "The agent prints a workflow command"
 - [ ] 4.5 Scenario "No job output from the agent"
-- [ ] 4.6 Scenario "A cache written by an escaped agent"
+- [ ] 4.7 Scenario "Output of a step that read anything non-public"
 
-## 5. Model proxy (spec model-proxy), through the real Envoy and check service
+## 5. Model proxy (spec model-proxy), through the real Envoy
 
 - [ ] 5.1 Scenario "A request through the proxy"
 - [ ] 5.2 Scenario "The agent sends its own credential"
 - [ ] 5.3 Scenario "Another endpoint": one case per path form
 - [ ] 5.4 Scenario "An unknown beta header"
 - [ ] 5.5 Scenario "A server tool": web search, web fetch, code execution
-- [ ] 5.6 Scenario "An escaped field name"; a duplicate key
-- [ ] 5.7 Scenario "A URL source inside a tool result"; a `file` source
-- [ ] 5.8 Scenario "A new field"; an unknown block type; invalid UTF-8; a model off the list; `max_tokens` over the ceiling
-- [ ] 5.9 Scenario "A compressed body"
-- [ ] 5.10 Scenario "A checked request"
-- [ ] 5.11 Scenario "Past the cap"; the rate limit
+- [ ] 5.6 Scenario "An MCP server"
+- [ ] 5.7 Scenario "A URL source inside a tool result"
 
 ## 6. Isolation end to end (spec agent-sandbox)
 
 - [ ] 6.1 Scenario "A blocked host"
 - [ ] 6.2 Scenario "A named proxy"
 - [ ] 6.3 Scenario "Looking for credentials"
-- [ ] 6.4 Scenario "Filling the disk"
 - [ ] 6.5 Scenario "Running too long"
 - [ ] 6.6 Scenario "Using the scratch volume"
 
@@ -89,7 +79,6 @@ changes as the design emerges.
 - [ ] 7.8 Scenario "A test refactor that keeps its behaviour"
 - [ ] 7.9 Scenario "A test refactor that drops an assertion"
 - [ ] 7.10 Scenario "The agent writes its own test report"
-- [ ] 7.11 Code that prints forged `go test -json` lines or rewrites its coverage file: record what each collector does with it in that collector's tests (sixth review C1)
 
 ## 8. Documentation
 

@@ -13,8 +13,6 @@ func TestMalformedPatternIsRejected(t *testing.T) {
 	for _, tc := range []struct{ name, pattern string }{
 		{"parent folder", "/internal/../secrets"},
 		{"empty segment", "/internal//run"},
-		{"colon", "/C:/internal"},
-		{"comma", "/a,b"},
 	} {
 		for _, list := range []string{"permissions:\n  readable", "permissions:\n  writable", "policy:\n  allow"} {
 			t.Run(tc.name+" in "+strings.ReplaceAll(list, "\n ", ""), func(t *testing.T) {

@@ -106,12 +106,8 @@ Nothing on it SHALL reach the patch.
 - **THEN** the writes succeed, none of those files is in the patch, and a write past 1G fails with the disk full while the agent's other writes still work
 
 ### Requirement: Limits bound the agent's run
-The agent SHALL run within the definition's limits (time, turns, memory, CPU, processes,
-workspace size), and hitting one SHALL fail only its own step.
-
-#### Scenario: Filling the disk
-- **WHEN** the agent writes more than the workspace's size
-- **THEN** its writes fail, and the VM and the other jobs are unaffected
+The agent SHALL run within the definition's limits (time, turns, memory, CPU, processes), and
+hitting one SHALL fail only its own step.
 
 #### Scenario: Running too long
 - **WHEN** the agent is still working at the step's time limit

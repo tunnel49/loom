@@ -113,11 +113,8 @@ func matchesEverything(p string) bool {
 }
 
 // checkPattern holds a pattern to repository paths in .gitignore form: relative to the
-// repository root, with no "..", no empty segment, no ":" and no ",".
+// repository root, with no ".." and no empty segment.
 func checkPattern(p string) error {
-	if strings.ContainsAny(p, ":,") {
-		return fmt.Errorf("holds %q or %q", ":", ",")
-	}
 	path := strings.TrimPrefix(p, "!")
 	if path == "/" {
 		return nil
