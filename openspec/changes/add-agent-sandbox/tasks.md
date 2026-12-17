@@ -17,8 +17,8 @@ changes as the design emerges.
 
 ## 2. The agent's workspace (spec agent-sandbox)
 
-- [ ] 2.1 Scenario "A commit with a symlink and an .env file"
-- [ ] 2.2 Scenario "A hidden file"
+- [x] 2.1 Scenario "A commit with a symlink and an .env file"
+- [x] 2.2 Scenario "A hidden file"
 - [x] 2.3 Scenario "A broad pattern over a protected name" (`readable: ["*.md"]`, nested `CLAUDE.md` stays hidden)
 - [ ] 2.4 Scenario "Writing a readable file"
 - [ ] 2.5 Scenario "Writing a writable file" (and writable wins where both lists match)
