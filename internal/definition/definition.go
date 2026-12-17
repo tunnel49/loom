@@ -20,6 +20,7 @@ type Definition struct {
 	Policy struct {
 		Allow []string `yaml:"allow"`
 	} `yaml:"policy"`
+	Proxies []string `yaml:"proxies"`
 }
 
 // Parse reads a definition and rejects it if it is malformed.
@@ -227,4 +228,52 @@ func globSegs(pat, segs []string) bool {
 		return false
 	}
 	return globSegs(pat[1:], segs[1:])
+}
+
+// Visibility is a repository's or a proxy's visibility on GitHub.
+type Visibility string
+
+// Visibilities, from most to least public.
+const (
+	Public   Visibility = "public"
+	Internal Visibility = "internal"
+	Private  Visibility = "private"
+)
+
+// Proxy is what the pipeline knows about a named proxy.
+type Proxy struct {
+	Visibility Visibility // the most private thing it can read
+}
+
+// Proxies are the named proxies a definition may name, by name.
+type Proxies map[string]Proxy
+
+// CheckTarget rejects the definition for a repository with the given visibility.
+// Whatever the agent writes is published by the push, so a definition that opens anything
+// non-public may only target a repository at least as private.
+func (d Definition) CheckTarget(target Visibility, proxies Proxies) error {
+	for _, name := range d.Proxies {
+		if target != Public && target != Internal && target != Private {
+			return fmt.Errorf("sandbox definition: proxy %q can't be judged for a repository of unknown visibility %q", name, target)
+		}
+		p, ok := proxies[name]
+		if !ok {
+			return fmt.Errorf("sandbox definition: proxy %q is not known", name)
+		}
+		if rank(p.Visibility) > rank(target) {
+			return fmt.Errorf("sandbox definition: proxy %q reads %s data, more private than the %s repository the step works on", name, p.Visibility, target)
+		}
+	}
+	return nil
+}
+
+// rank orders visibilities from public (0) to private; an unknown one ranks as private.
+func rank(v Visibility) int {
+	switch v {
+	case Public:
+		return 0
+	case Internal:
+		return 1
+	}
+	return 2
 }
