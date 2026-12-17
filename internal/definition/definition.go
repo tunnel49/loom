@@ -190,6 +190,17 @@ var (
 	protectedPaths = []string{"docs/conventions.md", "openspec/config.yaml"}
 )
 
+// Protected reports whether a repository path is .git, as isGit reads it, or a protected name,
+// or lies under one.
+func Protected(file string) bool {
+	for _, seg := range strings.Split(file, "/") {
+		if isGit(seg) {
+			return true
+		}
+	}
+	return protected(file)
+}
+
 // protected reports whether a file is or lies under a protected name: any name starting with a
 // dot, or one of the names above, in any case.
 func protected(file string) bool {

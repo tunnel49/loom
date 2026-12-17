@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"strings"
 
 	"github.com/tunnel49/loom/internal/definition"
@@ -58,6 +59,16 @@ func git(checkout string, stdin []byte, args ...string) ([]byte, error) {
 	return out, nil
 }
 
+// inside reports whether a link at a repository path, with its target as text, stays inside the
+// repository and reaches neither .git nor a protected name. The target is never followed.
+func inside(link, target string) bool {
+	if target == "" || path.IsAbs(target) || strings.ContainsRune(target, 0) {
+		return false
+	}
+	to := path.Join(path.Dir(link), target)
+	return to != ".." && !strings.HasPrefix(to, "../") && !definition.Protected(to)
+}
+
 // Judge applies the patch to the index of the checkout of the step's commit, never writing its
 // working tree, and judges the paths the result changed, never the patch's headers.
 func Judge(d definition.Definition, checkout string, patch []byte) (Result, error) {
@@ -80,9 +91,20 @@ func Judge(d definition.Definition, checkout string, patch []byte) (Result, erro
 			r.Outside = append(r.Outside, p)
 		}
 		// Only a new entry of such a mode counts: content changed under the same mode doesn't.
-		if kind, ok := kinds[header[1]]; ok && header[0] != ":"+header[1] && !d.Named(p) {
-			r.Unsafe = append(r.Unsafe, Entry{Path: p, Kind: kind})
+		kind, ok := kinds[header[1]]
+		if !ok || header[0] == ":"+header[1] || d.Named(p) {
+			continue
 		}
+		if kind == "symlink" {
+			target, err := git(checkout, nil, "cat-file", "blob", header[3])
+			if err != nil {
+				return Result{}, err
+			}
+			if inside(p, string(target)) {
+				continue
+			}
+		}
+		r.Unsafe = append(r.Unsafe, Entry{Path: p, Kind: kind})
 	}
 	return r, nil
 }

@@ -123,8 +123,10 @@ checks the list against the definition:
 - every changed, added or deleted path matches the policy's `allow` patterns;
 - no protected name (see above) is added, changed or deleted unless the definition names that
   path;
-- no symlink (`120000`) or submodule (`160000`), and no executable file (`100755`), new or by a
-  change of mode, unless the definition names that path;
+- no symlink (`120000`) whose target is absolute, leads out of the repository or into `.git` or
+  a protected name, no submodule (`160000`), and no executable file (`100755`), new or by a
+  change of mode, unless the definition names that path; a link inside the repository is judged
+  like any file, by the policy;
 - nothing a reviewer can't see on GitHub, unless the definition names the path: no binary file
   added or changed; no generated-file marker (such as Go's `// Code generated ... DO NOT EDIT.`)
   added; no bidirectional or invisible Unicode control characters, nor trailing dots or spaces,

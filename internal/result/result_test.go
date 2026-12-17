@@ -206,24 +206,39 @@ func TestPatchAddingHookAndFilter(t *testing.T) {
 	}
 }
 
-// Scenario: A symlink (spec step-result): the agent adds a link at a path the policy allows, and
-// the definition doesn't name that path.
+// Scenario: A symlink (spec step-result): at paths the policy allows, the agent adds a link to a
+// file in the repository and links that lead out of it, are absolute, or reach .git or a
+// protected name; the definition names none of them. Only the link inside passes on the policy.
 func TestSymlink(t *testing.T) {
 	files := map[string]string{"internal/run/a_test.go": "a\n"}
+	links := map[string]string{
+		"internal/run/b_test.go": "a_test.go",
+		"internal/run/c_test.go": "../../../etc/passwd",
+		"internal/run/d_test.go": "/etc/passwd",
+		"internal/run/e_test.go": "../../.git/config",
+		"internal/run/f_test.go": "../../Claude.md",
+	}
 	p := agentPatch(t, files, func(ws string) {
-		if err := os.Symlink("../../secret", filepath.Join(ws, "internal/run/b_test.go")); err != nil {
-			t.Fatal(err)
+		for name, target := range links {
+			if err := os.Symlink(target, filepath.Join(ws, name)); err != nil {
+				t.Fatal(err)
+			}
 		}
 	})
 
 	r := judge(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", commit(t, files), p)
-	if want := []result.Entry{{Path: "internal/run/b_test.go", Kind: "symlink"}}; r.Passed() || !reflect.DeepEqual(r.Unsafe, want) {
-		t.Errorf("Judge = %+v, want a failure naming the symlink %q", r, want)
+	want := []result.Entry{
+		{Path: "internal/run/c_test.go", Kind: "symlink"}, {Path: "internal/run/d_test.go", Kind: "symlink"},
+		{Path: "internal/run/e_test.go", Kind: "symlink"}, {Path: "internal/run/f_test.go", Kind: "symlink"},
+	}
+	if r.Passed() || !reflect.DeepEqual(r.Unsafe, want) || len(r.Outside) != 0 {
+		t.Errorf("Judge = %+v, want a failure naming only the links %q", r, want)
 	}
 
-	named := judge(t, "policy:\n  allow: [\"/internal/run/b_test.go\"]\n", commit(t, files), p)
+	named := judge(t, "policy:\n  allow: [\"/internal/run/b_test.go\", \"/internal/run/c_test.go\", "+
+		"\"/internal/run/d_test.go\", \"/internal/run/e_test.go\", \"/internal/run/f_test.go\"]\n", commit(t, files), p)
 	if !named.Passed() {
-		t.Errorf("Judge = %+v, want a pass when the definition names the link's path", named)
+		t.Errorf("Judge = %+v, want a pass when the definition names the links' paths", named)
 	}
 }
 
