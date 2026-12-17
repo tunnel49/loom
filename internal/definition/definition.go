@@ -2,7 +2,9 @@
 package definition
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"path"
 	"strings"
 
@@ -23,7 +25,9 @@ type Definition struct {
 // Parse reads a definition and rejects it if it is malformed.
 func Parse(data []byte) (Definition, error) {
 	var d Definition
-	if err := yaml.Unmarshal(data, &d); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true) // anything but a named opening is refused
+	if err := dec.Decode(&d); err != nil && err != io.EOF {
 		return Definition{}, fmt.Errorf("sandbox definition: %w", err)
 	}
 	lists := []struct {
@@ -39,9 +43,26 @@ func Parse(data []byte) (Definition, error) {
 			if err := checkPattern(p); err != nil {
 				return Definition{}, fmt.Errorf("sandbox definition: %s: pattern %q %s", l.name, p, err)
 			}
+			if l.name != "permissions.readable" && matchesEverything(p) {
+				return Definition{}, fmt.Errorf("sandbox definition: %s: pattern %q opens every path; name the paths instead", l.name, p)
+			}
 		}
 	}
 	return d, nil
+}
+
+// matchesEverything reports whether a pattern matches every path: "/" or nothing but wildcard
+// segments.
+func matchesEverything(p string) bool {
+	if strings.HasPrefix(p, "!") {
+		return false
+	}
+	for _, seg := range strings.Split(strings.Trim(p, "/"), "/") {
+		if strings.Trim(seg, "*") != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // checkPattern holds a pattern to repository paths in .gitignore form: relative to the

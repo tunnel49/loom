@@ -77,3 +77,25 @@ func TestExceptionUnderMatchedFolder(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A general loosening (spec sandbox-definition): anything that is not a named opening
+// is rejected before any job runs.
+func TestGeneralLooseningIsRejected(t *testing.T) {
+	for name, def := range map[string]string{
+		"network on":            "network: true\n",
+		"added capability":      "capabilities: [NET_ADMIN]\n",
+		"credential":            "env:\n  GITHUB_TOKEN: x\n",
+		"unknown permission":    "permissions:\n  executable: [\"/run.sh\"]\n",
+		"any writable path /":   "permissions:\n  writable: [\"/\"]\n",
+		"any writable path **":  "permissions:\n  writable: [\"**\"]\n",
+		"any writable path /*":  "permissions:\n  writable: [\"/*\"]\n",
+		"any writable path *":   "permissions:\n  writable: [\"*\"]\n",
+		"any allowed path /**/": "policy:\n  allow: [\"/**/\"]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := definition.Parse([]byte(def)); err == nil {
+				t.Fatalf("definition accepted:\n%s", def)
+			}
+		})
+	}
+}
