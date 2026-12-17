@@ -8,13 +8,15 @@ source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
 ## Issues
 
 Work starts from an issue, and every issue has a type: the org's issue types, declared in
-`config/planning.json`. Labels are only for state that automation reads or writes.
+`config/planning.json`. Labels are only for state that automation reads or writes; what sets
+issues of one type apart is an issue field, such as Capture kind. The Signal and Idea types
+are being folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)): file new
+ones as Capture.
 
 | Type | What it is |
 |---|---|
 | Theme | A grouping of issues by reference: a current focus or a long-lived area |
-| Signal | An unrefined observation or incident; stays in Backlog until refined |
-| Idea | A thought worth keeping, not planned; stays in Backlog |
+| Capture | Captured, not yet work; its **Capture kind** field says which: a Signal (something observed, owed triage) or an Idea (something wanted, owed nothing). Stays in Backlog until refined |
 | Proposal | A design discussion (RFC); produces stories and an ADR when accepted |
 | Story | A need plus acceptance criteria: a unit of **value**; may span repos |
 | Bug | Something is wrong; same role as a story |
@@ -37,9 +39,9 @@ dashed arrow is a reference or a refinement, not a sub-issue.
 flowchart TB
   Theme["Theme<br/>a focus or an area"]
 
-  subgraph captured["Captured, not yet work"]
-    Signal["Signal<br/>owed triage"]
-    Idea["Idea<br/>owed nothing"]
+  subgraph captured["Capture: not yet work"]
+    Signal["kind Signal<br/>owed triage"]
+    Idea["kind Idea<br/>owed nothing"]
   end
 
   subgraph planned["Planned issues"]
@@ -73,9 +75,10 @@ flowchart TB
   Maint ==> PR
 ```
 
-A Theme lists issues by reference rather than as sub-issues. Signals and Ideas are captured,
-not yet work: both wait in Backlog and turn into planned issues. A Signal (something observed)
-is owed triage: refine it or close it. An Idea (something wanted) is owed nothing and may wait. Every piece of work hangs under a Task (bold arrows): the Task holds
+A Theme lists issues by reference rather than as sub-issues. A Capture issue is not yet work:
+it waits in Backlog and turns into planned issues. Of kind Signal (something observed), it is
+owed triage: refine it or close it. Of kind Idea (something wanted), it is owed nothing and may
+wait. Every piece of work hangs under a Task (bold arrows): the Task holds
 its PRs and issue artifacts, and each PR names the Task it does. How an issue gets closed
 by its PRs is the closing rule under Pull requests below; [#245](https://github.com/tunnel49/loom/issues/245)
 proposes changing it and is not decided.
