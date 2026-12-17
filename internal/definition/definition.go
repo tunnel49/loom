@@ -115,6 +115,9 @@ func checkPattern(p string) error {
 // path (relative, with no leading "/").
 func (d Definition) Readable(file string) bool { return opens(d.Permissions.Readable, file) }
 
+// Writable reports whether the definition's writable patterns match a file at a repository path.
+func (d Definition) Writable(file string) bool { return opens(d.Permissions.Writable, file) }
+
 // opens reports whether patterns open a file: as .gitignore would match it, except that a
 // protected name opens only through patterns naming its exact path.
 func opens(patterns []string, file string) bool {

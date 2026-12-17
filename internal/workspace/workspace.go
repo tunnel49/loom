@@ -25,10 +25,14 @@ func secret(name string) bool {
 	return false
 }
 
+// Owner is the user and group the agent runs as.
+type Owner struct{ UID, GID uint32 }
+
 // Build copies the files of the checkout src that d opens into dst, at their repository paths.
-// Every other file is left out, name included, and so are links, special files and secret-bearing
+// Readable files belong to the caller, mode 644; writable ones (where both lists match, writable
+// wins) and their folders belong to the agent. Every other file is left out, name included, and so are links, special files and secret-bearing
 // files, whatever d says.
-func Build(src, dst string, d definition.Definition) error {
+func Build(src, dst string, agent Owner, d definition.Definition) error {
 	return filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
 		if err != nil || !e.Type().IsRegular() {
 			return err // folders are made as their files need them; links and special files never come in
@@ -37,7 +41,9 @@ func Build(src, dst string, d definition.Definition) error {
 		if err != nil {
 			return err
 		}
-		if secret(e.Name()) || !d.Readable(filepath.ToSlash(rel)) {
+		repoPath := filepath.ToSlash(rel)
+		writable := d.Writable(repoPath)
+		if secret(e.Name()) || !(writable || d.Readable(repoPath)) {
 			return nil
 		}
 		data, err := os.ReadFile(p)
@@ -48,6 +54,18 @@ func Build(src, dst string, d definition.Definition) error {
 		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 			return err
 		}
-		return os.WriteFile(out, data, 0o644)
+		if err := os.WriteFile(out, data, 0o644); err != nil {
+			return err
+		}
+		if !writable {
+			return nil // the builder's: the agent can read it, not change it
+		}
+		// The agent's, with its folder, so it can change the file and add files beside it.
+		for _, p := range []string{out, filepath.Dir(out)} {
+			if err := os.Chown(p, int(agent.UID), int(agent.GID)); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }

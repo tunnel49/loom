@@ -20,8 +20,8 @@ changes as the design emerges.
 - [x] 2.1 Scenario "A commit with a symlink and an .env file"
 - [x] 2.2 Scenario "A hidden file"
 - [x] 2.3 Scenario "A broad pattern over a protected name" (`readable: ["*.md"]`, nested `CLAUDE.md` stays hidden)
-- [ ] 2.4 Scenario "Writing a readable file"
-- [ ] 2.5 Scenario "Writing a writable file" (and writable wins where both lists match)
+- [x] 2.4 Scenario "Writing a readable file"
+- [ ] 2.5 Scenario "Writing a writable file" (and writable wins where both lists match); the agent's side done, "in the patch" waits for the patch (2.6)
 - [ ] 2.6 Scenario "A link to a secret file"
 - [ ] 2.7 Scenario "A .git folder made by the agent"
 - [ ] 2.8 Scenario "Running the tests"
