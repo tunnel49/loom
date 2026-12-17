@@ -796,6 +796,29 @@ test_planning_keeps_an_option_added_by_hand() {
     fail "the option added by hand is gone" "$FAKE_GH_STATE"
 }
 
+test_planning_stops_on_a_field_of_another_type() {
+  # Scenario "A field of another type" (spec planning-issue-fields, #252): GitHub can't change
+  # a field's data type, so neither the plan nor an Apply goes ahead.
+  fresh
+  new_project
+  a_capture_kind '.data_type = "text" | .options = null'
+  plan planning.sh tunnel49
+  [ -z "$PLAN_SHA" ] || fail "the plan is complete, so Apply could run it" "$T/out"
+  expect_in "$T/out" "issue field \`Capture kind\` is text on GitHub and single_select in config/planning.json"
+  # Changed by hand after an approved plan that would have changed something else too.
+  fresh
+  new_project
+  a_capture_kind '.'
+  edit '(.orgs.tunnel49.issue_types[] | select(.name == "Story") | .description) = "Changed by hand"'
+  plan planning.sh tunnel49
+  a_capture_kind '.data_type = "text" | .options = null'
+  : > "$FAKE_GH_LOG"
+  apply planning.sh tunnel49
+  [ "$RC" != 0 ] || fail "Apply went ahead with a field of another type" "$T/out"
+  expect_in "$T/out" "issue field \`Capture kind\` is text on GitHub and single_select in config/planning.json"
+  [ -z "$(writes)" ] || fail "Apply changed something" "$FAKE_GH_LOG"
+}
+
 # -------------------------------------------------------------------------------- run
 mapfile -t ALL < <(declare -F | sed -n 's/^declare -f test_//p')
 WANT=("$@"); [ "${#WANT[@]}" -gt 0 ] || WANT=("${ALL[@]}")

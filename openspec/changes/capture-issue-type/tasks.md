@@ -9,7 +9,7 @@ The test list, from the spec scenarios, in the order they will be taken.
 - [x] 1.3 Scenario "A declared option is missing"
 - [x] 1.4 Scenario "A field made by hand"
 - [x] 1.5 Scenario "An option added by hand"
-- [ ] 1.6 Scenario "A field of another type"
+- [x] 1.6 Scenario "A field of another type"
 
 ## 2. Capture (spec planning-issue-fields)
 

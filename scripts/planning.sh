@@ -45,6 +45,17 @@ cfg() { jq -c "$@" "$CONFIG"; }
 
 setup_planning() {
 MANUAL=()
+# GitHub can't change an issue field's data type: a declared field of another type stops the run
+# before anything changes. A field list the token can't read is left to the Issue fields section.
+if fields=$(api "orgs/$ORG/issue-fields" 2>/dev/null); then
+  while IFS=$'\t' read -r fname have_type want_type; do
+    echo "::error::issue field \`$fname\` is $have_type on GitHub and $want_type in config/planning.json. GitHub can't change a field's type: rename the field on GitHub or in the config." >&2
+    exit 1
+  done < <(jq -r --argjson want "$(cfg '[.issue_fields // [] | .[] | {name: (.name | ascii_downcase), data_type}]')" \
+    '.[] | (.name | ascii_downcase) as $n | . as $f | $want[] | select(.name == $n and .data_type != $f.data_type)
+     | [$f.name, $f.data_type, .data_type] | @tsv' <<<"$fields")
+fi
+: > "$PLAN_ERROR"
 # ------------------------------------------------------------------------ issue types
 plan_issue_types() {
 existing=$(api "orgs/$ORG/issue-types")
