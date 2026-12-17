@@ -37,7 +37,7 @@ changes as the design emerges.
 - [x] 3.5 Scenario "A patch adding a git hook and a filter"
 - [x] 3.6 Scenario "A write through a link"
 - [x] 3.7 Scenario "An executable bit"
-- [ ] 3.8 Scenario "A new file under a hidden file's name"
+- [x] 3.8 Scenario "A new file under a hidden file's name"
 - [ ] 3.12 Scenario "The branch moved"
 - [ ] 3.13 Scenario "A workflow file"
 - [ ] 3.14 Scenario "A summary that tries to close its fence"

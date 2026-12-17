@@ -229,3 +229,18 @@ func TestExecutableBit(t *testing.T) {
 		t.Errorf("Check = %+v, want a failure naming only %q", r, want)
 	}
 }
+
+// Scenario: A new file under a hidden file's name (spec step-result): the step's commit holds
+// internal/secret_test.go, which the agent's workspace left out, and the agent creates a file
+// with that path.
+func TestNewFileUnderHiddenName(t *testing.T) {
+	checkout := commit(t, map[string]string{"internal/a_test.go": "a\n", "internal/secret_test.go": "s\n"})
+	p := agentPatch(t, map[string]string{"internal/a_test.go": "a\n"}, func(ws string) {
+		write(t, ws, map[string]string{"internal/secret_test.go": "mine\n"})
+	})
+
+	r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, p)
+	if r.Passed() || !strings.Contains(r.Refused, "internal/secret_test.go: already exists") {
+		t.Errorf("Check = %+v, want a refusal saying internal/secret_test.go already exists", r)
+	}
+}
