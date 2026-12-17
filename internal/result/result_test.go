@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/loom/internal/definition"
@@ -223,5 +224,32 @@ func TestSymlink(t *testing.T) {
 	named := judge(t, "policy:\n  allow: [\"/internal/run/b_test.go\"]\n", commit(t, files), p)
 	if !named.Passed() {
 		t.Errorf("Judge = %+v, want a pass when the definition names the link's path", named)
+	}
+}
+
+// Scenario: A symlink (spec step-result), a write through a link: the step's commit holds a link
+// to a folder outside the checkout, and a crafted patch adds a file under it.
+func TestWriteThroughLink(t *testing.T) {
+	checkout := commit(t, map[string]string{"internal/a_test.go": "a\n"})
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(checkout, "internal/data")); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"add", "internal/data"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "link"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", checkout}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	crafted := []byte("diff --git a/internal/data/x_test.go b/internal/data/x_test.go\nnew file mode 100644\n" +
+		"--- /dev/null\n+++ b/internal/data/x_test.go\n@@ -0,0 +1 @@\n+x\n")
+
+	r := judge(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, crafted)
+	if r.Passed() || !strings.Contains(r.Refused, "internal/data/x_test.go") {
+		t.Errorf("Judge = %+v, want a refusal naming internal/data/x_test.go", r)
+	}
+	if left, _ := os.ReadDir(outside); len(left) != 0 {
+		t.Errorf("judging wrote %v through the link", left)
 	}
 }

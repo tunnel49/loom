@@ -19,6 +19,9 @@ type Result struct {
 	Outside []string
 	// Unsafe lists the entries the result may hold only where the definition names their path.
 	Unsafe []Entry
+	// Refused is git's reason when it refuses to apply the patch, such as a write through a
+	// link; nothing else is judged then.
+	Refused string
 }
 
 // Entry is a path the result holds and what it is.
@@ -28,7 +31,7 @@ type Entry struct {
 }
 
 // Passed reports whether the patch may be pushed.
-func (r Result) Passed() bool { return len(r.Outside) == 0 && len(r.Unsafe) == 0 }
+func (r Result) Passed() bool { return len(r.Outside) == 0 && len(r.Unsafe) == 0 && r.Refused == "" }
 
 // kinds names the modes an entry may have only where the definition names its path.
 var kinds = map[string]string{"120000": "symlink"}
@@ -59,7 +62,7 @@ func git(checkout string, stdin []byte, args ...string) ([]byte, error) {
 // working tree, and judges the paths the result changed, never the patch's headers.
 func Judge(d definition.Definition, checkout string, patch []byte) (Result, error) {
 	if _, err := git(checkout, patch, "apply", "--cached", "--binary", "-"); err != nil {
-		return Result{}, err
+		return Result{Refused: err.Error()}, nil
 	}
 	out, err := git(checkout, nil, "diff", "--cached", "--raw", "--no-renames", "-z", "HEAD")
 	if err != nil {
