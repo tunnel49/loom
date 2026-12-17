@@ -668,6 +668,10 @@ care:
   Tackler (Cloud Run), with the sandbox job holding only a credential that expires with the run.
 - The launcher (Inside the sandbox job): that a step can't become root after the drop, and
   that leaving the `docker` group takes effect for the job's later steps.
+- Rootless Docker (or `userns-remap` with an authorization plugin that refuses `--userns=host`
+  and `--privileged`) with `runsc` on a hosted runner, so that the Docker socket is no longer
+  root-equivalent and the launcher becomes defence in depth. If `runsc` doesn't work that way,
+  the launcher alone holds the line.
 - Whether Claude Code's file tools change a file in place or rename a new one over it: the
   workspace's sticky folders refuse the rename on a writable file (see Permissions).
 - Whether the model proxy's body check stays a small service of ours (deferred, not decided).
