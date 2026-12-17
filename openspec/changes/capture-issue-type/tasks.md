@@ -13,7 +13,7 @@ The test list, from the spec scenarios, in the order they will be taken.
 
 ## 2. Capture (spec planning-issue-fields)
 
-- [ ] 2.1 Scenario "The org lacks Capture"
+- [x] 2.1 Scenario "The org lacks Capture"
 
 ## 3. Documentation
 

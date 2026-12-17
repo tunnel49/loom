@@ -819,6 +819,21 @@ test_planning_stops_on_a_field_of_another_type() {
   [ -z "$(writes)" ] || fail "Apply changed something" "$FAKE_GH_LOG"
 }
 
+test_planning_creates_the_capture_type() {
+  # Scenario "The org lacks Capture" (spec planning-issue-fields, #252).
+  fresh
+  project_number null
+  plan planning.sh tunnel49
+  expect_in "$T/plan.md" "issue type \`Capture\`: create"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Capture")] | length == 1 and .[0].is_enabled == true' \
+    "$FAKE_GH_STATE" >/dev/null || fail "the org has no enabled Capture type"
+  project_number 1
+  plan planning.sh tunnel49
+  expect_no_changes "the plan after Apply"
+}
+
 # -------------------------------------------------------------------------------- run
 mapfile -t ALL < <(declare -F | sed -n 's/^declare -f test_//p')
 WANT=("$@"); [ "${#WANT[@]}" -gt 0 ] || WANT=("${ALL[@]}")
