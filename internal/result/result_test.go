@@ -94,3 +94,39 @@ func TestOneFileOutsidePolicy(t *testing.T) {
 		t.Errorf("Outside = %q, want %q", r.Outside, want)
 	}
 }
+
+// Scenario: A deleted file (spec step-result): the agent deletes a readable file in a folder it
+// owns, and the policy doesn't allow that path.
+func TestDeletedFile(t *testing.T) {
+	files := map[string]string{"internal/run/a_test.go": "a\n", "internal/run/helper.go": "h\n"}
+	checkout := commit(t, files)
+	p := agentPatch(t, files, func(ws string) {
+		if err := os.Remove(filepath.Join(ws, "internal/run/helper.go")); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	r, err := result.Judge(onlyTests(t), checkout, p)
+	if err != nil {
+		t.Fatalf("Judge: %v", err)
+	}
+	if want := []string{"internal/run/helper.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
+		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
+	}
+}
+
+// Scenario: A patch whose headers name another path (spec step-result): the git header names
+// internal/a_test.go, but applying the patch changes internal/a.go.
+func TestHeadersNameAnotherPath(t *testing.T) {
+	checkout := commit(t, map[string]string{"internal/a.go": "a\n", "internal/a_test.go": "t\n"})
+	crafted := []byte("diff --git a/internal/a_test.go b/internal/a_test.go\n" +
+		"--- a/internal/a.go\n+++ b/internal/a.go\n@@ -1 +1 @@\n-a\n+b\n")
+
+	r, err := result.Judge(onlyTests(t), checkout, crafted)
+	if err != nil {
+		t.Fatalf("Judge: %v", err)
+	}
+	if want := []string{"internal/a.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
+		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
+	}
+}
