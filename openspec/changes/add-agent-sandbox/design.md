@@ -36,8 +36,10 @@ kernel; left out), a firewall inside the container (needs capabilities; nothing 
 network).
 
 **D3. The workspace is a copy, not mounts.** The sandbox job copies the readable and writable
-paths onto the workspace file system; readable files are owned by `builder` with mode `644`,
-writable ones and their folders are `chown`ed to the agent. `run-tests` gets a fresh full copy per
+paths onto the workspace file system; every file stays `builder`'s, readable ones with mode `644`,
+writable ones `664` in `builder`'s group, which the agent's container is given (`--group-add`),
+their folders `1775` (sticky). Nothing needs root, unlike a `chown` to the agent or a setuid
+helper (rejected 2026-12-17). `run-tests` gets a fresh full copy per
 call with the agent's current files copied over it (links as links). Alternatives: bind mounts
 per path (files become mount points the agent can't rename) and an overlay on a layer the agent
 changes (undefined in the kernel); both rejected (sixth review C6, C7).

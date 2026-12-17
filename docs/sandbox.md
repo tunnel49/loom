@@ -244,12 +244,14 @@ states:
 |---|---|---|
 | hidden (the default) | left out of the projection | doesn't see it exists |
 | `readable` | owned by `builder`, mode `644` | reads it, can't change its content |
-| `writable` | `chown`ed to the agent, with the folders it sits in | reads and changes it, and can add files beside it |
+| `writable` | owned by `builder`, mode `664`, in `builder`'s group, which the agent's container is given (`--group-add`); its folder `1775` | reads and changes it, and can add files beside it |
 
 The agent learns about builds only from what a step makes readable and from `run-tests`' output.
 
-Owning a folder also lets the agent delete or rename anything in it, including a readable file
-it then rewrites; the policy and finalize catch that, the permissions don't claim to. The sandbox
+Nothing is handed over with `chown`, so building the workspace needs no root. A folder holding a
+writable file is sticky, so the agent can delete or rename only the files it added there: it
+changes a writable file in place. A tool that saves by writing a new file and renaming it over the
+old one fails on a writable file; the POC checks whether Claude Code's file tools do (open point). The sandbox
 job applies the states before the agent starts. The workspace's file system is mounted
 `nodev,nosuid`. A new file under the name of a hidden one arrives in the patch as a new file, which
 applying refuses because the path exists; the step fails with a message that says so.
@@ -651,6 +653,8 @@ care:
   each rejected form is refused end to end.
 - Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
   Tackler (Cloud Run), with the sandbox job holding only a credential that expires with the run.
+- Whether Claude Code's file tools change a file in place or rename a new one over it: the
+  workspace's sticky folders refuse the rename on a writable file (see Permissions).
 - Whether the model proxy's body check stays a small service of ours (deferred, not decided).
 - Which mutation tool per language, and a cap on mutants so a check fits the step's time limit.
 - Whether `.github/` needs protecting if the factory's repositories don't need workflows of their
