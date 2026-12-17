@@ -32,9 +32,9 @@ changes as the design emerges.
 
 ## 3. The step's result (spec step-result)
 
-- [ ] 3.1 Scenario "One file outside the policy"
-- [ ] 3.2 Scenario "A deleted file"
-- [ ] 3.3 Scenario "A patch whose headers name another path"
+- [x] 3.1 Scenario "One file outside the policy"
+- [x] 3.2 Scenario "A deleted file"
+- [x] 3.3 Scenario "A patch whose headers name another path"
 - [ ] 3.4 Scenario "A protected name in another case"
 - [ ] 3.5 Scenario "A patch adding a git hook and a filter"
 - [ ] 3.6 Scenario "A symlink"; a write through a link; a submodule

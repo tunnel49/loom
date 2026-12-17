@@ -1,0 +1,132 @@
+package result_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/tunnel49/loom/internal/definition"
+	"github.com/tunnel49/loom/internal/patch"
+	"github.com/tunnel49/loom/internal/result"
+)
+
+// onlyTests is a definition whose policy allows only Go tests.
+func onlyTests(t *testing.T) definition.Definition {
+	t.Helper()
+	d, err := definition.Parse([]byte("policy:\n  allow: [\"/internal/**/*_test.go\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// write writes files under dir, making their folders.
+func write(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// commit makes a checkout of a commit holding files, as finalize checks out the step's commit.
+func commit(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	write(t, dir, files)
+	for _, args := range [][]string{
+		{"init", "--quiet"}, {"add", "."},
+		{"-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "step's commit"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	return dir
+}
+
+// agentPatch hands the agent a workspace holding files, lets it change them and returns the
+// patch the sandbox hands back.
+func agentPatch(t *testing.T, files map[string]string, change func(workspace string)) []byte {
+	t.Helper()
+	workspace, store := t.TempDir(), t.TempDir()
+	write(t, workspace, files)
+	if err := patch.Record(workspace, store); err != nil {
+		t.Fatal(err)
+	}
+	change(workspace)
+	p, err := patch.Diff(workspace, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// Scenario: One file outside the policy (spec step-result).
+func TestOneFileOutsidePolicy(t *testing.T) {
+	files := map[string]string{
+		"internal/run/a_test.go": "a\n", "internal/run/b_test.go": "b\n",
+		"internal/run/c_test.go": "c\n", "internal/run/helper.go": "h\n",
+	}
+	checkout := commit(t, files)
+	p := agentPatch(t, files, func(ws string) {
+		write(t, ws, map[string]string{
+			"internal/run/a_test.go": "a2\n", "internal/run/b_test.go": "b2\n",
+			"internal/run/c_test.go": "c2\n", "internal/run/helper.go": "h2\n",
+		})
+	})
+
+	r, err := result.Judge(onlyTests(t), checkout, p)
+	if err != nil {
+		t.Fatalf("Judge: %v", err)
+	}
+	if r.Passed() {
+		t.Errorf("Judge passed a patch changing internal/run/helper.go")
+	}
+	if want := []string{"internal/run/helper.go"}; !reflect.DeepEqual(r.Outside, want) {
+		t.Errorf("Outside = %q, want %q", r.Outside, want)
+	}
+}
+
+// Scenario: A deleted file (spec step-result): the agent deletes a readable file in a folder it
+// owns, and the policy doesn't allow that path.
+func TestDeletedFile(t *testing.T) {
+	files := map[string]string{"internal/run/a_test.go": "a\n", "internal/run/helper.go": "h\n"}
+	checkout := commit(t, files)
+	p := agentPatch(t, files, func(ws string) {
+		if err := os.Remove(filepath.Join(ws, "internal/run/helper.go")); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	r, err := result.Judge(onlyTests(t), checkout, p)
+	if err != nil {
+		t.Fatalf("Judge: %v", err)
+	}
+	if want := []string{"internal/run/helper.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
+		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
+	}
+}
+
+// Scenario: A patch whose headers name another path (spec step-result): the git header names
+// internal/a_test.go, but applying the patch changes internal/a.go.
+func TestHeadersNameAnotherPath(t *testing.T) {
+	checkout := commit(t, map[string]string{"internal/a.go": "a\n", "internal/a_test.go": "t\n"})
+	crafted := []byte("diff --git a/internal/a_test.go b/internal/a_test.go\n" +
+		"--- a/internal/a.go\n+++ b/internal/a.go\n@@ -1 +1 @@\n-a\n+b\n")
+
+	r, err := result.Judge(onlyTests(t), checkout, crafted)
+	if err != nil {
+		t.Fatalf("Judge: %v", err)
+	}
+	if want := []string{"internal/a.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
+		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
+	}
+}
