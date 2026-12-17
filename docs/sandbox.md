@@ -163,12 +163,13 @@ The job's own steps run as the runner user, which has passwordless sudo. They ar
 pinned by commit SHA, and they run in two phases. **Setup**, the only steps with sudo: install
 gVisor (`runsc`, from a pinned release checked against its published SHA-512) and register it
 with Docker, create the `workspace` group and the workspace folder in it (setgid, so every file
-copied in takes that group), and put the runner user in the group. **Drop:** the job removes its
-own sudo before anything reads the tree. Every later step runs without it: building the workspace
-(writable files are writable by `workspace`, see Permissions), starting each proxy under its own
-user, then starting the agent's container with `--group-add workspace`. The runner user stays in
-the `docker` group, which it needs to start the container, so the drop guards against our own
-later steps rather than against an escape (below). No job in a run that contains a sandbox job restores
+copied in takes that group), put the runner user in the group, and install the launcher: one
+sudoers rule for a fixed script from loom's `main` that starts the proxies and the agent's
+container with fixed flags (`--group-add workspace` among them). **Drop:** the job removes its own
+sudoers entry and takes the runner user out of the `docker` group (whose socket is as good as
+root) before anything reads the tree. Every later step runs unprivileged: building the workspace
+(writable files are writable by `workspace`, see Permissions), then the launcher, which can start
+the sandbox and nothing else. No job in a run that contains a sandbox job restores
 or saves an Actions cache, and no workflow that holds a secret restores one at all: every job gets
 `ACTIONS_RUNTIME_TOKEN` whatever its `permissions:`, so an agent that escaped gVisor could save
 a cache entry that a later trusted run restores.
@@ -659,6 +660,8 @@ care:
   each rejected form is refused end to end.
 - Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
   Tackler (Cloud Run), with the sandbox job holding only a credential that expires with the run.
+- The launcher (Inside the sandbox job): that a step can't become root after the drop, and
+  that leaving the `docker` group takes effect for the job's later steps.
 - Whether Claude Code's file tools change a file in place or rename a new one over it: the
   workspace's sticky folders refuse the rename on a writable file (see Permissions).
 - Whether the model proxy's body check stays a small service of ours (deferred, not decided).
