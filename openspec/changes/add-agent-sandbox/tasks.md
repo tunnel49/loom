@@ -14,7 +14,7 @@ changes as the design emerges.
 - [x] 1.6 Scenario "A private read for a public repository"
 - [ ] 1.7 Scenario "A commit that changes its own definition"
 - [ ] 1.8 Scenario "A definition with no openings" (no scratch volume either)
-- [ ] 1.9 Scenario "A malformed scratch size"
+- [x] 1.9 Scenario "A malformed scratch size"
 
 ## 2. The agent's workspace (spec agent-sandbox)
 

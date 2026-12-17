@@ -205,3 +205,32 @@ func TestPrivateReadForPublicRepository(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: A malformed scratch size (spec sandbox-definition).
+func TestMalformedScratchSizeIsRejected(t *testing.T) {
+	for _, size := range []string{"lots", "0G", "-1G", "1.5G", "4T", "G"} {
+		t.Run(size, func(t *testing.T) {
+			_, err := definition.Parse([]byte("scratch: " + size + "\n"))
+			if err == nil {
+				t.Fatalf("scratch %q was accepted", size)
+			}
+			if !strings.Contains(err.Error(), size) {
+				t.Errorf("error %q doesn't name the value %q", err, size)
+			}
+		})
+	}
+}
+
+// Scenario: A malformed scratch size (spec sandbox-definition), the contrast: sizes in whole
+// megabytes or gigabytes are accepted and read in bytes.
+func TestScratchSize(t *testing.T) {
+	for size, want := range map[string]int64{"512M": 512 << 20, "4G": 4 << 30} {
+		d, err := definition.Parse([]byte("scratch: " + size + "\n"))
+		if err != nil {
+			t.Fatalf("scratch %q: %v", size, err)
+		}
+		if got := d.ScratchBytes(); got != want {
+			t.Errorf("scratch %q is %d bytes, want %d", size, got, want)
+		}
+	}
+}
