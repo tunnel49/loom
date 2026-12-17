@@ -289,34 +289,20 @@ func TestSubmodule(t *testing.T) {
 	}
 }
 
-// Scenario: An executable bit (spec step-result): the agent makes an allowed file executable and
-// adds a new executable one; the definition names neither. A change to the content of a file
-// that was already executable is not a new executable.
+// Scenario: An executable bit (spec step-result): the agent makes an allowed file and a file
+// outside the policy executable; only the policy decides.
 func TestExecutableBit(t *testing.T) {
-	files := map[string]string{"internal/a_test.go": "a\n", "internal/c_test.go": "c\n"}
-	checkout := commit(t, files)
-	if err := os.Chmod(filepath.Join(checkout, "internal/c_test.go"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{
-		{"add", "internal/c_test.go"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "x"},
-	} {
-		if out, err := exec.Command("git", append([]string{"-C", checkout}, args...)...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
-	}
+	files := map[string]string{"internal/a_test.go": "a\n", "internal/a.go": "a\n"}
 	p := agentPatch(t, files, func(ws string) {
-		write(t, ws, map[string]string{"internal/b_test.go": "b\n", "internal/c_test.go": "c2\n"})
-		for _, name := range []string{"internal/a_test.go", "internal/b_test.go", "internal/c_test.go"} {
+		for _, name := range []string{"internal/a_test.go", "internal/a.go"} {
 			if err := os.Chmod(filepath.Join(ws, name), 0o755); err != nil {
 				t.Fatal(err)
 			}
 		}
 	})
 
-	r := judge(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, p)
-	want := []result.Entry{{Path: "internal/a_test.go", Kind: "executable"}, {Path: "internal/b_test.go", Kind: "executable"}}
-	if r.Passed() || !reflect.DeepEqual(r.Unsafe, want) {
-		t.Errorf("Judge = %+v, want a failure naming %q", r, want)
+	r := judge(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", commit(t, files), p)
+	if want := []string{"internal/a.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) || len(r.Unsafe) != 0 {
+		t.Errorf("Judge = %+v, want a failure naming only %q", r, want)
 	}
 }

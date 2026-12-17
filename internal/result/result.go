@@ -28,14 +28,14 @@ type Result struct {
 // Entry is a path the result holds and what it is.
 type Entry struct {
 	Path string
-	Kind string // "symlink", "submodule" or "executable"
+	Kind string // "symlink" or "submodule"
 }
 
 // Passed reports whether the patch may be pushed.
 func (r Result) Passed() bool { return len(r.Outside) == 0 && len(r.Unsafe) == 0 && r.Refused == "" }
 
 // kinds names the modes an entry may have only where the definition names its path.
-var kinds = map[string]string{"120000": "symlink", "160000": "submodule", "100755": "executable"}
+var kinds = map[string]string{"120000": "symlink", "160000": "submodule"}
 
 // emptyTree is git's empty tree. Attributes are read from it, never from the checkout or the
 // patch, so no filter or other conversion runs.

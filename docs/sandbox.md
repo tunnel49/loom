@@ -124,9 +124,9 @@ checks the list against the definition:
 - no protected name (see above) is added, changed or deleted unless the definition names that
   path;
 - no symlink (`120000`) whose target is absolute, leads out of the repository or into `.git` or
-  a protected name, no submodule (`160000`), and no executable file (`100755`), new or by a
-  change of mode, unless the definition names that path; a link inside the repository is judged
-  like any file, by the policy;
+  a protected name, and no submodule (`160000`), unless the definition names that path; a link
+  inside the repository, and a change of mode, are judged like any change, by the policy (a
+  file only runs where something names its path, which the policy already limits);
 - nothing a reviewer can't see on GitHub, unless the definition names the path: no binary file
   added or changed; no generated-file marker (such as Go's `// Code generated ... DO NOT EDIT.`)
   added; no bidirectional or invisible Unicode control characters, nor trailing dots or spaces,
