@@ -160,17 +160,27 @@ reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line
 ## Inside the sandbox job
 
 The job's own steps run as the runner user, which has passwordless sudo. They are our code,
-pinned by commit SHA, and they finish setting up before the agent starts: install gVisor
-(`runsc`, from a pinned release checked against its published SHA-512), start each proxy under its
-own user, then start the agent's container. No job in a run that contains a sandbox job restores
+pinned by commit SHA, and they run in two phases. **Setup**, the only steps with sudo: install
+gVisor (`runsc`, from a pinned release checked against its published SHA-512), create the
+`workspace` group and the workspace folder in it (setgid, so every file copied in takes that
+group), put the runner user in the group, and let the runner user map that one group into its
+containers (a line `runner:<workspace gid>:1` in `/etc/subgid`). **Drop:** stop Docker and
+remove its socket (the runner process keeps the `docker` group it started with, so leaving the
+group would not take effect, and that socket is as good as root), then remove the runner's
+sudoers entry. Every later step runs unprivileged: building the workspace (writable files are
+writable by `workspace`, see Permissions), then rootless Podman, run by the runner user itself,
+which starts the proxies and the agent's container under `runsc`. Rootless Podman has no daemon
+and no socket: whatever flags a step passes, a container gets no more than the runner user has,
+and `--privileged` with the host's `/` mounted can't write it (tried on a hosted runner,
+2026-12-17). No setuid program and no extra user are needed. Root is used only in setup. No job in a run that contains a sandbox job restores
 or saves an Actions cache, and no workflow that holds a secret restores one at all: every job gets
 `ACTIONS_RUNTIME_TOKEN` whatever its `permissions:`, so an agent that escaped gVisor could save
 a cache entry that a later trusted run restores.
 
-**If gVisor is escaped,** the agent is root on the VM: `runsc` is started by Docker as root, and
-the runner user is in the `docker` group anyway, so removing its sudo would not change that. Root
-can read the model token Envoy holds, and can use the job's OIDC request token to act as the KMS
-identity until the job ends. The subscription token lives about a year, so an escape means that
+**If gVisor is escaped,** the agent is an unprivileged user on the VM: `runsc` runs in the runner
+user's user namespace, and after the drop that user has no sudo and no Docker. It can still read
+what that user can: the model token Envoy holds, and the job's OIDC request token, with which it
+can act as the KMS identity until the job ends. The subscription token lives about a year, so an escape means that
 token is compromised and must be revoked. That is the cost of trust assumption 1 for
 the POC; the later fix is to keep the token off the VM (see the open points).
 
@@ -184,7 +194,10 @@ the policy and the PR review still stand behind.
 Anthropic's hardened container, run under gVisor:
 
 ```bash
-docker run --runtime=runsc \
+podman run --runtime=runsc \
+  --uidmap 0:1:1 --uidmap 64000:2:1 \
+  --gidmap "$WORKSPACE_GID":1:1 --gidmap 0:2:1 --gidmap 64000:3:1 \
+  --group-add "$WORKSPACE_GID" \
   --cap-drop ALL --security-opt no-new-privileges \
   --read-only \
   --tmpfs /tmp:rw,noexec,nosuid,size=100m \
@@ -200,12 +213,13 @@ docker run --runtime=runsc \
 ```
 
 - **Runtime:** gVisor. The agent's system calls go to gVisor's own kernel, not the VM's.
-- **User:** uid 64000 (the agent user), a uid no account on the VM has, so files it leaves map to
-  nobody; no capabilities, no sudo in the
-  image, no Docker socket.
+- **User:** uid 64000 (the agent user), mapped to one of the runner user's subordinate uids, which
+  no account on the VM has, so the agent owns nothing on the VM; files it adds belong to that uid.
+  Only the `workspace` group is mapped in beside the agent's own; every other owner, the runner
+  user included, shows as nobody. No capabilities, no sudo in the image, no container socket.
 - **Image:** pulled by digest. It is built only by a workflow on `main` that no agent branch can
   change, from a lockfile (`npm ci --ignore-scripts`), with build provenance that the sandbox job
-  verifies before `docker run`.
+  verifies before `podman run`.
 - **Limits:** CPU, memory and process count on the container; the workspace on a file system of
   fixed size (a loop-mounted image), so the agent can't fill the VM's disk; a wall-clock timeout on the job;
   `--max-turns` on the agent.
@@ -244,12 +258,14 @@ states:
 |---|---|---|
 | hidden (the default) | left out of the projection | doesn't see it exists |
 | `readable` | owned by `builder`, mode `644` | reads it, can't change its content |
-| `writable` | `chown`ed to the agent, with the folders it sits in | reads and changes it, and can add files beside it |
+| `writable` | owned by `builder`, mode `664`, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `1775` | reads and changes it, and can add files beside it |
 
 The agent learns about builds only from what a step makes readable and from `run-tests`' output.
 
-Owning a folder also lets the agent delete or rename anything in it, including a readable file
-it then rewrites; the policy and finalize catch that, the permissions don't claim to. The sandbox
+Nothing is handed over with `chown`, so building the workspace needs no root. A folder holding a
+writable file is sticky, so the agent can delete or rename only the files it added there: it
+changes a writable file in place. A tool that saves by writing a new file and renaming it over the
+old one fails on a writable file; the POC checks whether Claude Code's file tools do (open point). The sandbox
 job applies the states before the agent starts. The workspace's file system is mounted
 `nodev,nosuid`. A new file under the name of a hidden one arrives in the patch as a new file, which
 applying refuses because the path exists; the step fails with a message that says so.
@@ -262,7 +278,7 @@ So it builds the agent's current files with everything around them. A file the a
 the patch, not this view, is what counts.
 
 ```bash
-docker run --rm --runtime=runsc --network none \
+podman run --rm --runtime=runsc --network none \
   --cap-drop ALL --security-opt no-new-privileges --read-only \
   --memory 4g --cpus 2 --pids-limit 600 --user builder \
   --mount type=bind,src="$FULL_VIEW",dst=/workspace,readonly \
@@ -327,9 +343,9 @@ never handed back.
 This is Anthropic's **Unix socket architecture**. The agent's container has `--network none`: a
 loopback interface and nothing else, so a DNS lookup or a connection to any other host fails.
 
-Each proxy runs **outside** the container, in the sandbox job, under its own user, and listens on a
+Each proxy runs **outside** the agent's container, in the sandbox job, as its own container under its own user, and listens on a
 Unix socket. Each socket file is mounted into the container on its own (never a directory), and the
-sandbox job checks before `docker run` that exactly the expected sockets are mounted. Claude Code
+sandbox job checks before `podman run` that exactly the expected sockets are mounted. Claude Code
 sends its model requests straight to the model proxy's socket (`ANTHROPIC_UNIX_SOCKET`, see below).
 For a tool that only takes a URL, a small relay inside the container listens on IPv4 loopback and
 passes each connection to its socket: one address per proxy from `127.0.0.0/8` (`127.0.0.2`,
@@ -353,7 +369,7 @@ internet access. A Unix socket crosses the boundary as a file, not as a network.
 gVisor needs one setting for this: `runsc` connects to host Unix sockets only when started with
 `--host-uds=open` (never `create` or `all`). That lets the sandbox connect to any socket it can see
 through a mount, which is why only the named socket files are mounted. If host sockets can't be
-used, the fallback is a Docker `internal` network holding only the agent and the proxies, with DNS
+used, the fallback is an `--internal` Podman network holding only the agent and the proxies, with DNS
 turned off and each proxy bound to that network only, never `0.0.0.0`.
 
 ### The model proxy
@@ -632,7 +648,7 @@ care:
 | Topic | Anthropic's guidance | This design | Why |
 |---|---|---|---|
 | Approach | Custom container, or a VM, for unattended runs | Custom container under gVisor, on a throwaway VM | gVisor rated "excellent (with correct setup)"; the VM adds a second boundary for free |
-| Container flags | Hardened `docker run` | The same flags | |
+| Container flags | Hardened `podman run` | The same flags | |
 | Network | `--network none` plus a Unix socket to a proxy outside | The same | |
 | Egress firewall inside the container | Reference dev container's `init-firewall.sh`, with `NET_ADMIN` and `NET_RAW` | Not used | It needs capabilities inside the boundary; with no network at all there is nothing to filter. The guide says the firewall is optional when other network controls exist |
 | Credentials | Proxy pattern, credential injected outside | The same, with Envoy's `credential_injector` and the subscription token; a small service behind Envoy allows only checked requests | Closes the allowed host as an exfiltration path, where no Console switch applies |
@@ -651,6 +667,12 @@ care:
   each rejected form is refused end to end.
 - Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
   Tackler (Cloud Run), with the sandbox job holding only a credential that expires with the run.
+- CPU, memory and process limits under rootless Podman: `runsc` ran with `--ignore-cgroups` in
+  the 2026-12-17 trial, so the limits need cgroup delegation to the runner user (a systemd user
+  session) or another way.
+- That a step can't regain sudo or reach Docker after the drop.
+- Whether Claude Code's file tools change a file in place or rename a new one over it: the
+  workspace's sticky folders refuse the rename on a writable file (see Permissions).
 - Whether the model proxy's body check stays a small service of ours (deferred, not decided).
 - Which mutation tool per language, and a cap on mutants so a check fits the step's time limit.
 - Whether `.github/` needs protecting if the factory's repositories don't need workflows of their

@@ -20,8 +20,8 @@ changes as the design emerges.
 - [x] 2.1 Scenario "A commit with a symlink and an .env file"
 - [x] 2.2 Scenario "A hidden file"
 - [x] 2.3 Scenario "A broad pattern over a protected name" (`readable: ["*.md"]`, nested `CLAUDE.md` stays hidden)
-- [ ] 2.4 Scenario "Writing a readable file"
-- [ ] 2.5 Scenario "Writing a writable file" (and writable wins where both lists match)
+- [ ] 2.4 Scenario "Writing a readable file"; the workspace's side done (mode 644: only its owner, the builder, writes it), the denied write is shown in the container (section 6)
+- [ ] 2.5 Scenario "Writing a writable file" (and writable wins where both lists match); the workspace's side done (the file and its folder writable by the builder's group, which the agent is given; the folder sticky); the writes are shown in the container (section 6), "in the patch" with the patch (2.6)
 - [ ] 2.6 Scenario "A link to a secret file"
 - [ ] 2.7 Scenario "A .git folder made by the agent"
 - [ ] 2.8 Scenario "Running the tests"

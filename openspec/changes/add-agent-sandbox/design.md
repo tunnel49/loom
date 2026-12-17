@@ -29,15 +29,23 @@ runs code) and finalize each get a fresh hosted VM. Finalize checks out the comm
 never trusts the sandbox job for what went in. Alternative: one job; rejected because the push
 token and the agent would share a VM.
 
-**D2. gVisor container as the boundary.** Anthropic's hardened `docker run` under `runsc`,
+**D2. gVisor container as the boundary, started by rootless Podman.** Anthropic's hardened
+container flags under `runsc`, started by the runner user through rootless Podman after the job
+has stopped Docker and dropped its own sudo, so nothing after setup runs as root,
 `--network none`, uid 64000, read-only root, limits on CPU, memory, processes, and a fixed-size
 loop-mounted workspace. Alternatives: a bubblewrap or sandbox-runtime layer (shares the host
-kernel; left out), a firewall inside the container (needs capabilities; nothing to filter with no
-network).
+kernel; left out), rootful Docker with `userns-remap` (`--userns=host` still wrote the host's
+`/etc` in a 2026-12-17 trial; rejected), a setuid launcher in front of Docker (the socket stays
+root-equivalent; replaced), rootless Docker (a daemon, and no way found to map the `workspace`
+group in), `runsc` alone with our own bundle (can't map the group in), a firewall inside the
+container (needs capabilities; nothing to filter with no network).
 
 **D3. The workspace is a copy, not mounts.** The sandbox job copies the readable and writable
-paths onto the workspace file system; readable files are owned by `builder` with mode `644`,
-writable ones and their folders are `chown`ed to the agent. `run-tests` gets a fresh full copy per
+paths onto the workspace file system; every file stays `builder`'s, readable ones with mode `644`,
+writable ones `664` in a dedicated `workspace` group, which is mapped into the agent's container
+(a `/etc/subgid` line for the runner user, `--gidmap`, `--group-add`),
+their folders `1775` (sticky). Nothing needs root, unlike a `chown` to the agent or a setuid
+helper (rejected 2026-12-17). `run-tests` gets a fresh full copy per
 call with the agent's current files copied over it (links as links). Alternatives: bind mounts
 per path (files become mount points the agent can't rename) and an overlay on a layer the agent
 changes (undefined in the kernel); both rejected (sixth review C6, C7).
@@ -48,10 +56,10 @@ no network and git configured to ignore anything in the workspace. Finalize appl
 its own checkout and judges the result's paths and modes. Alternative: upload the workspace;
 rejected because a trusted step would walk agent-made files and links.
 
-**D5. Proxies outside, on Unix sockets.** Each proxy runs as its own user and listens on a socket
+**D5. Proxies outside, on Unix sockets.** Each proxy runs as its own container and user and listens on a socket
 file mounted alone into the container (`runsc --host-uds=open`); a loopback relay inside gives
 URL-only tools an address per proxy, with names in a read-only `/etc/hosts`. Fallback if host
-sockets don't work on hosted runners: a Docker `internal` network with only the agent and the
+sockets don't work on hosted runners: an `--internal` Podman network with only the agent and the
 proxies.
 
 **D6. Model proxy: Envoy plus a small check service.** Envoy (`credential_injector`, routes,
