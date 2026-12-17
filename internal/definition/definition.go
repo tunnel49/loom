@@ -238,7 +238,7 @@ type Proxies map[string]Proxy
 func (d Definition) CheckTarget(target Visibility, proxies Proxies) error {
 	for _, name := range d.Proxies {
 		if target != Public && target != Internal && target != Private {
-			return fmt.Errorf("sandbox definition: proxy %q can't be judged for a repository of unknown visibility %q", name, target)
+			return fmt.Errorf("sandbox definition: proxy %q can't be checked for a repository of unknown visibility %q", name, target)
 		}
 		p, ok := proxies[name]
 		if !ok {

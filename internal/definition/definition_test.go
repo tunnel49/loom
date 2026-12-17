@@ -175,7 +175,7 @@ func TestPrivateReadForPublicRepository(t *testing.T) {
 		{"loom-private", definition.Internal, false},
 		{"loom-private", definition.Private, true},
 		{"packages", definition.Public, true},
-		{"unknown", definition.Private, false}, // a proxy that isn't known can't be judged
+		{"unknown", definition.Private, false}, // a proxy that isn't known can't be checked
 		{"loom-private", "secret", false},      // nor can a target that isn't known
 	} {
 		t.Run(tc.proxy+" for "+string(tc.target), func(t *testing.T) {
