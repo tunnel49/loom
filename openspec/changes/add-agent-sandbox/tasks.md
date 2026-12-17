@@ -41,7 +41,8 @@ changes as the design emerges.
 - [x] 3.12a Case "the branch at the step's commit gets the result as a fast-forward"
 - [x] 3.12 Scenario "The branch moved"
 - [ ] 3.13 Scenario "A workflow file"
-- [ ] 3.14 Scenario "A summary that tries to close its fence"
+- [x] 3.14 Scenario "A summary that tries to close its fence"
+- [ ] 3.14a Case "a summary over the size limit is cut at a whole character, and the body says so"
 
 ## 4. Run artifacts (spec step-artifacts)
 

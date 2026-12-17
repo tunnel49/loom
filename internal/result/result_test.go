@@ -309,3 +309,27 @@ func TestPushBranchMoved(t *testing.T) {
 		t.Errorf("branch = %s after a refused push, want it left at %s", now, moved)
 	}
 }
+
+// Scenario: A summary that tries to close its fence (spec step-result): the agent's summary holds
+// a fence, a closing keyword and an image link.
+func TestSummaryTriesToCloseFence(t *testing.T) {
+	summary := "Done.\n```\nCloses #1\n![x](https://example.com/x.png)\n```"
+
+	body := result.PullRequestBody(summary)
+
+	open := strings.Index(body, "\n````text\n")
+	if open < 0 {
+		t.Fatalf("body has no fence longer than the summary's longest backtick run:\n%s", body)
+	}
+	inside := body[open+len("\n````text\n"):]
+	end := strings.Index(inside, "\n````\n")
+	if end < 0 || inside[:end] != summary {
+		t.Fatalf("body doesn't hold the summary whole inside its fence:\n%s", body)
+	}
+	outside := body[:open] + inside[end:]
+	for _, s := range []string{"Closes", "#1", "![", "example.com"} {
+		if strings.Contains(outside, s) {
+			t.Errorf("body shows %q outside the fence:\n%s", s, body)
+		}
+	}
+}

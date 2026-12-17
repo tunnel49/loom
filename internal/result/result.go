@@ -83,3 +83,27 @@ func Push(checkout, remote, branch, message string) error {
 		strings.TrimSpace(string(commit))+":refs/heads/"+branch)
 	return err
 }
+
+// PullRequestBody writes the pull request's body from its fixed template. The agent's summary
+// is the only text from the agent in it, inside a code fence longer than the longest run of
+// backticks in the summary, so the summary can't close the fence and add live links, images,
+// mentions or closing keywords.
+func PullRequestBody(summary string) string {
+	fence := strings.Repeat("`", max(3, longestRun(summary, '`')+1))
+	return "Opened by Loom's sandbox from an agent step. Review the diff; the agent's summary " +
+		"below is its own text, shown as written.\n" + fence + "text\n" + summary + "\n" + fence + "\n"
+}
+
+// longestRun is the length of the longest run of c in s.
+func longestRun(s string, c byte) int {
+	longest, run := 0, 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == c {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	return longest
+}
