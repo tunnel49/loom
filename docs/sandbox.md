@@ -163,11 +163,13 @@ The job's own steps run as the runner user, which has passwordless sudo. They ar
 pinned by commit SHA, and they run in two phases. **Setup**, the only steps with sudo: install
 gVisor (`runsc`, from a pinned release checked against its published SHA-512) and register it
 with Docker, create the `workspace` group and the workspace folder in it (setgid, so every file
-copied in takes that group), put the runner user in the group, and install the launcher: one
-sudoers rule for a fixed script from loom's `main` that starts the proxies and the agent's
-container with fixed flags (`--group-add workspace` among them). **Drop:** the job removes its own
-sudoers entry and takes the runner user out of the `docker` group (whose socket is as good as
-root) before anything reads the tree. Every later step runs unprivileged: building the workspace
+copied in takes that group), put the runner user in the group, and install the launcher: a
+small program built from loom's `main`, setuid root and executable only by its group (mode
+`4750`, group `launch`, which the runner user joins), that starts the proxies and the agent's
+container with fixed flags (`--group-add workspace` among them) and takes nothing from its caller
+but the workspace's path. A compiled program, since Linux ignores setuid on scripts; no sudoers
+rule. **Drop:** the job removes its own sudoers entry and takes the runner user out of the
+`docker` group (whose socket is as good as root) before anything reads the tree. Every later step runs unprivileged: building the workspace
 (writable files are writable by `workspace`, see Permissions), then the launcher, which can start
 the sandbox and nothing else. No job in a run that contains a sandbox job restores
 or saves an Actions cache, and no workflow that holds a secret restores one at all: every job gets
