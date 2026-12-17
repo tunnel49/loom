@@ -125,3 +125,43 @@ func TestDefinitionNamingGitIsRejected(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A protected name named exactly (spec sandbox-definition), and scenario: A broad
+// pattern over a protected name (spec agent-sandbox): a pattern opens a protected name only
+// when it names that exact path.
+func TestProtectedNamesOpenOnlyByExactPath(t *testing.T) {
+	for _, tc := range []struct {
+		readable string
+		path     string
+		want     bool
+	}{
+		// A protected name named exactly.
+		{`["/CLAUDE.md", "**"]`, "CLAUDE.md", true},
+		{`["/CLAUDE.md", "**"]`, "internal/CLAUDE.md", false},
+		{`["/CLAUDE.md", "**"]`, "internal/run.go", true},
+		// A broad pattern over a protected name.
+		{`["*.md"]`, "internal/CLAUDE.md", false},
+		{`["*.md"]`, "internal/Claude.md", false},
+		{`["*.md"]`, "internal/README.md", true},
+		{`["/"]`, ".github/workflows/ci.yaml", false},
+		{`["/"]`, "internal/.mcp.json", false},
+		{`["/"]`, "go.mod", false},
+		{`["/"]`, "docs/conventions.md", false},
+		{`["/"]`, "openspec/config.yaml", false},
+		{`["/"]`, "site/index.html", false},
+		{`["/site/"]`, "site/index.html", false},
+		{`["/.github/"]`, ".github/workflows/ci.yaml", false},
+		{`["/.github/workflows/ci.yaml"]`, ".github/workflows/ci.yaml", true},
+		{`["/CLAUDE.md", "!/CLAUDE.md"]`, "CLAUDE.md", false},
+	} {
+		t.Run(tc.readable+" "+tc.path, func(t *testing.T) {
+			d, err := definition.Parse([]byte("permissions:\n  readable: " + tc.readable + "\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := d.Readable(tc.path); got != tc.want {
+				t.Errorf("Readable(%q) = %v, want %v", tc.path, got, tc.want)
+			}
+		})
+	}
+}

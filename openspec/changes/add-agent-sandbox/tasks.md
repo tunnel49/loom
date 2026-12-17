@@ -10,7 +10,7 @@ changes as the design emerges.
 - [x] 1.2 Scenario "An exception under a matched folder" (`.gitignore` semantics, `!` included)
 - [x] 1.3 Scenario "A general loosening" (network on, any path writable, capability, credential)
 - [x] 1.4 Scenario "A definition naming .git" (any case, protectHFS and protectNTFS names)
-- [ ] 1.5 Scenario "A protected name named exactly"
+- [x] 1.5 Scenario "A protected name named exactly"
 - [ ] 1.6 Scenario "A private read for a public repository"
 - [ ] 1.7 Scenario "A commit that changes its own definition"
 - [ ] 1.8 Scenario "A definition with no openings"
@@ -19,7 +19,7 @@ changes as the design emerges.
 
 - [ ] 2.1 Scenario "A commit with a symlink and an .env file"
 - [ ] 2.2 Scenario "A hidden file"
-- [ ] 2.3 Scenario "A broad pattern over a protected name" (`readable: ["*.md"]`, nested `CLAUDE.md` stays hidden)
+- [x] 2.3 Scenario "A broad pattern over a protected name" (`readable: ["*.md"]`, nested `CLAUDE.md` stays hidden)
 - [ ] 2.4 Scenario "Writing a readable file"
 - [ ] 2.5 Scenario "Writing a writable file" (and writable wins where both lists match)
 - [ ] 2.6 Scenario "A link to a secret file"
