@@ -65,14 +65,6 @@ are held.
 - **WHEN** a test run by a collector connects to the internet or reads the job's environment for tokens
 - **THEN** the connection fails and it finds no token
 
-### Requirement: Build configuration changes get no code-running checks by default
-A patch that changes protected build or test configuration SHALL fail a step with code-running
-checks unless its definition says how `before` and `after` compare.
-
-#### Scenario: A patch changing go.mod
-- **WHEN** a step with a `tests` check gets a patch changing `go.mod` its definition names
-- **THEN** the step fails before any collector runs, unless the definition says how the two compare
-
 ### Requirement: Collectors without code read the tree from git
 Collectors that run no code from the tree SHALL read its content from git, never through the
 file system, so a link is read as its target text and never followed.

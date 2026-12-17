@@ -61,7 +61,7 @@ by where it is).
 **D4. A patch, made in a throwaway container.** git records the workspace before the agent starts
 and diffs it after (binary, no rename detection, `.git` refused first) in a gVisor container with
 no network and git configured to ignore anything in the workspace. Finalize applies the patch to
-its own checkout and judges the result's paths and modes. Alternative: upload the workspace;
+its own checkout and checks the result's paths and modes. Alternative: upload the workspace;
 rejected because a trusted step would walk agent-made files and links.
 
 **D5. Proxies outside, on Unix sockets.** Each proxy runs as its own container and user and listens on a socket
@@ -112,5 +112,3 @@ From `docs/sandbox.md` "Open points for the POC", none changing the specs:
 - `ANTHROPIC_UNIX_SOCKET` with the proxy, or the loopback relay.
 - The beta headers the pinned CLI sends with the OAuth token.
 - Which mutation tool per language, and the cap on mutants.
-- Whether `.github/` needs protecting if factory repositories need no workflows of their own
-  (until decided, it stays protected).

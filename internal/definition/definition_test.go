@@ -126,41 +126,34 @@ func TestDefinitionNamingGitIsRejected(t *testing.T) {
 	}
 }
 
-// Scenario: A protected name named exactly (spec sandbox-definition), and scenario: A broad
-// pattern over a protected name (spec agent-sandbox): a pattern opens a protected name only
-// when it names that exact path.
-func TestProtectedNamesOpenOnlyByExactPath(t *testing.T) {
+// Scenario: A broad pattern opens what it matches (spec sandbox-definition): no name is held
+// back from a pattern that matches it, whether readable, writable or allowed.
+func TestBroadPatternOpensWhatItMatches(t *testing.T) {
 	for _, tc := range []struct {
-		readable string
+		patterns string
 		path     string
 		want     bool
 	}{
-		// A protected name named exactly.
-		{`["/CLAUDE.md", "**"]`, "CLAUDE.md", true},
-		{`["/CLAUDE.md", "**"]`, "internal/CLAUDE.md", false},
-		{`["/CLAUDE.md", "**"]`, "internal/run.go", true},
-		// A broad pattern over a protected name.
-		{`["*.md"]`, "internal/CLAUDE.md", false},
-		{`["*.md"]`, "internal/Claude.md", false},
+		{`["*.md"]`, "internal/CLAUDE.md", true},
 		{`["*.md"]`, "internal/README.md", true},
-		{`["/"]`, ".github/workflows/ci.yaml", false},
-		{`["/"]`, "internal/.mcp.json", false},
-		{`["/"]`, "go.mod", false},
-		{`["/"]`, "docs/conventions.md", false},
-		{`["/"]`, "openspec/config.yaml", false},
-		{`["/"]`, "site/index.html", false},
-		{`["/site/"]`, "site/index.html", false},
-		{`["/.github/"]`, ".github/workflows/ci.yaml", false},
-		{`["/.github/workflows/ci.yaml"]`, ".github/workflows/ci.yaml", true},
+		{`["/.github/"]`, ".github/workflows/ci.yaml", true},
+		{`["*.mod"]`, "go.mod", true},
+		{`["/internal/"]`, "internal/.mcp.json", true},
+		{`["*.md"]`, "go.mod", false},
 		{`["/CLAUDE.md", "!/CLAUDE.md"]`, "CLAUDE.md", false},
 	} {
-		t.Run(tc.readable+" "+tc.path, func(t *testing.T) {
-			d, err := definition.Parse([]byte("permissions:\n  readable: " + tc.readable + "\n"))
+		t.Run(tc.patterns+" "+tc.path, func(t *testing.T) {
+			d, err := definition.Parse([]byte("permissions:\n  readable: " + tc.patterns +
+				"\n  writable: " + tc.patterns + "\npolicy:\n  allow: " + tc.patterns + "\n"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := d.Readable(tc.path); got != tc.want {
-				t.Errorf("Readable(%q) = %v, want %v", tc.path, got, tc.want)
+			for name, got := range map[string]bool{
+				"Readable": d.Readable(tc.path), "Writable": d.Writable(tc.path), "Allowed": d.Allowed(tc.path),
+			} {
+				if got != tc.want {
+					t.Errorf("%s(%q) = %v, want %v", name, tc.path, got, tc.want)
+				}
 			}
 		})
 	}
@@ -182,7 +175,7 @@ func TestPrivateReadForPublicRepository(t *testing.T) {
 		{"loom-private", definition.Internal, false},
 		{"loom-private", definition.Private, true},
 		{"packages", definition.Public, true},
-		{"unknown", definition.Private, false}, // a proxy that isn't known can't be judged
+		{"unknown", definition.Private, false}, // a proxy that isn't known can't be checked
 		{"loom-private", "secret", false},      // nor can a target that isn't known
 	} {
 		t.Run(tc.proxy+" for "+string(tc.target), func(t *testing.T) {
