@@ -112,7 +112,55 @@ func checkPattern(p string) error {
 
 // Readable reports whether the definition's readable patterns match a file at a repository
 // path (relative, with no leading "/").
-func (d Definition) Readable(file string) bool { return matches(d.Permissions.Readable, file) }
+func (d Definition) Readable(file string) bool { return opens(d.Permissions.Readable, file) }
+
+// opens reports whether patterns open a file: as .gitignore would match it, except that a
+// protected name opens only through patterns naming its exact path.
+func opens(patterns []string, file string) bool {
+	if !protected(file) {
+		return matches(patterns, file)
+	}
+	var exact []string
+	for _, p := range patterns {
+		path := strings.TrimPrefix(p, "!")
+		if strings.HasPrefix(path, "/") && !strings.HasSuffix(path, "/") && !strings.ContainsAny(path, "*?[") {
+			exact = append(exact, p)
+		}
+	}
+	return matches(exact, file)
+}
+
+// Protected names (docs/sandbox.md, "Protected names"), lower case: file and folder names
+// matched at any depth, and paths matched as a path's ending.
+var (
+	protectedNames = map[string]bool{
+		// Instructions for agents.
+		"claude.md": true, "claude.local.md": true, "agents.md": true,
+		// Build, test and tool configuration.
+		"makefile": true, "package.json": true, "go.mod": true, "go.work": true,
+		"pyproject.toml": true, "conftest.py": true, "pytest.ini": true, "tox.ini": true,
+		"sitecustomize.py": true, "codeowners": true, "renovate.json": true,
+		"catalog-info.yaml": true, "site": true,
+	}
+	protectedPaths = []string{"docs/conventions.md", "openspec/config.yaml"}
+)
+
+// protected reports whether a file is or lies under a protected name: any name starting with a
+// dot, or one of the names above, in any case.
+func protected(file string) bool {
+	lower := strings.ToLower(file)
+	for _, seg := range strings.Split(lower, "/") {
+		if strings.HasPrefix(seg, ".") || protectedNames[seg] {
+			return true
+		}
+	}
+	for _, p := range protectedPaths {
+		if lower == p || strings.HasSuffix(lower, "/"+p) {
+			return true
+		}
+	}
+	return false
+}
 
 // matches reports whether patterns match a file as .gitignore would: the last pattern that
 // matches a name decides, and a file under a matched folder is matched whatever follows, since
