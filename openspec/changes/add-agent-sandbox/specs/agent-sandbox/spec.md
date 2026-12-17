@@ -96,6 +96,15 @@ never their targets' content, plus the encrypted transcript and request log.
 - **WHEN** the agent creates a `.git` folder or file in a folder it owns
 - **THEN** the step fails before a patch is made
 
+### Requirement: An optional scratch volume, thrown away with the job
+When the definition names `scratch` with a size, the agent SHALL get an empty folder `/scratch`
+on a file system of that size, which it can write and which nothing else in the step reads.
+Nothing on it SHALL reach the patch.
+
+#### Scenario: Using the scratch volume
+- **WHEN** the definition names `scratch: 1G` and the agent writes files to `/scratch`
+- **THEN** the writes succeed, none of those files is in the patch, and a write past 1G fails with the disk full while the agent's other writes still work
+
 ### Requirement: Limits bound the agent's run
 The agent SHALL run within the definition's limits (time, turns, memory, CPU, processes,
 workspace size), and hitting one SHALL fail only its own step.

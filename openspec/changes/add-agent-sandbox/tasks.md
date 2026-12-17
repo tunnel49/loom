@@ -13,7 +13,8 @@ changes as the design emerges.
 - [x] 1.5 Scenario "A protected name named exactly"
 - [x] 1.6 Scenario "A private read for a public repository"
 - [ ] 1.7 Scenario "A commit that changes its own definition"
-- [ ] 1.8 Scenario "A definition with no openings"
+- [ ] 1.8 Scenario "A definition with no openings" (no scratch volume either)
+- [x] 1.9 Scenario "A malformed scratch size"
 
 ## 2. The agent's workspace (spec agent-sandbox)
 
@@ -77,6 +78,7 @@ changes as the design emerges.
 - [ ] 6.3 Scenario "Looking for credentials"
 - [ ] 6.4 Scenario "Filling the disk"
 - [ ] 6.5 Scenario "Running too long"
+- [ ] 6.6 Scenario "Using the scratch volume"
 
 ## 7. Checks (spec step-checks)
 

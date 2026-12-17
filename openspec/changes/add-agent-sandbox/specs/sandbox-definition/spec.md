@@ -19,11 +19,16 @@ read from loom's `main`, never from the commit the step works on.
 ### Requirement: Complete isolation unless the definition names an opening
 A step SHALL start from complete isolation (nothing readable, no proxy, no credential, default
 limits); an agent step adds only the model proxy. Every other opening SHALL be named in the
-definition: a proxy by name, readable and writable paths, allowed changes, limits, checks.
+definition: a proxy by name, readable and writable paths, allowed changes, a scratch volume,
+limits, checks.
 
 #### Scenario: A definition with no openings
-- **WHEN** an agent step's definition names no paths, proxies, limits or checks
-- **THEN** the agent's workspace is empty, its only reachable service is the model proxy, and it runs under the default limits
+- **WHEN** an agent step's definition names no paths, proxies, scratch volume, limits or checks
+- **THEN** the agent's workspace is empty, it has no scratch volume, its only reachable service is the model proxy, and it runs under the default limits
+
+#### Scenario: A malformed scratch size
+- **WHEN** a definition's `scratch` is not a whole number of megabytes or gigabytes above zero (`lots`, `0G`, `-1G`, `1.5G`)
+- **THEN** the definition is rejected before any job runs, with a message naming the value
 
 #### Scenario: A general loosening
 - **WHEN** a definition asks for something that is not a named opening (network on, any writable path, an added capability, a credential in the container)

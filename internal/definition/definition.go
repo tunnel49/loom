@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -21,6 +22,28 @@ type Definition struct {
 		Allow []string `yaml:"allow"`
 	} `yaml:"policy"`
 	Proxies []string `yaml:"proxies"`
+	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
+	Scratch string `yaml:"scratch"`
+}
+
+// ScratchBytes is the scratch volume's size in bytes, 0 when there is none.
+func (d Definition) ScratchBytes() int64 {
+	n, _ := scratchBytes(d.Scratch)
+	return n
+}
+
+// scratchBytes reads a size in whole megabytes or gigabytes above zero, as 512M or 4G.
+func scratchBytes(size string) (int64, error) {
+	if size == "" {
+		return 0, nil
+	}
+	shift := map[byte]uint{'M': 20, 'G': 30}[size[len(size)-1]]
+	digits := size[:len(size)-1]
+	n, err := strconv.ParseInt(digits, 10, 64)
+	if shift == 0 || err != nil || n <= 0 || strings.TrimLeft(digits, "0123456789") != "" || n > 1<<(63-shift)-1 {
+		return 0, fmt.Errorf("sandbox definition: scratch %q is not a size such as 512M or 4G", size)
+	}
+	return n << shift, nil
 }
 
 // Parse reads a definition and rejects it if it is malformed.
@@ -30,6 +53,9 @@ func Parse(data []byte) (Definition, error) {
 	dec.KnownFields(true) // anything but a named opening is refused
 	if err := dec.Decode(&d); err != nil && err != io.EOF {
 		return Definition{}, fmt.Errorf("sandbox definition: %w", err)
+	}
+	if _, err := scratchBytes(d.Scratch); err != nil {
+		return Definition{}, err
 	}
 	lists := []struct {
 		name     string
