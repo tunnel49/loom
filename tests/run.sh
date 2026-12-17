@@ -545,6 +545,21 @@ test_planning_turns_on_the_task_type_for_child_work() {
   expect_not_in "$T/plan.md" "issue type \`Task\`"
 }
 
+test_planning_turns_off_the_change_type() {
+  # A Task is one change, so the Change type is retired (#264). It is turned off, never
+  # deleted: an issue that used it keeps it.
+  fresh
+  edit '.orgs.tunnel49.issue_types += [{"id": 9, "name": "Change", "description": "One OpenSpec change", "color": "blue", "is_enabled": true}]'
+  project_number null
+  plan planning.sh tunnel49
+  expect_in "$T/plan.md" "issue type \`Change\`: update (enabled: false)"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Change")]
+         | length == 1 and .[0].id == 9 and .[0].is_enabled == false' \
+    "$FAKE_GH_STATE" >/dev/null || fail "the org's Change type is not kept and turned off"
+}
+
 test_planning_sets_the_title_of_the_numbered_project() {
   # The project was renamed by hand (Loom -> Weave, #192): it is found by its number and gets
   # the configured title back, instead of a second project being created under the new name.

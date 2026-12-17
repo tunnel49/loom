@@ -19,14 +19,14 @@ were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)).
 | Proposal | A design discussion (RFC); produces stories and an ADR when accepted |
 | Story | A need plus acceptance criteria: a unit of **value**; may span repos |
 | Bug | Something is wrong; same role as a story |
-| Change | One OpenSpec change in its target repo; a sub-issue of its story |
-| Task | A unit of **work** toward one of the above |
+| Task | A unit of **work**: exactly one change, done in one PR |
 
 - **Work does not begin without a Task.** A Story or Bug says what is needed and why; each
-  piece of work toward it, such as one PR's slice of a change, is a Task, and that PR names it.
-  The Task is where the work's own record lives: its PRs and its issue artifacts (research,
-  plans, findings).
-- **A Task is only ever a sub-issue** of the issue it serves (a Story, Bug, Change or Proposal,
+  piece of work toward it is a Task. **A Task is exactly one change**: one PR does it and
+  closes it, and work that needs several changes is several Tasks. An OpenSpec change built
+  over several PRs is several Tasks, each naming the OpenSpec change. The Task is where the
+  work's own record lives: its PR and its issue artifacts (research, plans, findings).
+- **A Task is only ever a sub-issue** of the issue it serves (a Story, Bug or Proposal,
   in any repo), so the parent's progress shows the work. Exception: routine maintenance with
   nothing above it, such as a Renovate or Dependabot update, may be a Task on its own. A
   `chore` PR still needs no issue at all.
@@ -47,7 +47,6 @@ flowchart TB
     Proposal
     Story
     Bug
-    Change
     Task["Task<br/>a unit of work"]
   end
 
@@ -64,12 +63,10 @@ flowchart TB
   Idea -.-> Story
   Proposal -. accepted: produces .-> Story
   Proposal -.-> ADR
-  Story --> Change
   Story --> Task
   Bug --> Task
-  Change --> Task
   Proposal --> Task
-  Task == holds ==> PR
+  Task == "one change,<br/>one PR" ==> PR
   Task ==> Art
   Maint ==> PR
 ```
@@ -78,7 +75,7 @@ A Theme lists issues by reference rather than as sub-issues. A Capture issue is 
 it waits in Backlog and turns into planned issues. Of kind Signal (something observed), it is
 owed triage: refine it or close it. Of kind Idea (something wanted), it is owed nothing and may
 wait. Every piece of work hangs under a Task (bold arrows): the Task holds
-its PRs and issue artifacts, and each PR names the Task it does. How an issue gets closed
+its one PR and its issue artifacts, and the PR names the Task it does. How an issue gets closed
 by its PRs is the closing rule under Pull requests below; [#245](https://github.com/tunnel49/loom/issues/245)
 proposes changing it and is not decided.
 
@@ -98,8 +95,8 @@ proposes changing it and is not decided.
     characters: 60 keeps the PR number in view.
   - Examples: `feat(app-setup): derive the App from the manifest code`,
     `fix(merge): close the issue after merging`, `docs: setup steps for a new repo`.
-- **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes:
-  write `Closes #12` in the description, or link it under Development. As many as needed.
+- **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes,
+  its one Task: write `Closes #12` in the description, or link it under Development.
 - **The description is the commit's body and footers** ([Conventional Commits
   1.0](https://www.conventionalcommits.org/en/v1.0.0/)), written under these headings, in this
   order, each on its own line:
