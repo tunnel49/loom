@@ -2,50 +2,15 @@ package workspace_test
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"testing"
 
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/workspace"
 )
-
-// agent is the user the agent runs as in these tests, as in the sandbox (uid 64000).
-var agent = workspace.Owner{UID: 64000, GID: 64000}
-
-// asAgent reads ("read") or appends to ("write") a file as the agent, through the shell, and
-// returns the error it got, if any.
-func asAgent(t *testing.T, op, name string) error {
-	t.Helper()
-	if os.Geteuid() != 0 {
-		t.Fatal("this test sets file owners and runs as the agent's user: run it as root (sudo)")
-	}
-	script := map[string]string{"read": `cat -- "$1" >/dev/null`, "write": `echo changed >>"$1"`}[op]
-	cmd := exec.Command("/bin/sh", "-c", script, "sh", name)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: agent.UID, Gid: agent.GID}}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("%v: %s", err, out)
-	}
-	return nil
-}
-
-// workspaceDir returns a new empty folder the agent can reach, as the sandbox's /workspace.
-func workspaceDir(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	for _, d := range []string{filepath.Dir(dir), dir} {
-		if err := os.Chmod(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return dir
-}
 
 // tree writes files (path: content) under a new temporary folder and returns it.
 func tree(t *testing.T, files map[string]string) string {
@@ -76,7 +41,7 @@ func parse(t *testing.T, def string) definition.Definition {
 func TestHiddenFile(t *testing.T) {
 	src := tree(t, map[string]string{"internal/run.go": "package run\n", "scripts/run.sh": "echo\n"})
 	dst := t.TempDir()
-	if err := workspace.Build(src, dst, agent, parse(t, "permissions:\n  readable: [\"/internal/\"]\n")); err != nil {
+	if err := workspace.Build(src, dst, parse(t, "permissions:\n  readable: [\"/internal/\"]\n")); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(filepath.Join(dst, "internal", "run.go")); err != nil || string(got) != "package run\n" {
@@ -108,7 +73,7 @@ func TestSymlinkAndEnvFile(t *testing.T) {
 	}
 	dst := t.TempDir()
 	def := "permissions:\n  readable: [\"/\", \"/.env\", \"/link\", \"/fifo\"]\n"
-	if err := workspace.Build(src, dst, agent, parse(t, def)); err != nil {
+	if err := workspace.Build(src, dst, parse(t, def)); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{".env", "link", "fifo", "deploy/server.pem"} {
@@ -121,41 +86,55 @@ func TestSymlinkAndEnvFile(t *testing.T) {
 	}
 }
 
-// Scenario: Writing a readable file (spec agent-sandbox).
-func TestWritingReadableFile(t *testing.T) {
-	src := tree(t, map[string]string{"internal/run.go": "package run\n"})
-	dst := workspaceDir(t)
-	if err := workspace.Build(src, dst, agent, parse(t, "permissions:\n  readable: [\"/internal/\"]\n")); err != nil {
+// perm returns a workspace path's mode bits (permissions and sticky) and its group.
+func perm(t *testing.T, name string) (fs.FileMode, uint32) {
+	t.Helper()
+	info, err := os.Stat(name)
+	if err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dst, "internal", "run.go")
-	if err := asAgent(t, "read", file); err != nil {
-		t.Fatalf("reading a readable file as the agent: %v", err)
+	return info.Mode() & (fs.ModePerm | fs.ModeSticky), info.Sys().(*syscall.Stat_t).Gid
+}
+
+// Scenario: Writing a readable file (spec agent-sandbox), the workspace's side: a readable file
+// can be changed by its owner only, the builder, so the agent (another user, in the builder's
+// group) can read it but not write it. The denied write itself is shown in the container
+// (section 6).
+func TestWritingReadableFile(t *testing.T) {
+	src := tree(t, map[string]string{"internal/run.go": "package run\n"})
+	dst := t.TempDir()
+	if err := workspace.Build(src, dst, parse(t, "permissions:\n  readable: [\"/internal/\"]\n")); err != nil {
+		t.Fatal(err)
 	}
-	err := asAgent(t, "write", file)
-	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "permission denied") {
-		t.Fatalf("writing a readable file as the agent: %v, want permission denied", err)
-	}
-	if got, _ := os.ReadFile(file); string(got) != "package run\n" {
-		t.Errorf("the readable file changed: %q", got)
+	for name, want := range map[string]fs.FileMode{"internal/run.go": 0o644, "internal": 0o755} {
+		if got, _ := perm(t, filepath.Join(dst, name)); got != want {
+			t.Errorf("%s has mode %v, want %v", name, got, want)
+		}
 	}
 }
 
-// Scenario: Writing a writable file (spec agent-sandbox), the agent's side: it can change a
-// writable file and add one beside it, and writable wins where both lists match.
+// Scenario: Writing a writable file (spec agent-sandbox), the workspace's side: a writable file
+// and its folder are writable by the builder's group, which the agent is given, so it can change
+// the file and add one beside it; the folder is sticky, so it can't remove the readable file next
+// to it; and writable wins where both lists match.
 func TestWritingWritableFile(t *testing.T) {
 	src := tree(t, map[string]string{"internal/run.go": "package run\n", "internal/run_test.go": "package run\n"})
-	dst := workspaceDir(t)
+	dst := t.TempDir()
 	def := "permissions:\n  readable: [\"/internal/\"]\n  writable: [\"/internal/**/*_test.go\"]\n"
-	if err := workspace.Build(src, dst, agent, parse(t, def)); err != nil {
+	if err := workspace.Build(src, dst, parse(t, def)); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"internal/run_test.go", "internal/new_test.go"} {
-		if err := asAgent(t, "write", filepath.Join(dst, name)); err != nil {
-			t.Errorf("writing %s as the agent: %v", name, err)
+	for name, want := range map[string]fs.FileMode{
+		"internal/run_test.go": 0o664,
+		"internal":             0o775 | fs.ModeSticky,
+		"internal/run.go":      0o644,
+	} {
+		got, gid := perm(t, filepath.Join(dst, name))
+		if got != want {
+			t.Errorf("%s has mode %v, want %v", name, got, want)
 		}
-	}
-	if err := asAgent(t, "write", filepath.Join(dst, "internal/run.go")); err == nil {
-		t.Errorf("the agent could write internal/run.go, which is only readable")
+		if int(gid) != os.Getgid() {
+			t.Errorf("%s has group %d, want the builder's, %d", name, gid, os.Getgid())
+		}
 	}
 }

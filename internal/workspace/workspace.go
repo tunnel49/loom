@@ -25,14 +25,13 @@ func secret(name string) bool {
 	return false
 }
 
-// Owner is the user and group the agent runs as.
-type Owner struct{ UID, GID uint32 }
-
 // Build copies the files of the checkout src that d opens into dst, at their repository paths.
-// Readable files belong to the caller, mode 644; writable ones (where both lists match, writable
-// wins) and their folders belong to the agent. Every other file is left out, name included, and so are links, special files and secret-bearing
+// Files belong to the caller and its group. Readable ones are mode 644; writable ones (where both
+// lists match, writable wins) are also writable by the group, which the agent, another user, is
+// given (docker run --group-add), so it can change them and add files beside them. Every other
+// file is left out, name included, and so are links, special files and secret-bearing
 // files, whatever d says.
-func Build(src, dst string, agent Owner, d definition.Definition) error {
+func Build(src, dst string, d definition.Definition) error {
 	return filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
 		if err != nil || !e.Type().IsRegular() {
 			return err // folders are made as their files need them; links and special files never come in
@@ -58,14 +57,13 @@ func Build(src, dst string, agent Owner, d definition.Definition) error {
 			return err
 		}
 		if !writable {
-			return nil // the builder's: the agent can read it, not change it
+			return nil
 		}
-		// The agent's, with its folder, so it can change the file and add files beside it.
-		for _, p := range []string{out, filepath.Dir(out)} {
-			if err := os.Chown(p, int(agent.UID), int(agent.GID)); err != nil {
-				return err
-			}
+		// Writable by the group, and its folder too, so the agent can add files beside it; the
+		// folder's sticky bit keeps the agent from deleting or renaming files it can't write.
+		if err := os.Chmod(out, 0o664); err != nil {
+			return err
 		}
-		return nil
+		return os.Chmod(filepath.Dir(out), 0o775|os.ModeSticky)
 	})
 }
