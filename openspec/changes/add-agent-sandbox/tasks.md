@@ -7,7 +7,7 @@ changes as the design emerges.
 ## 1. Sandbox definition (spec sandbox-definition)
 
 - [x] 1.1 Scenario "A malformed pattern": one case per form (`..`, empty segment, `:`, `,`)
-- [ ] 1.2 Scenario "An exception under a matched folder" (`.gitignore` semantics, `!` included)
+- [x] 1.2 Scenario "An exception under a matched folder" (`.gitignore` semantics, `!` included)
 - [ ] 1.3 Scenario "A general loosening" (network on, any path writable, capability, credential)
 - [ ] 1.4 Scenario "A definition naming .git" (any case, protectHFS and protectNTFS names)
 - [ ] 1.5 Scenario "A protected name named exactly"

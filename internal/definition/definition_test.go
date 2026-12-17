@@ -43,3 +43,37 @@ policy:
 		t.Fatal(err)
 	}
 }
+
+// Scenario: An exception under a matched folder (spec sandbox-definition): patterns match as
+// .gitignore would, so an exception can't re-include a file under a folder already matched.
+func TestExceptionUnderMatchedFolder(t *testing.T) {
+	for _, tc := range []struct {
+		readable string
+		path     string
+		want     bool
+	}{
+		{`["/internal/", "!*_test.go"]`, "internal/run/run_test.go", true},
+		{`["/internal/", "!*_test.go"]`, "internal/run/run.go", true},
+		{`["/internal/**", "!*_test.go"]`, "internal/run/run_test.go", true},
+		{`["/internal/**/*.go", "!*_test.go"]`, "internal/run/run_test.go", false},
+		{`["/internal/**/*.go", "!*_test.go"]`, "internal/run/run.go", true},
+		{`["/internal/**/*.go", "!*_test.go"]`, "internal/run.go", true},
+		{`["/internal/"]`, "README.md", false},
+		{`["/internal/"]`, "cmd/internal/x.go", false},
+		{`["internal/"]`, "cmd/internal/x.go", true},
+		{`["run/"]`, "internal/run/run.go", true},
+		{`["*.md"]`, "docs/a/b.md", true},
+		{`["/*.md"]`, "docs/b.md", false},
+		{`["/"]`, "docs/b.md", true},
+	} {
+		t.Run(tc.readable+" "+tc.path, func(t *testing.T) {
+			d, err := definition.Parse([]byte("permissions:\n  readable: " + tc.readable + "\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := d.Readable(tc.path); got != tc.want {
+				t.Errorf("Readable(%q) = %v, want %v", tc.path, got, tc.want)
+			}
+		})
+	}
+}
