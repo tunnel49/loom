@@ -30,6 +30,52 @@ Work starts from an issue, and every issue has a type: the org's issue types, de
   nothing above it, such as a Renovate or Dependabot update, may be a Task on its own. A
   `chore` PR still needs no issue at all.
 
+How the types relate. Between issues, a solid arrow is a sub-issue (parent to child) and a
+dashed arrow is a reference or a refinement, not a sub-issue.
+
+```mermaid
+flowchart TB
+  Signal["Signal<br/>Backlog until refined"]
+  Theme["Theme<br/>a focus or an area"]
+  Idea["Idea<br/>Backlog, not planned"]
+
+  subgraph planned["Planned issues"]
+    Proposal
+    Story
+    Bug
+    Change
+    Task["Task<br/>a unit of work"]
+  end
+
+  Maint["Task on its own<br/>routine maintenance only"]
+  PR["Pull requests"]
+  Art["Issue artifacts<br/>research, plans, findings"]
+  ADR
+
+  Theme -. lists by reference .-> planned
+  Signal -. refined into .-> Proposal
+  Signal -.-> Story
+  Signal -.-> Bug
+  Idea -. becomes .-> Proposal
+  Idea -.-> Story
+  Proposal -. accepted: produces .-> Story
+  Proposal -.-> ADR
+  Story --> Change
+  Story --> Task
+  Bug --> Task
+  Change --> Task
+  Proposal --> Task
+  Task == holds ==> PR
+  Task ==> Art
+  Maint ==> PR
+```
+
+A Theme lists issues by reference rather than as sub-issues, and Signals and Ideas turn into
+other issues once refined. Every piece of work hangs under a Task (bold arrows): the Task holds
+its PRs and issue artifacts, and each PR names the Task it does. How an issue gets closed
+by its PRs is the closing rule under Pull requests below; [#245](https://github.com/tunnel49/loom/issues/245)
+proposes changing it and is not decided.
+
 ## Pull requests
 
 - **One PR per change.** Follow-up fixes to a change go onto its open PR, not a new PR stacked
