@@ -144,9 +144,8 @@ func (d Definition) Readable(file string) bool { return opens(d.Permissions.Read
 // Writable reports whether the definition's writable patterns match a file at a repository path.
 func (d Definition) Writable(file string) bool { return opens(d.Permissions.Writable, file) }
 
-// Allowed reports whether the policy's allow patterns match a changed path; a protected name
-// only through a pattern naming its exact path.
-func (d Definition) Allowed(file string) bool { return opens(d.Policy.Allow, file) }
+// Allowed reports whether the policy's allow patterns match a changed path.
+func (d Definition) Allowed(file string) bool { return matches(d.Policy.Allow, file) }
 
 // opens reports whether patterns open a file: as .gitignore would match it, except that a
 // protected name opens only through patterns naming its exact path.

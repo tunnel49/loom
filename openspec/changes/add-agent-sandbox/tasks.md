@@ -35,7 +35,7 @@ changes as the design emerges.
 - [x] 3.1 Scenario "One file outside the policy"
 - [x] 3.2 Scenario "A deleted file"
 - [x] 3.3 Scenario "A patch whose headers name another path"
-- [x] 3.4 Scenario "A protected name in another case"
+- [ ] 3.4 Scenario "A protected name in another case"
 - [x] 3.5 Scenario "A patch adding a git hook and a filter"
 - [x] 3.6 Scenario "A write through a link"
 - [x] 3.7 Scenario "An executable bit"
