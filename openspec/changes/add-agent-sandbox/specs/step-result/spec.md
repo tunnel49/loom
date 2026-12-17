@@ -53,15 +53,12 @@ submodules and executable bits are checked like any other change, by the policy 
 
 ### Requirement: Pushed only to the step's own branch
 A valid result SHALL be committed with modes from git and pushed only to the step's own branch,
-as a fast-forward of the step's commit; never to `main`, never forced, never `.github/workflows/`.
+as a fast-forward of the step's commit; never to `main`, never forced, never `.github/workflows/`
+(the pushing token has no `workflows` permission, which finalize's App manifest sets).
 
 #### Scenario: The branch moved
 - **WHEN** the step's branch has a commit the step didn't start from
 - **THEN** the push is refused and the step fails
-
-#### Scenario: A workflow file
-- **WHEN** a definition names `/.github/workflows/ci.yaml` and the patch changes it
-- **THEN** the push is refused, since the pushing token can't write workflows, and the step fails
 
 ### Requirement: The pull request is written from templates
 The pull request's title, body and commit message SHALL come from fixed templates; the agent's

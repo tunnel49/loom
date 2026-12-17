@@ -635,6 +635,8 @@ reviews had added them ([audit on #206](https://github.com/tunnel49/loom/issues/
   sandbox job;
 - caps on the `run-tests` socket beyond a time limit, and a fixed-size workspace file system;
 - `:` and `,` as malformed pattern characters (per-path mounts are gone).
+- a test that pushing `.github/workflows/` is refused: no code of finalize's enforces it; the
+  push token's missing `workflows` permission does, set in finalize's App manifest.
 
 ## Open points for the POC
 
