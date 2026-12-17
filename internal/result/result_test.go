@@ -253,3 +253,23 @@ func TestWriteThroughLink(t *testing.T) {
 		t.Errorf("judging wrote %v through the link", left)
 	}
 }
+
+// Scenario: A symlink (spec step-result), a submodule: a crafted patch adds a submodule at a path
+// the policy allows, and the definition doesn't name that path.
+func TestSubmodule(t *testing.T) {
+	files := map[string]string{"internal/a_test.go": "a\n"}
+	id := "1111111111111111111111111111111111111111"
+	crafted := []byte("diff --git a/internal/sub_test.go b/internal/sub_test.go\nnew file mode 160000\n" +
+		"index 0000000000000000000000000000000000000000.." + id + "\n" +
+		"--- /dev/null\n+++ b/internal/sub_test.go\n@@ -0,0 +1 @@\n+Subproject commit " + id + "\n")
+
+	r := judge(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", commit(t, files), crafted)
+	if want := []result.Entry{{Path: "internal/sub_test.go", Kind: "submodule"}}; r.Passed() || !reflect.DeepEqual(r.Unsafe, want) {
+		t.Errorf("Judge = %+v, want a failure naming the submodule %q", r, want)
+	}
+
+	named := judge(t, "policy:\n  allow: [\"/internal/sub_test.go\"]\n", commit(t, files), crafted)
+	if !named.Passed() {
+		t.Errorf("Judge = %+v, want a pass when the definition names the submodule's path", named)
+	}
+}
