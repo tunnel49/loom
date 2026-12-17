@@ -39,7 +39,11 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq uidmap podman docker-ce-rootless-extras >/dev/null 2>&1 || sudo apt-get install -y -qq uidmap podman
           grep probe /etc/subuid /etc/subgid
-          podman --version; ls -l /usr/bin/dockerd-rootless* || echo NO-ROOTLESS-DOCKER
+          podman --version
+          # Docker's rootless extras for the installed version, from Docker's static builds.
+          v=$(docker version --format '{{.Server.Version}}')
+          curl -fsSL "https://download.docker.com/linux/static/stable/x86_64/docker-rootless-extras-$v.tgz" | sudo tar -xz --strip-components=1 -C /usr/local/bin
+          ls -l /usr/local/bin/dockerd-rootless* /usr/local/bin/rootlesskit
           # A workspace the agent (uid 64000, group workspace) should be able to write.
           sudo install -d -o probe -g workspace -m 2775 /srv/workspace
           sudo -u probe sh -c 'echo hi > /srv/workspace/w.txt && chmod 664 /srv/workspace/w.txt'
@@ -83,7 +87,7 @@ jobs:
           echo "--- agent as 64000 with the workspace group:"
           docker run --rm --runtime runsc --network none --user 64000 --group-add 1600 -v /srv/workspace:/workspace alpine sh -c 'id; ls -ln /workspace; echo x >> /workspace/w.txt && echo GROUP-WRITE-OK || echo GROUP-WRITE-DENIED'
           SH
-          sudo -u probe -H bash /tmp/b.sh
+          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/bin:/usr/bin:/bin bash /tmp/b.sh
 
       - name: C. rootless Podman with runsc
         continue-on-error: true
@@ -99,17 +103,17 @@ jobs:
           echo "--- agent as 64000 with the workspace group (keep-groups passes the caller's groups):"
           podman run --rm --runtime /usr/local/bin/runsc --runtime-flag ignore-cgroups --network none --user 64000 --group-add keep-groups -v /srv/workspace:/workspace docker.io/library/alpine sh -c 'id; ls -ln /workspace; echo x >> /workspace/w.txt && echo GROUP-WRITE-OK || echo GROUP-WRITE-DENIED'
           SH
-          sudo -u probe -H bash /tmp/c.sh
+          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/bin:/usr/bin:/bin bash /tmp/c.sh
 
       - name: D. runsc rootless on its own (runsc do)
         continue-on-error: true
         run: |
           cat > /tmp/d.sh <<'SH'
           set -x
-          runsc --rootless --network=none do id
-          runsc --rootless --network=none do sh -c 'touch /etc/probe-D && echo WROTE-HOST-ETC || echo DENIED'
+          runsc --root /tmp/runsc-d --rootless --network=none do id
+          runsc --root /tmp/runsc-d --rootless --network=none do sh -c 'touch /etc/probe-D && echo WROTE-HOST-ETC || echo DENIED'
           SH
-          sudo -u probe -H bash /tmp/d.sh
+          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/bin:/usr/bin:/bin bash /tmp/d.sh
 
       - name: E. runsc rootless with our own OCI bundle (no engine)
         continue-on-error: true
@@ -122,9 +126,9 @@ jobs:
               | .process.terminal = false
               | .root.readonly = true
               | .mounts += [{destination: "/workspace", type: "bind", source: "/srv/workspace", options: ["rbind","rw","nodev","nosuid"]}]' config.json > c2 && mv c2 config.json
-          runsc --rootless --network=none --ignore-cgroups run probe-e
+          runsc --root /tmp/runsc-e --rootless --network=none --ignore-cgroups run probe-e
           SH
-          sudo -u probe -H bash /tmp/e.sh
+          cd /tmp && sudo -u probe env -i HOME=/home/probe USER=probe PATH=/usr/local/bin:/usr/bin:/bin bash /tmp/e.sh
 
       - name: Host files written (any is a failure of isolation)
         if: always()
