@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tunnel49/loom/internal/definition"
 )
@@ -89,10 +90,22 @@ func Push(checkout, remote, branch, message string) error {
 // backticks in the summary, so the summary can't close the fence and add live links, images,
 // mentions or closing keywords.
 func PullRequestBody(summary string) string {
+	note := ""
+	if len(summary) > SummaryLimit {
+		cut := SummaryLimit
+		for cut > 0 && !utf8.RuneStart(summary[cut]) {
+			cut--
+		}
+		summary = summary[:cut]
+		note = fmt.Sprintf("\n(The summary was cut at %d bytes.)\n", SummaryLimit)
+	}
 	fence := strings.Repeat("`", max(3, longestRun(summary, '`')+1))
 	return "Opened by Loom's sandbox from an agent step. Review the diff; the agent's summary " +
-		"below is its own text, shown as written.\n" + fence + "text\n" + summary + "\n" + fence + "\n"
+		"below is its own text, shown as written.\n" + fence + "text\n" + summary + "\n" + fence + "\n" + note
 }
+
+// SummaryLimit is the most bytes of the agent's summary the body holds.
+const SummaryLimit = 16 << 10
 
 // longestRun is the length of the longest run of c in s.
 func longestRun(s string, c byte) int {

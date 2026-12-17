@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/patch"
@@ -331,5 +332,23 @@ func TestSummaryTriesToCloseFence(t *testing.T) {
 		if strings.Contains(outside, s) {
 			t.Errorf("body shows %q outside the fence:\n%s", s, body)
 		}
+	}
+}
+
+// Scenario: A summary that tries to close its fence (spec step-result): case "a summary over the
+// size limit is cut at a whole character, and the body says so".
+func TestSummaryOverLimit(t *testing.T) {
+	summary := strings.Repeat("é", result.SummaryLimit) // two bytes each
+
+	body := result.PullRequestBody(summary)
+
+	if len(body) > result.SummaryLimit+1024 {
+		t.Errorf("body is %d bytes, want the summary cut to %d", len(body), result.SummaryLimit)
+	}
+	if !utf8.ValidString(body) {
+		t.Errorf("body cuts a character in half")
+	}
+	if !strings.Contains(body, "cut at") {
+		t.Errorf("body doesn't say the summary was cut:\n%.300s", body)
 	}
 }
