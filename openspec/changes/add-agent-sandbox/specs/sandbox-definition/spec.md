@@ -8,9 +8,9 @@ refused before any job of the step runs.
 ## ADDED Requirements
 
 ### Requirement: Definitions come only from loom's main
-Everything trusted that shapes a step (its definition, the protected names, the proxies, hooks,
-managed settings, `run-tests`, templates, the starting context and the image digests) SHALL be
-read from loom's `main`, never from the commit the step works on.
+Everything trusted that shapes a step (its definition, the proxies, hooks, managed settings,
+`run-tests`, templates, the starting context and the image digests) SHALL be read from loom's
+`main`, never from the commit the step works on.
 
 #### Scenario: A commit that changes its own definition
 - **WHEN** the commit a step works on holds a changed copy of that step's definition
@@ -46,22 +46,9 @@ pattern with `..`, an empty segment, `:` or `,` SHALL make the definition invali
 - **WHEN** `readable` holds `/internal/` and `!*_test.go`
 - **THEN** the tests under `internal/` are readable, as `.gitignore` would match them
 
-### Requirement: Protected names open only by exact path
-A protected name (any name starting with a dot, instruction files for agents, build, test and
-tool configuration) SHALL be readable, writable or changeable only when the definition names its
-exact path; it is matched at any depth after case-folding and Unicode normalisation.
-
-#### Scenario: A broad pattern over a protected name
+#### Scenario: A broad pattern opens what it matches
 - **WHEN** a definition makes `*.md` readable and the tree holds `internal/CLAUDE.md`
-- **THEN** `internal/CLAUDE.md` is not in the agent's workspace
-
-#### Scenario: A protected name in another case
-- **WHEN** a patch adds `docs/.Claude/settings.json` or `Claude.MD` and the definition doesn't name that path
-- **THEN** the patch is rejected
-
-#### Scenario: A protected name named exactly
-- **WHEN** a definition names `/CLAUDE.md` as readable
-- **THEN** the root `CLAUDE.md` is in the agent's workspace, and nested ones are not
+- **THEN** `internal/CLAUDE.md` is readable, like any other file the pattern matches
 
 ### Requirement: .git is never opened
 A path with a component named `.git`, in any case, or a name git's `core.protectHFS` or
