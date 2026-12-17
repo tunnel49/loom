@@ -160,9 +160,15 @@ reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line
 ## Inside the sandbox job
 
 The job's own steps run as the runner user, which has passwordless sudo. They are our code,
-pinned by commit SHA, and they finish setting up before the agent starts: install gVisor
-(`runsc`, from a pinned release checked against its published SHA-512), start each proxy under its
-own user, then start the agent's container. No job in a run that contains a sandbox job restores
+pinned by commit SHA, and they run in two phases. **Setup**, the only steps with sudo: install
+gVisor (`runsc`, from a pinned release checked against its published SHA-512) and register it
+with Docker, create the `workspace` group and the workspace folder in it (setgid, so every file
+copied in takes that group), and put the runner user in the group. **Drop:** the job removes its
+own sudo before anything reads the tree. Every later step runs without it: building the workspace
+(writable files are writable by `workspace`, see Permissions), starting each proxy under its own
+user, then starting the agent's container with `--group-add workspace`. The runner user stays in
+the `docker` group, which it needs to start the container, so the drop guards against our own
+later steps rather than against an escape (below). No job in a run that contains a sandbox job restores
 or saves an Actions cache, and no workflow that holds a secret restores one at all: every job gets
 `ACTIONS_RUNTIME_TOKEN` whatever its `permissions:`, so an agent that escaped gVisor could save
 a cache entry that a later trusted run restores.
@@ -244,7 +250,7 @@ states:
 |---|---|---|
 | hidden (the default) | left out of the projection | doesn't see it exists |
 | `readable` | owned by `builder`, mode `644` | reads it, can't change its content |
-| `writable` | owned by `builder`, mode `664`, in `builder`'s group, which the agent's container is given (`--group-add`); its folder `1775` | reads and changes it, and can add files beside it |
+| `writable` | owned by `builder`, mode `664`, in the `workspace` group, which the agent's container is given (`--group-add`); its folder `1775` | reads and changes it, and can add files beside it |
 
 The agent learns about builds only from what a step makes readable and from `run-tests`' output.
 

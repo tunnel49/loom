@@ -37,7 +37,8 @@ network).
 
 **D3. The workspace is a copy, not mounts.** The sandbox job copies the readable and writable
 paths onto the workspace file system; every file stays `builder`'s, readable ones with mode `644`,
-writable ones `664` in `builder`'s group, which the agent's container is given (`--group-add`),
+writable ones `664` in a dedicated `workspace` group, which the agent's container is given
+(`--group-add`),
 their folders `1775` (sticky). Nothing needs root, unlike a `chown` to the agent or a setuid
 helper (rejected 2026-12-17). `run-tests` gets a fresh full copy per
 call with the agent's current files copied over it (links as links). Alternatives: bind mounts
