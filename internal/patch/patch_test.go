@@ -68,3 +68,24 @@ func TestGitMadeByAgent(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: Writing a writable file (spec agent-sandbox), the patch's side: a changed file and a
+// file added beside it are both in the patch.
+func TestWritingWritableFile(t *testing.T) {
+	workspace, store := record(t)
+	if err := os.WriteFile(filepath.Join(workspace, "a.txt"), []byte("a changed\n"), 0o664); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "b.txt"), []byte("b added\n"), 0o664); err != nil {
+		t.Fatal(err)
+	}
+	p, err := patch.Diff(workspace, store)
+	if err != nil {
+		t.Fatalf("Diff: %v", err)
+	}
+	for _, want := range []string{"+++ b/a.txt", "+a changed", "+++ b/b.txt", "+b added"} {
+		if !strings.Contains(string(p), want) {
+			t.Errorf("patch lacks %q:\n%s", want, p)
+		}
+	}
+}
