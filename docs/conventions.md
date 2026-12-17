@@ -5,6 +5,31 @@ session working on Loom, or one of Loom's agents (implement, fix, chat). This fi
 source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
 `tunnel49/loom/.github/actions/conventions`, so a change here reaches all of them.
 
+## Issues
+
+Work starts from an issue, and every issue has a type: the org's issue types, declared in
+`config/planning.json`. Labels are only for state that automation reads or writes.
+
+| Type | What it is |
+|---|---|
+| Theme | A grouping of issues by reference: a current focus or a long-lived area |
+| Signal | An unrefined observation or incident; stays in Backlog until refined |
+| Idea | A thought worth keeping, not planned; stays in Backlog |
+| Proposal | A design discussion (RFC); produces stories and an ADR when accepted |
+| Story | A need plus acceptance criteria: a unit of **value**; may span repos |
+| Bug | Something is wrong; same role as a story |
+| Change | One OpenSpec change in its target repo; a sub-issue of its story |
+| Task | A unit of **work** toward one of the above |
+
+- **Work does not begin without a Task.** A Story or Bug says what is needed and why; each
+  piece of work toward it, such as one PR's slice of a change, is a Task, and that PR names it.
+  The Task is where the work's own record lives: its PRs and its issue artifacts (research,
+  plans, findings).
+- **A Task is only ever a sub-issue** of the issue it serves (a Story, Bug, Change or Proposal,
+  in any repo), so the parent's progress shows the work. Exception: routine maintenance with
+  nothing above it, such as a Renovate or Dependabot update, may be a Task on its own. A
+  `chore` PR still needs no issue at all.
+
 ## Pull requests
 
 - **One PR per change.** Follow-up fixes to a change go onto its open PR, not a new PR stacked

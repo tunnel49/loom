@@ -8,7 +8,7 @@
     { "name": "Story",    "color": "green",  "enabled": true,  "description": "A need plus acceptance criteria; may span repos" },
     { "name": "Bug",      "color": "red",    "enabled": true,  "description": "Something is wrong; same role as a story" },
     { "name": "Change",   "color": "blue",   "enabled": true,  "description": "One OpenSpec change in its target repo; a sub-issue of its story" },
-    { "name": "Task",     "enabled": false },
+    { "name": "Task",     "color": "gray",   "enabled": true,  "description": "A unit of work, only ever a sub-issue of the issue it serves; routine maintenance may stand alone" },
     { "name": "Feature",  "enabled": false }
   ],
   "project": {
