@@ -31,6 +31,8 @@ changes as the design emerges.
 - [x] 2.10a Case: the agent's image, built from loom's lockfile, runs the pinned Claude Code as the agent, in its container under gVisor, read-only, with no network (the image 2.10 and 2.11 run in)
 - [ ] 2.10 Scenario "Editing outside the policy"
 - [ ] 2.11 Scenario "The agent adds a hook"
+- [ ] 2.12 Scenario "The image built on main" (the image workflow on `main` checks its own attestation as the sandbox job will)
+- [ ] 2.13 Scenario "An image from elsewhere" (the check before `podman run`)
 
 ## 3. The step's result (spec step-result)
 
