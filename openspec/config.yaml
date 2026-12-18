@@ -16,7 +16,10 @@ context: |
 rules:
   proposal:
     - Name the spec requirements the change adds, modifies or removes
-    - Link the issue the change works on
+    - Link the Task the change works on; one Task, one change, shipped and archived by one PR
+      to main (docs/conventions.md)
+    - Keep the change small - one intent, said in a sentence. If it needs "and also", reads like
+      a list of features, or part of its tasks could ship on their own, propose several changes
   specs:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
     - Describe outcomes seen from outside (workflows, jobs, files, artifacts, requests, the pull
