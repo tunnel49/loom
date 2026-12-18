@@ -244,31 +244,34 @@ job applies the states before the agent starts. A new file under the name of a h
 applying refuses because the path exists; the step fails with a message that says so.
 
 A build or test needs the whole repository, so it runs in a second container, `run-tests`: the
-same image with a different command, as `builder`. Its `/workspace` is the full view, built afresh by the
+same image with a different command, as uid 64001, which owns nothing in it. Its `/workspace` is the full view, built afresh by the
 trigger service for each call: a copy of the checkout with the agent's current files copied over
 it (links copied as links, never followed), so no overlay sits on a layer the agent is changing.
 So it builds the agent's current files with everything around them. A file the agent deleted still shows through from the checkout there;
 the patch, not this view, is what counts.
 
 ```bash
-podman run --rm --runtime=runsc --network none \
-  --cap-drop ALL --security-opt no-new-privileges --read-only \
-  --memory 4g --cpus 2 --pids-limit 600 --user builder \
-  --mount type=bind,src="$FULL_VIEW",dst=/workspace,readonly \
-  --tmpfs /tmp --tmpfs /home/builder \
-  --env HOME=/home/builder --env TMPDIR=/tmp --env GOCACHE=/tmp/go-cache \
+podman run --rm --pull never --runtime "$RUNSC" --runtime-flag ignore-cgroups \
+  --network none --cap-drop ALL --security-opt no-new-privileges --read-only \
+  --user 64001:64001 \
+  --mount type=bind,src="$FULL_VIEW",dst=/workspace,ro \
+  --tmpfs /tmp:rw,nosuid,size=1g --tmpfs /home/tests:rw,nosuid,size=500m \
+  --env HOME=/home/tests --env TMPDIR=/tmp --env GOCACHE=/tmp/go-cache \
   agent-image@sha256:… run-tests
 ```
 
 It sees the workspace read-only, writes only to its own `tmpfs` (gVisor overlays the rest), and
-has no sockets. So the test code the agent wrote, which `run-tests` runs, can't change the
+has no sockets. `/tmp` allows exec, since builds run what they compile there. As for the agent,
+CPU, memory and process limits wait for cgroup delegation (task 6.5). So the test code the agent wrote, which `run-tests` runs, can't change the
 workspace, and nothing it writes (caches, coverage) reaches the patch. It is not secrecy: such a
 test could deliberately print a hidden file, which keeps this a control against being steered by
 sources the agent shouldn't see.
 
 The agent triggers it from a hook through one socket, served by a small trigger service on the
-host that reads nothing from the connection and starts a fixed command under a time limit, so the
-agent can only say "run the tests" and gets back only the output. Flooding the socket only slows
+host that reads nothing from the connection and starts a fixed command (a time limit comes with
+task 6.5), so the
+agent can only say "run the tests" and gets back only the output, Podman's messages included. It
+answers one call at a time. Flooding the socket only slows
 the agent's own run. `run-tests` having access the agent doesn't is the
 point: permissions and policy govern the agent, not the stages around it. There is no `sudo` in the agent's container.
 
