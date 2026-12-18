@@ -1,8 +1,12 @@
 package prepare_test
 
 import (
+	"archive/tar"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/tunnel49/loom/internal/prepare"
@@ -40,5 +44,50 @@ func TestCommitChangesItsOwnDefinition(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(out, "definition.yaml"))
 	if err != nil || string(got) != onMain {
 		t.Errorf("definition handed on = %q, %v; want main's %q", got, err, onMain)
+	}
+}
+
+// archive lists the workspace archive prepare wrote to out: each entry's name and mode.
+func archive(t *testing.T, out string) map[string]int64 {
+	t.Helper()
+	f, err := os.Open(filepath.Join(out, "workspace.tar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	entries := map[string]int64{}
+	r := tar.NewReader(f)
+	for {
+		h, err := r.Next()
+		if errors.Is(err, io.EOF) {
+			return entries
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries[h.Name] = h.Mode
+	}
+}
+
+// Scenario: A commit with a symlink and an .env file (spec agent-sandbox), for the archive
+// prepare hands on: neither is in it, nor a key, a special file or .git.
+func TestArchiveSymlinkAndEnvFile(t *testing.T) {
+	loom := tree(t, map[string]string{"config/sandbox/s.yaml": "permissions:\n  readable: [\"/\"]\n"})
+	commit := tree(t, map[string]string{
+		".env": "TOKEN=x\n", "deploy/server.pem": "key\n", ".git/config": "[core]\n", "README.md": "hi\n",
+	})
+	if err := os.Symlink("/etc/passwd", filepath.Join(commit, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(filepath.Join(commit, "fifo"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if _, err := prepare.Run(loom, "s", commit, out); err != nil {
+		t.Fatal(err)
+	}
+	got := archive(t, out)
+	if len(got) != 1 || got["README.md"] == 0 {
+		t.Errorf("archive holds %v, want README.md alone", got)
 	}
 }

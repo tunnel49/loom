@@ -4,6 +4,8 @@
 package workspace
 
 import (
+	"archive/tar"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -66,4 +68,49 @@ func Build(src, dst string, d definition.Definition) error {
 		}
 		return os.Chmod(filepath.Dir(out), 0o775|os.ModeSticky)
 	})
+}
+
+// Pack writes the checkout src to w as a tar archive of its regular files at their repository
+// paths, with git's modes (644, or 755 for an executable), for the sandbox job to unpack. .git,
+// links, special files and secret-bearing files are left out, as Build leaves them out. Entries
+// carry no owner and no time, so the same tree always gives the same bytes.
+func Pack(src string, w io.Writer) error {
+	tw := tar.NewWriter(w)
+	err := filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.IsDir() && e.Name() == ".git" {
+			return filepath.SkipDir
+		}
+		if !e.Type().IsRegular() || secret(e.Name()) {
+			return nil
+		}
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		mode := int64(0o644)
+		if info.Mode()&0o111 != 0 {
+			mode = 0o755
+		}
+		if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: filepath.ToSlash(rel), Mode: mode, Size: info.Size()}); err != nil {
+			return err
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		_, err = io.Copy(tw, f)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return tw.Close()
 }
