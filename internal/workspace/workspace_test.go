@@ -1,12 +1,16 @@
 package workspace_test
 
 import (
+	"archive/tar"
+	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/workspace"
@@ -136,5 +140,51 @@ func TestWritingWritableFile(t *testing.T) {
 		if int(gid) != os.Getgid() {
 			t.Errorf("%s has group %d, want the builder's, %d", name, gid, os.Getgid())
 		}
+	}
+}
+
+// Pack (mechanics for prepare): files keep git's modes, 644 or 755, whatever else the checkout
+// gave them, and the same tree gives the same bytes whatever its files' times.
+func TestPackModesAndSameBytes(t *testing.T) {
+	pack := func(src string) []byte {
+		t.Helper()
+		var b bytes.Buffer
+		if err := workspace.Pack(src, &b); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	files := map[string]string{"scripts/run.sh": "echo\n", "README.md": "hi\n"}
+	a, b := tree(t, files), tree(t, files)
+	for _, dir := range []string{a, b} {
+		if err := os.Chmod(filepath.Join(dir, "scripts", "run.sh"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(filepath.Join(dir, "README.md"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(b, "README.md"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	got := pack(a)
+	if !bytes.Equal(got, pack(b)) {
+		t.Errorf("the same tree packed twice gives different bytes")
+	}
+	modes := map[string]int64{}
+	r := tar.NewReader(bytes.NewReader(got))
+	for {
+		h, err := r.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		modes[h.Name] = h.Mode
+	}
+	if modes["scripts/run.sh"] != 0o755 || modes["README.md"] != 0o644 || len(modes) != 2 {
+		t.Errorf("modes = %v (decimal), want scripts/run.sh 755 and README.md 644", modes)
 	}
 }

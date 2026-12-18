@@ -2,7 +2,9 @@ package prepare_test
 
 import (
 	"archive/tar"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -89,5 +91,24 @@ func TestArchiveSymlinkAndEnvFile(t *testing.T) {
 	got := archive(t, out)
 	if len(got) != 1 || got["README.md"] == 0 {
 		t.Errorf("archive holds %v, want README.md alone", got)
+	}
+}
+
+// Run (mechanics): prepare records the archive's SHA-256, for the sandbox job to check what it
+// unpacks.
+func TestRecordsArchiveHash(t *testing.T) {
+	loom := tree(t, map[string]string{"config/sandbox/s.yaml": "permissions:\n  readable: [\"/\"]\n"})
+	commit := tree(t, map[string]string{"README.md": "hi\n"})
+	out := t.TempDir()
+	got, err := prepare.Run(loom, "s", commit, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "workspace.tar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("%x", sha256.Sum256(data)); got.SHA256 != want {
+		t.Errorf("SHA256 = %q, want %q", got.SHA256, want)
 	}
 }

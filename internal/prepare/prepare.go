@@ -4,7 +4,9 @@
 package prepare
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -12,8 +14,11 @@ import (
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
-// Output is what prepare hands on.
-type Output struct{}
+// Output is what prepare hands on beside its files.
+type Output struct {
+	// SHA256 is workspace.tar's SHA-256, in hex, for the sandbox job to check what it unpacks.
+	SHA256 string
+}
 
 // Run reads step's definition from loom, a checkout of loom's main, never from commit, the
 // checkout of the commit the step works on, and writes it to out as definition.yaml, beside
@@ -34,9 +39,10 @@ func Run(loom, step, commit, out string) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	if err := workspace.Pack(commit, f); err != nil {
+	h := sha256.New()
+	if err := workspace.Pack(commit, io.MultiWriter(f, h)); err != nil {
 		f.Close()
 		return Output{}, fmt.Errorf("prepare: packing the commit: %w", err)
 	}
-	return Output{}, f.Close()
+	return Output{SHA256: fmt.Sprintf("%x", h.Sum(nil))}, f.Close()
 }

@@ -20,6 +20,7 @@ changes as the design emerges.
 
 - [x] 2.1 Scenario "A commit with a symlink and an .env file"
 - [x] 2.2 Scenario "A hidden file"
+- [x] 2.2a Case: prepare's archive leaves out what the workspace does (2.1), keeps git's modes, gives the same bytes for the same tree, and its SHA-256 is recorded
 - [ ] 2.4 Scenario "Writing a readable file"; the workspace's side done (mode 644: only its owner, the builder, writes it), the denied write is shown in the container (section 6)
 - [ ] 2.5 Scenario "Writing a writable file" (and writable wins where both lists match); the workspace's side done (the file and its folder writable by the builder's group, which the agent is given; the folder sticky); both changes in the patch (internal/patch); the writes are shown in the container (section 6)
 - [x] 2.6 Scenario "A link to a secret file"
