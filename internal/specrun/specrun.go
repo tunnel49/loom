@@ -41,7 +41,10 @@ func Run(spec string, newSteps func() Steps) []Result {
 // step the glossary doesn't list fails its scenario, and a step definition it doesn't list
 // fails the run.
 func RunChecked(glossary, spec string, newSteps func() Steps) ([]Result, error) {
-	entries := parseGlossary(glossary)
+	entries, err := parseGlossary(glossary)
+	if err != nil {
+		return nil, err
+	}
 	var unlisted []string
 	for k := range newSteps() {
 		if _, ok := entries[k]; !ok {
@@ -56,19 +59,25 @@ func RunChecked(glossary, spec string, newSteps func() Steps) ([]Result, error) 
 }
 
 // parseGlossary reads a glossary's entries: list items holding a step in backticks, then its
-// meaning.
-func parseGlossary(text string) map[string]string {
+// meaning after ": ". An entry with no meaning is an error.
+func parseGlossary(text string) (map[string]string, error) {
 	entries := map[string]string{}
 	for _, line := range strings.Split(text, "\n") {
 		rest, ok := strings.CutPrefix(line, "- `")
 		if !ok {
 			continue
 		}
-		if step, meaning, ok := strings.Cut(rest, "`"); ok {
-			entries[step] = meaning
+		step, after, ok := strings.Cut(rest, "`")
+		if !ok {
+			continue
 		}
+		meaning, ok := strings.CutPrefix(after, ": ")
+		if !ok || strings.TrimSpace(meaning) == "" {
+			return nil, fmt.Errorf("glossary entry %q has no meaning", step)
+		}
+		entries[step] = strings.TrimSpace(meaning)
 	}
-	return entries
+	return entries, nil
 }
 
 // run runs every scenario of spec; a non-nil glossary limits the steps a scenario may use.

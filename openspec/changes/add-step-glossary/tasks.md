@@ -3,7 +3,7 @@
 - [x] 1.1 Scenario: A step from the glossary runs
 - [x] 1.2 Scenario: A step outside the glossary
 - [x] 1.3 Scenario: A step definition outside the glossary
-- [ ] 1.4 Scenario: An entry with no meaning
+- [x] 1.4 Scenario: An entry with no meaning
 - [ ] 1.5 The glossary lists spec-runner's own steps, and spec-runner's spec runs checked
       against it in `go test`
 
