@@ -18,11 +18,12 @@ func TestSpec(t *testing.T) {
 // with step definitions that record what they got.
 func runnerSteps() specrun.Steps {
 	var (
-		spec    string
-		defined = specrun.Steps{}
-		ran     []string
-		got     = map[string]specrun.Step{}
-		results []specrun.Result
+		spec     string
+		glossary *string
+		defined  = specrun.Steps{}
+		ran      []string
+		got      = map[string]specrun.Step{}
+		results  []specrun.Result
 	)
 	result := func(name string) (specrun.Result, error) {
 		for _, r := range results {
@@ -41,7 +42,8 @@ func runnerSteps() specrun.Steps {
 		}
 	}
 	return specrun.Steps{
-		"the spec:": func(s specrun.Step) error { spec = s.Block; return nil },
+		"the spec:":     func(s specrun.Step) error { spec = s.Block; return nil },
+		"the glossary:": func(s specrun.Step) error { glossary = &s.Block; return nil },
 		"the step {} is defined": func(s specrun.Step) error {
 			define(s.Args[0], nil)
 			return nil
@@ -51,7 +53,12 @@ func runnerSteps() specrun.Steps {
 			return nil
 		},
 		"the spec is run": func(specrun.Step) error {
-			results = specrun.Run(spec, func() specrun.Steps { return defined })
+			steps := func() specrun.Steps { return defined }
+			if glossary == nil {
+				results = specrun.Run(spec, steps)
+			} else {
+				results, _ = specrun.RunChecked(*glossary, spec, steps)
+			}
 			return nil
 		},
 		"the scenario {} passed": func(s specrun.Step) error {
@@ -107,4 +114,10 @@ func runnerSteps() specrun.Steps {
 			return nil
 		},
 	}
+}
+
+// TestChangeSpec runs the spec of the change add-step-glossary until the change is archived
+// into spec-runner.
+func TestChangeSpec(t *testing.T) {
+	specrun.Test(t, "../../openspec/changes/add-step-glossary/specs/spec-runner/spec.md", runnerSteps)
 }

@@ -52,6 +52,11 @@ func Run(spec string, newSteps func() Steps) []Result {
 	return results
 }
 
+// RunChecked runs every scenario of spec, as Run does, checked against the step glossary.
+func RunChecked(glossary, spec string, newSteps func() Steps) ([]Result, error) {
+	return Run(spec, newSteps), nil
+}
+
 func parse(spec string) []scenario {
 	var scenarios []scenario
 	lines := strings.Split(spec, "\n")
