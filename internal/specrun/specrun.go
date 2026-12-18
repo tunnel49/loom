@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -195,15 +196,24 @@ func args(text string) []string {
 	return values
 }
 
-// Test runs every scenario of the spec at path as a subtest of t, named by the scenario. A spec
-// that can't be read, or has no scenario, fails t.
+// Test runs every scenario of the spec at path as a subtest of t, named by the scenario,
+// checked against the repository's step glossary: glossary.md in the nearest directory named
+// openspec above the spec. A spec or glossary that can't be read, a glossary or step
+// definition the check refuses, or a spec with no scenario fails t.
 func Test(t *testing.T, path string, newSteps func() Steps) {
 	t.Helper()
 	spec, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("reading the spec: %v", err)
 	}
-	results := Run(string(spec), newSteps)
+	glossary, err := os.ReadFile(glossaryPath(path))
+	if err != nil {
+		t.Fatalf("reading the glossary: %v", err)
+	}
+	results, err := RunChecked(string(glossary), string(spec), newSteps)
+	if err != nil {
+		t.Fatalf("the glossary %s: %v", glossaryPath(path), err)
+	}
 	if len(results) == 0 {
 		t.Fatalf("the spec %s has no scenario", path)
 	}
@@ -213,5 +223,18 @@ func Test(t *testing.T, path string, newSteps func() Steps) {
 				t.Fatal(r.Err)
 			}
 		})
+	}
+}
+
+// glossaryPath is the glossary of the spec at path: glossary.md in the nearest directory
+// named openspec above it.
+func glossaryPath(path string) string {
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		if filepath.Base(dir) == "openspec" {
+			return filepath.Join(dir, "glossary.md")
+		}
+		if parent := filepath.Dir(dir); parent == dir {
+			return filepath.Join(filepath.Dir(path), "glossary.md")
+		}
 	}
 }
