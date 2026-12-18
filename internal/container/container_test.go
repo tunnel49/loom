@@ -1,0 +1,115 @@
+package container_test
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/loom/internal/container"
+	"github.com/tunnel49/loom/internal/definition"
+	"github.com/tunnel49/loom/internal/patch"
+	"github.com/tunnel49/loom/internal/workspace"
+)
+
+// image is a small public image with a shell, pinned by digest, standing in for the agent's image
+// until that is built.
+const image = "docker.io/library/alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
+
+// agent gives an Agent for a workspace built from files (path: content) by d, as the sandbox job
+// builds it: a folder in the workspace group, setgid, so every file in it takes that group. It
+// needs rootless Podman, gVisor's runsc and a workspace group mapped into the caller's containers
+// (LOOM_WORKSPACE_GID; LOOM_RUNSC names runsc). Without them the test is skipped, unless
+// LOOM_CONTAINER_TESTS is set, as in ci, where it fails.
+func agent(t *testing.T, files map[string]string, def string) container.Agent {
+	t.Helper()
+	gid, err := strconv.Atoi(os.Getenv("LOOM_WORKSPACE_GID"))
+	runsc := os.Getenv("LOOM_RUNSC")
+	if err != nil || runsc == "" {
+		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
+			t.Fatal("LOOM_CONTAINER_TESTS is set but LOOM_WORKSPACE_GID or LOOM_RUNSC is not")
+		}
+		t.Skip("no gVisor set up: LOOM_WORKSPACE_GID and LOOM_RUNSC are not set")
+	}
+	src := t.TempDir()
+	for name, content := range files {
+		p := filepath.Join(src, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := definition.Parse([]byte(def))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := filepath.Join(t.TempDir(), "workspace")
+	if err := os.Mkdir(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chown(ws, -1, gid); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(ws, 0o755|os.ModeSetgid); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.Build(src, ws, d); err != nil {
+		t.Fatal(err)
+	}
+	a := container.Agent{Runtime: runsc, Image: image, Workspace: ws, WorkspaceGID: gid}
+	var out bytes.Buffer
+	if err := a.Pull(&out); err != nil {
+		t.Fatalf("Pull: %v\n%s", err, out.String())
+	}
+	return a
+}
+
+const def = `
+permissions:
+  readable: ["/README.md"]
+  writable: ["/internal/*.txt"]
+`
+
+// Scenario: Writing a readable file (spec agent-sandbox), the container's side.
+func TestWritingReadableFile(t *testing.T) {
+	a := agent(t, map[string]string{"README.md": "read me\n", "internal/a.txt": "a\n"}, def)
+	var out bytes.Buffer
+	err := a.Run(&out, &out, "sh", "-c", "echo changed >> /workspace/README.md")
+	if err == nil {
+		t.Fatalf("the write into a readable file succeeded:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "Permission denied") {
+		t.Errorf("the write failed, but not with permission denied: %v\n%s", err, out.String())
+	}
+	if got, _ := os.ReadFile(filepath.Join(a.Workspace, "README.md")); string(got) != "read me\n" {
+		t.Errorf("README.md = %q, want it unchanged", got)
+	}
+}
+
+// Scenario: Writing a writable file (spec agent-sandbox), the container's side: the agent changes
+// a writable file and adds a file beside it, and both are in the patch made once it has stopped.
+func TestWritingWritableFile(t *testing.T) {
+	a := agent(t, map[string]string{"README.md": "read me\n", "internal/a.txt": "a\n"}, def)
+	store := t.TempDir()
+	if err := patch.Record(a.Workspace, store); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := a.Run(&out, &out, "sh", "-c",
+		"echo 'a changed' > /workspace/internal/a.txt && echo 'b added' > /workspace/internal/b.txt"); err != nil {
+		t.Fatalf("the agent's writes failed: %v\n%s", err, out.String())
+	}
+	p, err := patch.Diff(a.Workspace, store)
+	if err != nil {
+		t.Fatalf("Diff: %v", err)
+	}
+	for _, want := range []string{"+++ b/internal/a.txt", "+a changed", "+++ b/internal/b.txt", "+b added"} {
+		if !strings.Contains(string(p), want) {
+			t.Errorf("patch lacks %q:\n%s", want, p)
+		}
+	}
+}
