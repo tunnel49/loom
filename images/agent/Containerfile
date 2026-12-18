@@ -1,0 +1,17 @@
+# The agent's image (docs/sandbox.md, "The agent's container"): Claude Code, run by the agent as
+# uid 64000 in its container under gVisor. Bases pinned by digest; Claude Code pinned by
+# package-lock.json, whose integrity hashes npm checks.
+
+# Claude Code from the lockfile. No install script runs (--ignore-scripts): the wrapper package's
+# postinstall would only copy the native binary of the platform package over its placeholder, so
+# the binary is taken from that package directly.
+FROM docker.io/library/node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS claude
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund \
+ && case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac \
+ && cp "node_modules/@anthropic-ai/claude-code-linux-$arch/claude" /claude
+
+FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+COPY --from=claude --chmod=755 /claude /usr/local/bin/claude
+USER 64000:64000

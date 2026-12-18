@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Claude Code for the agent's image (docs/sandbox.md, \"The agent's container\"), pinned with package-lock.json",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.352"
+  }
+}

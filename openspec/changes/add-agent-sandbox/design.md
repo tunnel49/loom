@@ -48,6 +48,16 @@ the container has no CPU, memory or process limits yet. The image is pulled by d
 container runs (`--pull never` then): pulled under the agent's uid and gid maps, a layer with an
 owner they don't map can't be unpacked.
 
+**D2a. The agent's image: Claude Code's native binary, pinned by a lockfile.** `images/agent/`
+builds it: `npm ci --ignore-scripts` from `package-lock.json` (npm checks each package's
+integrity hash), then the native binary is copied from the platform package
+(`@anthropic-ai/claude-code-linux-<arch>`) onto a `debian` base pinned by digest, owned by root,
+with `USER 64000`. Claude Code now ships as a native binary that its wrapper package's install
+script copies into place; taking it from the platform package directly means no install script
+runs and the image needs no Node. Alternatives: Anthropic's install script (`curl | bash`, no
+lockfile), `npm install -g` with scripts on (runs package code at build). The workflow on `main`
+that builds and publishes it with build provenance comes next; until then the tests build it.
+
 **D3. The workspace is a copy, not mounts.** The sandbox job copies the readable and writable
 paths into the workspace folder; every file stays `builder`'s, readable ones with mode `644`,
 writable ones `664` in a dedicated `workspace` group, which is mapped into the agent's container
