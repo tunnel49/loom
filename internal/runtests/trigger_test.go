@@ -35,7 +35,7 @@ func ask(t *testing.T, tr runtests.Trigger) string {
 		t.Fatalf("Pull: %v\n%s", err, pulled.String())
 	}
 	sock := filepath.Join(t.TempDir(), "run-tests.sock")
-	ln, err := net.Listen("unix", sock)
+	ln, err := runtests.Listen(sock)
 	if err != nil {
 		t.Fatal(err)
 	}

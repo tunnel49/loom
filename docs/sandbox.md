@@ -352,7 +352,11 @@ internet access. A Unix socket crosses the boundary as a file, not as a network.
 
 gVisor needs one setting for this: `runsc` connects to host Unix sockets only when started with
 `--host-uds=open` (never `create` or `all`). That lets the sandbox connect to any socket it can see
-through a mount, which is why only the named socket files are mounted. If host sockets can't be
+through a mount, which is why only the named socket files are mounted, and it is set only when
+the agent is given a socket. Inside, a mounted socket's owner shows as nobody, so the agent can
+connect only to a socket anyone may write (mode `666`); the folder holding it on the host keeps
+others there out. The `run-tests` trigger socket works this way on hosted runners (task 2.8a);
+the proxies' sockets come with them. If host sockets can't be
 used, the fallback is an `--internal` Podman network holding only the agent and the proxies, with DNS
 turned off and each proxy bound to that network only, never `0.0.0.0`.
 
@@ -644,7 +648,7 @@ reviews had added them ([audit on #206](https://github.com/tunnel49/loom/issues/
 
 ## Open points for the POC
 
-- `runsc --host-uds=open` on a hosted runner, or the internal-network fallback.
+- ~~`runsc --host-uds=open` on a hosted runner, or the internal-network fallback.~~ Answered: it works under rootless Podman on a hosted runner (task 2.8a, in ci), so no fallback.
 - `ANTHROPIC_UNIX_SOCKET` with the proxy, or the loopback relay.
 - Envoy with the subscription's OAuth token: the beta headers the pinned CLI sends, the filter
   that reads the body for the three rules, and that each rejected form is refused end to end.

@@ -11,6 +11,7 @@ import (
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/patch"
+	"github.com/tunnel49/loom/internal/runtests"
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
@@ -110,6 +111,77 @@ func TestWritingWritableFile(t *testing.T) {
 	for _, want := range []string{"+++ b/internal/a.txt", "+a changed", "+++ b/internal/b.txt", "+b added"} {
 		if !strings.Contains(string(p), want) {
 			t.Errorf("patch lacks %q:\n%s", want, p)
+		}
+	}
+}
+
+// node is a public image with Node.js, pinned by digest, standing in for the agent's image (whose
+// Claude Code runs on Node) to ask for the tests through the socket: busybox's nc in the alpine
+// image has no Unix sockets.
+const node = "docker.io/library/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f"
+
+// ask is what the agent's hook does to ask for the tests: it connects to the trigger socket,
+// sends nothing and prints what comes back until the service closes the connection.
+const ask = `require("net").connect("/run/loom/run-tests.sock").on("data", d => process.stdout.write(d)).on("error", e => { console.error(e.message); process.exit(1) })`
+
+// Scenario: Running the tests (spec agent-sandbox), the agent's side: from its container under
+// gVisor, with no network, the agent asks for the tests through the trigger socket mounted alone
+// into it, and gets the output of a run over the whole tree with its change.
+func TestAgentAsksForTheTests(t *testing.T) {
+	a := agent(t, map[string]string{"README.md": "read me\n", "internal/a.txt": "a\n"}, def)
+	a.Image = node
+	var out bytes.Buffer
+	if err := a.Pull(&out); err != nil {
+		t.Fatalf("Pull: %v\n%s", err, out.String())
+	}
+	if err := os.WriteFile(filepath.Join(a.Workspace, "internal", "a.txt"), []byte("changed by the agent\n"), 0o664); err != nil {
+		t.Fatal(err)
+	}
+	checkout := t.TempDir()
+	for name, content := range map[string]string{"README.md": "read me\n", "internal/a.txt": "a\n", "hidden.txt": "hidden\n"} {
+		p := filepath.Join(checkout, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tr := runtests.Trigger{Checkout: checkout, Workspace: a.Workspace, Runtime: a.Runtime, Image: image,
+		Command: []string{"sh", "-c", "echo tests ran over: $(cat /workspace/internal/a.txt) $(cat /workspace/hidden.txt)"}}
+	out.Reset()
+	if err := tr.Pull(&out); err != nil {
+		t.Fatalf("Pull: %v\n%s", err, out.String())
+	}
+	sock := filepath.Join(t.TempDir(), "run-tests.sock")
+	ln, err := runtests.Listen(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go tr.Serve(ln)
+	a.Sockets = []container.Socket{{Host: sock, Path: "/run/loom/run-tests.sock"}}
+	out.Reset()
+	if err := a.Run(&out, &out, "node", "-e", ask); err != nil {
+		t.Fatalf("asking for the tests failed: %v\n%s", err, out.String())
+	}
+	if want := "tests ran over: changed by the agent hidden"; !strings.Contains(out.String(), want) {
+		t.Errorf("the agent got no output of a run over the whole tree with its change (want %q):\n%s", want, out.String())
+	}
+}
+
+// Scenario: Running the tests (spec agent-sandbox), mechanics: runsc may connect to host sockets
+// only when the agent is given one, and each is mounted on its own, never its folder.
+func TestSocketArgs(t *testing.T) {
+	a := container.Agent{Runtime: "runsc", Image: image, Workspace: "/ws", WorkspaceGID: 1}
+	if args := strings.Join(a.Args("true"), " "); strings.Contains(args, "host-uds") {
+		t.Errorf("with no socket, runsc may still connect to host sockets: %s", args)
+	}
+	a.Sockets = []container.Socket{{Host: "/run/x/run-tests.sock", Path: "/run/loom/run-tests.sock"}}
+	args := strings.Join(a.Args("true"), " ")
+	for _, want := range []string{"--runtime-flag host-uds=open", "--mount type=bind,src=/run/x/run-tests.sock,dst=/run/loom/run-tests.sock " + image + " true"} {
+		if !strings.Contains(args, want) {
+			t.Errorf("args lack %q: %s", want, args)
 		}
 	}
 }
