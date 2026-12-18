@@ -164,6 +164,16 @@ test_repo_setup_product_round_trip() {
   expect_readonly_wrote_nothing
 }
 
+test_repo_setup_outdated_label() {
+  # Every Loom repo gets the label `outdated`, for an issue that no longer matches what was
+  # decided and is kept as history.
+  fresh
+  new_project
+  setup repo-setup.sh tunnel49/loom-e2e
+  jq -e '.repos["tunnel49/loom-e2e"].labels | any(.name == "outdated")' "$FAKE_GH_STATE" >/dev/null ||
+    fail "repo-setup didn't create the label outdated"
+}
+
 test_repo_setup_accepts_yml_workflows() {
   # A repo whose workflows still end in .yml, from before the .yaml convention, keeps ci and
   # pr-title required: setting it up again mustn't drop its checks.

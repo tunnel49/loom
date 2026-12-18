@@ -8,7 +8,8 @@ source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
 ## Issues
 
 Work starts from an issue, and every issue has a type: the org's issue types, declared in
-`config/planning.json`. Labels are only for state that automation reads or writes; what sets
+`config/planning.json`. Labels are only for state that automation reads or writes, plus `outdated` for an issue that
+no longer matches what was decided and is kept as history; what sets
 issues of one type apart is an issue field, such as Capture kind. The Signal and Idea types
 were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)).
 
