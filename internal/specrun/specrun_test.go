@@ -66,3 +66,19 @@ func TestValuesInBackticksAreArguments(t *testing.T) {
 		t.Errorf("arguments %q, want alice and hello", got)
 	}
 }
+
+// Scenario: A fenced block under a step is passed to it (spec spec-runner).
+func TestFencedBlockIsPassedToItsStep(t *testing.T) {
+	spec := "#### Scenario: Block\n- **GIVEN** the text:\n  ```text\n  #### Scenario: Not a scenario\n  line two\n  ```\n"
+	var got string
+	steps := func() specrun.Steps {
+		return specrun.Steps{"the text:": func(s specrun.Step) error { got = s.Block; return nil }}
+	}
+	results := specrun.Run(spec, steps)
+	if len(results) != 1 || results[0].Name != "Block" || results[0].Err != nil {
+		t.Fatalf("results = %+v, want only Block, passed", results)
+	}
+	if want := "#### Scenario: Not a scenario\nline two\n"; got != want {
+		t.Errorf("block %q, want %q", got, want)
+	}
+}

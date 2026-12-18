@@ -8,8 +8,9 @@ import (
 
 // Step is one step of a scenario, as its definition gets it.
 type Step struct {
-	Text string   // the step as written, after its keyword
-	Args []string // the values in backticks, in order
+	Text  string   // the step as written, after its keyword
+	Args  []string // the values in backticks, in order
+	Block string   // the fenced block under the step, without its fences; empty if none
 }
 
 // Steps maps a step's text to its definition.
@@ -44,7 +45,18 @@ func Run(spec string, newSteps func() Steps) []Result {
 
 func parse(spec string) []scenario {
 	var scenarios []scenario
-	for _, line := range strings.Split(spec, "\n") {
+	lines := strings.Split(spec, "\n")
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		if indent, fence, ok := fenceOpen(line); ok {
+			block, next := fenceBody(lines, i+1, indent, fence)
+			i = next
+			if n := len(scenarios); n > 0 && len(scenarios[n-1].steps) > 0 {
+				sc := &scenarios[n-1]
+				sc.steps[len(sc.steps)-1].Block = block
+			}
+			continue
+		}
 		if name, ok := strings.CutPrefix(line, "#### Scenario: "); ok {
 			scenarios = append(scenarios, scenario{name: strings.TrimSpace(name)})
 			continue
@@ -61,6 +73,35 @@ func parse(spec string) []scenario {
 		}
 	}
 	return scenarios
+}
+
+// fenceOpen reports whether line opens a fenced block, with its indentation and its fence (the
+// run of three or more backticks or tildes).
+func fenceOpen(line string) (indent, fence string, ok bool) {
+	trimmed := strings.TrimLeft(line, " ")
+	indent = line[:len(line)-len(trimmed)]
+	for _, c := range []string{"`", "~"} {
+		n := len(trimmed) - len(strings.TrimLeft(trimmed, c))
+		if n >= 3 {
+			return indent, trimmed[:n], true
+		}
+	}
+	return "", "", false
+}
+
+// fenceBody reads a fenced block's lines from lines[start] up to its closing fence, without the
+// fence's indentation, and returns them with the index of the closing fence.
+func fenceBody(lines []string, start int, indent, fence string) (string, int) {
+	var b strings.Builder
+	for i := start; i < len(lines); i++ {
+		trimmed := strings.TrimLeft(lines[i], " ")
+		if strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, fence[:1]) == "" {
+			return b.String(), i
+		}
+		b.WriteString(strings.TrimPrefix(lines[i], indent))
+		b.WriteString("\n")
+	}
+	return b.String(), len(lines)
 }
 
 // key is the text a step's definition is registered under: the step's text with each value in
