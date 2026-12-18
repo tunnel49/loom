@@ -32,11 +32,42 @@ type scenario struct {
 
 // Run runs every scenario of spec. newSteps gives each scenario its own definitions.
 func Run(spec string, newSteps func() Steps) []Result {
+	return run(spec, newSteps, nil)
+}
+
+// RunChecked runs every scenario of spec, as Run does, checked against the step glossary: a
+// step the glossary doesn't list fails its scenario.
+func RunChecked(glossary, spec string, newSteps func() Steps) ([]Result, error) {
+	return run(spec, newSteps, parseGlossary(glossary)), nil
+}
+
+// parseGlossary reads a glossary's entries: list items holding a step in backticks, then its
+// meaning.
+func parseGlossary(text string) map[string]string {
+	entries := map[string]string{}
+	for _, line := range strings.Split(text, "\n") {
+		rest, ok := strings.CutPrefix(line, "- `")
+		if !ok {
+			continue
+		}
+		if step, meaning, ok := strings.Cut(rest, "`"); ok {
+			entries[step] = meaning
+		}
+	}
+	return entries
+}
+
+// run runs every scenario of spec; a non-nil glossary limits the steps a scenario may use.
+func run(spec string, newSteps func() Steps, glossary map[string]string) []Result {
 	var results []Result
 	for _, sc := range parse(spec) {
 		defs := newSteps()
 		var err error
 		for _, st := range sc.steps {
+			if _, listed := glossary[key(st.Text)]; glossary != nil && !listed {
+				err = fmt.Errorf("step %q is not in the glossary", key(st.Text))
+				break
+			}
 			def, ok := defs[key(st.Text)]
 			if !ok {
 				err = fmt.Errorf("no step definition for %q", key(st.Text))
@@ -50,11 +81,6 @@ func Run(spec string, newSteps func() Steps) []Result {
 		results = append(results, Result{Name: sc.name, Err: err})
 	}
 	return results
-}
-
-// RunChecked runs every scenario of spec, as Run does, checked against the step glossary.
-func RunChecked(glossary, spec string, newSteps func() Steps) ([]Result, error) {
-	return Run(spec, newSteps), nil
 }
 
 func parse(spec string) []scenario {
