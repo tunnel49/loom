@@ -82,9 +82,9 @@ A Theme lists issues by reference rather than as sub-issues. A Capture issue is 
 it waits in Backlog and turns into planned issues. Of kind Signal (something observed), it is
 owed triage: refine it or close it. Of kind Idea (something wanted), it is owed nothing and may
 wait. Every piece of work hangs under a Task (bold arrows): the Task holds
-its one PR and its issue artifacts, and the PR names the Task it does. How an issue gets closed
-by its PRs is the closing rule under Pull requests below; [#245](https://github.com/tunnel49/loom/issues/245)
-proposes changing it and is not decided.
+its one PR and its issue artifacts, and that PR closes it. A PR closes only its Task: the
+issue above the Task stays open until the operator decides it is done and closes it
+([#245](https://github.com/tunnel49/loom/issues/245)).
 
 ## Pull requests
 
