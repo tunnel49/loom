@@ -50,3 +50,19 @@ func TestEveryKindOfStepRunsInOrder(t *testing.T) {
 		t.Errorf("ran %q, want %q", got, want)
 	}
 }
+
+// Scenario: Values in backticks are the step's arguments (spec spec-runner).
+func TestValuesInBackticksAreArguments(t *testing.T) {
+	spec := "#### Scenario: Arguments\n- **WHEN** `alice` sends `hello`\n"
+	var got []string
+	steps := func() specrun.Steps {
+		return specrun.Steps{"{} sends {}": func(s specrun.Step) error { got = s.Args; return nil }}
+	}
+	results := specrun.Run(spec, steps)
+	if len(results) != 1 || results[0].Err != nil {
+		t.Fatalf("results = %+v, want Arguments passed", results)
+	}
+	if strings.Join(got, "|") != "alice|hello" {
+		t.Errorf("arguments %q, want alice and hello", got)
+	}
+}

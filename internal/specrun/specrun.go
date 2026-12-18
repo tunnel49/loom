@@ -8,7 +8,8 @@ import (
 
 // Step is one step of a scenario, as its definition gets it.
 type Step struct {
-	Text string // the step as written, after its keyword
+	Text string   // the step as written, after its keyword
+	Args []string // the values in backticks, in order
 }
 
 // Steps maps a step's text to its definition.
@@ -32,7 +33,7 @@ func Run(spec string, newSteps func() Steps) []Result {
 		defs := newSteps()
 		var err error
 		for _, st := range sc.steps {
-			if err = defs[st.Text](st); err != nil {
+			if err = defs[key(st.Text)](st); err != nil {
 				break
 			}
 		}
@@ -54,9 +55,38 @@ func parse(spec string) []scenario {
 		if rest, ok := strings.CutPrefix(line, "- **"); ok {
 			if _, text, ok := strings.Cut(rest, "** "); ok {
 				sc := &scenarios[len(scenarios)-1]
-				sc.steps = append(sc.steps, Step{Text: strings.TrimSpace(text)})
+				text = strings.TrimSpace(text)
+				sc.steps = append(sc.steps, Step{Text: text, Args: args(text)})
 			}
 		}
 	}
 	return scenarios
+}
+
+// key is the text a step's definition is registered under: the step's text with each value in
+// backticks written as {}.
+func key(text string) string {
+	parts := strings.Split(text, "`")
+	var b strings.Builder
+	for i, p := range parts {
+		if i%2 == 1 && i < len(parts)-1 {
+			b.WriteString("{}")
+		} else {
+			if i%2 == 1 {
+				b.WriteString("`")
+			}
+			b.WriteString(p)
+		}
+	}
+	return b.String()
+}
+
+// args are the values in backticks of a step's text, in order.
+func args(text string) []string {
+	parts := strings.Split(text, "`")
+	var values []string
+	for i := 1; i < len(parts)-1; i += 2 {
+		values = append(values, parts[i])
+	}
+	return values
 }
