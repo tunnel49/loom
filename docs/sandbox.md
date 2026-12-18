@@ -45,7 +45,8 @@ definition, so what a step may write is stated once.
 proxies, the hooks and managed settings, `run-tests`, the templates, the
 starting context, the setup and finalize code, the image digests) is read only from loom's
 `main` (the trusted workflow's own ref), never from the commit being worked on, so no step can
-change what the next step may do.
+change what the next step may do. A step's definition is `config/sandbox/<step>.yaml` in loom;
+prepare reads it from its checkout of loom's `main` and hands that copy on.
 
 **No protected names.** A pattern opens exactly what it matches, as `.gitignore` would: `*.md`
 opens a nested `CLAUDE.md` like any other Markdown file. There is no list of names that steer
@@ -74,7 +75,7 @@ artifacts pass between them.
 
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
-| prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it and records its tree hash as a job output |
+| prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it (regular files with git's modes, the same bytes for the same tree) and records the archive's SHA-256 as a job output |
 | sandbox | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace, builds the agent's view (only the readable and writable paths) and the full view for `run-tests`, records the agent's view as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
 | referee (only when a check runs code) | the job yes, the tree's code no | `contents: read` and `id-token: write` for the KMS identity, nothing else | Checks out the commit itself, decrypts the patch (its job needs the run's artifacts) and applies it in a throwaway container, runs finalize's policy checks first (they run no code) and stops on the first failure, then runs the definition's collectors against the tree before and after in containers with no network, hands back only the facts (see [Checks](#checks-what-the-result-must-show)) |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the sandbox job for "what went in"), applies the patch, checks the result against the definition (the policy, then the checks' rules over the facts), commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
