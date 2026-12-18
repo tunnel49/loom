@@ -31,6 +31,9 @@ func (a Agent) Args(command ...string) []string {
 	gid := strconv.Itoa(a.WorkspaceGID)
 	args := []string{
 		"run", "--rm",
+		// The image is pulled beforehand (Pull): pulled under the agent's maps, a layer with an
+		// owner they don't map (alpine's shadow group, 42) can't be unpacked.
+		"--pull", "never",
 		"--runtime", a.Runtime,
 		// Rootless runsc can't set up cgroups without delegation to the caller; until it has it
 		// (CPU, memory and process limits, task 6.5), runsc leaves them alone.
@@ -53,6 +56,14 @@ func (a Agent) Args(command ...string) []string {
 		a.Image,
 	}
 	return append(args, command...)
+}
+
+// Pull pulls the agent's image by its digest, before the container is run. Podman's output goes
+// to out.
+func (a Agent) Pull(out io.Writer) error {
+	cmd := exec.Command("podman", "pull", a.Image)
+	cmd.Stdout, cmd.Stderr = out, out
+	return cmd.Run()
 }
 
 // Run runs command in the agent's container and waits for it to stop. Its output goes to stdout

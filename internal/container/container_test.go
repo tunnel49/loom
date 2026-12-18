@@ -60,7 +60,12 @@ func agent(t *testing.T, files map[string]string, def string) container.Agent {
 	if err := workspace.Build(src, ws, d); err != nil {
 		t.Fatal(err)
 	}
-	return container.Agent{Runtime: runsc, Image: image, Workspace: ws, WorkspaceGID: gid}
+	a := container.Agent{Runtime: runsc, Image: image, Workspace: ws, WorkspaceGID: gid}
+	var out bytes.Buffer
+	if err := a.Pull(&out); err != nil {
+		t.Fatalf("Pull: %v\n%s", err, out.String())
+	}
+	return a
 }
 
 const def = `

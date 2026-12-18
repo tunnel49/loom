@@ -44,7 +44,9 @@ root-equivalent; replaced), rootless Docker (a daemon, and no way found to map t
 group in), `runsc` alone with our own bundle (can't map the group in), a firewall inside the
 container (needs capabilities; nothing to filter with no network).
 Until the runner user has cgroup delegation (task 6.5), `runsc` runs with `ignore-cgroups`, so
-the container has no CPU, memory or process limits yet.
+the container has no CPU, memory or process limits yet. The image is pulled by digest before the
+container runs (`--pull never` then): pulled under the agent's uid and gid maps, a layer with an
+owner they don't map can't be unpacked.
 
 **D3. The workspace is a copy, not mounts.** The sandbox job copies the readable and writable
 paths into the workspace folder; every file stays `builder`'s, readable ones with mode `644`,
