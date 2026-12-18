@@ -9,7 +9,7 @@
     { "name": "Story",    "color": "green",  "enabled": true,  "description": "A need plus acceptance criteria; may span repos" },
     { "name": "Bug",      "color": "red",    "enabled": true,  "description": "Something is wrong; same role as a story" },
     { "name": "Change",   "color": "blue",   "enabled": false, "description": "Retired: a Task is one change (#264)" },
-    { "name": "Task",     "color": "gray",   "enabled": true,  "description": "A unit of work: one change, one PR; only ever a sub-issue of the issue it serves; routine maintenance may stand alone" },
+    { "name": "Task",     "color": "gray",   "enabled": true,  "description": "A unit of work: one change (one OpenSpec change where the repo uses OpenSpec), one PR; only ever a sub-issue of the issue it serves; routine maintenance may stand alone" },
     { "name": "Feature",  "enabled": false }
   ],
   "_issue_fields": "Org issue fields (#252). planning creates and updates them; it never deletes a field or an option, and stops when a field's data type differs (GitHub can't change it). Options are matched by name. GitHub has no API to pin a field to an issue type: pin_to names the types to pin it to by hand (docs/setup.md); planning doesn't read it. A field named without a data_type (GitHub's four default fields, #255) is kept as GitHub has it: neither compared nor reported.",

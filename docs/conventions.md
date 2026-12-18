@@ -23,9 +23,10 @@ were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)).
 
 - **Work does not begin without a Task.** A Story or Bug says what is needed and why; each
   piece of work toward it is a Task. **A Task is exactly one change**: one PR does it and
-  closes it, and work that needs several changes is several Tasks. An OpenSpec change built
-  over several PRs is several Tasks, each naming the OpenSpec change. The Task is where the
-  work's own record lives: its PR and its issue artifacts (research, plans, findings).
+  closes it, and work that needs several changes is several Tasks. Where the repo uses
+  OpenSpec, the change is one OpenSpec change: small enough for one PR, so a bigger need is
+  several small OpenSpec changes, each its own Task. The Task is where the work's own record
+  lives: its PR and its issue artifacts (research, plans, findings).
 - **A Task is only ever a sub-issue** of the issue it serves (a Story, Bug or Proposal,
   in any repo), so the parent's progress shows the work. Exception: routine maintenance with
   nothing above it, such as a Renovate or Dependabot update, may be a Task on its own. A
