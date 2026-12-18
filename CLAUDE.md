@@ -92,5 +92,8 @@ component gets its own product name.
   `openspec/specs/` through changes in `openspec/changes/`, built test first; CLI
   `npx -y @fission-ai/openspec@2.3.0` (Node 22.20+, `OPENSPEC_TELEMETRY=0` outside CI), and ci runs
   `openspec validate --all --strict`.
+  Scenarios can run as tests: `internal/specrun` reads a `spec.md` and runs each scenario's
+  GIVEN/WHEN/THEN/AND steps through step definitions (matched by text, values in backticks as
+  `{}`, a fenced block under a step passed to it); its own spec `spec-runner` runs that way.
 - Decision records: `docs/decisions/NNNN-short-title.md` (Context / Decision / Consequences).
 - Keep this file short and current; it is the first thing every agent reads.
