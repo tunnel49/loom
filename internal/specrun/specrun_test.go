@@ -1,6 +1,7 @@
 package specrun_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/tunnel49/loom/internal/specrun"
@@ -25,5 +26,27 @@ func TestTwoScenariosRunAsTwoTests(t *testing.T) {
 		if r.Err != nil {
 			t.Errorf("scenario %q failed: %v", r.Name, r.Err)
 		}
+	}
+}
+
+// Scenario: Every kind of step runs, in order (spec spec-runner).
+func TestEveryKindOfStepRunsInOrder(t *testing.T) {
+	spec := "#### Scenario: All kinds\n- **GIVEN** a start\n- **AND** more start\n" +
+		"- **WHEN** something happens\n- **THEN** a result\n- **AND** another result\n"
+	var ran []string
+	steps := func() specrun.Steps {
+		s := specrun.Steps{}
+		for _, text := range []string{"a start", "more start", "something happens", "a result", "another result"} {
+			s[text] = func(specrun.Step) error { ran = append(ran, text); return nil }
+		}
+		return s
+	}
+	results := specrun.Run(spec, steps)
+	if len(results) != 1 || results[0].Err != nil {
+		t.Fatalf("results = %+v, want All kinds passed", results)
+	}
+	want := "a start|more start|something happens|a result|another result"
+	if got := strings.Join(ran, "|"); got != want {
+		t.Errorf("ran %q, want %q", got, want)
 	}
 }

@@ -4,7 +4,7 @@ Until the runner can run its own spec, each item gets a plain Go test naming its
 it can, the spec itself is the test and those bootstrap tests go.
 
 - [x] 1.1 Scenario: Two scenarios run as two tests
-- [ ] 1.2 Scenario: Every kind of step runs, in order
+- [x] 1.2 Scenario: Every kind of step runs, in order
 - [ ] 1.3 Scenario: Values in backticks are the step's arguments
 - [ ] 1.4 Scenario: A fenced block under a step is passed to it
 - [ ] 1.5 Scenario: A step with no definition
