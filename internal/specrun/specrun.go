@@ -4,7 +4,9 @@ package specrun
 
 import (
 	"fmt"
+	"os"
 	"strings"
+	"testing"
 )
 
 // Step is one step of a scenario, as its definition gets it.
@@ -137,4 +139,25 @@ func args(text string) []string {
 		values = append(values, parts[i])
 	}
 	return values
+}
+
+// Test runs every scenario of the spec at path as a subtest of t, named by the scenario. A spec
+// that can't be read, or has no scenario, fails t.
+func Test(t *testing.T, path string, newSteps func() Steps) {
+	t.Helper()
+	spec, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading the spec: %v", err)
+	}
+	results := Run(string(spec), newSteps)
+	if len(results) == 0 {
+		t.Fatalf("the spec %s has no scenario", path)
+	}
+	for _, r := range results {
+		t.Run(r.Name, func(t *testing.T) {
+			if r.Err != nil {
+				t.Fatal(r.Err)
+			}
+		})
+	}
 }
