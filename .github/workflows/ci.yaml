@@ -94,7 +94,10 @@ jobs:
         # In the workspace group, which this job's own process joined too late to have: sudo to
         # the same user starts a process with all its groups. (sg would make it the primary
         # group, which newuidmap refuses: rootless Podman needs the user's own primary group.)
-        run: sudo --preserve-env -u "$USER" env "PATH=$PATH" go test ./...
+        # sudo resets the environment, so what the tests need is passed on by name.
+        run: |
+          sudo -u "$USER" env "PATH=$PATH" "LOOM_CONTAINER_TESTS=$LOOM_CONTAINER_TESTS" \
+            "LOOM_RUNSC=$LOOM_RUNSC" "LOOM_WORKSPACE_GID=$LOOM_WORKSPACE_GID" go test ./...
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
