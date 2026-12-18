@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tunnel49/loom/internal/definition"
 )
@@ -64,4 +65,58 @@ func Check(d definition.Definition, checkout string, patch []byte) (Result, erro
 		}
 	}
 	return r, nil
+}
+
+// Push commits the checkout's index, as Check left it, on top of the step's commit and pushes
+// it to the step's branch on remote, never forced, so the branch only moves forward from the
+// step's commit. The commit's modes come from git's index, never from the sandbox.
+func Push(checkout, remote, branch, message string) error {
+	tree, err := git(checkout, nil, "write-tree")
+	if err != nil {
+		return err
+	}
+	commit, err := git(checkout, []byte(message), "-c", "user.name=Loom", "-c",
+		"user.email=loom@users.noreply.github.com", "commit-tree", strings.TrimSpace(string(tree)), "-p", "HEAD")
+	if err != nil {
+		return err
+	}
+	_, err = git(checkout, nil, "push", "--quiet", remote,
+		strings.TrimSpace(string(commit))+":refs/heads/"+branch)
+	return err
+}
+
+// PullRequestBody writes the pull request's body from its fixed template. The agent's summary
+// is the only text from the agent in it, inside a code fence longer than the longest run of
+// backticks in the summary, so the summary can't close the fence and add live links, images,
+// mentions or closing keywords.
+func PullRequestBody(summary string) string {
+	note := ""
+	if len(summary) > SummaryLimit {
+		cut := SummaryLimit
+		for cut > 0 && !utf8.RuneStart(summary[cut]) {
+			cut--
+		}
+		summary = summary[:cut]
+		note = fmt.Sprintf("\n(The summary was cut at %d bytes.)\n", SummaryLimit)
+	}
+	fence := strings.Repeat("`", max(3, longestRun(summary, '`')+1))
+	return "Opened by Loom's sandbox from an agent step. Review the diff; the agent's summary " +
+		"below is its own text, shown as written.\n" + fence + "text\n" + summary + "\n" + fence + "\n" + note
+}
+
+// SummaryLimit is the most bytes of the agent's summary the body holds.
+const SummaryLimit = 16 << 10
+
+// longestRun is the length of the longest run of c in s.
+func longestRun(s string, c byte) int {
+	longest, run := 0, 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == c {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	return longest
 }

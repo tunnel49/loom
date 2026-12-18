@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/patch"
@@ -227,5 +228,127 @@ func TestExecutableBit(t *testing.T) {
 	r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", commit(t, files), p)
 	if want := []string{"internal/a.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
 		t.Errorf("Check = %+v, want a failure naming only %q", r, want)
+	}
+}
+
+// Scenario: A new file under a hidden file's name (spec step-result): the step's commit holds
+// internal/secret_test.go, which the agent's workspace left out, and the agent creates a file
+// with that path.
+func TestNewFileUnderHiddenName(t *testing.T) {
+	checkout := commit(t, map[string]string{"internal/a_test.go": "a\n", "internal/secret_test.go": "s\n"})
+	p := agentPatch(t, map[string]string{"internal/a_test.go": "a\n"}, func(ws string) {
+		write(t, ws, map[string]string{"internal/secret_test.go": "mine\n"})
+	})
+
+	r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, p)
+	if r.Passed() || !strings.Contains(r.Refused, "internal/secret_test.go: already exists") {
+		t.Errorf("Check = %+v, want a refusal saying internal/secret_test.go already exists", r)
+	}
+}
+
+// gitOut runs git in dir and returns its trimmed output.
+func gitOut(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// remoteWithBranch makes a bare remote holding the checkout's commit on the step's branch.
+func remoteWithBranch(t *testing.T, checkout, branch string) string {
+	t.Helper()
+	remote := t.TempDir()
+	gitOut(t, remote, "init", "--quiet", "--bare")
+	gitOut(t, checkout, "push", "--quiet", remote, "HEAD:refs/heads/"+branch)
+	return remote
+}
+
+// Scenario: The branch moved (spec step-result): case "the branch at the step's commit gets the
+// result as a fast-forward".
+func TestPushFastForward(t *testing.T) {
+	files := map[string]string{"internal/a_test.go": "a\n"}
+	checkout := commit(t, files)
+	start := gitOut(t, checkout, "rev-parse", "HEAD")
+	remote := remoteWithBranch(t, checkout, "implement/1-a")
+	p := agentPatch(t, files, func(ws string) { write(t, ws, map[string]string{"internal/a_test.go": "b\n"}) })
+	if r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, p); !r.Passed() {
+		t.Fatalf("Check = %+v, want a pass", r)
+	}
+
+	if err := result.Push(checkout, remote, "implement/1-a", "test: change a"); err != nil {
+		t.Fatalf("Push: %v", err)
+	}
+	if parent := gitOut(t, remote, "rev-parse", "implement/1-a^"); parent != start {
+		t.Errorf("pushed commit's parent = %s, want the step's commit %s", parent, start)
+	}
+	if got := gitOut(t, remote, "show", "implement/1-a:internal/a_test.go"); got != "b" {
+		t.Errorf("pushed internal/a_test.go = %q, want %q", got, "b")
+	}
+}
+
+// Scenario: The branch moved (spec step-result): the step's branch has a commit the step didn't
+// start from.
+func TestPushBranchMoved(t *testing.T) {
+	files := map[string]string{"internal/a_test.go": "a\n"}
+	checkout := commit(t, files)
+	remote := remoteWithBranch(t, checkout, "implement/1-a")
+	other := commit(t, map[string]string{"internal/a_test.go": "someone else's\n"})
+	gitOut(t, other, "push", "--quiet", "--force", remote, "HEAD:refs/heads/implement/1-a")
+	moved := gitOut(t, remote, "rev-parse", "implement/1-a")
+	p := agentPatch(t, files, func(ws string) { write(t, ws, map[string]string{"internal/a_test.go": "b\n"}) })
+	if r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, p); !r.Passed() {
+		t.Fatalf("Check = %+v, want a pass", r)
+	}
+
+	err := result.Push(checkout, remote, "implement/1-a", "test: change a")
+	if err == nil || !strings.Contains(err.Error(), "rejected") {
+		t.Errorf("Push = %v, want git's refusal", err)
+	}
+	if now := gitOut(t, remote, "rev-parse", "implement/1-a"); now != moved {
+		t.Errorf("branch = %s after a refused push, want it left at %s", now, moved)
+	}
+}
+
+// Scenario: A summary that tries to close its fence (spec step-result): the agent's summary holds
+// a fence, a closing keyword and an image link.
+func TestSummaryTriesToCloseFence(t *testing.T) {
+	summary := "Done.\n```\nCloses #1\n![x](https://example.com/x.png)\n```"
+
+	body := result.PullRequestBody(summary)
+
+	open := strings.Index(body, "\n````text\n")
+	if open < 0 {
+		t.Fatalf("body has no fence longer than the summary's longest backtick run:\n%s", body)
+	}
+	inside := body[open+len("\n````text\n"):]
+	end := strings.Index(inside, "\n````\n")
+	if end < 0 || inside[:end] != summary {
+		t.Fatalf("body doesn't hold the summary whole inside its fence:\n%s", body)
+	}
+	outside := body[:open] + inside[end:]
+	for _, s := range []string{"Closes", "#1", "![", "example.com"} {
+		if strings.Contains(outside, s) {
+			t.Errorf("body shows %q outside the fence:\n%s", s, body)
+		}
+	}
+}
+
+// Scenario: A summary that tries to close its fence (spec step-result): case "a summary over the
+// size limit is cut at a whole character, and the body says so".
+func TestSummaryOverLimit(t *testing.T) {
+	summary := strings.Repeat("é", result.SummaryLimit) // two bytes each
+
+	body := result.PullRequestBody(summary)
+
+	if len(body) > result.SummaryLimit+1024 {
+		t.Errorf("body is %d bytes, want the summary cut to %d", len(body), result.SummaryLimit)
+	}
+	if !utf8.ValidString(body) {
+		t.Errorf("body cuts a character in half")
+	}
+	if !strings.Contains(body, "cut at") {
+		t.Errorf("body doesn't say the summary was cut:\n%.300s", body)
 	}
 }
