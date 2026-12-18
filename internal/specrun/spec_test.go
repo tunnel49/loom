@@ -20,6 +20,7 @@ func runnerSteps() specrun.Steps {
 	var (
 		spec     string
 		glossary *string
+		runErr   error
 		defined  = specrun.Steps{}
 		ran      []string
 		got      = map[string]specrun.Step{}
@@ -57,7 +58,7 @@ func runnerSteps() specrun.Steps {
 			if glossary == nil {
 				results = specrun.Run(spec, steps)
 			} else {
-				results, _ = specrun.RunChecked(*glossary, spec, steps)
+				results, runErr = specrun.RunChecked(*glossary, spec, steps)
 			}
 			return nil
 		},
@@ -75,13 +76,22 @@ func runnerSteps() specrun.Steps {
 			}
 			return err
 		},
+		"the run failed": func(specrun.Step) error {
+			if runErr == nil {
+				return fmt.Errorf("the run did not fail")
+			}
+			return nil
+		},
 		"its failure says {}": func(s specrun.Step) error {
+			if runErr != nil && strings.Contains(runErr.Error(), s.Args[0]) {
+				return nil
+			}
 			for _, r := range results {
 				if r.Err != nil && strings.Contains(r.Err.Error(), s.Args[0]) {
 					return nil
 				}
 			}
-			return fmt.Errorf("no failure says %q in %+v", s.Args[0], results)
+			return fmt.Errorf("no failure says %q in %v and %+v", s.Args[0], runErr, results)
 		},
 		"the steps ran in this order:": func(s specrun.Step) error {
 			if want := lines(s.Block); !slices.Equal(ran, want) {

@@ -3,8 +3,10 @@
 package specrun
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -36,9 +38,21 @@ func Run(spec string, newSteps func() Steps) []Result {
 }
 
 // RunChecked runs every scenario of spec, as Run does, checked against the step glossary: a
-// step the glossary doesn't list fails its scenario.
+// step the glossary doesn't list fails its scenario, and a step definition it doesn't list
+// fails the run.
 func RunChecked(glossary, spec string, newSteps func() Steps) ([]Result, error) {
-	return run(spec, newSteps, parseGlossary(glossary)), nil
+	entries := parseGlossary(glossary)
+	var unlisted []string
+	for k := range newSteps() {
+		if _, ok := entries[k]; !ok {
+			unlisted = append(unlisted, fmt.Sprintf("step definition %q is not in the glossary", k))
+		}
+	}
+	if len(unlisted) > 0 {
+		slices.Sort(unlisted)
+		return nil, errors.New(strings.Join(unlisted, "\n"))
+	}
+	return run(spec, newSteps, entries), nil
 }
 
 // parseGlossary reads a glossary's entries: list items holding a step in backticks, then its
