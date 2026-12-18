@@ -135,7 +135,7 @@ until the factory on Temporal replaces them.
 ## Open Questions
 
 From `docs/sandbox.md` "Open points for the POC", none changing the specs:
-- `runsc --host-uds=open` on a hosted runner, or the internal-network fallback (D5).
+- ~~`runsc --host-uds=open` on a hosted runner, or the internal-network fallback (D5).~~ Answered: it works (task 2.8a, in ci); no fallback.
 - `ANTHROPIC_UNIX_SOCKET` with the proxy, or the loopback relay.
 - The beta headers the pinned CLI sends with the OAuth token.
 - Which mutation tool per language, and the cap on mutants.

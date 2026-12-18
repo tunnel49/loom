@@ -24,6 +24,15 @@ type Agent struct {
 	// container (the caller needs a subordinate gid entry for it) and given to the agent, so it
 	// can change the writable files.
 	WorkspaceGID int
+	// Sockets are the host sockets the agent may connect to, each mounted into the container on
+	// its own.
+	Sockets []Socket
+}
+
+// Socket is a host socket file mounted into the agent's container.
+type Socket struct {
+	// Host is the socket's path on the host; Path is where the agent finds it.
+	Host, Path string
 }
 
 // Args are podman's arguments that run command in the agent's container.
@@ -53,8 +62,16 @@ func (a Agent) Args(command ...string) []string {
 		"--network", "none",
 		"--mount", "type=bind,src=" + a.Workspace + ",dst=/workspace",
 		"--workdir", "/workspace",
-		a.Image,
 	}
+	if len(a.Sockets) > 0 {
+		// runsc connects to host sockets only when told to; open lets the agent connect to the
+		// sockets it can see, which are only the ones mounted here, never create or bind one.
+		args = append(args, "--runtime-flag", "host-uds=open")
+	}
+	for _, s := range a.Sockets {
+		args = append(args, "--mount", "type=bind,src="+s.Host+",dst="+s.Path)
+	}
+	args = append(args, a.Image)
 	return append(args, command...)
 }
 

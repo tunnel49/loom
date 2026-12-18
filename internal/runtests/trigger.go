@@ -88,3 +88,18 @@ func (t Trigger) run(out io.Writer) error {
 	cmd.Stdout, cmd.Stderr = out, out
 	return cmd.Run()
 }
+
+// Listen makes the trigger socket at path, for Serve. Mounted into the agent's container, the
+// socket's owner shows as nobody there, so anyone may connect to it; on the host, path's folder
+// keeps others out.
+func Listen(path string) (net.Listener, error) {
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o666); err != nil {
+		ln.Close()
+		return nil, err
+	}
+	return ln, nil
+}
