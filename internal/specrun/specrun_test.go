@@ -82,3 +82,22 @@ func TestFencedBlockIsPassedToItsStep(t *testing.T) {
 		t.Errorf("block %q, want %q", got, want)
 	}
 }
+
+// Scenario: A step with no definition (spec spec-runner).
+func TestStepWithNoDefinition(t *testing.T) {
+	spec := "#### Scenario: Undefined\n- **WHEN** something nobody defined\n- **THEN** a result\n"
+	ran := false
+	steps := func() specrun.Steps {
+		return specrun.Steps{"a result": func(specrun.Step) error { ran = true; return nil }}
+	}
+	results := specrun.Run(spec, steps)
+	if len(results) != 1 || results[0].Err == nil {
+		t.Fatalf("results = %+v, want Undefined failed", results)
+	}
+	if want := `no step definition for "something nobody defined"`; !strings.Contains(results[0].Err.Error(), want) {
+		t.Errorf("failure %q, want it to say %q", results[0].Err, want)
+	}
+	if ran {
+		t.Error("the step a result ran")
+	}
+}

@@ -7,7 +7,7 @@ it can, the spec itself is the test and those bootstrap tests go.
 - [x] 1.2 Scenario: Every kind of step runs, in order
 - [x] 1.3 Scenario: Values in backticks are the step's arguments
 - [x] 1.4 Scenario: A fenced block under a step is passed to it
-- [ ] 1.5 Scenario: A step with no definition
+- [x] 1.5 Scenario: A step with no definition
 - [ ] 1.6 Scenario: A step whose definition fails
 - [ ] 1.7 The runner runs its own spec (`spec-runner`) in `go test`, and the bootstrap tests go
 

@@ -3,6 +3,7 @@
 package specrun
 
 import (
+	"fmt"
 	"strings"
 )
 
@@ -34,7 +35,12 @@ func Run(spec string, newSteps func() Steps) []Result {
 		defs := newSteps()
 		var err error
 		for _, st := range sc.steps {
-			if err = defs[key(st.Text)](st); err != nil {
+			def, ok := defs[key(st.Text)]
+			if !ok {
+				err = fmt.Errorf("no step definition for %q", key(st.Text))
+				break
+			}
+			if err = def(st); err != nil {
 				break
 			}
 		}
