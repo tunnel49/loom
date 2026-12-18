@@ -9,7 +9,7 @@ import (
 	"github.com/tunnel49/loom/internal/patch"
 )
 
-// record hands in a workspace holding a.txt and records it, as the sandbox job does before the
+// record hands in a workspace holding a.txt and records it, as the act job does before the
 // agent starts.
 func record(t *testing.T) (workspace, store string) {
 	t.Helper()
