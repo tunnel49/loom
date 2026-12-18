@@ -10,6 +10,7 @@ import (
 
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
+	"github.com/tunnel49/loom/internal/patch"
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
@@ -81,5 +82,29 @@ func TestWritingReadableFile(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(a.Workspace, "README.md")); string(got) != "read me\n" {
 		t.Errorf("README.md = %q, want it unchanged", got)
+	}
+}
+
+// Scenario: Writing a writable file (spec agent-sandbox), the container's side: the agent changes
+// a writable file and adds a file beside it, and both are in the patch made once it has stopped.
+func TestWritingWritableFile(t *testing.T) {
+	a := agent(t, map[string]string{"README.md": "read me\n", "internal/a.txt": "a\n"}, def)
+	store := t.TempDir()
+	if err := patch.Record(a.Workspace, store); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := a.Run(&out, &out, "sh", "-c",
+		"echo 'a changed' > /workspace/internal/a.txt && echo 'b added' > /workspace/internal/b.txt"); err != nil {
+		t.Fatalf("the agent's writes failed: %v\n%s", err, out.String())
+	}
+	p, err := patch.Diff(a.Workspace, store)
+	if err != nil {
+		t.Fatalf("Diff: %v", err)
+	}
+	for _, want := range []string{"+++ b/internal/a.txt", "+a changed", "+++ b/internal/b.txt", "+b added"} {
+		if !strings.Contains(string(p), want) {
+			t.Errorf("patch lacks %q:\n%s", want, p)
+		}
 	}
 }
