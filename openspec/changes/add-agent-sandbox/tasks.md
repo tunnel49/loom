@@ -12,7 +12,7 @@ changes as the design emerges.
 - [x] 1.4 Scenario "A definition naming .git" (any case, protectHFS and protectNTFS names)
 - [x] 1.5 Scenario "A broad pattern opens what it matches" (`*.md` opens a nested `CLAUDE.md`)
 - [x] 1.6 Scenario "A private read for a public repository"
-- [ ] 1.7 Scenario "A commit that changes its own definition"
+- [x] 1.7 Scenario "A commit that changes its own definition"
 - [ ] 1.8 Scenario "A definition with no openings" (no scratch volume either)
 - [x] 1.9 Scenario "A malformed scratch size"
 
