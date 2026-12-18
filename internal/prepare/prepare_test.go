@@ -94,7 +94,7 @@ func TestArchiveSymlinkAndEnvFile(t *testing.T) {
 	}
 }
 
-// Run (mechanics): prepare records the archive's SHA-256, for the run job to check what it
+// Run (mechanics): prepare records the archive's SHA-256, for the act job to check what it
 // unpacks.
 func TestRecordsArchiveHash(t *testing.T) {
 	loom := tree(t, map[string]string{"config/sandbox/s.yaml": "permissions:\n  readable: [\"/\"]\n"})

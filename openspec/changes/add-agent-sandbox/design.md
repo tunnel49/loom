@@ -29,9 +29,9 @@ credential; Tackler declares cloud resources.
 
 ## Decisions
 
-**D1. Jobs on fresh VMs, passing only artifacts.** prepare, run, verify (only when a check
+**D1. Jobs on fresh VMs, passing only artifacts.** prepare, act, verify (only when a check
 runs code) and finalize each get a fresh hosted VM. Finalize checks out the commit itself and
-never trusts the run job for what went in. Alternative: one job; rejected because the push
+never trusts the act job for what went in. Alternative: one job; rejected because the push
 token and the agent would share a VM.
 
 **D2. gVisor container as the boundary, started by rootless Podman.** Anthropic's hardened
@@ -48,7 +48,7 @@ the container has no CPU, memory or process limits yet. The image is pulled by d
 container runs (`--pull never` then): pulled under the agent's uid and gid maps, a layer with an
 owner they don't map can't be unpacked.
 
-**D3. The workspace is a copy, not mounts.** The run job copies the readable and writable
+**D3. The workspace is a copy, not mounts.** The act job copies the readable and writable
 paths into the workspace folder; every file stays `builder`'s, readable ones with mode `644`,
 writable ones `664` in a dedicated `workspace` group, which is mapped into the agent's container
 (a `/etc/subgid` line for the runner user, `--gidmap`, `--group-add`),
@@ -117,7 +117,7 @@ workflow command. A step that read anything non-public sends them only to encryp
 
 ## Risks / Trade-offs
 
-- [A gVisor escape in the run job exposes the year-long model token] → revoke on suspicion;
+- [A gVisor escape in the act job exposes the year-long model token] → revoke on suspicion;
   keep the token off the VM later (#210).
 - [A gVisor escape in the verify job can forge facts] → checks are quality gates, not the
   boundary; the policy still decides what can be pushed, and the pull request is reviewed.
