@@ -71,7 +71,7 @@ func Build(src, dst string, d definition.Definition) error {
 }
 
 // Pack writes the checkout src to w as a tar archive of its regular files at their repository
-// paths, with git's modes (644, or 755 for an executable), for the sandbox job to unpack. .git,
+// paths, with git's modes (644, or 755 for an executable), for the run job to unpack. .git,
 // links, special files and secret-bearing files are left out, as Build leaves them out. Entries
 // carry no owner and no time, so the same tree always gives the same bytes.
 func Pack(src string, w io.Writer) error {

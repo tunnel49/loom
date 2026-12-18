@@ -18,7 +18,7 @@ import (
 // until that is built.
 const image = "docker.io/library/alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
 
-// agent gives an Agent for a workspace built from files (path: content) by d, as the sandbox job
+// agent gives an Agent for a workspace built from files (path: content) by d, as the run job
 // builds it: a folder in the workspace group, setgid, so every file in it takes that group. It
 // needs rootless Podman, gVisor's runsc and a workspace group mapped into the caller's containers
 // (LOOM_WORKSPACE_GID; LOOM_RUNSC names runsc). Without them the test is skipped, unless

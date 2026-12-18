@@ -38,4 +38,4 @@ encrypted artifacts.
 
 #### Scenario: No job output from the agent
 - **WHEN** a step finishes
-- **THEN** the sandbox job sets no job output derived from the agent, and the agent's summary reaches later jobs only inside the encrypted artifacts
+- **THEN** the run job sets no job output derived from the agent, and the agent's summary reaches later jobs only inside the encrypted artifacts

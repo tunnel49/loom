@@ -58,7 +58,7 @@ None: loom has no specs yet; this change also sets up OpenSpec in loom.
 
 - New: `openspec/` (config, this change), the OpenSpec skills in `.agents/skills/` (linked from
   `.claude/skills/`), and an OpenSpec validation step in ci.
-- To build: reusable workflows for the prepare, sandbox, referee and finalize jobs; the agent
+- To build: reusable workflows for the prepare, run, verify and finalize jobs; the agent
   image and its build workflow; the model proxy (Envoy with a short request filter); the
   `run-tests` trigger; the patch, policy and check evaluation code in Go; a Cloud KMS key and
   Workload Identity binding declared in Tackler.
