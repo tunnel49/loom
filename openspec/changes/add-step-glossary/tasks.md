@@ -9,5 +9,5 @@
 
 ## 2. Documentation
 
-- [ ] 2.1 Update CLAUDE.md (and docs/design.md where it mentions the runner) so they say specs
+- [x] 2.1 Update CLAUDE.md (and docs/design.md where it mentions the runner) so they say specs
       use only the glossary's steps, and where the glossary is
