@@ -106,6 +106,10 @@ Finalize evaluates the rules.
 the data key wrapped by a symmetric Cloud KMS key declared in Tackler, reached through Workload
 Identity Federation bound to environments restricted to `main`. No binding of a file to its run:
 each job fetches its own run's artifacts, so using another run's file needs a broken pipeline.
+A sealed file (`internal/envelope`) is `LOOMENV1`, the wrapped key's length (2 bytes), the
+wrapped key, the nonce and the ciphertext; everything before the nonce is GCM's additional data.
+The data key is wrapped through Cloud KMS's REST `encrypt` and `decrypt` with the job's access
+token; a refusal keeps Cloud KMS's status and message.
 
 **D9. The job log, wrapped.** The agent's and `run-tests`' output go to the job log inside
 `::stop-commands::<random>`, so logs stay usable for troubleshooting and no line acts as a
