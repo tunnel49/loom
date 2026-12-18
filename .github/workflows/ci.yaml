@@ -81,7 +81,10 @@ jobs:
           sudo groupadd workspace
           sudo usermod -aG workspace "$USER"
           gid="$(getent group workspace | cut -d: -f3)"
+          # The file may lack a final newline; without one the line would join the last entry.
+          sudo sed -i -e '$a\' /etc/subgid
           echo "$USER:$gid:1" | sudo tee -a /etc/subgid
+          cat /etc/subuid /etc/subgid
           podman system migrate
           podman --version
           {
