@@ -11,7 +11,7 @@ import (
 
 // TestSpec runs the spec runner's own spec, spec-runner, with the runner itself.
 func TestSpec(t *testing.T) {
-	specrun.Test(t, "../../openspec/changes/add-spec-runner/specs/spec-runner/spec.md", runnerSteps)
+	specrun.Test(t, "../../openspec/specs/spec-runner/spec.md", runnerSteps)
 }
 
 // runnerSteps are the step definitions of spec spec-runner: a spec under test, run in-process
