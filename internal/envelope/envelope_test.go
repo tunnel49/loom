@@ -45,3 +45,25 @@ func TestSealedFileHoldsNoPlaintext(t *testing.T) {
 		t.Error("opened file differs from the plaintext")
 	}
 }
+
+// Task 4.1a, scenario "Downloading a run's artifacts": a sealed file changed in any byte, or cut
+// short, is refused rather than opened to something else.
+func TestChangedFileIsRefused(t *testing.T) {
+	ctx := context.Background()
+	sealed, err := envelope.Seal(ctx, xorKMS{}, []byte("the patch"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range sealed {
+		changed := bytes.Clone(sealed)
+		changed[i] ^= 0x01
+		if _, err := envelope.Open(ctx, xorKMS{}, changed); err == nil {
+			t.Errorf("a file changed at byte %d opened", i)
+		}
+	}
+	for n := range len(sealed) {
+		if _, err := envelope.Open(ctx, xorKMS{}, sealed[:n]); err == nil {
+			t.Errorf("a file cut to %d bytes opened", n)
+		}
+	}
+}
