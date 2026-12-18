@@ -1,7 +1,7 @@
 # ci — loom's own check on every PR (#91): checks that YAML files end in .yaml, lints the
 # workflows and scripts, runs the setup script tests against a fake GitHub (tests/run.sh, #79),
-# runs the Go tests (go test ./..., the sandbox's code) and validates the OpenSpec specs and
-# changes (openspec/).
+# runs the Go tests (go test ./..., the sandbox's code, the agent's container under gVisor) and
+# validates the OpenSpec specs and changes (openspec/).
 # Every product repo runs loom's workflows from `main`, so mistakes should stop here.
 #
 # The job is named `ci`, like a product repo's ci job: that is the check name the ruleset requires
@@ -64,8 +64,35 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The agent's container tests (internal/container) run the agent for real, as the sandbox
+      # job will: rootless Podman (on the runner image) with gVisor's runsc, a release pinned with
+      # its published SHA-512, and the workspace group mapped into the runner user's containers.
+      - name: gVisor and the workspace group (the agent's container tests)
+        env:
+          GVISOR_RELEASE: "20261214.0"
+          GVISOR_SHA512: d35b77097cb495e00b506532a66fd0459563cf20aee32df660eed4c51da48f4f39af2551b30cdca0d4e68c51c421ea78a92da22d6e6d4655d756887df9298181
+        run: |
+          tbz="$RUNNER_TEMP/gvisor.tar.bz2"
+          curl -fsSL -o "$tbz" "https://storage.googleapis.com/gvisor/releases/release/${GVISOR_RELEASE}/x86_64/gvisor.tar.bz2"
+          echo "$GVISOR_SHA512  $tbz" | sha512sum -c -
+          mkdir "$RUNNER_TEMP/gvisor"
+          tar -xjf "$tbz" -C "$RUNNER_TEMP/gvisor"
+          "$RUNNER_TEMP/gvisor/runsc" --version
+          sudo groupadd workspace
+          sudo usermod -aG workspace "$USER"
+          gid="$(getent group workspace | cut -d: -f3)"
+          echo "$USER:$gid:1" | sudo tee -a /etc/subgid
+          podman system migrate
+          podman --version
+          {
+            echo "LOOM_RUNSC=$RUNNER_TEMP/gvisor/runsc"
+            echo "LOOM_WORKSPACE_GID=$gid"
+            echo "LOOM_CONTAINER_TESTS=1"
+          } >> "$GITHUB_ENV"
+
       - name: Go tests
-        run: go test ./...
+        # sg: in the workspace group, which this job's own process joined too late to have.
+        run: sg workspace -c "go test ./..."
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
