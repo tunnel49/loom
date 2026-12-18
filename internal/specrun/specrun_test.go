@@ -1,6 +1,7 @@
 package specrun_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -95,6 +96,28 @@ func TestStepWithNoDefinition(t *testing.T) {
 		t.Fatalf("results = %+v, want Undefined failed", results)
 	}
 	if want := `no step definition for "something nobody defined"`; !strings.Contains(results[0].Err.Error(), want) {
+		t.Errorf("failure %q, want it to say %q", results[0].Err, want)
+	}
+	if ran {
+		t.Error("the step a result ran")
+	}
+}
+
+// Scenario: A step whose definition fails (spec spec-runner).
+func TestStepWhoseDefinitionFails(t *testing.T) {
+	spec := "#### Scenario: Failing\n- **WHEN** it breaks\n- **THEN** a result\n"
+	ran := false
+	steps := func() specrun.Steps {
+		return specrun.Steps{
+			"it breaks": func(specrun.Step) error { return errors.New("boom") },
+			"a result":  func(specrun.Step) error { ran = true; return nil },
+		}
+	}
+	results := specrun.Run(spec, steps)
+	if len(results) != 1 || results[0].Err == nil {
+		t.Fatalf("results = %+v, want Failing failed", results)
+	}
+	if want := `step "it breaks": boom`; !strings.Contains(results[0].Err.Error(), want) {
 		t.Errorf("failure %q, want it to say %q", results[0].Err, want)
 	}
 	if ran {

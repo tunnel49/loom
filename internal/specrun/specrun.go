@@ -41,6 +41,7 @@ func Run(spec string, newSteps func() Steps) []Result {
 				break
 			}
 			if err = def(st); err != nil {
+				err = fmt.Errorf("step %q: %w", st.Text, err)
 				break
 			}
 		}
