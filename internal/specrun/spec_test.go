@@ -125,9 +125,3 @@ func runnerSteps() specrun.Steps {
 		},
 	}
 }
-
-// TestChangeSpec runs the spec of the change add-step-glossary until the change is archived
-// into spec-runner.
-func TestChangeSpec(t *testing.T) {
-	specrun.Test(t, "../../openspec/changes/add-step-glossary/specs/spec-runner/spec.md", runnerSteps)
-}
