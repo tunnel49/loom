@@ -25,8 +25,8 @@ changes as the design emerges.
 - [x] 2.5 Scenario "Writing a writable file" (and writable wins where both lists match): the workspace's side (the file and its folder writable by the builder's group, which the agent is given; the folder sticky), the patch's (internal/patch) and the container's (the agent's change and new file, made under gVisor, are both in the patch; internal/container)
 - [x] 2.6 Scenario "A link to a secret file"
 - [x] 2.7 Scenario "A .git folder made by the agent"
-- [ ] 2.8 Scenario "Running the tests"
-- [ ] 2.9 Scenario "A test that writes files"
+- [x] 2.8 Scenario "Running the tests": the full view (internal/runtests View: links as links, readable by the tests' user) and the run through the trigger socket under gVisor
+- [x] 2.9 Scenario "A test that writes files": writes into `/workspace` refused, caches in the tests' own `tmpfs`, the workspace and patch untouched
 - [ ] 2.10 Scenario "Editing outside the policy"
 - [ ] 2.11 Scenario "The agent adds a hook"
 
