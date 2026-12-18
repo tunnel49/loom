@@ -13,4 +13,4 @@ it can, the spec itself is the test and those bootstrap tests go.
 
 ## 2. Documentation
 
-- [ ] 2.1 Update CLAUDE.md and docs/ so they say scenarios can run as tests, and how
+- [x] 2.1 Update CLAUDE.md and docs/ so they say scenarios can run as tests, and how
