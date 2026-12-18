@@ -91,8 +91,10 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Go tests
-        # sg: in the workspace group, which this job's own process joined too late to have.
-        run: sg workspace -c "go test ./..."
+        # In the workspace group, which this job's own process joined too late to have: sudo to
+        # the same user starts a process with all its groups. (sg would make it the primary
+        # group, which newuidmap refuses: rootless Podman needs the user's own primary group.)
+        run: sudo --preserve-env -u "$USER" env "PATH=$PATH" go test ./...
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
