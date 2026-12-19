@@ -580,6 +580,23 @@ test_planning_turns_off_the_change_type() {
     "$FAKE_GH_STATE" >/dev/null || fail "the org's Change type is not kept and turned off"
 }
 
+test_planning_creates_the_goal_type_for_release_goals() {
+  # A Goal says what must be reached for a release and lists the Themes it needs (#310). GitHub
+  # has no Goal type, so planning creates it, enabled, and a second plan has nothing for it.
+  fresh
+  project_number null
+  plan planning.sh tunnel49
+  expect_in "$T/plan.md" "issue type \`Goal\`: create"
+  apply planning.sh tunnel49
+  expect_rc 0 "Apply"
+  jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Goal")]
+         | length == 1 and .[0].is_enabled == true and (.[0].description | test("release"))' \
+    "$FAKE_GH_STATE" >/dev/null || fail "the org has no enabled Goal type described by its release"
+  project_number 1
+  plan planning.sh tunnel49
+  expect_not_in "$T/plan.md" "issue type \`Goal\`"
+}
+
 test_planning_sets_the_title_of_the_numbered_project() {
   # The project was renamed by hand (Loom -> Weave, #192): it is found by its number and gets
   # the configured title back, instead of a second project being created under the new name.

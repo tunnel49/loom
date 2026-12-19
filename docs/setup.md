@@ -156,7 +156,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | flow Apps checked on each privileged run by `app-drift --self`; the others not checked until tunnel49/tackler#156 | any |
-| Issue types Theme, Capture, Proposal, Story, Bug, Task; Feature, Signal and Idea off (folded into Capture, #252), Change off (a Task is one change, #264) | org | `planning` (`config/planning.json`) | any |
+| Issue types Goal, Theme, Capture, Proposal, Story, Bug, Task; Feature, Signal and Idea off (folded into Capture, #252), Change off (a Task is one change, #264) | org | `planning` (`config/planning.json`) | any |
 | Issue field Capture kind (Signal, Idea); GitHub's default fields Effort, Priority, Start date and Target date kept as GitHub made them (named only, #255) | org | `planning` (`config/planning.json`) | any |
 | Capture kind pinned to the Capture type | org | manual, once: no API pins a field to a type. Org → Settings → Planning → Issue fields → Capture kind → Pin to types: Capture → Save field (`pin_to` in `config/planning.json`) | any |
 | Project "Weave": Status options, views, open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler) added | org | `planning` | any |
