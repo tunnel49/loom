@@ -174,6 +174,16 @@ test_repo_setup_outdated_label() {
     fail "repo-setup didn't create the label outdated"
 }
 
+test_repo_setup_idea_label() {
+  # Every Loom repo gets the label `idea`, which mirrors Capture kind Idea so REST search finds
+  # ideas (#307).
+  fresh
+  new_project
+  setup repo-setup.sh tunnel49/loom-e2e
+  jq -e '.repos["tunnel49/loom-e2e"].labels | any(.name == "idea")' "$FAKE_GH_STATE" >/dev/null ||
+    fail "repo-setup didn't create the label idea"
+}
+
 test_repo_setup_accepts_yml_workflows() {
   # A repo whose workflows still end in .yml, from before the .yaml convention, keeps ci and
   # pr-title required: setting it up again mustn't drop its checks.
