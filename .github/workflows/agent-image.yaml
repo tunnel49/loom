@@ -1,0 +1,87 @@
+# agent-image — builds the sandbox agent's image (images/agent/, docs/sandbox.md "The agent's
+# container") on loom's main, pushes it to ghcr.io/tunnel49/loom/agent by digest and attests its
+# build provenance (design.md D2b of add-agent-sandbox). The sandbox job runs only an image whose
+# provenance names loom, main and this workflow; the last step makes that same check on the image
+# it just pushed (scenario "The image built on main", task 2.12).
+#
+# Runs on a push to main that changes the image or this workflow, or by hand on main. The package
+# is published with the workflow's GITHUB_TOKEN, so it inherits loom's public visibility.
+name: "Setup · Publish the agent's image"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - images/agent/**
+      - .github/workflows/agent-image.yaml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: agent-image
+  cancel-in-progress: false
+
+jobs:
+  agent-image:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # push the image
+      id-token: write # Sigstore signing certificate for the attestation
+      attestations: write # store the attestation with GitHub
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}/agent
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build the image (Podman, as the sandbox runs it)
+        run: |
+          podman --version
+          podman build --pull=always --tag "$IMAGE:$GITHUB_SHA" images/agent
+
+      - name: Push it by digest
+        id: push
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          # Docker's credentials file: actions/attest pushes the attestation with what it holds.
+          auth="$HOME/.docker/config.json"
+          mkdir -p "$(dirname "$auth")"
+          printf '%s' "$TOKEN" | podman login --authfile "$auth" ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          podman push --authfile "$auth" --digestfile "$RUNNER_TEMP/digest" "$IMAGE:$GITHUB_SHA"
+          digest="$(cat "$RUNNER_TEMP/digest")"
+          case "$digest" in sha256:*) ;; *) echo "::error::podman push gave no sha256 digest: $digest"; exit 1 ;; esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      # Scenario "The image built on main": the check the sandbox job makes before podman run.
+      - name: Check the provenance as the sandbox job will
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          gh attestation verify "oci://$IMAGE@$DIGEST" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/agent-image.yaml" \
+            --source-ref refs/heads/main
+          {
+            echo "## The agent's image"
+            echo
+            echo "Published with build provenance from \`main\` (checked):"
+            echo
+            echo '```'
+            echo "$IMAGE@$DIGEST"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

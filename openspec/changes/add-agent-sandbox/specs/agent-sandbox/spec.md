@@ -105,6 +105,19 @@ Nothing on it SHALL reach the patch.
 - **WHEN** the definition names `scratch: 1G` and the agent writes files to `/scratch`
 - **THEN** the writes succeed, none of those files is in the patch, and a write past 1G fails with the disk full while the agent's other writes still work
 
+### Requirement: The agent's image comes only from loom's main
+The agent's image SHALL be built from loom's `main` by loom's image workflow only, published by
+its digest with build provenance that names that repository, branch and workflow. The sandbox
+job SHALL run only an image whose provenance it has checked.
+
+#### Scenario: The image built on main
+- **WHEN** a change to the agent's image lands on loom's `main`
+- **THEN** the image is in the registry by its digest, with build provenance that names loom, `main` and the image workflow, which checks out against them
+
+#### Scenario: An image from elsewhere
+- **WHEN** the sandbox job is given an image whose provenance names another repository, branch or workflow, or that has none
+- **THEN** it refuses to run it, and no agent starts
+
 ### Requirement: Limits bound the agent's run
 The agent SHALL run within the definition's limits (time, turns, memory, CPU, processes), and
 hitting one SHALL fail only its own step.
