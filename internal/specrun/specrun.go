@@ -3,8 +3,11 @@
 package specrun
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -32,11 +35,63 @@ type scenario struct {
 
 // Run runs every scenario of spec. newSteps gives each scenario its own definitions.
 func Run(spec string, newSteps func() Steps) []Result {
+	return run(spec, newSteps, nil)
+}
+
+// RunChecked runs every scenario of spec, as Run does, checked against the step glossary: a
+// step the glossary doesn't list fails its scenario, and a step definition it doesn't list
+// fails the run.
+func RunChecked(glossary, spec string, newSteps func() Steps) ([]Result, error) {
+	entries, err := parseGlossary(glossary)
+	if err != nil {
+		return nil, err
+	}
+	var unlisted []string
+	for k := range newSteps() {
+		if _, ok := entries[k]; !ok {
+			unlisted = append(unlisted, fmt.Sprintf("step definition %q is not in the glossary", k))
+		}
+	}
+	if len(unlisted) > 0 {
+		slices.Sort(unlisted)
+		return nil, errors.New(strings.Join(unlisted, "\n"))
+	}
+	return run(spec, newSteps, entries), nil
+}
+
+// parseGlossary reads a glossary's entries: list items holding a step in backticks, then its
+// meaning after ": ". An entry with no meaning is an error.
+func parseGlossary(text string) (map[string]string, error) {
+	entries := map[string]string{}
+	for _, line := range strings.Split(text, "\n") {
+		rest, ok := strings.CutPrefix(line, "- `")
+		if !ok {
+			continue
+		}
+		step, after, ok := strings.Cut(rest, "`")
+		if !ok {
+			continue
+		}
+		meaning, ok := strings.CutPrefix(after, ": ")
+		if !ok || strings.TrimSpace(meaning) == "" {
+			return nil, fmt.Errorf("glossary entry %q has no meaning", step)
+		}
+		entries[step] = strings.TrimSpace(meaning)
+	}
+	return entries, nil
+}
+
+// run runs every scenario of spec; a non-nil glossary limits the steps a scenario may use.
+func run(spec string, newSteps func() Steps, glossary map[string]string) []Result {
 	var results []Result
 	for _, sc := range parse(spec) {
 		defs := newSteps()
 		var err error
 		for _, st := range sc.steps {
+			if _, listed := glossary[key(st.Text)]; glossary != nil && !listed {
+				err = fmt.Errorf("step %q is not in the glossary", key(st.Text))
+				break
+			}
 			def, ok := defs[key(st.Text)]
 			if !ok {
 				err = fmt.Errorf("no step definition for %q", key(st.Text))
@@ -141,15 +196,24 @@ func args(text string) []string {
 	return values
 }
 
-// Test runs every scenario of the spec at path as a subtest of t, named by the scenario. A spec
-// that can't be read, or has no scenario, fails t.
+// Test runs every scenario of the spec at path as a subtest of t, named by the scenario,
+// checked against the repository's step glossary: glossary.md in the nearest directory named
+// openspec above the spec. A spec or glossary that can't be read, a glossary or step
+// definition the check refuses, or a spec with no scenario fails t.
 func Test(t *testing.T, path string, newSteps func() Steps) {
 	t.Helper()
 	spec, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("reading the spec: %v", err)
 	}
-	results := Run(string(spec), newSteps)
+	glossary, err := os.ReadFile(glossaryPath(path))
+	if err != nil {
+		t.Fatalf("reading the glossary: %v", err)
+	}
+	results, err := RunChecked(string(glossary), string(spec), newSteps)
+	if err != nil {
+		t.Fatalf("the glossary %s: %v", glossaryPath(path), err)
+	}
 	if len(results) == 0 {
 		t.Fatalf("the spec %s has no scenario", path)
 	}
@@ -159,5 +223,18 @@ func Test(t *testing.T, path string, newSteps func() Steps) {
 				t.Fatal(r.Err)
 			}
 		})
+	}
+}
+
+// glossaryPath is the glossary of the spec at path: glossary.md in the nearest directory
+// named openspec above it.
+func glossaryPath(path string) string {
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		if filepath.Base(dir) == "openspec" {
+			return filepath.Join(dir, "glossary.md")
+		}
+		if parent := filepath.Dir(dir); parent == dir {
+			return filepath.Join(filepath.Dir(path), "glossary.md")
+		}
 	}
 }
