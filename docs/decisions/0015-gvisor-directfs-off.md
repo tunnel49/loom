@@ -23,5 +23,5 @@ and the sentry opens no host file.
 - File operations in the sandbox are slower (each goes through the gofer). That is accepted:
   the agent's time goes to the model, not to the tools in the sandbox. Builds and tests the
   trigger service runs are the most file-heavy part, and their time is what to watch.
-- Turning DirectFS back on needs a new decision that weighs a measured speed gain against this
-  exposure.
+- The speed cost is to be measured (loom#318). Turning DirectFS back on needs a new decision
+  that weighs a measured speed gain against this exposure.
