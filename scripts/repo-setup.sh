@@ -332,6 +332,8 @@ setup_repo() {
   want_label "loom:queued"   "0e8a16" "Ready for the implement agent"
   want_label "loom:working"  "fbca04" "An agent is working on it"
   want_label "loom:stuck"    "d93f0b" "Agent stuck; needs the operator"
+  want_label "outdated"      "bfbfbf" "No longer matches what was decided; kept as history"
+  want_label "idea"          "d876e3" "Capture kind Idea, as a label so REST search finds it"
   }
   plan_section "Labels" plan_labels
 

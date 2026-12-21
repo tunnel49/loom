@@ -48,6 +48,31 @@ the container has no CPU, memory or process limits yet. The image is pulled by d
 container runs (`--pull never` then): pulled under the agent's uid and gid maps, a layer with an
 owner they don't map can't be unpacked.
 
+**D2a. The agent's image: Claude Code's native binary, pinned by a lockfile.** `images/agent/`
+builds it: `npm ci --ignore-scripts` from `package-lock.json` (npm checks each package's
+integrity hash), then the native binary is copied from the platform package
+(`@anthropic-ai/claude-code-linux-<arch>`) onto a `debian` base pinned by digest, owned by root,
+with `USER 64000`. Claude Code now ships as a native binary that its wrapper package's install
+script copies into place; taking it from the platform package directly means no install script
+runs and the image needs no Node. Alternatives: Anthropic's install script (`curl | bash`, no
+lockfile), `npm install -g` with scripts on (runs package code at build).
+
+**D2b. The image is published from `main` with GitHub's build provenance.** The workflow
+`agent-image.yaml` (on a push to `main` that changes `images/agent/` or the workflow, or run by
+hand on `main`) builds `images/agent/` with Podman, the engine the sandbox runs it with, pushes it
+to `ghcr.io/tunnel49/loom/agent` (tagged with the commit) and records the digest the push
+returns. `actions/attest` then signs SLSA build provenance for that digest (Sigstore's public
+instance, loom being public) and stores it with GitHub's attestations and in the registry. The
+run checks its own attestation with `gh attestation verify oci://…@<digest> --repo tunnel49/loom
+--signer-workflow tunnel49/loom/.github/workflows/agent-image.yaml --source-ref refs/heads/main`,
+the same check the act job makes before `podman run` (2.13), so the first run on `main` is
+that check's test. The package inherits loom's public visibility (published with the workflow's
+`GITHUB_TOKEN`), so any repository's job pulls it with no token and no package setting by hand.
+A branch can push its own workflow but not get `main` or this workflow into the provenance: the
+certificate holds the ref and workflow GitHub's OIDC token names. Alternatives:
+`docker/build-push-action` (the documented example; a second build engine and three third-party
+actions), cosign keys of our own (a key to keep), no provenance (a pushed tag proves nothing).
+
 **D3. The workspace is a copy, not mounts.** The act job copies the readable and writable
 paths into the workspace folder; every file stays `builder`'s, readable ones with mode `644`,
 writable ones `664` in a dedicated `workspace` group, which is mapped into the agent's container

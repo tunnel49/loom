@@ -27,7 +27,8 @@ concurrency:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The Go tests build the agent's image (internal/container), which downloads Claude Code.
+    timeout-minutes: 15
     env:
       # actionlint's release, pinned with its checksum from the release's checksums file.
       ACTIONLINT_VERSION: 1.7.12

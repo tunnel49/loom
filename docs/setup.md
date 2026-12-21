@@ -156,7 +156,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | flow Apps checked on each privileged run by `app-drift --self`; the others not checked until tunnel49/tackler#156 | any |
-| Issue types Theme, Capture, Proposal, Story, Bug, Task; Feature, Signal and Idea off (folded into Capture, #252), Change off (a Task is one change, #264) | org | `planning` (`config/planning.json`) | any |
+| Issue types Goal, Theme, Capture, Proposal, Story, Bug, Task; Feature, Signal and Idea off (folded into Capture, #252), Change off (a Task is one change, #264) | org | `planning` (`config/planning.json`) | any |
 | Issue field Capture kind (Signal, Idea); GitHub's default fields Effort, Priority, Start date and Target date kept as GitHub made them (named only, #255) | org | `planning` (`config/planning.json`) | any |
 | Capture kind pinned to the Capture type | org | manual, once: no API pins a field to a type. Org → Settings → Planning → Issue fields → Capture kind → Pin to types: Capture → Save field (`pin_to` in `config/planning.json`) | any |
 | Project "Weave": Status options, views, open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler) added | org | `planning` | any |
@@ -171,7 +171,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Merge: all methods on; squash and merge commits default to "Pull request title and description"; auto-merge off; main limited to squash by the ruleset (ADR 0005, 0011) | repo (control and product) | `repo-setup` | any |
 | `pr-title` caller workflow (title and trailer check, ADR 0011) | repo | `loom-template`; loom has its own | any |
 | Topic `loom`: marks a Loom repo; planning adds the open issues of every repo with it to the project (`org:tunnel49 topic:loom`) | repo | `repo-setup` | any |
-| Labels `loom:queued`, `loom:working`, `loom:stuck` | repo | `repo-setup` | any |
+| Labels `loom:queued`, `loom:working`, `loom:stuck`, `outdated` (an issue that no longer matches what was decided, kept as history), and `idea` (mirrors Capture kind Idea, so REST search finds ideas) | repo | `repo-setup` | any |
 | Ruleset `loom-main` on the default branch | repo | `repo-setup` | Free: public repos only |
 | Ruleset `backup` on `backup/*`: no updates, no deletion, no bypass | repo | `repo-setup` | Free: public repos only |
 | Org-level ruleset instead of per-repo | org | not used | Team+ |

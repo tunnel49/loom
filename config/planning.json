@@ -1,6 +1,7 @@
 {
   "_comment": "Planning as code: org issue types and the Loom GitHub Project. Applied by the planning workflow (scripts/planning.sh, ADR 0008). The model is in issue #32.",
   "issue_types": [
+    { "name": "Goal",     "color": "blue",   "enabled": true,  "description": "What must be reached for a release: the Themes it needs, listed by reference" },
     { "name": "Theme",    "color": "purple", "enabled": true,  "description": "A grouping of issues by reference: a current focus or a long-lived area" },
     { "name": "Capture",  "color": "orange", "enabled": true,  "description": "Captured, not yet work: a Signal (observed, owed triage) or an Idea (wanted, owed nothing), as its Capture kind says; stays in Backlog until refined" },
     { "name": "Signal",   "color": "orange", "enabled": false,  "description": "An unrefined observation or incident; stays in Backlog until refined into proposals, stories or bugs" },

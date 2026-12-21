@@ -116,8 +116,8 @@ func TestWritingWritableFile(t *testing.T) {
 }
 
 // node is a public image with Node.js, pinned by digest, standing in for the agent's image (whose
-// Claude Code runs on Node) to ask for the tests through the socket: busybox's nc in the alpine
-// image has no Unix sockets.
+// hook will ask for the tests, task 2.10) to ask for the tests through the socket: busybox's nc in
+// the alpine image has no Unix sockets.
 const node = "docker.io/library/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f"
 
 // ask is what the agent's hook does to ask for the tests: it connects to the trigger socket,

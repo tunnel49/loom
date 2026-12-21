@@ -41,6 +41,7 @@ component gets its own product name.
 | **audit** | `.github/workflows/audit.yaml`, reusable, run in `tunnel49/temple`: posts the `audit` check as App `tunnel49-temple-audit`, which the ruleset requires on every PR to main. v0 is a stub (Proposal #110) |
 | **temple** | Governance, a separate component (`tunnel49/temple`, Proposal #110). Agents are kept from reading it |
 | **app-drift** | `scripts/app-drift.sh --self`: each privileged run checks its own App against its manifest in `apps/` (ADR 0009). The weekly sweep of every App was retired (#102); a weekly check moves to Tackler (tunnel49/tackler#156) |
+| **agent-image** | `.github/workflows/agent-image.yaml`: on `main` only, builds `images/agent/` (the sandbox agent's image) with Podman, pushes it to `ghcr.io/tunnel49/loom/agent` by digest and attests its build provenance; `GITHUB_TOKEN`, no App (loom#206) |
 | **pages** | Publishes `site/` (the App bootstrap page) to GitHub Pages (ADR 0009) |
 | **jacquard** | Placeholder for the future durable orchestrator (Temporal Cloud + worker), a separate component with its own product name. Not built yet — see ADR 0001 |
 | **loom:\*** | Issue state labels: `loom:queued`, `loom:working`, `loom:stuck` |

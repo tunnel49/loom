@@ -8,12 +8,15 @@ source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
 ## Issues
 
 Work starts from an issue, and every issue has a type: the org's issue types, declared in
-`config/planning.json`. Labels are only for state that automation reads or writes; what sets
+`config/planning.json`. Labels are only for state that automation reads or writes, plus `outdated` for an issue that
+no longer matches what was decided and is kept as history, and `idea`, which a Capture issue
+whose kind is Idea also carries, because REST search can't filter on issue fields; what sets
 issues of one type apart is an issue field, such as Capture kind. The Signal and Idea types
 were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)).
 
 | Type | What it is |
 |---|---|
+| Goal | What must be reached for a release: the Themes it needs, listed by reference, with text and links |
 | Theme | A grouping of issues by reference: a current focus or a long-lived area |
 | Capture | Captured, not yet work; its **Capture kind** field says which: a Signal (something observed, owed triage) or an Idea (something wanted, owed nothing). Stays in Backlog until refined |
 | Proposal | A design discussion (RFC); produces stories and an ADR when accepted |
@@ -43,6 +46,7 @@ dashed arrow is a reference or a refinement, not a sub-issue.
 
 ```mermaid
 flowchart TB
+  Goal["Goal<br/>what a release needs"]
   Theme["Theme<br/>a focus or an area"]
 
   subgraph captured["Capture: not yet work"]
@@ -62,6 +66,7 @@ flowchart TB
   Art["Issue artifacts<br/>research, plans, findings"]
   ADR
 
+  Goal -. lists by reference .-> Theme
   Theme -. lists by reference .-> planned
   Signal -. refined into .-> Proposal
   Signal -.-> Story
@@ -78,7 +83,11 @@ flowchart TB
   Maint ==> PR
 ```
 
-A Theme lists issues by reference rather than as sub-issues. A Capture issue is not yet work:
+A Goal says what must be reached for a release and lists the Themes needed to reach it, by
+reference, as a Theme lists its issues. Not every Theme belongs to a Goal, and one Theme can
+serve two Goals; an issue has only one parent, so sub-issues can't express that. A Goal needs
+no board: its text and links are the roadmap to that release
+([#310](https://github.com/tunnel49/loom/issues/310)). A Theme lists issues by reference rather than as sub-issues. A Capture issue is not yet work:
 it waits in Backlog and turns into planned issues. Of kind Signal (something observed), it is
 owed triage: refine it or close it. Of kind Idea (something wanted), it is owed nothing and may
 wait. Every piece of work hangs under a Task (bold arrows): the Task holds
