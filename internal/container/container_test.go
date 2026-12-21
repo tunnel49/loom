@@ -185,3 +185,13 @@ func TestSocketArgs(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: Writing a readable file (spec agent-sandbox), mechanics (design D2): the agent's runsc
+// runs with DirectFS off, so the sentry opens no host file itself and every file goes through the
+// gofer.
+func TestDirectFSOff(t *testing.T) {
+	a := container.Agent{Runtime: "runsc", Image: image, Workspace: "/ws", WorkspaceGID: 1}
+	if args := strings.Join(a.Args("true"), " "); !strings.Contains(args, "--runtime-flag directfs=false") {
+		t.Errorf("the agent's runsc runs with DirectFS on: %s", args)
+	}
+}

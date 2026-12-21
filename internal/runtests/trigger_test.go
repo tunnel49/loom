@@ -106,3 +106,12 @@ mkdir -p "$HOME/.cache" /tmp/go-cache && echo c > "$HOME/.cache/c" && echo c > /
 	}
 	unchanged(t, ws, store)
 }
+
+// Scenario: Running the tests (spec agent-sandbox), mechanics (design D2): the tests' runsc runs
+// with DirectFS off, as the agent's does.
+func TestTriggerDirectFSOff(t *testing.T) {
+	tr := runtests.Trigger{Runtime: "runsc", Image: "img", Command: []string{"true"}}
+	if args := strings.Join(tr.Args("/view"), " "); !strings.Contains(args, "--runtime-flag directfs=false") {
+		t.Errorf("the tests' runsc runs with DirectFS on: %s", args)
+	}
+}
