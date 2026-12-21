@@ -23,8 +23,9 @@ const (
 	// The agent's file-heavy work: unpack Go's source tree (about 15,000 files) into the
 	// workspace, read every file, search it, remove it.
 	agentScript = `set -e; mkdir w; tar -xf src.tar -C w; find w -type f -exec cat {} + >/dev/null; grep -r loom-no-match w || true; rm -rf w`
-	// The tests: loom's own build and tests, with an empty build cache.
-	testsScript = `GOTOOLCHAIN=local GOFLAGS=-mod=vendor go test -count=1 ./... >/tmp/out 2>&1 || { cat /tmp/out; exit 1; }`
+	// The tests: loom's own build, vet and test binaries, with an empty build cache. No test runs:
+	// the container has no loopback, which loom's tests with an HTTP server need.
+	testsScript = `GOTOOLCHAIN=local GOFLAGS=-mod=vendor go test -count=1 -run '^$' ./... >/tmp/out 2>&1 || { cat /tmp/out; exit 1; }`
 )
 
 func main() {
@@ -66,7 +67,7 @@ func main() {
 		args []string
 	}{
 		{"agent (unpack, read, search, remove Go's source in /workspace)", agent.Args("sh", "-c", agentScript)},
-		{"tests (loom's go test ./..., empty build cache)", tests.Args(view)},
+		{"tests (loom's go test ./... built and vetted, none run, empty build cache)", tests.Args(view)},
 	}
 	for _, w := range workloads {
 		times := map[string][]float64{}

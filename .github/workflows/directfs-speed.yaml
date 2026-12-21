@@ -52,6 +52,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Measure
+        shell: bash
         run: |
           sudo -u "$USER" env "PATH=$PATH" "LOOM_RUNSC=$LOOM_RUNSC" \
             "LOOM_WORKSPACE_GID=$LOOM_WORKSPACE_GID" RUNS=7 go run ./bench/directfs | tee -a "$GITHUB_STEP_SUMMARY"
