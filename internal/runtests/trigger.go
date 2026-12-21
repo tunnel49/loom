@@ -41,6 +41,8 @@ func (t Trigger) Args(view string) []string {
 		"--runtime", t.Runtime,
 		// No limits until the caller has cgroup delegation (task 6.5), as for the agent.
 		"--runtime-flag", "ignore-cgroups",
+		// DirectFS off, as for the agent (design D2).
+		"--runtime-flag", "directfs=false",
 		"--user", testsUID + ":" + testsUID,
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		"--read-only",

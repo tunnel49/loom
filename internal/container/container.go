@@ -47,6 +47,9 @@ func (a Agent) Args(command ...string) []string {
 		// Rootless runsc can't set up cgroups without delegation to the caller; until it has it
 		// (CPU, memory and process limits, task 6.5), runsc leaves them alone.
 		"--runtime-flag", "ignore-cgroups",
+		// DirectFS off: the sentry opens no host file itself, every file goes through the gofer.
+		// A lasting default (design D2): the agent's tools are not where its time goes.
+		"--runtime-flag", "directfs=false",
 		// Inside, uid 0 and the agent are the caller's first two subordinate uids. The workspace
 		// group is the caller's own group, mapped in by its subordinate gid entry; every other
 		// owner shows as nobody.

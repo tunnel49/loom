@@ -43,6 +43,14 @@ kernel; left out), rootful Docker with `userns-remap` (`--userns=host` still wro
 root-equivalent; replaced), rootless Docker (a daemon, and no way found to map the `workspace`
 group in), `runsc` alone with our own bundle (can't map the group in), a firewall inside the
 container (needs capabilities; nothing to filter with no network).
+`runsc` runs with DirectFS off (`directfs=false`), for the agent's container and the tests':
+gVisor's kernel opens no host file itself, every file goes through the gofer. A lasting
+default, not a stopgap: it is least privilege (the sandboxed kernel holds no host file
+descriptors it opens itself), so it shuts out future DirectFS flaws as well as the known ones (a
+chain of gVisor flaws reached host root through DirectFS in 2026, and a bypass of its fix is
+reported; loom#316). The cost is slower file operations, which matter
+little because the agent's time goes to the model, not to its tools in the sandbox.
+Alternative: DirectFS on (gVisor's default, faster file access; rejected for the exposure).
 Until the runner user has cgroup delegation (task 6.5), `runsc` runs with `ignore-cgroups`, so
 the container has no CPU, memory or process limits yet. The image is pulled by digest before the
 container runs (`--pull never` then): pulled under the agent's uid and gid maps, a layer with an
