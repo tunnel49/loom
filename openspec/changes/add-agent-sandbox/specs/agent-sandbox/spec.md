@@ -115,7 +115,7 @@ job SHALL run only an image whose provenance it has checked.
 - **THEN** the image is in the registry by its digest, with build provenance that names loom, `main` and the image workflow, which checks out against them
 
 #### Scenario: An image from elsewhere
-- **WHEN** the sandbox job is given an image whose provenance names another repository, branch or workflow, or that has none
+- **WHEN** the act job is given an image whose provenance names another repository, branch or workflow, or that has none
 - **THEN** it refuses to run it, and no agent starts
 
 ### Requirement: Limits bound the agent's run

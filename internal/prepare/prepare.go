@@ -1,6 +1,6 @@
 // Package prepare is the first job of a sandboxed step (docs/sandbox.md, "Three jobs, three
 // VMs"): it reads the step's definition from loom's main and packs the step's commit for the
-// sandbox job.
+// act job.
 package prepare
 
 import (
@@ -16,7 +16,7 @@ import (
 
 // Output is what prepare hands on beside its files.
 type Output struct {
-	// SHA256 is workspace.tar's SHA-256, in hex, for the sandbox job to check what it unpacks.
+	// SHA256 is workspace.tar's SHA-256, in hex, for the act job to check what it unpacks.
 	SHA256 string
 }
 

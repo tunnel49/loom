@@ -13,7 +13,7 @@ Temporal's own names; Loom's names come after them. Source for Temporal's terms:
 | Workflow Execution | One running instance of a workflow, with a Workflow ID chosen by the starter | One change, for example one issue |
 | Run | One attempt of a Workflow Execution; a retry, reset or continue-as-new starts a new run with the same Workflow ID | Rarely matters to Loom |
 | Activity | One unit of work that can fail and be retried. Calls to the outside world, agents included, happen here | A **step**, for example "implement" |
-| Asynchronous Activity Completion | An Activity returns without a result, and something outside completes it later by its ID | A step starts a sandbox job; the finalize job completes the Activity |
+| Asynchronous Activity Completion | An Activity returns without a result, and something outside completes it later by its ID | A step starts an act job; the finalize job completes the Activity |
 | Worker | A process that polls a Task Queue and runs workflow and activity code | A short GitHub Actions job that runs until there is nothing left to do |
 | Task Queue | The queue Workers poll for work | One queue for the factory |
 | Event History | The durable log of everything a Workflow Execution did, replayed to rebuild its state | Why a change survives a job ending at any point |
@@ -30,6 +30,6 @@ Temporal's own names; Loom's names come after them. Source for Temporal's terms:
   is checked out), which paths it may write, which access it gets (no Temporal key, no write
   token) and which instructions and limits it runs with. It is the Activity's input. Temporal's
   Python SDK has an unrelated "workflow sandbox"; Loom's sandbox is the Actions job an agent runs in.
-- **Sandbox job**: the Actions job built from a sandbox definition, where the agent runs.
-- **Finalize job**: the job after the sandbox job, outside it, that checks the writes against the
+- **Act job**: the Actions job built from a sandbox definition, where the agent runs.
+- **Finalize job**: the job after the act job, outside it, that checks the writes against the
   sandbox definition, pushes, opens the PR and completes the Activity.

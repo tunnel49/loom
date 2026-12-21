@@ -1,6 +1,6 @@
 # agent-image — builds the sandbox agent's image (images/agent/, docs/sandbox.md "The agent's
 # container") on loom's main, pushes it to ghcr.io/tunnel49/loom/agent by digest and attests its
-# build provenance (design.md D2b of add-agent-sandbox). The sandbox job runs only an image whose
+# build provenance (design.md D2b of add-agent-sandbox). The act job runs only an image whose
 # provenance names loom, main and this workflow; the last step makes that same check on the image
 # it just pushed (scenario "The image built on main", task 2.12).
 #
@@ -66,8 +66,8 @@ jobs:
           push-to-registry: true
           create-storage-record: false
 
-      # Scenario "The image built on main": the check the sandbox job makes before podman run.
-      - name: Check the provenance as the sandbox job will
+      # Scenario "The image built on main": the check the act job makes before podman run.
+      - name: Check the provenance as the act job will
         env:
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ steps.push.outputs.digest }}
