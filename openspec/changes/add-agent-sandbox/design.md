@@ -48,7 +48,7 @@ gVisor's kernel opens no host file itself, every file goes through the gofer. A 
 default, not a stopgap: it is least privilege (the sandboxed kernel holds no host file
 descriptors it opens itself), so it shuts out future DirectFS flaws as well as the known ones (a
 chain of gVisor flaws reached host root through DirectFS in 2026, and a bypass of its fix is
-reported; loom#316). The cost is slower file operations, which matter
+reported; loom#316; ADR 0015). The cost is slower file operations, which matter
 little because the agent's time goes to the model, not to its tools in the sandbox.
 Alternative: DirectFS on (gVisor's default, faster file access; rejected for the exposure).
 Until the runner user has cgroup delegation (task 6.5), `runsc` runs with `ignore-cgroups`, so

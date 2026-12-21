@@ -191,7 +191,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
 - **Runtime:** gVisor. The agent's system calls go to gVisor's own kernel, not the VM's.
   DirectFS is off (`directfs=false`, for the tests' container too): gVisor's kernel opens no
   host file itself, and every file goes through its file proxy (the gofer). Least privilege:
-  it keeps DirectFS flaws, known (loom#316) and future, out of reach, at some cost
+  it keeps DirectFS flaws, known (loom#316, ADR 0015) and future, out of reach, at some cost
   in file speed, which matters little here: the agent's time goes to the model, not its tools.
 - **User:** uid 64000 (the agent user), mapped to one of the runner user's subordinate uids, which
   no account on the VM has, so the agent owns nothing on the VM; files it adds belong to that uid.
