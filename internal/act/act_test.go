@@ -105,6 +105,11 @@ const sudoStandIn = `#!/bin/sh
 [ -n "$SUDO_WORKS" ] || { echo "sudo: a password is required" >&2; exit 1; }
 `
 
+// dockerStandIn can't reach Docker, as on a machine it was stopped on, unless DOCKER_WORKS is set.
+const dockerStandIn = `#!/bin/sh
+[ -n "$DOCKER_WORKS" ] || { echo "failed to connect to the docker API" >&2; exit 1; }
+`
+
 // job is what a run of the act job left behind.
 type job struct {
 	calls     string // the external calls it made
@@ -144,6 +149,7 @@ func run(t *testing.T, change map[string]string) job {
 		filepath.Join(bin, "podman"):                             podmanStandIn,
 		filepath.Join(bin, "gh"):                                 ghStandIn,
 		filepath.Join(bin, "sudo"):                               sudoStandIn,
+		filepath.Join(bin, "docker"):                             dockerStandIn,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
 			t.Fatal(err)
@@ -233,6 +239,12 @@ func wantRefusedMachine(t *testing.T, j job, want string) {
 func TestSudoIsStillThere(t *testing.T) {
 	t.Setenv("SUDO_WORKS", "yes")
 	wantRefusedMachine(t, run(t, nil), "act: sudo is still available")
+}
+
+// Scenario: Docker is still there (spec agent-sandbox).
+func TestDockerIsStillThere(t *testing.T) {
+	t.Setenv("DOCKER_WORKS", "yes")
+	wantRefusedMachine(t, run(t, nil), "act: Docker is still available")
 }
 
 // Scenario: The run's workspace (spec step-artifacts).

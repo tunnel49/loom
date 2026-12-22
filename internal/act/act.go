@@ -104,6 +104,10 @@ func checkMachine() error {
 	if exec.Command("sudo", "-k", "-n", "true").Run() == nil {
 		return errors.New("act: sudo is still available on this machine: the job's setup should have removed it")
 	}
+	// Reaching Docker is as good as root. It answers this only when it is reached.
+	if exec.Command("docker", "version").Run() == nil {
+		return errors.New("act: Docker is still available on this machine: the job's setup should have stopped it")
+	}
 	return nil
 }
 
