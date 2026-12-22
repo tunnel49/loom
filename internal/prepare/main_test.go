@@ -5,60 +5,20 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/tunnel49/loom/internal/envelope"
+	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 	"github.com/tunnel49/loom/internal/prepare"
 )
 
-const (
-	keyName   = "projects/p/locations/l/keyRings/r/cryptoKeys/k"
-	token     = "a-google-token"
-	stepsFile = "permissions:\n  readable: [\"/internal/\"]\n"
-)
-
-// cloudKMS serves Cloud KMS's encrypt and decrypt for keyName and token, wrapping by XOR. With a
-// refusal, it answers every call after the first allowed ones with it.
-func cloudKMS(t *testing.T, refusal string, allowed int32) envelope.CloudKMS {
-	t.Helper()
-	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if refusal != "" && calls.Add(1) > allowed || r.Header.Get("Authorization") != "Bearer "+token {
-			w.WriteHeader(http.StatusForbidden)
-			json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{
-				"status": "PERMISSION_DENIED", "message": refusal}})
-			return
-		}
-		from, to := "plaintext", "ciphertext"
-		if strings.HasSuffix(r.URL.Path, ":decrypt") {
-			from, to = to, from
-		}
-		var in map[string]string
-		json.NewDecoder(r.Body).Decode(&in)
-		data, err := base64.StdEncoding.DecodeString(in[from])
-		if err != nil || !strings.HasPrefix(r.URL.Path, "/v1/"+keyName+":") {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		for i := range data {
-			data[i] ^= 0x5a
-		}
-		json.NewEncoder(w).Encode(map[string]string{to: base64.StdEncoding.EncodeToString(data)})
-	}))
-	t.Cleanup(srv.Close)
-	return envelope.CloudKMS{Key: keyName, Token: token, URL: srv.URL}
-}
+const stepsFile = "permissions:\n  readable: [\"/internal/\"]\n"
 
 // job is what a run of the prepare job left behind.
 type job struct {
@@ -73,7 +33,7 @@ func run(t *testing.T, kms envelope.CloudKMS) job {
 	t.Helper()
 	loom := tree(t, map[string]string{
 		"config/sandbox/s.yaml":       stepsFile,
-		"config/sandbox/artifact-key": keyName + "\n",
+		"config/sandbox/artifact-key": envelopetest.Key + "\n",
 	})
 	commit := tree(t, map[string]string{"internal/run.go": "package run\n"})
 	upload, temp := t.TempDir(), t.TempDir()
@@ -109,7 +69,7 @@ func run(t *testing.T, kms envelope.CloudKMS) job {
 
 // Scenario: A step's commit (spec step-artifacts).
 func TestAStepsCommit(t *testing.T) {
-	kms := cloudKMS(t, "", 0)
+	kms := envelopetest.CloudKMS(t, "", 0)
 	j := run(t, kms)
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
@@ -143,7 +103,7 @@ func TestAStepsCommit(t *testing.T) {
 // Scenario: Downloading a run's artifacts (spec step-artifacts): no uploaded file holds any of what
 // the job packed.
 func TestDownloadingARunsArtifacts(t *testing.T) {
-	j := run(t, cloudKMS(t, "", 0))
+	j := run(t, envelopetest.CloudKMS(t, "", 0))
 	if len(j.upload) != 2 {
 		t.Errorf("%d files to upload, want 2", len(j.upload))
 	}
@@ -160,11 +120,11 @@ func TestDownloadingARunsArtifacts(t *testing.T) {
 func TestCloudKMSRefuses(t *testing.T) {
 	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToEncrypt' denied on resource"
 	for allowed := range int32(2) {
-		j := run(t, cloudKMS(t, refusal, allowed))
+		j := run(t, envelopetest.CloudKMS(t, refusal, allowed))
 		if j.code == 0 {
 			t.Errorf("after %d files: the job succeeded", allowed)
 		}
-		if !strings.Contains(j.log, refusal) || strings.Contains(j.log, token) {
+		if !strings.Contains(j.log, refusal) || strings.Contains(j.log, envelopetest.Token) {
 			t.Errorf("after %d files: want Cloud KMS's message and no token in the log:\n%s", allowed, j.log)
 		}
 		if len(j.upload) > 0 || j.outputs != "" {
