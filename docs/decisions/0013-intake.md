@@ -15,6 +15,10 @@ and it can only be set in the UI.
   - Every 15 minutes, it sweeps every Loom repo (topic `loom`, `config/planning.json`) and adds
     any open issue that isn't on the project. This covers product repos, transferred issues
     and missed events, with no caller or key in each product repo.
+  - An open issue on the project without a Status, whoever added it, gets the Status Backlog. A
+    Status that is set is never changed (added 2026-12-22,
+    [#361](https://github.com/tunnel49/loom/issues/361)): the project's own "Item added to
+    project" is off, since it put every issue in Todo, and nothing else sets a first Status.
 - It runs as a new App, `tunnel49-loom-intake` (`apps/intake.json`), with Issues: read and,
   for the organization, Projects: read and write.
 - There is **no approval**. The run only adds issues to the project, which planning's

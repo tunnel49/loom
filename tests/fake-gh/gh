@@ -374,12 +374,25 @@ def gql_fail(kind, message, path):
                 graphql=True)
 
 
-def gql_project(p, workflows):
+def gql_item(s, p, content):
+    """An item as GitHub shows it. The project keeps its items' Status in "statuses" and the
+    archived ones in "archived", both by the issue's node id."""
+    full, i = next(((full, i) for full, r in s["repos"].items() for i in r.get("issues", [])
+                    if i["node_id"] == content), (None, None))
+    status = p.get("statuses", {}).get(content)
+    return {"id": f"PVTI_{content}", "isArchived": content in p.get("archived", []),
+            "fieldValueByName": {"name": status} if status else None,
+            "content": {"id": content, "number": i and i["number"], "state": (i or {}).get("state", "open").upper(),
+                        "repository": {"name": full and full.split("/")[1]}}}
+
+
+def gql_project(s, p, workflows):
     node = {"id": p["id"], "number": p["number"], "title": p["title"], "closed": p.get("closed", False),
             "shortDescription": p.get("shortDescription"),
             "repositories": {"nodes": [{"name": n} for n in p.get("repositories", [])]},
             "items": {"pageInfo": {"hasNextPage": False, "endCursor": None},
-                      "nodes": [{"content": {"id": c}} for c in p.get("items", [])]}}
+                      "nodes": [gql_item(s, p, c) for c in p.get("items", [])]},
+            "field": next((f for f in p.get("fields", []) if f["name"] == "Status"), None)}
     if workflows:
         node["workflows"] = {"nodes": [{"name": n, "enabled": e} for n, e in p["workflows"]]}
     return node
@@ -433,8 +446,17 @@ def graphql(s, q, v):
         return {"linkProjectV2ToRepository": {"repository": {"id": v["r"]}}}
     if "addProjectV2ItemById(" in q:
         _, p = find_node(s, v["p"])
-        p["items"].append(v["c"])
-        return {"addProjectV2ItemById": {"item": {"id": f"PVTI_{new_id(s)}"}}}
+        if v["c"] not in p["items"]:   # adding an issue again answers with its item
+            p["items"].append(v["c"])
+        return {"addProjectV2ItemById": {"item": gql_item(s, p, v["c"])}}
+    if "updateProjectV2ItemFieldValue(" in q:
+        _, p = find_node(s, v["p"])
+        content = v["i"].removeprefix("PVTI_")
+        if content in p.get("archived", []):
+            raise gql_fail("UNPROCESSABLE", "The item is archived and cannot be updated", ["updateProjectV2ItemFieldValue"])
+        field = next(f for f in p["fields"] if f.get("id") == v["f"])
+        p.setdefault("statuses", {})[content] = next(o["name"] for o in field["options"] if o["id"] == v["o"])
+        return {"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": v["i"]}}}
     if mutation:
         raise Fail(400, "fake gh doesn't know this mutation")
     if "repository(owner:" in q and "issueCreationPolicy" in q:
@@ -450,19 +472,27 @@ def graphql(s, q, v):
         p = next((p for p in o.get("projects", []) if p["number"] == int(v["n"])), None)
         if p is None:
             raise gql_fail("NOT_FOUND", f"Could not resolve to a ProjectV2 with the number {v['n']}.", ["organization", "projectV2"])
-        return {"organization": {"projectV2": gql_project(p, False)}}
+        return {"organization": {"projectV2": gql_project(s, p, False)}}
     if "projectsV2(" in q:
         o = s["orgs"].get(v["org"])
         if o is None:
             raise gql_fail("NOT_FOUND", f"Could not resolve to an Organization with the login of '{v['org']}'.", ["organization"])
-        nodes = [gql_project(p, False) for p in o.get("projects", []) if v.get("q", "") in p["title"]]
+        nodes = [gql_project(s, p, False) for p in o.get("projects", []) if v.get("q", "") in p["title"]]
         return {"organization": {"projectsV2": {"nodes": nodes}}}
+    if "node(id:" in q and v["id"].startswith("PVTI_"):
+        content = v["id"].removeprefix("PVTI_")
+        p = next(p for o in s["orgs"].values() for p in o.get("projects", []) if content in p["items"])
+        # For a test: a Status someone sets while a script runs, seen only once the item is read on its own.
+        if p.get("statuses_set_meanwhile"):
+            p.setdefault("statuses", {}).update(p.pop("statuses_set_meanwhile"))
+            save(s)
+        return {"node": gql_item(s, p, content)}
     if "node(id:" in q:
         _, p = find_node(s, v["id"])
         wants_workflows = "workflows(" in q
         if wants_workflows and READONLY:   # #69
             raise gql_fail("FORBIDDEN", "You do not have permission to access workflows", ["node", "workflows"])
-        return {"node": gql_project(p, wants_workflows)}
+        return {"node": gql_project(s, p, wants_workflows)}
     raise Fail(400, "fake gh doesn't know this query")
 
 

@@ -37,7 +37,7 @@
       "Auto-add to project": "off: intake adds new issues of every Loom repo (ADR 0013); the Free plan allows only one Auto-add, for one repo",
       "Auto-add sub-issues to project": "on: a story's Task sub-issues belong on the board with it",
       "Auto-close issue": "on: Done on the board means the issue is closed, so the two never disagree",
-      "Item added to project": "off: it forces Todo on every added item, and through the status sync onto the issue too; an issue's own status should decide",
+      "Item added to project": "off: it forces Todo on every added item, and through the status sync onto the issue too; an issue's own status should decide; intake gives an issue without a Status Backlog",
       "Pull request linked to issue": "on: an issue with a PR shows as being worked on (the same move GitHub makes on the issue's own status)",
       "Sync with issue status": "on: keeps an issue's status and its project Status the same, which the Status options are built for",
       "Item reopened": "on, setting Status Todo (set by hand; the API shows only on or off): a reopened issue leaves Done and is ready to work on again",

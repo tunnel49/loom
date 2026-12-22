@@ -33,7 +33,11 @@ fresh() {
   cp "$LOOM_ROOT/config/planning.json" "$PLANNING_CONFIG"
 }
 # new_project: planning creates the project (#1 in a fresh fake) and the config gets its number.
-new_project() { project_number null; setup planning.sh tunnel49; project_number 1; }
+# Tackler then sets its Status options, of which intake needs Backlog.
+new_project() {
+  project_number null; setup planning.sh tunnel49; project_number 1
+  edit '(.orgs.tunnel49.projects[0].fields[] | select(.name == "Status") | .options) |= [{id: "optBacklog", name: "Backlog", color: "GRAY", description: ""}] + .'
+}
 # project_number <n|null>: the project.number config/planning.json gives (null: none yet).
 project_number() {
   jq --argjson n "$1" 'if $n == null then del(.project.number) else .project.number = $n end' \
@@ -607,6 +611,8 @@ test_planning_leaves_the_projects_settings_to_tackler() {
     | (.fields[] | select(.name == "Status") | .options) = [{id: "opt1", name: "Waiting", color: "PINK", description: "Not loom'"'"'s"}]
     | .views = [{id: "PVTV_1", name: "By type", layout: "BOARD_LAYOUT", filter: "is:closed"},
                 {id: "PVTV_2", name: "Made elsewhere", layout: "TABLE_LAYOUT", filter: null}])'
+  # An issue has one of those options, so intake has no Status to give.
+  edit '.orgs.tunnel49.projects[0].statuses = {I_tackler_2: "Waiting"}'
   local before
   before=$(jq -cS '.orgs.tunnel49.projects' "$FAKE_GH_STATE")
   intake tunnel49
@@ -725,6 +731,81 @@ test_intake_adds_new_issues() {
   expect_in "$T/out" "already on the project: every open issue"
   jq -e '.orgs.tunnel49.projects[0].items | sort == ["I_e2e_5", "I_loom_1", "I_loom_4", "I_tackler_2"]' "$FAKE_GH_STATE" >/dev/null ||
     fail "the project doesn't have exactly the open issues"
+}
+
+# expect_status <issue node id> <Status, or null for none>: its Status on the project.
+expect_status() {
+  local got
+  got=$(jq -r --arg i "$1" '.orgs.tunnel49.projects[0].statuses[$i] // "null"' "$FAKE_GH_STATE")
+  [ "$got" = "$2" ] || fail "$1 has the Status $got, expected $2" "$T/out"
+}
+
+test_intake_gives_an_added_issue_backlog() {
+  # Scenario "An issue that intake adds" (spec project-intake, #361).
+  fresh
+  new_project
+  edit '.repos["tunnel49/loom"].issues += [{number: 4, node_id: "I_loom_4", title: "Opened later"}]'
+  intake tunnel49 I_loom_4 loom#4
+  expect_rc 0 "intake for one issue"
+  expect_status I_loom_4 Backlog
+  expect_in "$T/out" "loom#4: Status Backlog"
+}
+
+test_intake_sweep_gives_backlog_to_issues_added_elsewhere() {
+  # Scenario "An issue that something else added" (spec project-intake, #361): planning, and the
+  # project's own Auto-add sub-issues, put issues there without a Status.
+  fresh
+  edit '.repos["tunnel49/loom"].topics = ["loom"]'
+  new_project
+  expect_status I_loom_1 null
+  # Started for one issue that is there already, it gives only that one its Status.
+  intake tunnel49 I_loom_1 loom#1
+  expect_rc 0 "intake for one issue"
+  expect_status I_loom_1 Backlog
+  expect_status I_tackler_2 null
+  intake tunnel49
+  expect_rc 0 "the sweep"
+  expect_status I_tackler_2 Backlog
+  expect_in "$T/out" "tackler#2: Status Backlog"
+}
+
+test_intake_keeps_a_status_that_is_set() {
+  # Scenario "A Status that is already set" (spec project-intake, #361).
+  fresh
+  edit '.repos["tunnel49/loom"].topics = ["loom"]'
+  new_project
+  # tackler#2 gets its Status after the sweep read the items: a pull request was linked, say.
+  edit '.orgs.tunnel49.projects[0] |= (.statuses = {I_loom_1: "Done"} | .statuses_set_meanwhile = {I_tackler_2: "In Progress"})'
+  intake tunnel49
+  expect_rc 0 "the sweep"
+  expect_status I_loom_1 Done
+  expect_status I_tackler_2 "In Progress"
+}
+
+test_intake_leaves_closed_and_archived_issues() {
+  # Scenario "A closed or archived issue without a Status" (spec project-intake, #361).
+  fresh
+  edit '.repos["tunnel49/loom"].topics = ["loom"]'
+  new_project
+  edit '.orgs.tunnel49.projects[0] |= (.items += ["I_loom_3"] | .archived = ["I_tackler_2"])'
+  intake tunnel49
+  expect_rc 0 "the sweep"
+  expect_status I_loom_3 null
+  expect_status I_tackler_2 null
+  expect_status I_loom_1 Backlog
+}
+
+test_intake_without_backlog_adds_and_fails() {
+  # Scenario "The project has no Backlog" (spec project-intake, #361).
+  fresh
+  edit '.repos["tunnel49/loom"].topics = ["loom"]'
+  new_project
+  edit '(.orgs.tunnel49.projects[0].fields[] | select(.name == "Status") | .options) |= map(select(.name != "Backlog"))
+        | .repos["tunnel49/loom"].issues += [{number: 4, node_id: "I_loom_4", title: "Opened later"}]'
+  intake tunnel49
+  expect_rc 1 "the sweep"
+  expect_in "$T/out" "added loom#4"
+  expect_in "$T/out" "::error::The project's Status field has no option Backlog"
 }
 
 test_intake_without_project_says_so() {

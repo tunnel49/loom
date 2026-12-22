@@ -36,7 +36,7 @@ component gets its own product name.
 | **app-setup** | `scripts/app-setup.sh`, run by the `app-setup` workflow — finishes creating a flow App from `apps/<flow>.json` and stores its key (ADR 0009) |
 | **ops** | `.github/workflows/ops.yaml`, the shared Plan / Apply gate every privileged flow calls (ADR 0006, 0012) |
 | **readonly** | Read-only App `tunnel49-loom-readonly` (environment `readonly`, no reviewer) that the Plan job of every privileged flow uses to show what the run will change before approval (ADR 0012) |
-| **intake** | `scripts/intake.sh`, run by the `intake` workflow — puts each new issue of Loom's repos on the Weave Project, on open and in a 15-minute sweep; App `tunnel49-loom-intake`, environment `intake`, no reviewer (ADR 0013) |
+| **intake** | `scripts/intake.sh`, run by the `intake` workflow — puts each new issue of Loom's repos on the Weave Project, on open and in a 15-minute sweep, and gives open issues there without a Status Backlog; App `tunnel49-loom-intake`, environment `intake`, no reviewer (ADR 0013) |
 | **pr-title** | Check that a PR's title and linked issue follow `docs/conventions.md` (ADR 0011); required by the `loom-main` ruleset |
 | **audit-dispatch** | `.github/workflows/audit-dispatch.yaml` + `scripts/audit-dispatch.sh`: every 5 minutes, starts Temple's audit for each open PR to main without one; App `tunnel49-loom-audit-dispatch` (Actions write on temple only), environment `audit-dispatch`, no reviewer (Proposal #110) |
 | **audit** | `.github/workflows/audit.yaml`, reusable, run in `tunnel49/temple`: posts the `audit` check as App `tunnel49-temple-audit`, which the ruleset requires on every PR to main. v0 is a stub (Proposal #110) |
