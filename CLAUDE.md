@@ -42,6 +42,7 @@ component gets its own product name.
 | **temple** | Governance, a separate component (`tunnel49/temple`, Proposal #110). Agents are kept from reading it |
 | **app-drift** | `scripts/app-drift.sh --self`: each privileged run checks its own App against its manifest in `apps/` (ADR 0009). The weekly sweep of every App was retired (#102); a weekly check moves to Tackler (tunnel49/tackler#156) |
 | **agent-image** | `.github/workflows/agent-image.yaml`: on `main` only, builds `images/agent/` (the sandbox agent's image) with Podman, pushes it to `ghcr.io/tunnel49/loom/agent` by digest and attests its build provenance; `GITHUB_TOKEN`, no App (loom#206) |
+| **prepare** | `.github/workflows/prepare.yaml`: the sandbox's prepare job, on `main` only. Packs a step's commit and definition, encrypts them with the Cloud KMS key in `config/sandbox/artifact-key` and uploads them (`cmd/prepare`, `internal/prepare`), signed in to Google Cloud through environment `prepare`, no secret; no job reads them yet (loom#326) |
 | **act** | `.github/workflows/act.yaml`: the sandbox's act job, on `main` only. So far it checks and pulls the agent's image pinned in `config/sandbox/agent-image` (`cmd/act`, `internal/act`), logged in to GHCR with the org secret `PACKAGES_READ_TOKEN`; no agent starts yet (loom#324) |
 | **pages** | Publishes `site/` (the App bootstrap page) to GitHub Pages (ADR 0009) |
 | **jacquard** | Placeholder for the future durable orchestrator (Temporal Cloud + worker), a separate component with its own product name. Not built yet — see ADR 0001 |

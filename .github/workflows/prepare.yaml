@@ -10,7 +10,7 @@ name: "Agent · Prepare the sandbox"
 
 on:
   push:
-    branches: [main, prepare-uploads-workspace]
+    branches: [main]
     paths:
       - config/sandbox/artifact-key
       - config/sandbox/trial.yaml
@@ -34,7 +34,7 @@ permissions: {}
 
 jobs:
   prepare:
-    # trial from the branch, removed before review
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:

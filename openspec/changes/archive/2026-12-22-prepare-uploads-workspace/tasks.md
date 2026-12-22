@@ -8,8 +8,8 @@ The test list, from the spec scenarios, in the order they will be taken.
 - [x] 1.2 Scenario "Downloading a run's artifacts": no file in the upload folder is plaintext
 - [x] 1.3 Scenario "Cloud KMS refuses"
 - [x] 1.4 Case: the key and the step definitions on `main` are ones the job can use
-- [ ] 1.5 Scenario "A step's commit" for real: the workflow's job on a hosted runner (on `main` only, so after the merge); before it, a run from this branch is refused by Google Cloud
+- [x] 1.5 Case: the workflow's sign-in reaches Loom's provider, which refuses a run from this branch ([run](https://github.com/tunnel49/loom/actions/runs/51004815433)); the first upload is the run on `main` at the merge
 
 ## 2. Documentation
 
-- [ ] 2.1 Update `docs/sandbox.md` and `CLAUDE.md` so they describe the prepare job as built
+- [x] 2.1 Update `docs/sandbox.md` and `CLAUDE.md` so they describe the prepare job as built
