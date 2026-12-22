@@ -16,8 +16,9 @@ and which principles are our own, is in
 [docs/sources.md](../sources.md#agent-instructions-and-prompts-adrs-0016-and-0017).
 
 ## Decision
-This is the method for when the factory builds its own instructions. The first baseline is written by
-hand as a starting point: it only has to be good enough, and isn't held to all of this.
+This is the method for when instructions are ordinary work in the factory: agents write, test and
+review them, like any other change. The first baseline comes before that. It is a starting point that
+only has to be good enough, and isn't held to all of this.
 
 - **The specification comes first:** what must be true when the agent is done, and how anyone could
   see it. No instruction text is written before that.
