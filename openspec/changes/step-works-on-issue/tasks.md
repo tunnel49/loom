@@ -11,9 +11,9 @@ The test list, from the spec scenarios, in the order they will be taken.
 ## 2. Only an operator's issue (spec agent-sandbox)
 
 - [x] 2.1 Scenario "An issue someone else wrote"
-- [ ] 2.2 Scenario "An operator edits someone else's issue": its text; its title
-- [ ] 2.3 Scenario "Someone else changes an operator's issue": its text; its title; a writer GitHub no longer knows
-- [ ] 2.4 Scenario "A role that can't be read"
+- [x] 2.2 Scenario "An operator edits someone else's issue": its text; its title
+- [x] 2.3 Scenario "Someone else changes an operator's issue": its text; its title; a writer GitHub no longer knows
+- [x] 2.4 Scenario "A role that can't be read"
 
 ## 3. The workflow and documentation
 

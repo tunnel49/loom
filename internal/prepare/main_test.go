@@ -225,6 +225,44 @@ func TestIssueSomeoneElseWrote(t *testing.T) {
 	wantRefused(t, j, "tunnel49/loom-e2e#7 was last written by wren, who is no operator of tunnel49/loom")
 }
 
+// Scenarios: An operator edits someone else's issue, Someone else changes an operator's issue (spec
+// agent-sandbox).
+func TestWhoLastWroteTheIssue(t *testing.T) {
+	for name, c := range map[string]struct {
+		issue   githubtest.Issue
+		refused string // who the log says wrote it last; empty: the step works on it
+	}{
+		"an operator edits its text": {issue: githubtest.Issue{Author: "wren", Editor: "mai", EditedOn: "2026-12-02"}},
+		"an operator renames it":     {issue: githubtest.Issue{Author: "wren", Renamer: "ada", RenamedOn: "2026-12-02"}},
+		"an operator edits its text after a rename": {issue: githubtest.Issue{
+			Author: "wren", Renamer: "wren", RenamedOn: "2026-12-02", Editor: "ada", EditedOn: "2026-12-03"}},
+		"someone else edits its text": {
+			issue: githubtest.Issue{Author: "ada", Editor: "wren", EditedOn: "2026-12-02"}, refused: "wren, who is no operator"},
+		"someone else renames it": {
+			issue: githubtest.Issue{Author: "ada", Renamer: "wren", RenamedOn: "2026-12-02"}, refused: "wren, who is no operator"},
+		"someone else renames it after an operator's edit": {
+			issue:   githubtest.Issue{Author: "ada", Editor: "ada", EditedOn: "2026-12-02", Renamer: "wren", RenamedOn: "2026-12-03"},
+			refused: "wren, who is no operator"},
+		"someone GitHub no longer knows edits its text": {
+			issue: githubtest.Issue{Author: "ada", EditedOn: "2026-12-02"}, refused: "a user GitHub no longer knows"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			j, _ := onIssue(t, "7", c.issue)
+			if c.refused != "" {
+				wantRefused(t, j, "tunnel49/loom-e2e#7 was last written by "+c.refused)
+			} else if j.code != 0 || len(j.upload) != 3 {
+				t.Errorf("exit code %d, %d files to upload; want the issue handed on:\n%s", j.code, len(j.upload), j.log)
+			}
+		})
+	}
+}
+
+// Scenario: A role that can't be read (spec agent-sandbox).
+func TestRoleThatCantBeRead(t *testing.T) {
+	j, _ := onIssue(t, "7", githubtest.Issue{Author: "nobody"})
+	wantRefused(t, j, "nobody is not a user")
+}
+
 // Case 1.4 (spec step-artifacts, "A step's commit"): the key loom's main names is one key of Cloud
 // KMS, and every step definition there is one prepare takes.
 func TestKeyAndDefinitionsOnMain(t *testing.T) {
