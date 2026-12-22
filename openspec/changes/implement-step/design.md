@@ -1,0 +1,28 @@
+## Context
+
+An implement step is a definition: instructions, what its agent may read and what it may change. The
+issue's text follows the instructions ([loom#355](https://github.com/tunnel49/loom/issues/355)).
+
+## Goals / Non-Goals
+
+**Goals:** the smallest definition that builds one scenario in loom-e2e.
+
+**Non-Goals:** repositories in another language or with another layout; choosing the model per step.
+
+## Decisions
+
+1. **The scenario comes in the issue, and the agent can't change `openspec/`.** The scenario is given
+   before the step starts and no later step edits it (docs/factory-loop.md). loom-e2e's `CLAUDE.md`
+   asks for a spec change with every change in behaviour, so the instructions say that this one is
+   made elsewhere.
+2. **`cmd/` and `internal/` are opened by name.** A definition can't make every path writable, and
+   these are where a Go repository of ours has its code and tests.
+3. **The act job's limit is 30 minutes.** The agent may take 60 turns, and a cold `go test` takes about
+   half a minute each time. The sign-in to Google Cloud, made before the agent starts and used after
+   it to encrypt the patch, is good for an hour, so the limit stays well below that.
+
+## Risks / Trade-offs
+
+- The agent can only add files to a folder that already holds a writable file, so it can't make a new
+  package under `internal/`. → Enough for loom-e2e's one package; a scenario that needs a new one
+  needs a change to the workspace first.
