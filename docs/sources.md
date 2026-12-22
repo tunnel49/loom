@@ -53,7 +53,14 @@ A source here is what we use today, not a commitment to who wrote it
 ### [The new rules of context engineering for Claude 5 generation models](https://claude.dev/blog/the-new-rules-of-context-engineering-for-claude-5-generation-models/) (Anthropic, July 2026)
 - **Read:** page.
 - **Took:** instructions that contradict each other do harm, and many constraints that older models
-  needed can go.
+  needed can go. And design interfaces instead of giving examples: "giving examples actually constrains
+  them to a certain exploration space". So the first baseline is planned without examples and without a
+  prescribed report format.
+- **Our own step from there:** the post says this about tools, not about reports. That a report some
+  later step has to read becomes structured output, checked by the factory, is our reading of it.
+- **Weighed against:** Anthropic's skill guide, which recommends examples where the quality of the output
+  depends on them, since they show style and level of detail better than a description. If the reports
+  turn out uneven, we add a real one from our own runs.
 - **We differ:** Anthropic trimmed Claude Code's prompt. We replace it.
 - **Its evidence:** the vendor's own measurement. They removed over 80% of the prompt "with no
   measurable loss on our coding evaluations", which the post doesn't describe.
