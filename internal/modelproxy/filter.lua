@@ -3,22 +3,43 @@
 -- makes Anthropic's servers reach out on the agent's behalf, and refuses the rest. `json` is
 -- dkjson, which modelproxy.go puts in front of this file.
 
--- Why a request with this body is refused; nil if it isn't.
-local function refusal(body)
-  local request = json.decode(body)
-  for _, tool in pairs(request.tools or {}) do
-    -- Claude Code's own tools have no type. Each that Anthropic defines has one.
-    if tool.type then
-      return "a tool with a type (" .. tostring(tool.type) .. "); only client tools without one are forwarded"
+-- Raises an error for a file in value, at any depth, that doesn't carry its own data.
+local function check_files(value)
+  if type(value) ~= "table" then
+    return
+  end
+  local source = value.source
+  -- A search result's source is a string, only a name.
+  if type(source) == "table" and source.type ~= "base64" then
+    error({ why = "a file that isn't in the request (a source of type " .. tostring(source.type) .. ")" })
+  end
+  for key, inner in pairs(value) do
+    -- A tool call's input is the model's own, for a tool the agent runs. Anthropic uses no file in it.
+    if key ~= "input" then
+      check_files(inner)
     end
   end
 end
 
+-- Raises an error if a request with this body must not be forwarded.
+local function check_body(body)
+  local request = json.decode(body)
+  for _, tool in pairs(request.tools or {}) do
+    -- Claude Code's own tools have no type. Each that Anthropic defines has one.
+    if tool.type then
+      error({ why = "a tool with a type (" .. tostring(tool.type) .. "), which isn't a plain client tool" })
+    end
+  end
+  check_files(request.messages)
+end
+
 function envoy_on_request(handle)
   local body = handle:body(true)
-  local why = refusal(body:getBytes(0, body:length()))
-  if why then
+  local ok, err = pcall(check_body, body:getBytes(0, body:length()))
+  if not ok then
+    -- Any other error comes from a body the decoder can't read.
+    local why = type(err) == "table" and err.why or "a body that isn't uncompressed JSON"
     handle:logWarn("refused: " .. why)
-    handle:respond({ [":status"] = "403" }, "Loom's model proxy refused the request: " .. why .. ".\n")
+    handle:respond({ [":status"] = "403" }, "Loom's model proxy refused the request: it has " .. why .. ".\n")
   end
 end

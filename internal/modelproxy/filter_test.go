@@ -1,6 +1,7 @@
 package modelproxy_test
 
 import (
+	"compress/gzip"
 	"net/http"
 	"strings"
 	"testing"
@@ -36,4 +37,71 @@ func TestServerTool(t *testing.T) {
 		"a type to come":      `{"tools":[{"type":"teleport_20270101","name":"teleport"}]}`,
 		"after a client tool": `{"tools":[` + client + `,{"type":"web_search_20250305","name":"web_search"}]}`,
 	})
+}
+
+// Scenario: A file by URL (spec model-proxy).
+func TestFileByURL(t *testing.T) {
+	t.Parallel()
+	const image = `{"type":"image","source":{"type":"url","url":"https://example.com/a.png"}}`
+	message := func(content string) string {
+		return `{"messages":[{"role":"user","content":[{"type":"text","text":"look"},` + content + `]}]}`
+	}
+	refused(t, "a file that isn't in the request (a source of type", nil, map[string]string{
+		"an image":               message(image),
+		"a document":             message(`{"type":"document","source":{"type":"url","url":"https://example.com/a.pdf"}}`),
+		"in a tool result":       message(`{"type":"tool_result","tool_use_id":"t","content":[` + image + `]}`),
+		"in another document":    message(`{"type":"document","source":{"type":"content","content":[` + image + `]}}`),
+		"in an earlier exchange": `{"messages":[{"role":"user","content":[` + image + `]},{"role":"assistant","content":"ok"},{"role":"user","content":"and?"}]}`,
+	})
+}
+
+// Scenario: A body that can't be read (spec model-proxy).
+func TestBodyThatCannotBeRead(t *testing.T) {
+	t.Parallel()
+	var gzipped strings.Builder
+	w := gzip.NewWriter(&gzipped)
+	w.Write([]byte(`{"model":"m"}`))
+	w.Close()
+	refused(t, "a body that isn't uncompressed JSON", nil, map[string]string{
+		"compressed": gzipped.String(),
+		"not JSON":   "model=m",
+		"cut short":  `{"model":"m"`,
+		"missing":    "",
+	})
+}
+
+// forwarded sends a body and checks that Anthropic gets it as it is.
+func forwarded(t *testing.T, header http.Header, body string) *request {
+	t.Helper()
+	a := standIn(t, "api.anthropic.com", answer("hello"))
+	if status, got := sendBody(t, start(t, a), "POST", "/v1/messages?beta=true", header, body); status != 200 || got != "hello" {
+		t.Fatalf("the agent got %d %.300q, want Anthropic's answer", status, got)
+	}
+	got := a.requests()[0]
+	if got.body != body {
+		t.Errorf("Anthropic got %d bytes, %.300q, want the %d sent", len(got.body), got.body, len(body))
+	}
+	return got
+}
+
+// Scenario: What Claude Code sends (spec model-proxy). The shapes are those of Claude Code 2.1.352.
+func TestWhatClaudeCodeSends(t *testing.T) {
+	t.Parallel()
+	forwarded(t, nil, `{"model":"m","max_tokens":128000,"stream":true,"system":[{"type":"text","text":"s"}],
+		"tools":[{"name":"Bash","description":"\"type\":\"url\"","input_schema":{"type":"object","properties":{"source":{"type":"string"}}}},
+			{"name":"Later","description":"d","input_schema":{"type":"object"},"defer_loading":true}],
+		"messages":[
+			{"role":"user","content":"go"},
+			{"role":"system","content":[{"type":"text","text":"caf\u00e9 \"source\": {\"type\": \"url\"}"}]},
+			{"role":"assistant","content":[{"type":"tool_use","id":"t","name":"Later","input":{"source":{"type":"url","url":"https://example.com"}}}]},
+			{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":[
+				{"type":"image","source":{"type":"base64","media_type":"image/png","data":"aGVsbG8="}},
+				{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"aGVsbG8="}}]}]}]}`)
+}
+
+// Scenario: A large request (spec model-proxy). Envoy holds 1 MB unless told otherwise.
+func TestLargeRequest(t *testing.T) {
+	t.Parallel()
+	const start, end = `{"messages":[{"role":"user","content":"`, `"}]}`
+	forwarded(t, nil, start+strings.Repeat(`line\n`, (32<<20-len(start)-len(end))/6)+end)
 }

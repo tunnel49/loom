@@ -9,6 +9,8 @@ static_resources:
           # Inside gVisor the socket's owner shows as nobody, so anyone may connect; the folder it
           # is in keeps others on the host out.
           mode: 0666
+      # The filter holds a request until it has all of it: up to 32 MB, as much as Anthropic accepts.
+      per_connection_buffer_limit_bytes: 33554432
       filter_chains:
         - filters:
             - name: envoy.filters.network.http_connection_manager
