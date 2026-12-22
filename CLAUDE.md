@@ -10,6 +10,7 @@ decision records. Product repos call Loom's workflows instead of copying them.
 Read `docs/decisions/` before changing architecture. Open items live in `docs/roadmap.md`.
 Org and repo settings, rulesets and new-repo steps: `docs/setup.md`.
 Terms (Temporal's and Loom's): `docs/glossary.md`.
+The loop being built on Temporal: `docs/factory-loop.md`.
 How it fits together: `docs/design.md`; per-agent reference: `docs/agents.md`. Update them
 when you change an agent's trigger, permissions, labels or limits.
 

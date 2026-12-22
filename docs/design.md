@@ -6,7 +6,8 @@ result once the operator has approved it. GitHub is the whole platform: events s
 labels hold the state, the issue and pull request are the record (ADR 0001).
 
 For setting up a repo and using Loom day to day, see [usage.md](usage.md). For each agent's
-trigger, permissions and limits, see [agents.md](agents.md).
+trigger, permissions and limits, see [agents.md](agents.md). For the factory on Temporal that is being
+built to replace this flow, see [factory-loop.md](factory-loop.md).
 
 ## Design in brief
 

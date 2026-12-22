@@ -8,6 +8,7 @@ A personal AI factory on GitHub: label an issue `loom:queued`, get a tested pull
 
 Docs:
 - [docs/design.md](docs/design.md): how it works, with diagrams
+- [docs/factory-loop.md](docs/factory-loop.md): the loop being built on Temporal, issue to merged PR
 - [docs/usage.md](docs/usage.md): setting up a repo, daily use, unsticking a ticket
 - [docs/agents.md](docs/agents.md): each agent's trigger, permissions, guardrails and limits
 - [docs/setup.md](docs/setup.md): org and repo settings, the Apps, rulesets, a new product repo
