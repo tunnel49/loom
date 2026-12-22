@@ -3,6 +3,7 @@
 package container
 
 import (
+	"fmt"
 	"io"
 	"os/exec"
 	"strconv"
@@ -80,9 +81,20 @@ func (a Agent) Args(command ...string) []string {
 	return append(args, command...)
 }
 
-// Pull pulls the agent's image by its digest, before the container is run. Podman's output goes
-// to out.
+// Pull pulls the agent's image by its digest, before the container is run, once its build
+// provenance shows that loom's image workflow built it on main. An image that fails the check, or
+// can't be checked, is not pulled, and Run never pulls one, so no agent starts from it. The
+// output of gh and Podman goes to out.
 func (a Agent) Pull(out io.Writer) error {
+	// The same check agent-image.yaml makes on the image it publishes.
+	check := exec.Command("gh", "attestation", "verify", "oci://"+a.Image,
+		"--repo", "tunnel49/loom",
+		"--signer-workflow", "tunnel49/loom/.github/workflows/agent-image.yaml",
+		"--source-ref", "refs/heads/main")
+	check.Stdout, check.Stderr = out, out
+	if err := check.Run(); err != nil {
+		return fmt.Errorf("checking that loom's main built %s: %w", a.Image, err)
+	}
 	cmd := exec.Command("podman", "pull", a.Image)
 	cmd.Stdout, cmd.Stderr = out, out
 	return cmd.Run()
