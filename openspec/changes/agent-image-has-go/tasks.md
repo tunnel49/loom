@@ -9,4 +9,4 @@ The test list, from the spec scenarios, in the order they will be taken.
 
 ## 2. Documentation
 
-- [ ] 2.1 Update `docs/sandbox.md` so it says what the image holds
+- [x] 2.1 Update `docs/sandbox.md` so it says what the image holds
