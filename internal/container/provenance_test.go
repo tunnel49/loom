@@ -94,3 +94,30 @@ func TestImageFromElsewhere(t *testing.T) {
 		})
 	}
 }
+
+// Scenario: An image built on loom's main (spec agent-sandbox).
+func TestImageBuiltOnMain(t *testing.T) {
+	calls, out, err := pullWith(t, provenance{loom, mainBranch, loomWorkflow})
+	if err != nil {
+		t.Fatalf("Pull: %v\n%s", err, out)
+	}
+	if want := "pull " + builtImage + "\n"; calls != want {
+		t.Errorf("podman's calls = %q, want %q", calls, want)
+	}
+}
+
+// Scenario: A check that can't be made (spec agent-sandbox): gh's own message reaches the log.
+func TestCheckThatCantBeMade(t *testing.T) {
+	const refusal = "HTTP 503: Service Unavailable"
+	t.Setenv("GH_REFUSAL", refusal)
+	calls, out, err := pullWith(t, provenance{loom, mainBranch, loomWorkflow})
+	if err == nil {
+		t.Error("the image was accepted")
+	}
+	if !strings.Contains(out, refusal) {
+		t.Errorf("the output doesn't hold gh's message %q:\n%s", refusal, out)
+	}
+	if calls != "" {
+		t.Errorf("podman was called:\n%s", calls)
+	}
+}
