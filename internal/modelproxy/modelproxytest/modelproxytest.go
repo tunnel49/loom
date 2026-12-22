@@ -9,7 +9,9 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"log"
 	"math/big"
@@ -19,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -86,6 +89,41 @@ func New(t *testing.T, name string, handler http.HandlerFunc) *Anthropic {
 // Answer is a handler that answers with text.
 func Answer(text string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, text) }
+}
+
+// ToolCall is the model asking its client to use a tool.
+type ToolCall struct {
+	Name  string
+	Input map[string]any
+}
+
+// Model is a handler that answers as the model does, streamed: with the calls, one per request, and
+// then with text.
+func Model(text string, calls ...ToolCall) http.HandlerFunc {
+	var requests atomic.Int32
+	return func(w http.ResponseWriter, _ *http.Request) {
+		n := int(requests.Add(1))
+		block, delta, stop := map[string]any{"type": "text", "text": ""}, map[string]any{"type": "text_delta", "text": text}, "end_turn"
+		if n <= len(calls) {
+			call := calls[n-1]
+			input, _ := json.Marshal(call.Input)
+			block = map[string]any{"type": "tool_use", "id": fmt.Sprintf("call%d", n), "name": call.Name, "input": map[string]any{}}
+			delta, stop = map[string]any{"type": "input_json_delta", "partial_json": string(input)}, "tool_use"
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, event := range []map[string]any{
+			{"type": "message_start", "message": map[string]any{"id": fmt.Sprintf("message%d", n), "type": "message", "role": "assistant",
+				"model": "stand-in", "content": []any{}, "usage": map[string]any{"input_tokens": 1, "output_tokens": 1}}},
+			{"type": "content_block_start", "index": 0, "content_block": block},
+			{"type": "content_block_delta", "index": 0, "delta": delta},
+			{"type": "content_block_stop", "index": 0},
+			{"type": "message_delta", "delta": map[string]any{"stop_reason": stop}, "usage": map[string]any{"output_tokens": 1}},
+			{"type": "message_stop"},
+		} {
+			data, _ := json.Marshal(event)
+			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event["type"], data)
+		}
+	}
 }
 
 // certificate makes a certificate for name, signed by an authority of its own, whose certificate it

@@ -6,34 +6,13 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/loom/internal/container/containertest"
 	"github.com/tunnel49/loom/internal/runtests"
 )
-
-// agentImage is the folder that defines the agent's image.
-var agentImage = filepath.Join("..", "..", "images", "agent")
-
-// buildAgentImage builds the agent's image from its folder with rootless Podman, as the caller,
-// and gives its ID.
-func buildAgentImage(t *testing.T) string {
-	t.Helper()
-	iid := filepath.Join(t.TempDir(), "iid")
-	var out bytes.Buffer
-	cmd := exec.Command("podman", "build", "--iidfile", iid, "--file", filepath.Join(agentImage, "Containerfile"), agentImage)
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("building the agent's image: %v\n%s", err, out.String())
-	}
-	id, err := os.ReadFile(iid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.TrimSpace(string(id))
-}
 
 // Case 2.10a (spec agent-sandbox, the image that "The agent adds a hook" and "Editing outside the
 // policy" run in): the agent's image, built from loom's lockfile, runs the pinned Claude Code as
@@ -43,7 +22,7 @@ func TestAgentImageRunsClaudeCode(t *testing.T) {
 	var pkg struct {
 		Dependencies map[string]string `json:"dependencies"`
 	}
-	b, err := os.ReadFile(filepath.Join(agentImage, "package.json"))
+	b, err := os.ReadFile(filepath.Join(containertest.AgentImageFolder, "package.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +33,7 @@ func TestAgentImageRunsClaudeCode(t *testing.T) {
 	if version == "" {
 		t.Fatal("package.json pins no @anthropic-ai/claude-code")
 	}
-	a.Image = buildAgentImage(t)
+	a.Image = containertest.AgentImage(t)
 	var out bytes.Buffer
 	if err := a.Run(&out, &out, "claude", "--version"); err != nil {
 		t.Fatalf("claude --version in the agent's container: %v\n%s", err, out.String())
@@ -130,7 +109,7 @@ func TestHello(t *testing.T) {
 func goTests(t *testing.T, files map[string]string) string {
 	t.Helper()
 	a := agent(t, files, "permissions:\n  readable: [\"/*\"]\n")
-	tr := runtests.Trigger{Checkout: a.Workspace, Workspace: a.Workspace, Runtime: a.Runtime, Image: buildAgentImage(t),
+	tr := runtests.Trigger{Checkout: a.Workspace, Workspace: a.Workspace, Runtime: a.Runtime, Image: containertest.AgentImage(t),
 		Command: []string{"sh", "-c", "go build -o /dev/null ./... && go test -v ./..."}}
 	sock := filepath.Join(t.TempDir(), "run-tests.sock")
 	ln, err := runtests.Listen(sock)
