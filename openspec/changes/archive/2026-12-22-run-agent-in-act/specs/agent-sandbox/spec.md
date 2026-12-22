@@ -24,6 +24,10 @@ SHALL show what the agent did. When Claude Code fails or reaches the limit, the 
 - **WHEN** the act job runs for a step whose instructions ask for a change to a writable file
 - **THEN** the model gets those instructions, the change it asks for with one of Claude Code's tools is made without anyone being asked, and the job's log shows it
 
+#### Scenario: An agent that never finishes
+- **WHEN** the model keeps asking for one more thing
+- **THEN** the agent is stopped at the limit, the job fails, its log says that the limit was reached, and no patch is handed back
+
 #### Scenario: The command fails
 - **WHEN** Claude Code exits with an error
 - **THEN** the job fails, its log holds Claude Code's own output, and no patch is handed back

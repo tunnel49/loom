@@ -2,12 +2,12 @@
 
 Design for running one agent step in isolation ([#206](https://github.com/tunnel49/loom/issues/206),
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
-Status: being built, one Task of #206 at a time. No agent runs in it yet:
+Status: being built, one Task of #206 at a time. An agent runs in it, but nothing uses its patch yet:
 `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted workspace, and
 then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
-runs a fixed command on it in the agent's container, makes the patch of the command's changes in
-another one and uploads it encrypted. They run for `trial`, a step that opens a few files, until a real step has its
-definition.
+runs Claude Code on the step's instructions in the agent's container, makes the patch of its changes
+in another one and uploads it encrypted. They run for `trial`, a step that opens a few files and asks
+for a small change, until a real step has its definition.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -238,9 +238,13 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   Files).
 - **Limits:** CPU, memory and process count on the container; the scratch volume, when there is
   one, on a file system of its own size; a wall-clock timeout on the job; `--max-turns` on the
-  agent. Filling the VM's disk only fails the agent's own run.
+  agent (60 turns). Filling the VM's disk only fails the agent's own run.
 - **Permission mode:** `--dangerously-skip-permissions`, which Anthropic allows inside a container
   or VM as a non-root user: the boundary, not prompts, keeps the agent in.
+- **Instructions:** the `instructions` in the step's definition, as Claude Code's prompt. prepare
+  refuses a definition without them.
+- **Tools:** Claude Code's Bash, Edit, Read and Write. Its others start other agents, plan later runs
+  or need the web. The log gets each thing the agent does, as a line of JSON.
 - **Environment:** no secrets. The model credential stays with the model proxy.
 
 ### Files: permissions and policy
@@ -277,7 +281,7 @@ The agent learns about builds only from what a step makes readable and from `run
 Nothing is handed over with `chown`, so building the workspace needs no root. A folder holding a
 writable file is sticky, so the agent can delete or rename only the files it added there: it
 changes a writable file in place. A tool that saves by writing a new file and renaming it over the
-old one fails on a writable file; the POC checks whether Claude Code's file tools do (open point). The sandbox
+old one fails on a writable file; Claude Code's Edit and Write don't. The act
 job applies the states before the agent starts. A new file under the name of a hidden one arrives in the patch as a new file, which
 applying refuses because the path exists; the step fails with a message that says so.
 
@@ -433,8 +437,7 @@ code, needs the network and makes a socket on the host. Its container has no cap
 read-only file system, a user of its own and one folder, the socket's. The token gets there as a
 Podman secret, removed once Envoy runs. A Lua filter in Envoy (`filter.lua`) checks each request
 as described below. The act job starts it for as long as the step's command runs, and gives the
-agent's container its socket and the variables. Until a real agent runs, that command asks the
-model one fixed question through Claude Code, without tools.
+agent's container its socket and the variables.
 
 Inside the image, a root-owned managed settings file
 (`/etc/claude-code/managed-settings.json`) denies `WebSearch` and `WebFetch`, so the CLI never
@@ -450,7 +453,7 @@ a raw request to the socket. So the filter forwards only what the pinned CLI sen
 |---|---|---|
 | A tool | one with no `type`: a client tool, run by the CLI inside the sandbox | web search, web fetch, code execution, an MCP toolset and any other tool that Anthropic defines: each has a `type` |
 | An image or document in the messages | a `source` of type `base64`, which carries the data | a URL that Anthropic would fetch, also inside a tool result or another document |
-| An `anthropic-beta` value | the ten that the CLI sends | any other feature, such as the MCP connector (`mcp_servers`), which needs a value of its own |
+| An `anthropic-beta` value | the eleven that the CLI sends | any other feature, such as the MCP connector (`mcp_servers`), which needs a value of its own |
 
 A refusal is a 403 that says why, which the CLI shows the agent, and a line in the proxy's log. A
 request is held until all of it is checked, up to Anthropic's limit of 32 MB; one whose body isn't
@@ -715,12 +718,12 @@ reviews had added them ([audit on #206](https://github.com/tunnel49/loom/issues/
 
 - ~~`runsc --host-uds=open` on a hosted runner, or the internal-network fallback.~~ Answered: it works under rootless Podman on a hosted runner (task 2.8a, in ci), so no fallback.
 - ~~`ANTHROPIC_UNIX_SOCKET` with the proxy, or the loopback relay.~~ Answered: the socket works, with a plain HTTP base URL and a placeholder token (see The model proxy).
-- Envoy with the subscription's real OAuth token. ~~The beta headers the pinned CLI sends, and the filter.~~ Answered: see The model proxy.
+- ~~Envoy with the subscription's real OAuth token.~~ Answered: it works (loom#351). ~~The beta headers the pinned CLI sends, and the filter.~~ Answered: see The model proxy.
 - Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
   Tackler (Cloud Run), with the act job holding only a credential that expires with the run.
 - CPU, memory and process limits under rootless Podman: `runsc` ran with `--ignore-cgroups` in
   the 2026-12-17 trial, so the limits need cgroup delegation to the runner user (a systemd user
   session) or another way.
-- Whether Claude Code's file tools change a file in place or rename a new one over it: the
-  workspace's sticky folders refuse the rename on a writable file (see Permissions).
+- ~~Whether Claude Code's file tools work on a writable file, whose sticky folder refuses a new file
+  renamed over it.~~ Answered: Edit and Write do (2.1.352, tested in `internal/act`).
 - Which mutation tool per language, and a cap on mutants so a check fits the step's time limit.

@@ -588,6 +588,21 @@ func TestStepInItsContainer(t *testing.T) {
 	}
 }
 
+// Scenario: An agent that never finishes (spec agent-sandbox), in the containers for real.
+func TestAgentThatNeverFinishes(t *testing.T) {
+	again := modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/README.md"}}
+	j, a := inContainers(t, modelproxytest.Model("Done at last.", slices.Repeat([]modelproxytest.ToolCall{again}, 100)...))
+	if j.code == 0 {
+		t.Error("the job succeeded")
+	}
+	if n := len(a.Requests()); n != 60 || !strings.Contains(j.log, "Reached maximum number of turns (60)") {
+		t.Errorf("want the agent stopped after 60 requests, not %d, and the log to say so:\n%s", n, j.log)
+	}
+	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
+		t.Errorf("the job uploads %v, %v", files, err)
+	}
+}
+
 // Scenario: Anthropic refuses the token (spec model-proxy), in the containers for real.
 func TestAnthropicRefusesTheToken(t *testing.T) {
 	const refusal = "Invalid bearer token"

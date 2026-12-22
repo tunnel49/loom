@@ -100,13 +100,13 @@ send, and the answer SHALL name that value.
 - **THEN** the proxy refuses it and nothing reaches Anthropic
 
 ### Requirement: Claude Code in the agent's container reaches the model
-While the step's command runs, the act job SHALL run the model proxy with the subscription token,
+While the step's agent runs, the act job SHALL run the model proxy with the subscription token,
 and Claude Code in the agent's container SHALL reach the model through it with no setup of its own.
 The job SHALL give the token to nothing but the proxy.
 
 #### Scenario: The step's command asks the model
-- **WHEN** the step's command asks Claude Code a question
-- **THEN** Anthropic receives it with the subscription token, the model's answer is in the job's log, and the token is neither in the agent's container nor in the log
+- **WHEN** Claude Code sends the agent's requests to the model
+- **THEN** Anthropic receives them with the subscription token, the model's answers are in the job's log, and the token is neither in the agent's container nor in the log
 
 #### Scenario: Anthropic refuses the token
 - **WHEN** Anthropic answers that the token is invalid
