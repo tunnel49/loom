@@ -1,14 +1,15 @@
 # sandbox — runs one step in the sandbox (docs/sandbox.md, "Three jobs, three VMs"), a job per
-# role. prepare packs the commit the step works on and the step's definition, encrypts both with
-# Loom's Cloud KMS key and uploads them as the run's artifact `workspace`. act sets up gVisor on its
+# role. prepare packs the commit the step works on, the step's definition and the issue it works on,
+# encrypts them with Loom's Cloud KMS key and uploads them as the run's artifact `workspace`. act sets up gVisor on its
 # machine, removes its own sudo and Docker, decrypts and unpacks the commit, builds the workspace
 # the definition opens, checks and pulls the agent's image pinned in config/sandbox/agent-image,
-# runs Claude Code on the step's instructions in its container, with the model proxy beside it, makes
+# runs Claude Code on the step's instructions and the issue in its container, with the model proxy beside it, makes
 # the patch of its changes in another one and uploads it, encrypted, as the run's artifact `patch`.
 # Nothing uses the patch yet.
 #
-# Runs on main only: by hand for a step and a commit of loom, or, when the code that runs it
-# changes, for the step `trial` and that push's commit. Never on a pull request, since act holds a
+# Runs on main only: by hand for a step, a repo of the organization and an issue there, or, when the
+# code that runs it changes, for the step `trial` and that push's commit of loom. prepare stops at an
+# issue that an operator of loom wasn't the last to write (internal/prepare/issue.go). Never on a pull request, since act holds a
 # secret. Google Cloud refuses a token from any other branch (tunnel49/tackler,
 # config/gcp/project-factory/folders/weave/loom.yaml). Each job's environment names it in that
 # token and holds no secret.
@@ -37,8 +38,15 @@ on:
         description: The step, a definition config/sandbox/<step>.yaml on main
         default: trial
         required: true
+      repository:
+        description: The repo the step works on, by its name in tunnel49
+        default: loom
+        required: true
+      issue:
+        description: The number of the issue there that the step works on, last written by an operator (empty, none)
+        required: false
       commit:
-        description: The commit of loom the step works on (empty, main's latest)
+        description: The commit of that repo the step works on (empty, its main's latest)
         required: false
 
 permissions: {}
@@ -57,6 +65,7 @@ jobs:
       deployment: false
     permissions:
       contents: read
+      issues: read # the step's issue, when it is one of loom's
       id-token: write # Google Cloud's sign-in
     outputs:
       workspace-sha256: ${{ steps.seal.outputs.workspace-sha256 }}
@@ -70,7 +79,8 @@ jobs:
       - name: The commit the step works on
         uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.commit || github.sha }}
+          repository: tunnel49/${{ inputs.repository || 'loom' }}
+          ref: ${{ inputs.commit || (github.event_name == 'push' && github.sha) || 'main' }}
           path: commit
           persist-credentials: false
 
@@ -88,11 +98,14 @@ jobs:
           create_credentials_file: false
           export_environment_variables: false
 
-      - name: Pack and encrypt the commit and the definition
+      - name: Pack and encrypt the commit, the definition and the issue
         id: seal
         working-directory: loom
         env:
           STEP: ${{ inputs.step || 'trial' }}
+          REPOSITORY: tunnel49/${{ inputs.repository || 'loom' }}
+          ISSUE: ${{ inputs.issue }}
+          GH_TOKEN: ${{ github.token }}
           COMMIT_DIR: ${{ github.workspace }}/commit
           UPLOAD_DIR: ${{ runner.temp }}/upload
           GOOGLE_TOKEN: ${{ steps.google.outputs.auth_token }}
@@ -148,7 +161,7 @@ jobs:
           create_credentials_file: false
           export_environment_variables: false
 
-      - name: Run the agent on the step's instructions
+      - name: Run the agent on the step's instructions and issue
         env:
           ARTIFACT_DIR: ${{ runner.temp }}/artifact
           WORKSPACE_SHA256: ${{ needs.prepare.outputs.workspace-sha256 }}

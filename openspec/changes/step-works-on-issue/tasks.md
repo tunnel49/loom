@@ -17,5 +17,5 @@ The test list, from the spec scenarios, in the order they will be taken.
 
 ## 3. The workflow and documentation
 
-- [ ] 3.1 Scenario "A step in another repo": the form's fields and the checkout
-- [ ] 3.2 Update `docs/sandbox.md`, `docs/usage.md`, `CLAUDE.md` and the workflow's header
+- [x] 3.1 Scenario "A step in another repo": the form's fields and the checkout
+- [x] 3.2 Update `docs/sandbox.md`, `CLAUDE.md` and the workflow's header
