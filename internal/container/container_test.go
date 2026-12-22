@@ -2,11 +2,13 @@ package container_test
 
 import (
 	"bytes"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
@@ -194,4 +196,69 @@ func TestDirectFSOff(t *testing.T) {
 	if args := strings.Join(a.Args("true"), " "); !strings.Contains(args, "--runtime-flag directfs=false") {
 		t.Errorf("the agent's runsc runs with DirectFS on: %s", args)
 	}
+}
+
+// Scenario: A local server in the agent's container (spec agent-sandbox): a program there listens
+// on 127.0.0.1, and another one connects to it and gets its answer.
+func TestLocalServerInTheAgentsContainer(t *testing.T) {
+	a := agent(t, map[string]string{"README.md": "read me\n"}, def)
+	var out bytes.Buffer
+	err := a.Run(&out, &out, "sh", "-c", `
+echo "hello from localhost" | timeout 10 nc -l -s 127.0.0.1 -p 8080 &
+for i in 1 2 3 4 5; do
+  sleep 1
+  nc -w 2 127.0.0.1 8080 </dev/null && break
+done
+`)
+	if !strings.Contains(out.String(), "hello from localhost") {
+		t.Errorf("no answer from the local server on 127.0.0.1: %v\n%s", err, out.String())
+	}
+}
+
+// hostServer listens on every address of the host and gives the port, the host's own address on
+// its network and a check, for after the container has stopped, that no connection came in.
+func hostServer(t *testing.T) (port, addr string, untouched func()) {
+	t.Helper()
+	ln, err := net.Listen("tcp4", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range addrs {
+		if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil && ip.IP.IsGlobalUnicast() {
+			addr = ip.IP.String()
+			break
+		}
+	}
+	if addr == "" {
+		t.Fatal("the host has no IPv4 address but localhost")
+	}
+	return strconv.Itoa(ln.Addr().(*net.TCPAddr).Port), addr, func() {
+		t.Helper()
+		ln.(*net.TCPListener).SetDeadline(time.Now().Add(100 * time.Millisecond))
+		if conn, err := ln.Accept(); err == nil {
+			conn.Close()
+			t.Error("the host's server got a connection from the container")
+		}
+	}
+}
+
+// Scenarios: A server on the host's localhost, Another host (spec agent-sandbox): a program in the
+// agent's container reaches a server on the host neither on 127.0.0.1 nor on the host's address.
+func TestAgentReachesNoHost(t *testing.T) {
+	a := agent(t, map[string]string{"README.md": "read me\n"}, def)
+	port, addr, untouched := hostServer(t)
+	var out bytes.Buffer
+	if err := a.Run(&out, &out, "sh", "-c",
+		"for ip in 127.0.0.1 "+addr+"; do nc -w 2 $ip "+port+" </dev/null && echo reached $ip; done; echo tried both"); err != nil {
+		t.Fatalf("Run: %v\n%s", err, out.String())
+	}
+	if !strings.Contains(out.String(), "tried both") || strings.Contains(out.String(), "reached") {
+		t.Errorf("want both connections tried and refused:\n%s", out.String())
+	}
+	untouched()
 }

@@ -32,8 +32,8 @@ func (t Trigger) Pull(out io.Writer) error {
 	return cmd.Run()
 }
 
-// Args are podman's arguments that run the tests over view: read-only, no network, no sockets,
-// no capabilities, writing only to their own tmpfs.
+// Args are podman's arguments that run the tests over view: read-only, no network but
+// their own localhost, no sockets, no capabilities, writing only to their own tmpfs.
 func (t Trigger) Args(view string) []string {
 	args := []string{
 		"run", "--rm",
@@ -50,7 +50,9 @@ func (t Trigger) Args(view string) []string {
 		"--tmpfs", "/tmp:rw,nosuid,size=1g",
 		"--tmpfs", "/home/tests:rw,nosuid,size=500m",
 		"--env", "HOME=/home/tests", "--env", "TMPDIR=/tmp", "--env", "GOCACHE=/tmp/go-cache",
-		"--network", "none",
+		// No network but a loopback of the container's own, made by gVisor for tests that start a
+		// local server: Podman's none alone leaves it without a usable one.
+		"--network", "none", "--runtime-flag", "network=none",
 		"--mount", "type=bind,src=" + view + ",dst=/workspace,ro",
 		"--workdir", "/workspace",
 		t.Image,

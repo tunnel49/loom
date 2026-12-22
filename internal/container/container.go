@@ -62,7 +62,9 @@ func (a Agent) Args(command ...string) []string {
 		"--tmpfs", "/tmp:rw,noexec,nosuid,size=100m",
 		"--tmpfs", "/home/agent:rw,noexec,nosuid,size=500m",
 		"--env", "HOME=/home/agent",
-		"--network", "none",
+		// No network but a loopback of the container's own, made by gVisor: Podman's none alone
+		// leaves it without a usable one.
+		"--network", "none", "--runtime-flag", "network=none",
 		"--mount", "type=bind,src=" + a.Workspace + ",dst=/workspace",
 		"--workdir", "/workspace",
 	}

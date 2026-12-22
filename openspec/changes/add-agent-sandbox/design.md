@@ -37,7 +37,8 @@ token and the agent would share a VM.
 **D2. gVisor container as the boundary, started by rootless Podman.** Anthropic's hardened
 container flags under `runsc`, started by the runner user through rootless Podman after the job
 has stopped Docker and dropped its own sudo, so nothing after setup runs as root,
-`--network none`, uid 64000, read-only root, limits on CPU, memory and processes. Alternatives: a bubblewrap or sandbox-runtime layer (shares the host
+`--network none` (a loopback of the container's own and nothing else, made by gVisor with
+`network=none`; loom#320), uid 64000, read-only root, limits on CPU, memory and processes. Alternatives: a bubblewrap or sandbox-runtime layer (shares the host
 kernel; left out), rootful Docker with `userns-remap` (`--userns=host` still wrote the host's
 `/etc` in a 2026-12-17 trial; rejected), a setuid launcher in front of Docker (the socket stays
 root-equivalent; replaced), rootless Docker (a daemon, and no way found to map the `workspace`
