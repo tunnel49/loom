@@ -1,4 +1,4 @@
-# The agent's image (docs/sandbox.md, "The agent's container"): Claude Code, run by the agent as
+# The agent's image (docs/sandbox.md, "The agent's container"): Claude Code and Go, run by the agent as
 # uid 64000 in its container under gVisor. Bases pinned by digest; Claude Code pinned by
 # package-lock.json, whose integrity hashes npm checks.
 
@@ -12,6 +12,13 @@ RUN npm ci --ignore-scripts --no-audit --no-fund \
  && case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac \
  && cp "node_modules/@anthropic-ai/claude-code-linux-$arch/claude" /claude
 
+FROM docker.io/library/golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS go
+
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 COPY --from=claude --chmod=755 /claude /usr/local/bin/claude
+# Go for the tests, which run in this image with no network: so never download the toolchain a
+# go.mod suggests.
+COPY --from=go /usr/local/go /usr/local/go
+ENV PATH=/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    GOTOOLCHAIN=local
 USER 64000:64000

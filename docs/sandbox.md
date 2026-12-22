@@ -214,6 +214,10 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   a newly built image is used once a pull request changes that file. The package is private, so
   the act job (`internal/act`) logs in with the organization secret `PACKAGES_READ_TOKEN`, which
   can only read packages; the login is for the check and the pull only and is then removed.
+  It holds Claude Code and the Go toolchain (copied from the official `golang` image, pinned by
+  digest), so `run-tests` builds and tests a Go module that uses only the standard library with
+  no network. Go never downloads another toolchain there (`GOTOOLCHAIN=local`). There is no C
+  compiler, so no cgo and no `go test -race`, and no module cache, so no dependencies yet.
 - **Scratch:** `/scratch` is mounted only when the definition names a scratch volume (see
   Files).
 - **Limits:** CPU, memory and process count on the container; the scratch volume, when there is
