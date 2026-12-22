@@ -109,8 +109,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/tunnel49/loom/internal/runtests"
 )
 
 func TestHello(t *testing.T) {
