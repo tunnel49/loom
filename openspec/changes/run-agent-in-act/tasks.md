@@ -9,7 +9,7 @@ The test list, from the spec scenarios, in the order they will be taken.
 ## 2. The agent (specs agent-sandbox, model-proxy)
 
 - [x] 2.1 Scenario "The agent works on its instructions": the step's instructions reach Claude Code
-- [ ] 2.2 Scenario "Claude Code's beta features" (spec model-proxy, unchanged): the one it sends when it logs every step
+- [x] 2.2 Scenario "Claude Code's beta features" (spec model-proxy, unchanged): the one it sends when it logs every step
 - [ ] 2.3 Scenarios "The agent works on its instructions" and "The step's command asks the model", in the containers for real, with the pinned Claude Code and a stand-in for Anthropic
 - [ ] 2.4 Scenario "Anthropic refuses the token", the same way
 
