@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,11 +26,11 @@ import (
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
-// claude is the command that has Claude Code do what prompt says, with nobody there to ask: its
-// container is what holds it, not its permissions. The four tools are those that make sense there.
-// It prints each thing it does, as a line of JSON.
-func claude(prompt string) []string {
-	return []string{"claude", "-p", prompt, "--model", "sonnet", "--max-turns", "60",
+// claude is the command that has Claude Code do what prompt says, with system in place of its built-in
+// system prompt and nobody there to ask: its container is what holds it, not its permissions. The four
+// tools are those that make sense there. It prints each thing it does, as a line of JSON.
+func claude(system, prompt string) []string {
+	return []string{"claude", "-p", prompt, "--system-prompt", system, "--model", "sonnet", "--max-turns", "60",
 		"--tools", "Bash,Edit,Read,Write", "--dangerously-skip-permissions",
 		"--output-format", "stream-json", "--verbose"}
 }
@@ -85,6 +86,10 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err := workspace.Build(getenv("COMMIT_DIR"), view, d); err != nil {
 		return err
 	}
+	system, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "prompt.md"))
+	if err != nil {
+		return err
+	}
 	image, err := pullImage(loom, getenv("PACKAGES_READ_TOKEN"), out)
 	if err != nil {
 		return err
@@ -99,7 +104,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	proxy := modelproxy.Proxy{Token: getenv("CLAUDE_CODE_OAUTH_TOKEN"), Address: getenv("ANTHROPIC_ADDRESS"), CA: getenv("ANTHROPIC_CA")}
 	// The proxy's log and the patch's container too: they can name paths the agent chose.
 	err = asText(out, func() (err error) {
-		if err := runAgent(agent, claude(prompt(d.Instructions, string(issue))), proxy, out); err != nil {
+		if err := runAgent(agent, claude(string(system), prompt(d.Instructions, string(issue))), proxy, out); err != nil {
 			return err
 		}
 		changes, err = patch.Diff(agent.Runtime, view, dir, out)
@@ -122,7 +127,8 @@ func runAgent(agent container.Agent, command []string, proxy modelproxy.Proxy, o
 		return fmt.Errorf("act: %w", err)
 	}
 	agent.Sockets = []container.Socket{{Host: running.Socket, Path: modelproxy.AgentSocket}}
-	agent.Env = modelproxy.AgentEnv
+	// Claude Code's rules for git and pull requests: the agent has neither.
+	agent.Env = append(slices.Clone(modelproxy.AgentEnv), "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1")
 	if err = agent.Run(out, out, command...); err != nil {
 		err = fmt.Errorf("act: the step's command: %w", err)
 	}

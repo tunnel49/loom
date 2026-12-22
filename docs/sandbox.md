@@ -256,6 +256,11 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   or VM as a non-root user: the boundary, not prompts, keeps the agent in.
 - **Instructions:** the `instructions` in the step's definition, as Claude Code's prompt. prepare
   refuses a definition without them.
+- **Prompt:** `config/sandbox/prompt.md` on loom's `main`, the same for every step, in place of Claude
+  Code's built-in system prompt; its git and pull request instructions are off too
+  (`CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS`). It says what any step's result must be and what the agent
+  can't know otherwise. Leave out what the sandbox enforces, what one step needs (its `instructions`)
+  and a repo's conventions (its `CLAUDE.md`, which the agent gets when the step can read it).
 - **Tools:** Claude Code's Bash, Edit, Read and Write. Its others start other agents, plan later runs
   or need the web. The log gets each thing the agent does, as a line of JSON.
 - **Environment:** no secrets. The model credential stays with the model proxy.
