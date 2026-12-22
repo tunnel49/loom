@@ -187,7 +187,6 @@ func run(t *testing.T, change map[string]string) job {
 	out.Reset()
 	j.code = act.Main(loom, func(name string) string { return env[name] }, &out)
 	j.log = out.String()
-	os.Stdout.WriteString("=== the job's log\n" + j.log)
 	got, err := os.ReadFile(record)
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
