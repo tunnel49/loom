@@ -1,26 +1,30 @@
-# Temporary: what gives the hosted runner's user root, before the drop is written. Removed before review.
+# Temporary: the test without and with the removal. Removed before review.
 name: "Check · Probe sudo and Docker"
 on:
   push:
     branches: [drop-docker-and-sudo]
-permissions: {}
+permissions:
+  contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        drop: ["env", ".github/actions/sandbox-setup/drop-root.sh"]
     steps:
-      - run: |
-          set -x
-          sudo passwd -S "$USER"
-          sudo systemctl stop docker.socket docker.service; echo "stop=$?"
-          ls -la /run/docker.sock || true
-          docker version || true
-          sudo rm -f /run/docker.sock
-          grant="$(sudo grep -lrE "^$USER" /etc/sudoers /etc/sudoers.d)"; echo "$grant"
-          sudo rm $grant
-          sudo -k -n true; echo "sudo=$?"
-          sudo -n -l; echo "list=$?"
-          systemctl start docker.service --no-ask-password; echo "start=$?"
-          docker version; echo "docker=$?"
-          podman info >/dev/null; echo "podman=$?"
-        shell: bash --noprofile --norc {0}
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - id: sandbox
+        uses: ./.github/actions/sandbox-setup
+      - env:
+          LOOM_RUNSC: ${{ steps.sandbox.outputs.runsc }}
+          LOOM_WORKSPACE_GID: ${{ steps.sandbox.outputs.workspace-gid }}
+          DROP: ${{ matrix.drop }}
+        run: |
+          sudo -u "$USER" --preserve-env=LOOM_RUNSC,LOOM_WORKSPACE_GID \
+            env "PATH=$PATH" LOOM_CONTAINER_TESTS=1 "$DROP" \
+            go test -v -run 'AfterTheSetup|StepInItsContainer' ./internal/container ./internal/act

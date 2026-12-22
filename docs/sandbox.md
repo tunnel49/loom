@@ -158,10 +158,11 @@ pinned by commit SHA, and they run in two phases. **Setup**, the only steps with
 gVisor (`runsc`, from a pinned release checked against its published SHA-512), create the
 `workspace` group and the workspace folder in it (setgid, so every file copied in takes that
 group), put the runner user in the group, and let the runner user map that one group into its
-containers (a line `runner:<workspace gid>:1` in `/etc/subgid`). **Drop:** stop Docker and
-remove its socket (the runner process keeps the `docker` group it started with, so leaving the
-group would not take effect, and that socket is as good as root), then remove the runner's
-sudoers entry. Every later step runs unprivileged: building the workspace (writable files are
+containers (a line `runner:<workspace gid>:1` in `/etc/subgid`). **Drop:** stop Docker (the
+runner process keeps the `docker` group it started with, so leaving the group would not take
+effect, and reaching Docker is as good as root), then remove the runner's sudoers entry. The act
+job then checks that neither answers, and fails before it opens the workspace if one does.
+Every later step runs unprivileged: building the workspace (writable files are
 writable by `workspace`, see Permissions), then rootless Podman, run by the runner user itself,
 which starts the proxies and the agent's container under `runsc`. Rootless Podman has no daemon
 and no socket: whatever flags a step passes, a container gets no more than the runner user has,
@@ -170,8 +171,9 @@ and `--privileged` with the host's `/` mounted can't write it (tried on a hosted
 
 Built so far: gVisor and the workspace group, by the action `.github/actions/sandbox-setup`. loom's
 ci sets up its machine with the same action, so its container tests show that the setup works. The
-act job then builds the workspace folder and starts the agent's container as an unprivileged step.
-The drop is not built yet.
+act job's command is started through `drop-root.sh` beside that action, which does the drop and then
+becomes the command: only a process started through sudo after setup is in the `workspace` group, so
+the drop can't be a step before it. `internal/act` makes the check.
 
 **If gVisor is escaped,** the agent is an unprivileged user on the VM: `runsc` runs in the runner
 user's user namespace, and after the drop that user has no sudo and no Docker. It can still read
@@ -698,7 +700,6 @@ reviews had added them ([audit on #206](https://github.com/tunnel49/loom/issues/
 - CPU, memory and process limits under rootless Podman: `runsc` ran with `--ignore-cgroups` in
   the 2026-12-17 trial, so the limits need cgroup delegation to the runner user (a systemd user
   session) or another way.
-- That a step can't regain sudo or reach Docker after the drop.
 - Whether Claude Code's file tools change a file in place or rename a new one over it: the
   workspace's sticky folders refuse the rename on a writable file (see Permissions).
 - Which mutation tool per language, and a cap on mutants so a check fits the step's time limit.
