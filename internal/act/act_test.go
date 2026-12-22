@@ -156,6 +156,30 @@ func TestTheRunsWorkspace(t *testing.T) {
 	}
 }
 
+// nothingUnpacked checks that the job failed with nothing in the commit's folder and no image pulled.
+func nothingUnpacked(t *testing.T, j job) {
+	t.Helper()
+	if j.code == 0 {
+		t.Error("the job succeeded")
+	}
+	if files, err := os.ReadDir(j.commit); err != nil || len(files) > 0 {
+		t.Errorf("the job unpacked %v, %v", files, err)
+	}
+	if j.calls != "" {
+		t.Errorf("the job went on to call:\n%s", j.calls)
+	}
+}
+
+// Scenario: Cloud KMS refuses to decrypt (spec step-artifacts).
+func TestCloudKMSRefusesToDecrypt(t *testing.T) {
+	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToDecrypt' denied on resource"
+	j := run(t, map[string]string{"CLOUDKMS_API_URL": envelopetest.CloudKMS(t, refusal, 0).URL})
+	nothingUnpacked(t, j)
+	if !strings.Contains(j.log, refusal) || strings.Contains(j.log, envelopetest.Token) {
+		t.Errorf("want Cloud KMS's message and no token in the log:\n%s", j.log)
+	}
+}
+
 // Scenario: The pinned image (spec agent-sandbox).
 func TestPinnedImage(t *testing.T) {
 	j := run(t, nil)
