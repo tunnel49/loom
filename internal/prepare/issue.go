@@ -14,8 +14,8 @@ import (
 )
 
 // readIssue gives what the step's agent is told of issue ISSUE in REPOSITORY, an owner/name; empty
-// when ISSUE is. It refuses an issue that an operator wasn't the last to write: that one stands for all
-// of it.
+// when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
+// one stands for all of it.
 func readIssue(getenv func(string) string) (string, error) {
 	if getenv("ISSUE") == "" {
 		return "", nil
@@ -41,7 +41,7 @@ func readIssue(getenv func(string) string) (string, error) {
 		return "", fmt.Errorf("prepare: reading %s#%d: %w", repo, number, err)
 	}
 	i := answer.Data.Repository.Issue
-	if err := checkOperator(getenv, i.lastWriter()); err != nil {
+	if err := checkWrite(getenv, i.lastWriter()); err != nil {
 		return "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
 	}
 	return fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body), nil
@@ -94,9 +94,9 @@ func (i issue) lastWriter() string {
 	return last.Login
 }
 
-// checkOperator checks that user is an operator (ADR 0007): someone with the role Admin or Maintain in
-// GITHUB_REPOSITORY, the repository of the run, which is the only one whose roles its token can read.
-func checkOperator(getenv func(string) string, user string) error {
+// checkWrite checks that user has at least the role Write in GITHUB_REPOSITORY, the repository of the
+// run, which is the only one whose roles its token can read.
+func checkWrite(getenv func(string) string, user string) error {
 	if user == "" {
 		return errors.New("a user GitHub no longer knows")
 	}
@@ -107,10 +107,11 @@ func checkOperator(getenv func(string) string, user string) error {
 	if err := github(getenv, http.MethodGet, "/repos/"+repo+"/collaborators/"+url.PathEscape(user)+"/permission", nil, &answer); err != nil {
 		return fmt.Errorf("%s, whose role in %s can't be read: %w", user, repo, err)
 	}
-	if answer.RoleName != "admin" && answer.RoleName != "maintain" {
-		return fmt.Errorf("%s, who is no operator of %s (role: %s; needs admin or maintain)", user, repo, answer.RoleName)
+	switch answer.RoleName {
+	case "write", "maintain", "admin":
+		return nil
 	}
-	return nil
+	return fmt.Errorf("%s, who lacks Write in %s (role: %s)", user, repo, answer.RoleName)
 }
 
 // github asks GitHub's API, at GITHUB_API_URL, with the job's GH_TOKEN, and reads its answer into out.

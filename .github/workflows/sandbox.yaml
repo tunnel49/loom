@@ -9,7 +9,7 @@
 #
 # Runs on main only: by hand for a step, a repo of the organization and an issue there, or, when the
 # code that runs it changes, for the step `trial` and that push's commit of loom. prepare stops at an
-# issue that an operator of loom wasn't the last to write (internal/prepare/issue.go). Never on a pull request, since act holds a
+# issue that someone without Write in loom was the last to write (internal/prepare/issue.go). Never on a pull request, since act holds a
 # secret. Google Cloud refuses a token from any other branch (tunnel49/tackler,
 # config/gcp/project-factory/folders/weave/loom.yaml). Each job's environment names it in that
 # token and holds no secret.
@@ -43,7 +43,7 @@ on:
         default: loom
         required: true
       issue:
-        description: The number of the issue there that the step works on, last written by an operator (empty, none)
+        description: The number of the issue there that the step works on, last written by someone with Write in loom (empty, none)
         required: false
       commit:
         description: The commit of that repo the step works on (empty, its main's latest)
