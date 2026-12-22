@@ -22,7 +22,8 @@ func Main(loom string, getenv func(string) string, out io.Writer) int {
 	return 0
 }
 
-// seal packs the files in a temporary folder, so that the upload folder never holds plaintext.
+// seal packs the files in a temporary folder, so that the upload folder never holds plaintext, and
+// writes there only once every file is encrypted.
 func seal(loom string, getenv func(string) string) error {
 	key, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "artifact-key"))
 	if err != nil {
@@ -42,18 +43,26 @@ func seal(loom string, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
+	sealed := map[string][]byte{}
 	for _, name := range []string{"definition.yaml", "workspace.tar"} {
 		data, err := os.ReadFile(filepath.Join(plain, name))
 		if err != nil {
 			return err
 		}
-		sealed, err := envelope.Seal(context.Background(), kms, data)
-		if err != nil {
+		if sealed[name+".sealed"], err = envelope.Seal(context.Background(), kms, data); err != nil {
 			return fmt.Errorf("prepare: encrypting %s: %w", name, err)
 		}
-		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), name+".sealed"), sealed, 0o644); err != nil {
+	}
+	for name, data := range sealed {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), name), data, 0o644); err != nil {
 			return err
 		}
 	}
-	return os.WriteFile(getenv("GITHUB_OUTPUT"), []byte("workspace-sha256="+packed.SHA256+"\n"), 0o644)
+	outputs, err := os.OpenFile(getenv("GITHUB_OUTPUT"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer outputs.Close()
+	_, err = fmt.Fprintf(outputs, "workspace-sha256=%s\n", packed.SHA256)
+	return err
 }
