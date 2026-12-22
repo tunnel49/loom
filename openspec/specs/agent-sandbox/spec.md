@@ -104,6 +104,18 @@ agent's image holds, from a cold start and with no network.
 - **WHEN** the module's `go.mod` suggests a toolchain newer than the image's, and the image's Go is new enough for its `go` line
 - **THEN** its tests run with the image's Go, and nothing is downloaded
 
+### Requirement: The agent builds and tests Go itself
+The agent SHALL be able to build, run and test a Go module that uses only the standard library in
+its own container, from a cold start and with no network.
+
+#### Scenario: The agent tests a Go module
+- **WHEN** the agent runs `go test` in its workspace on such a module, one of whose tests starts a local server
+- **THEN** the module is built, its tests run, and the agent gets their results
+
+#### Scenario: The agent runs a Go program twice
+- **WHEN** the agent runs the module's program with `go run`, and then again
+- **THEN** the program runs both times
+
 ### Requirement: The act job runs the step in the agent's container
 The act job SHALL run Claude Code, unattended, on the step's instructions in the agent's container,
 started from the pinned image, on a workspace built from the commit and the definition that the

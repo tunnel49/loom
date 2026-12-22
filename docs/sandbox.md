@@ -198,8 +198,8 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   --group-add 0 \
   --cap-drop ALL --security-opt no-new-privileges \
   --read-only \
-  --tmpfs /tmp:rw,noexec,nosuid,size=100m \
-  --tmpfs /home/agent:rw,noexec,nosuid,size=500m \
+  --tmpfs /tmp:rw,nosuid,size=1g \
+  --tmpfs /home/agent:rw,nosuid,size=500m \
   --mount type=bind,src="$SCRATCH",dst=/scratch \
   --network none --runtime-flag network=none \
   --memory 4g --cpus 2 --pids-limit 600 \
@@ -231,9 +231,9 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   the act job (`internal/act`) logs in with the organization secret `PACKAGES_READ_TOKEN`, which
   can only read packages; the login is for the check and the pull only and is then removed.
   It holds Claude Code and the Go toolchain (copied from the official `golang` image, pinned by
-  digest), so `run-tests` builds and tests a Go module that uses only the standard library with
-  no network. Go never downloads another toolchain there (`GOTOOLCHAIN=local`). There is no C
-  compiler, so no cgo and no `go test -race`, and no module cache, so no dependencies yet.
+  digest), so the agent and `run-tests` build and test a Go module that uses only the standard
+  library with no network. Go never downloads another toolchain there (`GOTOOLCHAIN=local`).
+  There is no C compiler, so no cgo and no `go test -race`, and no module cache, so no dependencies yet.
 - **Scratch:** `/scratch` is mounted only when the definition names a scratch volume (see
   Files).
 - **Limits:** CPU, memory and process count on the container; the scratch volume, when there is
@@ -276,7 +276,8 @@ the projection has one of two states:
 | `readable` | owned by `builder`, mode `644` | reads it, can't change its content |
 | `writable` | owned by `builder`, mode `664`, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `1775` | reads and changes it, and can add files beside it |
 
-The agent learns about builds only from what a step makes readable and from `run-tests`' output.
+The agent learns about builds only from what a step makes readable, from its own builds of that and
+from `run-tests`' output.
 
 Nothing is handed over with `chown`, so building the workspace needs no root. A folder holding a
 writable file is sticky, so the agent can delete or rename only the files it added there: it
@@ -285,7 +286,8 @@ old one fails on a writable file; Claude Code's Edit and Write don't. The act
 job applies the states before the agent starts. A new file under the name of a hidden one arrives in the patch as a new file, which
 applying refuses because the path exists; the step fails with a message that says so.
 
-A build or test needs the whole repository, so it runs in a second container, `run-tests`: the
+The agent builds and tests in its own container when its step opens everything that takes. When
+the step hides part of what the build needs, it runs in a second container, `run-tests`: the
 same image with a different command, as uid 64001, which owns nothing in it. Its `/workspace` is the full view, built afresh by the
 trigger service for each call: a copy of the checkout with the agent's current files copied over
 it (links copied as links, never followed), so no overlay sits on a layer the agent is changing.
@@ -354,8 +356,10 @@ it, and if it does so through Bash, finalize rejects the patch and the step fail
 permission bit, whether it is executable (`100644` or `100755`). Finalize applies the patch to its
 own checkout, so the pushed files get their modes from git, never from the sandbox.
 
-`/tmp` and the agent's home folder are `tmpfs` for the CLI's own state; they are thrown away and
-never handed back.
+`/tmp` and the agent's home folder are `tmpfs` for the CLI's own state and for what the agent builds
+(`go test`'s programs, Go's build cache); they are thrown away and never handed back. Both allow
+exec, since Go runs programs from both. `noexec` there would stop nothing: the agent can run what it
+puts in `/workspace`.
 
 **Scratch volume.** A definition may add `scratch: <size>` (whole megabytes or gigabytes, as
 `512M` or `4G`) for a step that needs room beyond `/tmp`: build output, caches, downloads through

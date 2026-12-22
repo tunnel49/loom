@@ -46,7 +46,7 @@ func (t Trigger) Args(view string) []string {
 		"--user", testsUID + ":" + testsUID,
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		"--read-only",
-		// Builds run what they compile from /tmp, so it allows exec, unlike the agent's.
+		// Builds run what they compile from /tmp, so it allows exec, as the agent's does.
 		"--tmpfs", "/tmp:rw,nosuid,size=1g",
 		"--tmpfs", "/home/tests:rw,nosuid,size=500m",
 		"--env", "HOME=/home/tests", "--env", "TMPDIR=/tmp", "--env", "GOCACHE=/tmp/go-cache",
