@@ -268,7 +268,8 @@ podman run --rm --pull never --runtime "$RUNSC" --runtime-flag ignore-cgroups \
 ```
 
 It sees the workspace read-only, writes only to its own `tmpfs` (gVisor overlays the rest), and
-has no sockets and no network but a localhost of its own, so a test can start a local server. `/tmp` allows exec, since builds run what they compile there. As for the agent,
+has no sockets and no network but a localhost of its own, so a test can start a local server.
+`/tmp` allows exec, since builds run what they compile there. As for the agent,
 CPU, memory and process limits wait for cgroup delegation (task 6.5). So the test code the agent wrote, which `run-tests` runs, can't change the
 workspace, and nothing it writes (caches, coverage) reaches the patch. It is not secrecy: such a
 test could deliberately print a hidden file, which keeps this a control against being steered by
