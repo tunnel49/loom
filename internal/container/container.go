@@ -24,12 +24,15 @@ type Agent struct {
 	// Workspace is the agent's workspace on the host, bound at /workspace.
 	Workspace string
 	// WorkspaceGID is the workspace group: the group of the workspace's files, mapped into the
-	// container (the caller needs a subordinate gid entry for it) and given to the agent, so it
-	// can change the writable files.
+	// container as its group 0 (the caller needs a subordinate gid entry for it) and given to the
+	// agent, so it can change the writable files.
 	WorkspaceGID int
 	// Sockets are the host sockets the agent may connect to, each mounted into the container on
 	// its own.
 	Sockets []Socket
+	// Env are environment variables for the agent, each as NAME=value. It can read them, so none
+	// may be a secret.
+	Env []string
 	// RegistryLogin is a folder whose config.json, in Docker's format, holds the login to the
 	// image's registry, for Pull. Empty means the caller's own logins, if any.
 	RegistryLogin string
@@ -57,11 +60,13 @@ func (a Agent) Args(command ...string) []string {
 		// A lasting default (design D2): the agent's tools are not where its time goes.
 		"--runtime-flag", "directfs=false",
 		// Inside, uid 0 and the agent are the caller's first two subordinate uids. The workspace
-		// group is the caller's own group, mapped in by its subordinate gid entry; every other
-		// owner shows as nobody.
+		// group, which the caller has a subordinate gid entry for, is group 0 there; every other
+		// owner shows as nobody. It is group 0 because that is the gofer's own group, which opens
+		// the agent's files: runsc drops the gofer's other groups when it may connect to host
+		// sockets, and it could then no longer write the workspace.
 		"--uidmap", "0:1:1", "--uidmap", agentUID + ":2:1",
-		"--gidmap", gid + ":1:1", "--gidmap", "0:2:1", "--gidmap", agentUID + ":3:1",
-		"--group-add", gid,
+		"--gidmap", "0:@" + gid + ":1", "--gidmap", agentUID + ":2:1",
+		"--group-add", "0",
 		"--user", agentUID + ":" + agentUID,
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		"--read-only",
@@ -81,6 +86,9 @@ func (a Agent) Args(command ...string) []string {
 	}
 	for _, s := range a.Sockets {
 		args = append(args, "--mount", "type=bind,src="+s.Host+",dst="+s.Path)
+	}
+	for _, v := range a.Env {
+		args = append(args, "--env", v)
 	}
 	args = append(args, a.Image)
 	return append(args, command...)

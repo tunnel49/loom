@@ -4,7 +4,7 @@ The test list, from the spec scenarios, in the order they will be taken.
 
 ## 1. Claude Code reaches the model (spec model-proxy)
 
-- [ ] 1.1 Scenario "The step's command asks the model", in its containers for real, with stand-ins for Claude Code and Anthropic
+- [x] 1.1 Scenario "The step's command asks the model", in its containers for real, with stand-ins for Claude Code and Anthropic
 - [ ] 1.2 Scenario "The job has no token"
 - [ ] 1.3 Scenario "Anthropic refuses the token"
 
