@@ -77,6 +77,18 @@ func TestAgentImageTestsGoModule(t *testing.T) {
 	}
 }
 
+// Scenario: A Go module that names a newer toolchain (spec agent-sandbox): its tests run with the
+// image's Go, which doesn't try to download the one go.mod suggests.
+func TestAgentImageIgnoresNewerToolchain(t *testing.T) {
+	out := goTests(t, map[string]string{
+		"go.mod":  "module example.com/hello\n\ngo 1.27\n\ntoolchain go1.27.99\n",
+		"main.go": helloMain, "main_test.go": helloTest,
+	})
+	if !strings.Contains(out, "--- PASS: TestHello") {
+		t.Errorf("the module's test didn't pass with the image's Go:\n%s", out)
+	}
+}
+
 const helloMain = `package main
 
 import (
