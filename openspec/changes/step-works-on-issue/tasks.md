@@ -5,7 +5,7 @@ The test list, from the spec scenarios, in the order they will be taken.
 ## 1. The issue reaches the agent (specs agent-sandbox, step-artifacts)
 
 - [x] 1.1 Scenario "A step on an issue in another repo": prepare hands the issue on, encrypted
-- [ ] 1.2 Scenarios "A step on an issue in another repo" and "A step without an issue": what Claude Code is told
+- [x] 1.2 Scenarios "A step on an issue in another repo" and "A step without an issue": what Claude Code is told
 - [ ] 1.3 Scenario "An issue that can't be read": refused; no such issue; not a number
 
 ## 2. Only an operator's issue (spec agent-sandbox)

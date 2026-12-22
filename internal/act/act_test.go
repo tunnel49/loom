@@ -26,6 +26,7 @@ import (
 	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 	"github.com/tunnel49/loom/internal/modelproxy/modelproxytest"
 	"github.com/tunnel49/loom/internal/prepare"
+	"github.com/tunnel49/loom/internal/prepare/githubtest"
 )
 
 const (
@@ -109,7 +110,7 @@ esac
 // claudeStandIn works without a model: it says what it was told, lists the workspace's files and adds
 // a line to each one it may change.
 const claudeStandIn = `#!/bin/sh
-[ "$1" != -p ] || echo "told: $2"
+[ "$1" != -p ] || echo "told: $2<end>"
 find . -type f | sort
 find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done
 `
@@ -187,6 +188,12 @@ type job struct {
 // outside the job's folders: no login, no decrypted archive.
 func run(t *testing.T, change map[string]string) job {
 	t.Helper()
+	return runPrepared(t, nil, change)
+}
+
+// runPrepared is run with more in the environment of the prepare job before it.
+func runPrepared(t *testing.T, more, change map[string]string) job {
+	t.Helper()
 	kms := envelopetest.CloudKMS(t, "", 0)
 	commit := t.TempDir()
 	for _, name := range []string{"notes", "scripts"} {
@@ -226,6 +233,7 @@ func run(t *testing.T, change map[string]string) job {
 		"STEP": "trial", "COMMIT_DIR": commit, "UPLOAD_DIR": artifact, "GITHUB_OUTPUT": outputs,
 		"GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}
+	maps.Copy(prepared, more)
 	var out jobLog
 	if code := prepare.Main(loom, func(name string) string { return prepared[name] }, &out); code != 0 {
 		t.Fatalf("the prepare job failed:\n%s", out.text.String())
@@ -415,15 +423,30 @@ func TestStepThatOpensSomeFiles(t *testing.T) {
 	}
 }
 
-// Scenario: The agent works on its instructions (spec agent-sandbox): Claude Code is told what the
-// step's definition says.
+// Scenarios: The agent works on its instructions, A step without an issue (spec agent-sandbox):
+// Claude Code is told what the step's definition says and nothing else.
 func TestAgentIsToldItsInstructions(t *testing.T) {
-	j := run(t, nil)
+	wantTold(t, run(t, nil), instructions)
+}
+
+// Scenario: A step on an issue in another repo (spec agent-sandbox).
+func TestAgentIsToldItsIssue(t *testing.T) {
+	issue := githubtest.Issue{Title: "Count words", Body: "With `-w`.", Author: "ada"}
+	j := runPrepared(t, map[string]string{
+		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
+		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin"}),
+	}, nil)
+	wantTold(t, j, instructions+"\n\nThe issue to work on, tunnel49/loom-e2e#7:\n\n# Count words\n\nWith `-w`.\n")
+}
+
+// wantTold checks that the job succeeded and Claude Code was told want and nothing else.
+func wantTold(t *testing.T, j job, want string) {
+	t.Helper()
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	if !strings.Contains(j.log, "told: "+instructions+"\n") {
-		t.Errorf("Claude Code wasn't told %q:\n%s", instructions, j.log)
+	if !strings.Contains(j.log, "told: "+want+"<end>\n") {
+		t.Errorf("Claude Code wasn't told %q alone:\n%s", want, j.log)
 	}
 }
 
@@ -637,8 +660,8 @@ func TestJobHasNoToken(t *testing.T) {
 // Scenario: Cloud KMS refuses to encrypt the patch (spec step-artifacts).
 func TestCloudKMSRefusesToEncryptThePatch(t *testing.T) {
 	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToEncrypt' denied on resource"
-	// It has decrypted the commit and the definition before.
-	j := run(t, map[string]string{"CLOUDKMS_API_URL": envelopetest.CloudKMS(t, refusal, 2).URL})
+	// It has decrypted the commit, the definition and the issue before.
+	j := run(t, map[string]string{"CLOUDKMS_API_URL": envelopetest.CloudKMS(t, refusal, 3).URL})
 	if j.code == 0 {
 		t.Error("the job succeeded")
 	}
