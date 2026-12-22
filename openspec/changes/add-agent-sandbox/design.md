@@ -100,8 +100,9 @@ Alternatives: a larger `/tmp` (`tmpfs` lives in memory, and a build's output can
 writable folder in the workspace (it would have to be kept out of the patch by a rule rather than
 by where it is).
 
-**D4. A patch, made in a throwaway container.** git records the workspace before the agent starts
-and diffs it after (binary, no rename detection, `.git` refused first) in a gVisor container with
+**D4. A patch, made in a throwaway container.** Once the agent has stopped, git compares its
+workspace with the view it was given, built a second time (binary, no rename detection, `.git`
+refused first), in a gVisor container with both folders read-only (archived change `sandbox-patch-container`),
 no network and git configured to ignore anything in the workspace. Finalize applies the patch to
 its own checkout and checks the result's paths and modes. Alternative: upload the workspace;
 rejected because a trusted step would walk agent-made files and links.

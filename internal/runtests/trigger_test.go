@@ -2,6 +2,8 @@ package runtests_test
 
 import (
 	"io"
+	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -10,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tunnel49/loom/internal/patch"
 	"github.com/tunnel49/loom/internal/runtests"
 )
 
@@ -55,15 +56,29 @@ func ask(t *testing.T, tr runtests.Trigger) string {
 	return string(out)
 }
 
-// unchanged fails t if the workspace changed since store recorded it.
-func unchanged(t *testing.T, ws, store string) {
+// files gives the content of each file in the workspace ws.
+func files(t *testing.T, ws string) map[string]string {
 	t.Helper()
-	p, err := patch.Diff(ws, store)
+	all := map[string]string{}
+	err := filepath.WalkDir(ws, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(p)
+		all[p] = string(data)
+		return err
+	})
 	if err != nil {
-		t.Fatalf("Diff: %v", err)
+		t.Fatal(err)
 	}
-	if len(p) != 0 {
-		t.Errorf("the agent's workspace changed:\n%s", p)
+	return all
+}
+
+// unchanged fails t if the files in the workspace ws aren't those it had before.
+func unchanged(t *testing.T, ws string, before map[string]string) {
+	t.Helper()
+	if after := files(t, ws); !maps.Equal(after, before) {
+		t.Errorf("the agent's workspace changed from %q to %q", before, after)
 	}
 }
 
@@ -71,42 +86,38 @@ func unchanged(t *testing.T, ws, store string) {
 // asks for the tests and gets the output of a run over the whole tree with its change; its
 // workspace is unchanged.
 func TestRunningTheTests(t *testing.T) {
-	checkout, ws, store := t.TempDir(), t.TempDir(), t.TempDir()
+	checkout, ws := t.TempDir(), t.TempDir()
 	write(t, checkout, map[string]string{
 		"lib.sh":  "greeting=hello\n", // hidden from the agent
 		"test.sh": ". /workspace/lib.sh; echo \"$greeting from the old test\"\n",
 	})
 	write(t, ws, map[string]string{"test.sh": ". /workspace/lib.sh; echo \"$greeting from the new test\"\n"})
-	if err := patch.Record(ws, store); err != nil {
-		t.Fatal(err)
-	}
+	before := files(t, ws)
 	out := ask(t, runtests.Trigger{Checkout: checkout, Workspace: ws, Command: []string{"sh", "/workspace/test.sh"}})
 	if !strings.Contains(out, "hello from the new test") {
 		t.Errorf("the output lacks the run over the whole tree with the agent's change:\n%s", out)
 	}
-	unchanged(t, ws, store)
+	unchanged(t, ws, before)
 }
 
 // Scenario: A test that writes files (spec agent-sandbox): a test that writes into the
 // workspace, its home and a cache leaves the agent's workspace and the patch untouched.
 func TestTestThatWritesFiles(t *testing.T) {
-	checkout, ws, store := t.TempDir(), t.TempDir(), t.TempDir()
+	checkout, ws := t.TempDir(), t.TempDir()
 	write(t, checkout, map[string]string{"go.mod": "module x\n"})
 	write(t, ws, map[string]string{"test.sh": `
 echo out > /workspace/out.txt || echo "workspace write refused"
 echo changed > /workspace/test.sh || echo "test.sh write refused"
 mkdir -p "$HOME/.cache" /tmp/go-cache && echo c > "$HOME/.cache/c" && echo c > /tmp/go-cache/c && echo "caches written"
 `})
-	if err := patch.Record(ws, store); err != nil {
-		t.Fatal(err)
-	}
+	before := files(t, ws)
 	out := ask(t, runtests.Trigger{Checkout: checkout, Workspace: ws, Command: []string{"sh", "/workspace/test.sh"}})
 	for _, want := range []string{"workspace write refused", "test.sh write refused", "caches written"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the output lacks %q:\n%s", want, out)
 		}
 	}
-	unchanged(t, ws, store)
+	unchanged(t, ws, before)
 }
 
 // Scenario: Running the tests (spec agent-sandbox), mechanics (design D2): the tests' runsc runs

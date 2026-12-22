@@ -99,25 +99,50 @@ func TestWritingReadableFile(t *testing.T) {
 	}
 }
 
+// patchAfter gives the patch of what the shell command changes in the workspace, run in the agent's
+// container.
+func patchAfter(t *testing.T, a container.Agent, command string) string {
+	t.Helper()
+	view := t.TempDir()
+	if err := os.CopyFS(view, os.DirFS(a.Workspace)); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := patch.Pull(&out); err != nil {
+		t.Fatalf("Pull: %v\n%s", err, out.String())
+	}
+	if err := a.Run(&out, &out, "sh", "-ec", command); err != nil {
+		t.Fatalf("the agent's command failed: %v\n%s", err, out.String())
+	}
+	p, err := patch.Diff(a.Runtime, view, a.Workspace, &out)
+	if err != nil {
+		t.Fatalf("Diff: %v\n%s", err, out.String())
+	}
+	return string(p)
+}
+
+// Scenario: A file the agent made unreadable (spec step-artifacts).
+func TestFileTheAgentMadeUnreadable(t *testing.T) {
+	a := agent(t, map[string]string{"internal/a.txt": "a\n"}, def)
+	t.Cleanup(func() { // so that the test's folder can be removed
+		var out bytes.Buffer
+		if err := a.Run(&out, &out, "sh", "-ec", "chmod 700 internal/own; rm -rf internal/own"); err != nil {
+			t.Errorf("%v\n%s", err, out.String())
+		}
+	})
+	p := patchAfter(t, a, "cd internal; mkdir own; echo unreadable > own/file; chmod 0 own/file own")
+	if !strings.Contains(p, "+++ b/internal/own/file\n") || !strings.Contains(p, "\n+unreadable\n") {
+		t.Errorf("patch lacks internal/own/file:\n%s", p)
+	}
+}
+
 // Scenario: Writing a writable file (spec agent-sandbox), the container's side: the agent changes
 // a writable file and adds a file beside it, and both are in the patch made once it has stopped.
 func TestWritingWritableFile(t *testing.T) {
 	a := agent(t, map[string]string{"README.md": "read me\n", "internal/a.txt": "a\n"}, def)
-	store := t.TempDir()
-	if err := patch.Record(a.Workspace, store); err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := a.Run(&out, &out, "sh", "-c",
-		"echo 'a changed' > /workspace/internal/a.txt && echo 'b added' > /workspace/internal/b.txt"); err != nil {
-		t.Fatalf("the agent's writes failed: %v\n%s", err, out.String())
-	}
-	p, err := patch.Diff(a.Workspace, store)
-	if err != nil {
-		t.Fatalf("Diff: %v", err)
-	}
+	p := patchAfter(t, a, "echo 'a changed' > /workspace/internal/a.txt && echo 'b added' > /workspace/internal/b.txt")
 	for _, want := range []string{"+++ b/internal/a.txt", "+a changed", "+++ b/internal/b.txt", "+b added"} {
-		if !strings.Contains(string(p), want) {
+		if !strings.Contains(p, want) {
 			t.Errorf("patch lacks %q:\n%s", want, p)
 		}
 	}

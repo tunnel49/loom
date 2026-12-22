@@ -5,8 +5,8 @@ theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossar
 Status: being built, one Task of #206 at a time. No agent runs in it yet:
 `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted workspace, and
 then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
-runs a fixed command on it in the agent's container and uploads the command's changes as an
-encrypted patch. They run for `trial`, a step that opens a few files, until a real step has its
+runs a fixed command on it in the agent's container, makes the patch of the command's changes in
+another one and uploads it encrypted. They run for `trial`, a step that opens a few files, until a real step has its
 definition.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
@@ -81,7 +81,7 @@ artifacts pass between them.
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
 | prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it (regular files with git's modes, the same bytes for the same tree) and records the archive's SHA-256 as a job output |
-| act | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace, builds the agent's view (only the readable and writable paths) and the full view for `run-tests`, records the agent's view as handed in, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
+| act | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace, builds the agent's view (only the readable and writable paths) and the full view for `run-tests`, builds the agent's view a second time to compare with, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
 | verify (only when a check runs code) | the job yes, the tree's code no | `contents: read` and `id-token: write` for the KMS identity, nothing else | Checks out the commit itself, decrypts the patch (its job needs the run's artifacts) and applies it in a throwaway container, runs finalize's policy checks first (they run no code) and stops on the first failure, then runs the definition's collectors against the tree before and after in containers with no network, hands back only the facts (see [Checks](#checks-what-the-result-must-show)) |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the act job for "what went in"), applies the patch, checks the result against the definition (the policy, then the checks' rules over the facts), commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
 
@@ -91,19 +91,19 @@ reviewed on the PR like any other change. What this design keeps safe is our own
 trusted step may follow, run or copy anything the agent made.
 
 **What crosses between jobs: a patch, not the workspace.** No trusted step on the VM runs git on
-the agent's files. Both git steps run in their own throwaway gVisor container, with no network,
-the workspace mounted read-only, and git configured so that nothing in the workspace (its own
-`.git`, attributes, hooks, filters) can change what git does.
+the agent's files. git runs in a throwaway gVisor container of its own (`internal/patch`), once the
+agent's has stopped, with no network and configured so that nothing in the workspace (its own
+`.git`, attributes, ignore files, hooks, filters) can change what it does. It gets two folders, both
+read-only: the workspace, and the agent's view as it was handed in, which the act job builds a
+second time from the same commit and definition and the agent never gets. Any entry named `.git` is
+rejected first; then git makes a binary diff between the two, without rename detection. The
+container can read files the agent made unreadable, so that is not a failed step.
 
-1. **Record**, before the agent starts: the workspace as handed in.
-2. **Diff**, after the agent's container has stopped: any entry named `.git` is rejected first,
-   then a binary diff against the record, without rename detection. The container can read files
-   the agent made unreadable, so that is not a failed step.
+Its image is Docker's official `buildpack-deps:trixie-scm`, which holds git, pinned by digest in
+`internal/patch`. git's repository is in the container's memory, 2 GB at most; an agent that writes
+more than fits there gets a failed step and no patch.
 
-Not built yet: git still runs on the act job's machine, configured as above (`internal/patch`), which
-is enough while the command is loom's own. The container comes before a real agent does.
-
-The container's only output is the patch file, which is encrypted before upload (below). git records a symlink as a link, its target as
+The container's only output is the patch, which is encrypted before upload (below). git records a symlink as a link, its target as
 text, and never follows it, so a link such as `notes.txt -> /proxy/env` reaches finalize as one
 visible line, never as the contents of what it points to. The workspace itself is never uploaded
 or walked by a tool that follows links.

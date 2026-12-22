@@ -48,28 +48,36 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err := openCommit(kms, getenv); err != nil {
 		return err
 	}
-	gid, err := buildWorkspace(kms, getenv)
+	d, err := openDefinition(kms, getenv)
 	if err != nil {
+		return err
+	}
+	gid, err := buildWorkspace(d, getenv)
+	if err != nil {
+		return err
+	}
+	// The same view again, which the agent never gets: what the patch starts from.
+	view, err := os.MkdirTemp("", "view-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(view)
+	if err := workspace.Build(getenv("COMMIT_DIR"), view, d); err != nil {
 		return err
 	}
 	image, err := pullImage(loom, getenv("PACKAGES_READ_TOKEN"), out)
 	if err != nil {
 		return err
 	}
-	store, err := os.MkdirTemp("", "recorded-")
-	if err != nil {
+	if err := patch.Pull(out); err != nil {
 		return err
 	}
-	defer os.RemoveAll(store)
 	dir := getenv("WORKSPACE_DIR")
-	if err := patch.Record(dir, store); err != nil {
-		return err
-	}
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
 	if err := agent.Run(out, out, command...); err != nil {
 		return fmt.Errorf("act: the step's command: %w", err)
 	}
-	changes, err := patch.Diff(dir, store)
+	changes, err := patch.Diff(agent.Runtime, view, dir, out)
 	if err != nil {
 		return err
 	}
@@ -109,18 +117,19 @@ func openCommit(kms envelope.KMS, getenv func(string) string) error {
 	return nil
 }
 
-// buildWorkspace fills WORKSPACE_DIR, an empty folder, with the files of the commit that the step's
-// definition opens, and gives the workspace group, WORKSPACE_GID. The folder is given to that group
-// with the setgid bit, so everything made in it belongs to the group too.
-func buildWorkspace(kms envelope.KMS, getenv func(string) string) (gid int, err error) {
+// openDefinition gives the step's definition.
+func openDefinition(kms envelope.KMS, getenv func(string) string) (definition.Definition, error) {
 	data, err := open(kms, getenv, "definition.yaml")
 	if err != nil {
-		return 0, err
+		return definition.Definition{}, err
 	}
-	d, err := definition.Parse(data)
-	if err != nil {
-		return 0, err
-	}
+	return definition.Parse(data)
+}
+
+// buildWorkspace fills WORKSPACE_DIR, an empty folder, with the files of the commit that d, the
+// step's definition, opens, and gives the workspace group, WORKSPACE_GID. The folder is given to that group
+// with the setgid bit, so everything made in it belongs to the group too.
+func buildWorkspace(d definition.Definition, getenv func(string) string) (gid int, err error) {
 	if gid, err = strconv.Atoi(getenv("WORKSPACE_GID")); err != nil {
 		return 0, fmt.Errorf("act: WORKSPACE_GID: %w", err)
 	}
