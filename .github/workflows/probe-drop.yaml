@@ -11,15 +11,7 @@ jobs:
     steps:
       - run: |
           set -x
-          id; cat /etc/os-release | head -3
-          sudo -l || true
-          sudo ls -la /etc/sudoers.d /etc/polkit-1/rules.d /etc/polkit-1/localauthority /run/docker.sock /run/podman /run/containerd || true
-          sudo grep -rnE '^[^#]*(ALL|include)' /etc/sudoers /etc/sudoers.d || true
-          sudo passwd -S "$USER" root
-          systemctl list-units --all --no-pager '*docker*' '*containerd*' || true
-          ls -ld / /etc /usr/local/bin /usr/local/sbin /usr/bin /opt /etc/cron.d /etc/systemd/system
-      - run: |
-          set -x
+          sudo passwd -S "$USER"
           sudo systemctl stop docker.socket docker.service; echo "stop=$?"
           ls -la /run/docker.sock || true
           docker version || true
