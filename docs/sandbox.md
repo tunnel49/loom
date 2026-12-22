@@ -178,7 +178,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   --tmpfs /tmp:rw,noexec,nosuid,size=100m \
   --tmpfs /home/agent:rw,noexec,nosuid,size=500m \
   --mount type=bind,src="$SCRATCH",dst=/scratch \
-  --network none \
+  --network none --runtime-flag network=none \
   --memory 4g --cpus 2 --pids-limit 600 \
   --user 64000:64000 \
   --mount type=bind,src="$WORKSPACE",dst=/workspace \
@@ -258,7 +258,8 @@ the patch, not this view, is what counts.
 
 ```bash
 podman run --rm --pull never --runtime "$RUNSC" --runtime-flag ignore-cgroups \
-  --network none --cap-drop ALL --security-opt no-new-privileges --read-only \
+  --network none --runtime-flag network=none \
+  --cap-drop ALL --security-opt no-new-privileges --read-only \
   --user 64001:64001 \
   --mount type=bind,src="$FULL_VIEW",dst=/workspace,ro \
   --tmpfs /tmp:rw,nosuid,size=1g --tmpfs /home/tests:rw,nosuid,size=500m \
@@ -267,7 +268,7 @@ podman run --rm --pull never --runtime "$RUNSC" --runtime-flag ignore-cgroups \
 ```
 
 It sees the workspace read-only, writes only to its own `tmpfs` (gVisor overlays the rest), and
-has no sockets. `/tmp` allows exec, since builds run what they compile there. As for the agent,
+has no sockets and no network but a localhost of its own, so a test can start a local server. `/tmp` allows exec, since builds run what they compile there. As for the agent,
 CPU, memory and process limits wait for cgroup delegation (task 6.5). So the test code the agent wrote, which `run-tests` runs, can't change the
 workspace, and nothing it writes (caches, coverage) reaches the patch. It is not secrecy: such a
 test could deliberately print a hidden file, which keeps this a control against being steered by
@@ -332,6 +333,9 @@ no `scratch` entry there is no `/scratch` at all.
 
 This is Anthropic's **Unix socket architecture**. The agent's container has `--network none`: a
 loopback interface and nothing else, so a DNS lookup or a connection to any other host fails.
+The loopback is gVisor's own (`--runtime-flag network=none`; with Podman's setting alone there is
+no usable one), so the host's localhost can't be reached through it. The tests' container has the
+same.
 
 Each proxy runs **outside** the agent's container, in the act job, as its own container under its own user, and listens on a
 Unix socket. Each socket file is mounted into the container on its own (never a directory), and the

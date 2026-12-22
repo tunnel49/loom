@@ -5,8 +5,10 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tunnel49/loom/internal/patch"
 	"github.com/tunnel49/loom/internal/runtests"
@@ -131,4 +133,48 @@ done
 	if !strings.Contains(out, "hello from localhost") {
 		t.Errorf("the test couldn't reach its own server on 127.0.0.1:\n%s", out)
 	}
+}
+
+// hostServer listens on every address of the host and gives the port, the host's own address on
+// its network and a check, for after the container has stopped, that no connection came in.
+func hostServer(t *testing.T) (port, addr string, untouched func()) {
+	t.Helper()
+	ln, err := net.Listen("tcp4", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range addrs {
+		if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil && ip.IP.IsGlobalUnicast() {
+			addr = ip.IP.String()
+			break
+		}
+	}
+	if addr == "" {
+		t.Fatal("the host has no IPv4 address but localhost")
+	}
+	return strconv.Itoa(ln.Addr().(*net.TCPAddr).Port), addr, func() {
+		t.Helper()
+		ln.(*net.TCPListener).SetDeadline(time.Now().Add(100 * time.Millisecond))
+		if conn, err := ln.Accept(); err == nil {
+			conn.Close()
+			t.Error("the host's server got a connection from the container")
+		}
+	}
+}
+
+// Scenarios: A server on the host's localhost, Another host (spec agent-sandbox): a test in the
+// tests' container reaches a server on the host neither on 127.0.0.1 nor on the host's address.
+func TestTestsReachNoHost(t *testing.T) {
+	port, addr, untouched := hostServer(t)
+	out := ask(t, runtests.Trigger{Checkout: t.TempDir(), Workspace: t.TempDir(), Command: []string{"sh", "-c",
+		"for ip in 127.0.0.1 " + addr + "; do nc -w 2 $ip " + port + " </dev/null && echo reached $ip; done; echo tried both"}})
+	if !strings.Contains(out, "tried both") || strings.Contains(out, "reached") {
+		t.Errorf("want both connections tried and refused:\n%s", out)
+	}
+	untouched()
 }
