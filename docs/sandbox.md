@@ -8,8 +8,9 @@ then the act job, which sets up gVisor on its machine, builds the agent's view o
 runs Claude Code on the step's instructions in the agent's container, makes the patch of its changes
 in another one and uploads it encrypted. Started by hand, a step works on any public repo of the
 organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
-`trial`, a step that opens a few files and asks for a small change. No real step has its definition
-yet.
+`trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
+whose agent builds the one scenario an issue holds, in a Go repository laid out as loom-e2e is: it can
+change `cmd/` and `internal/`, and read `CLAUDE.md`, the Go module files and `openspec/`.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
