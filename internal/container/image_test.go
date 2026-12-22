@@ -3,11 +3,15 @@ package container_test
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/loom/internal/runtests"
 )
 
 // agentImage is the folder that defines the agent's image.
@@ -58,4 +62,81 @@ func TestAgentImageRunsClaudeCode(t *testing.T) {
 	if want := version + " (Claude Code)"; !strings.Contains(out.String(), want) {
 		t.Errorf("the agent's container ran no Claude Code %s (want %q):\n%s", version, want, out.String())
 	}
+}
+
+// Scenario: A Go module that uses only the standard library (spec agent-sandbox): in the agent's
+// image, from a cold start and with no network, run-tests builds a module and runs its tests, one
+// of which starts a local server, and the agent gets their results.
+func TestAgentImageTestsGoModule(t *testing.T) {
+	out := goTests(t, map[string]string{
+		"go.mod":  "module example.com/hello\n\ngo 1.27\n",
+		"main.go": helloMain, "main_test.go": helloTest,
+	})
+	if !strings.Contains(out, "--- PASS: TestHello") {
+		t.Errorf("the module's test didn't pass:\n%s", out)
+	}
+}
+
+const helloMain = `package main
+
+import (
+	"fmt"
+	"log"
+	"net/http"
+)
+
+func hello(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "hello") }
+
+func main() { log.Fatal(http.ListenAndServe("127.0.0.1:8080", http.HandlerFunc(hello))) }
+`
+
+const helloTest = `package main
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/tunnel49/loom/internal/runtests"
+)
+
+func TestHello(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(hello))
+	defer s.Close()
+	r, err := http.Get(s.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	if b, _ := io.ReadAll(r.Body); string(b) != "hello" {
+		t.Fatalf("got %q", b)
+	}
+}
+`
+
+// goTests builds the agent's image and gives what the agent gets back when it asks for a build
+// and test run in it over a repository of files (path: content), all of which it can see.
+func goTests(t *testing.T, files map[string]string) string {
+	t.Helper()
+	a := agent(t, files, "permissions:\n  readable: [\"/*\"]\n")
+	tr := runtests.Trigger{Checkout: a.Workspace, Workspace: a.Workspace, Runtime: a.Runtime, Image: buildAgentImage(t),
+		Command: []string{"sh", "-c", "go build -o /dev/null ./... && go test -v ./..."}}
+	sock := filepath.Join(t.TempDir(), "run-tests.sock")
+	ln, err := runtests.Listen(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go tr.Serve(ln)
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	out, err := io.ReadAll(conn)
+	if err != nil {
+		t.Fatalf("reading the output: %v", err)
+	}
+	return string(out)
 }
