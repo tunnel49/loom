@@ -188,3 +188,37 @@ func TestPackModesAndSameBytes(t *testing.T) {
 		t.Errorf("modes = %v (decimal), want scripts/run.sh 755 and README.md 644", modes)
 	}
 }
+
+// Scenario: The run's workspace (spec step-artifacts), case: an archive prepare packs unpacks to the
+// same files at their paths, with their executable bits.
+func TestUnpackGivesThePackedFiles(t *testing.T) {
+	src := tree(t, map[string]string{"README.md": "hi\n", "scripts/lib/run.sh": "echo\n", "empty": ""})
+	if err := os.Chmod(filepath.Join(src, "scripts", "lib", "run.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var packed bytes.Buffer
+	if err := workspace.Pack(src, &packed); err != nil {
+		t.Fatal(err)
+	}
+	dst := t.TempDir()
+	if err := workspace.Unpack(&packed, dst); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]struct {
+		content string
+		perm    fs.FileMode
+	}{
+		"README.md":          {"hi\n", 0o644},
+		"scripts/lib/run.sh": {"echo\n", 0o755},
+		"empty":              {"", 0o644},
+	} {
+		content, err := os.ReadFile(filepath.Join(dst, name))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		if got, _ := perm(t, filepath.Join(dst, name)); string(content) != want.content || got != want.perm {
+			t.Errorf("%s = %q, mode %o; want %q, mode %o", name, content, got, want.content, want.perm)
+		}
+	}
+}

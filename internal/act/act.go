@@ -1,8 +1,12 @@
 // Package act is the job of a sandboxed step that the agent runs in (docs/sandbox.md, "Inside
-// the act job"). So far it only gets the agent's image ready; no agent starts yet.
+// the act job"). So far it opens the workspace that prepare packed and gets the agent's image
+// ready; no agent starts yet.
 package act
 
 import (
+	"bytes"
+	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -12,16 +16,47 @@ import (
 	"strings"
 
 	"github.com/tunnel49/loom/internal/container"
+	"github.com/tunnel49/loom/internal/envelope"
+	"github.com/tunnel49/loom/internal/workspace"
 )
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. Its messages
 // and those of the programs it runs go to out.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
-	if err := pullImage(loom, getenv("PACKAGES_READ_TOKEN"), out); err != nil {
+	err := openWorkspace(loom, getenv)
+	if err == nil {
+		err = pullImage(loom, getenv("PACKAGES_READ_TOKEN"), out)
+	}
+	if err != nil {
 		fmt.Fprintf(out, "::error::%v\n", err)
 		return 1
 	}
 	return 0
+}
+
+// openWorkspace decrypts the workspace in ARTIFACT_DIR, the prepare job's artifact, and unpacks it
+// in COMMIT_DIR if its SHA-256 is WORKSPACE_SHA256, the prepare job's output. The
+// decrypted archive is never written to disk.
+func openWorkspace(loom string, getenv func(string) string) error {
+	kms, err := envelope.LoomKey(loom, getenv)
+	if err != nil {
+		return err
+	}
+	sealed, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "workspace.tar.sealed"))
+	if err != nil {
+		return err
+	}
+	packed, err := envelope.Open(context.Background(), kms, sealed)
+	if err != nil {
+		return fmt.Errorf("act: decrypting the workspace: %w", err)
+	}
+	if got, want := fmt.Sprintf("%x", sha256.Sum256(packed)), getenv("WORKSPACE_SHA256"); got != want {
+		return fmt.Errorf("act: the workspace's SHA-256 is %s, but the prepare job packed %s", got, want)
+	}
+	if err := workspace.Unpack(bytes.NewReader(packed), getenv("COMMIT_DIR")); err != nil {
+		return fmt.Errorf("act: unpacking the workspace: %w", err)
+	}
+	return nil
 }
 
 // pullImage checks and pulls the agent's image that loom pins. The registry login it needs, with
