@@ -1,6 +1,7 @@
 # 0016 — Factory agents run on our own prompt, in Claude Code
 
-Date: 2026-12-22 · Status: accepted (chosen 2026-12-22); the prompt itself is not written yet
+Date: 2026-12-22 · Status: accepted (chosen 2026-12-22). The first baseline is
+`config/sandbox/prompt.md` ([#369](https://github.com/tunnel49/loom/issues/369))
 
 ## Context
 The sandbox runs Claude Code on a step's instructions (`internal/act`,
