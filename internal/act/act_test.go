@@ -534,6 +534,15 @@ func TestAgentMakesAFolderNamedLikeAWorkflowCommand(t *testing.T) {
 	}
 }
 
+// Case (spec step-artifacts, "The containers' output is only text in the job's log"): two runs don't
+// share the token that ends the text, so an agent can't know it.
+func TestTokenIsTheRunsOwn(t *testing.T) {
+	first, second := acted(run(t, nil).log), acted(run(t, nil).log)
+	if len(first) != 2 || len(second) != 2 || first[0] == second[0] {
+		t.Errorf("want one stop and its end, with another token each run: %q, %q", first, second)
+	}
+}
+
 // Case 1.4 (spec agent-sandbox, "The pinned image"): the pin on main names loom's agent image by
 // its digest.
 func TestPin(t *testing.T) {

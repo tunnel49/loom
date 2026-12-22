@@ -457,7 +457,8 @@ the steps whose definition names it. A read-only GitHub API for one repository i
 
 The agent's output, `run-tests`' output and the proxy's access log go to the job log, wrapped in
 `::stop-commands::<random>` so no line can act as a workflow command, and the log stays usable for
-troubleshooting. A step that read anything non-public (below) sends them only to encrypted
+troubleshooting. So do the messages of the container that makes the patch, which can name files the
+agent made. Built so far: the agent's container and the patch's (`internal/act`). A step that read anything non-public (below) sends them only to encrypted
 artifacts instead, since logs of a public repository are public.
 
 **Non-public reads.** A definition that opens anything non-public (a private repository, a

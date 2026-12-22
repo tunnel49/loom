@@ -55,7 +55,7 @@ changes as the design emerges.
 - [x] 4.1a Case: a sealed file holds none of its plaintext, opens to the same bytes, and a file changed in any byte is refused (internal/envelope)
 - [x] 4.1b Case: the data key is wrapped and unwrapped by Cloud KMS for the named key with the job's token; a refusal stops it with Cloud KMS's own message
 - [ ] 4.3 Scenario "A workflow from another branch"
-- [ ] 4.4 Scenario "The agent prints a workflow command"
+- [ ] 4.4 Scenario "The agent prints a workflow command": the agent's part moved to its own change, `agent-output-is-text` (loom#341); `run-tests'` output is left
 - [ ] 4.5 Scenario "No job output from the agent"
 - [ ] 4.7 Scenario "Output of a step that read anything non-public"
 
