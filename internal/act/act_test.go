@@ -38,7 +38,7 @@ permissions:
 // makes the registry refuse it, and pulls the agent's image only with that login. It runs a command
 // with no container around it: in the workspace bound at /workspace, and with the host's folder for
 // each argument that names a mounted one. The agent's command fails with COMMAND_FAILURE as its
-// output, and the patch's with PATCH_FAILURE. It records each call.
+// output, and the patch's with PATCH_FAILURE, neither ending its last line. It records each call.
 // Given CONTAINER_IMAGE, it hands the runs to the real Podman instead, with that image for the pin,
 // and the pull of any other image.
 const podmanStandIn = `#!/bin/sh
@@ -62,7 +62,7 @@ if [ "$cmd" = run ]; then
 	echo "podman run $image" >> "$CALLS"
 	shift
 	[ "$image" != "$IMAGE" ] || failure=$COMMAND_FAILURE
-	[ -z "$failure" ] || { echo "$failure" >&2; exit 3; }
+	[ -z "$failure" ] || { printf %s "$failure" >&2; exit 3; }
 	for mount in $mounts; do
 		src=${mount%%,*} dst=${mount#*,dst=}
 		dst=${dst%,ro}
@@ -463,6 +463,50 @@ func TestCommandFails(t *testing.T) {
 	}
 	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
 		t.Errorf("the job uploads %v, %v", files, err)
+	}
+}
+
+// commandForms are the two ways to write a workflow command: ::name …::data at the start of a line,
+// and ##[name …]data anywhere in it.
+var commandForms = regexp.MustCompile(`^\s*::([^ :]+)(?: .*?)?::(.*)|##\[([^ \]]+)[^\]]*\](.*)`)
+
+// acted gives the lines of a job's log that GitHub's runner acts on as workflow commands, as its
+// ActionCommandManager (github.com/actions/runner) reads them: after ::stop-commands::<token>, none
+// until ::<token>::.
+func acted(log string) []string {
+	var lines []string
+	token := ""
+	for line := range strings.SplitSeq(log, "\n") {
+		m := commandForms.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		name, data := m[1]+m[3], m[2]+m[4]
+		switch {
+		case token != "" && name != token:
+			continue
+		case token != "":
+			token = ""
+		case name == "stop-commands":
+			token = data
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// Scenario: The agent prints a workflow command (spec step-artifacts).
+func TestAgentPrintsAWorkflowCommand(t *testing.T) {
+	const output = "::error::not the job's\n  ::add-mask::a\nold form: ##[error]not the job's\n::stop-commands::mine\n"
+	t.Setenv("COMMAND_FAILURE", output)
+	j := run(t, nil)
+	if !strings.Contains(j.log, output) {
+		t.Errorf("want the command's output as printed in the log:\n%s", j.log)
+	}
+	for _, line := range acted(j.log) {
+		if strings.Contains(output, line+"\n") {
+			t.Errorf("the runner acts on the agent's line %q", line)
+		}
 	}
 }
 
