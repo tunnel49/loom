@@ -48,14 +48,21 @@ set_backlog() {
   echo "    $2: Status Backlog"
 }
 
-# Issues already on the project.
-on_project='[]'; cursor=null
+# What intake reads of an item: its Status, and the issue it holds.
+ITEM='id fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+  content { ... on Issue { id number repository { name } } }'
+
+# Issues already on the project, and those among them to give a Status.
+on_project='[]'; blank='[]'; cursor=null
 while :; do
   after=(); [ "$cursor" = null ] || after=(-f after="$cursor")
   page=$(gql -f query='query($id: ID!, $after: String) { node(id: $id) { ... on ProjectV2 {
       items(first: 100, after: $after) { pageInfo { hasNextPage endCursor }
-        nodes { content { ... on Issue { id } } } } } } }' -f id="$PID" "${after[@]}" | jq -c .data.node.items)
+        nodes { '"$ITEM"' } } } } }' -f id="$PID" "${after[@]}" | jq -c .data.node.items)
   on_project=$(jq -c --argjson p "$page" '. + [$p.nodes[].content.id // empty]' <<<"$on_project")
+  blank=$(jq -c --argjson p "$page" --arg n "$NODE" '. + [$p.nodes[] | select(.content.id)
+      | select($n == "" or .content.id == $n) | select(.fieldValueByName == null)
+      | {item: .id, ref: "\(.content.repository.name)#\(.content.number)"}]' <<<"$blank")
   [ "$(jq -r .pageInfo.hasNextPage <<<"$page")" = true ] || break
   cursor=$(jq -r .pageInfo.endCursor <<<"$page")
 done
@@ -86,14 +93,15 @@ else
 fi
 missing=$(jq -c --argjson have "$on_project" 'map(select(.node_id as $n | $have | index($n) | not))' <<<"$missing")
 
-if [ "$(jq length <<<"$missing")" = 0 ]; then
-  echo "    already on the project: ${NODE:+$REF}${NODE:-every open issue}"
-  exit 0
-fi
+[ "$(jq length <<<"$missing")" != 0 ] || echo "    already on the project: ${REF:-every open issue}"
 while IFS=$'\t' read -r node ref; do
   item=$(gql -f query='mutation($p: ID!, $c: ID!) {
       addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }' \
     -f p="$PID" -f c="$node" | jq -r .data.addProjectV2ItemById.item.id)
   echo "    added $ref"
-  set_backlog "$item" "$ref"
+  blank=$(jq -c --arg i "$item" --arg r "$ref" '. + [{item: $i, ref: $r}]' <<<"$blank")
 done < <(jq -r '.[] | [.node_id, .ref] | @tsv' <<<"$missing")
+
+while IFS=$'\t' read -r item ref; do
+  set_backlog "$item" "$ref"
+done < <(jq -r '.[] | [.item, .ref] | @tsv' <<<"$blank")

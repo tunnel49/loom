@@ -749,6 +749,24 @@ test_intake_gives_an_added_issue_backlog() {
   expect_in "$T/out" "loom#4: Status Backlog"
 }
 
+test_intake_sweep_gives_backlog_to_issues_added_elsewhere() {
+  # Scenario "An issue that something else added" (spec project-intake, #361): planning, and the
+  # project's own Auto-add sub-issues, put issues there without a Status.
+  fresh
+  edit '.repos["tunnel49/loom"].topics = ["loom"]'
+  new_project
+  expect_status I_loom_1 null
+  # Started for one issue that is there already, it gives only that one its Status.
+  intake tunnel49 I_loom_1 loom#1
+  expect_rc 0 "intake for one issue"
+  expect_status I_loom_1 Backlog
+  expect_status I_tackler_2 null
+  intake tunnel49
+  expect_rc 0 "the sweep"
+  expect_status I_tackler_2 Backlog
+  expect_in "$T/out" "tackler#2: Status Backlog"
+}
+
 test_intake_without_project_says_so() {
   fresh
   intake tunnel49
