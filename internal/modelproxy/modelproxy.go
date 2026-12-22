@@ -91,6 +91,10 @@ func (p Proxy) Start(log io.Writer) (r *Running, err error) {
 		"--secret", secret + ",target=/run/model-token,uid=65532,mode=0400",
 		"--mount", "type=bind,src=" + sockets + ",dst=/run/proxy",
 	}
+	if p.CA != "" {
+		// In place of the image's own.
+		args = append(args, "--mount", "type=bind,src="+p.CA+",dst=/etc/ssl/certs/ca-certificates.crt,ro")
+	}
 	args = append(args, image, "--config-yaml", config,
 		"--concurrency", "1", "--disable-hot-restart",
 		// Envoy's main component warns at every start and stop.

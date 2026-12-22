@@ -267,3 +267,23 @@ func TestAgentSendsItsOwnCredential(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A server that isn't Anthropic's (spec model-proxy).
+func TestServerThatIsNotAnthropics(t *testing.T) {
+	unknown := standIn(t, "api.anthropic.com", answer("hello"))
+	unknown.ca = "" // only the public authorities, none of which signed its certificate
+	for name, a := range map[string]*anthropic{
+		"an unknown authority": unknown,
+		"another name":         standIn(t, "example.com", answer("hello")),
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := start(t, a)
+			if status, body := send(t, c, "POST", "/v1/messages", nil); status != 503 {
+				t.Errorf("the agent got %d %q, want an error", status, body)
+			}
+			for _, got := range a.requests() {
+				t.Errorf("the server got %s %s with %q", got.Method, got.RequestURI, got.Header["Authorization"])
+			}
+		})
+	}
+}

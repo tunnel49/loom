@@ -76,6 +76,15 @@ static_resources:
         typed_config:
           "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
           sni: api.anthropic.com
+          # Without this Envoy accepts any certificate, and would send the token to its owner.
+          common_tls_context:
+            validation_context:
+              trusted_ca:
+                filename: /etc/ssl/certs/ca-certificates.crt
+              match_typed_subject_alt_names:
+                - san_type: DNS
+                  matcher:
+                    exact: api.anthropic.com
   secrets:
     - name: token
       generic_secret:
