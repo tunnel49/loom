@@ -19,11 +19,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/modelproxy"
 )
 
@@ -383,5 +385,45 @@ func TestTokenIsNowhereElse(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "POST /v1/messages?beta=true 200") {
 		t.Errorf("the log has no line for the request:\n%s", out.String())
+	}
+}
+
+// curl is a public image with curl, pinned by digest, standing in for the agent's image.
+const curl = "docker.io/library/buildpack-deps@sha256:89616a31658cb4824ce7265ae639c9240d91662ac28a88538e644b5ae277e02f"
+
+// Scenario: A request through the proxy (spec model-proxy): from the agent's container, under
+// gVisor and with no network. As for the other container tests, it is skipped without gVisor and
+// the workspace group, unless LOOM_CONTAINER_TESTS is set.
+func TestRequestFromTheAgentsContainer(t *testing.T) {
+	t.Parallel()
+	gid, err := strconv.Atoi(os.Getenv("LOOM_WORKSPACE_GID"))
+	runsc := os.Getenv("LOOM_RUNSC")
+	if err != nil || runsc == "" {
+		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
+			t.Fatal("LOOM_CONTAINER_TESTS is set but LOOM_WORKSPACE_GID or LOOM_RUNSC is not")
+		}
+		t.Skip("no gVisor set up: LOOM_WORKSPACE_GID and LOOM_RUNSC are not set")
+	}
+	needPodman(t)
+	if out, err := exec.Command("podman", "pull", curl).CombinedOutput(); err != nil {
+		t.Fatalf("podman pull %s: %v\n%s", curl, err, out)
+	}
+	a := standIn(t, "api.anthropic.com", answer("hello from the model"))
+	var log bytes.Buffer
+	r, err := modelproxy.Proxy{Token: token, Address: a.addr, CA: a.ca}.Start(&log)
+	if err != nil {
+		t.Fatalf("Start: %v\n%s", err, log.String())
+	}
+	defer r.Stop()
+	const socket = "/run/proxy/model.sock"
+	agent := container.Agent{Runtime: runsc, Image: curl, Workspace: t.TempDir(), WorkspaceGID: gid,
+		Sockets: []container.Socket{{Host: r.Socket, Path: socket}}}
+	var out bytes.Buffer
+	if err := agent.Run(&out, &out, "curl", "--silent", "--show-error", "--unix-socket", socket,
+		"--data", "{}", "http://model.gateway/v1/messages"); err != nil || !strings.Contains(out.String(), "hello from the model") {
+		t.Errorf("the agent got no answer from the model: %v\n%s", err, out.String())
+	}
+	if got := a.requests(); len(got) != 1 || got[0].Header.Get("Authorization") != "Bearer "+token {
+		t.Errorf("Anthropic got %d requests, want one with the subscription token", len(got))
 	}
 }
