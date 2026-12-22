@@ -1,0 +1,136 @@
+# Sources
+
+What Loom's decisions lean on from outside: what we took, where we differ, and how well we know each
+source. Listed are the sources that shaped a decision, not everything read; the rest is logged on
+[#281](https://github.com/tunnel49/loom/issues/281). So far this covers ADRs 0016 to 0019. The
+sandbox design names its own sources in [sandbox.md](sandbox.md).
+
+**How we read them.** Claude sessions did the reading, mostly by putting questions to a model that
+had the page, not by going through the text line by line. "Read" says how much was covered that way:
+
+- **Page:** the whole page or paper, or nearly.
+- **Abstract:** only the abstract.
+- **Second-hand:** known from our own earlier notes, not opened again for this list.
+
+All but the second-hand ones were opened on 2026-12-22, some as copies stored earlier.
+
+## The direction
+
+### [Hyper-Agentic Engineering](https://hyperagentic.org/) (Thoughtworks, 2026)
+- **Read:** the main page. Not the pages of its six practices.
+- **Took:** the direction the factory is heading: "Confidence comes from the checks an agent runs, more
+  than from people reading its work." It is behind having no person pick between diffs (ADR 0018), and
+  behind looking for ways to need less human code review. Our evaluation is
+  [on #281](https://github.com/tunnel49/loom/issues/281#issuecomment-7849396749).
+- **Agrees with us:** constraints before instructions (the sandbox; principle 5 of ADR 0017). It also
+  finds test-driven development no longer particularly helpful for agents (ADR 0019).
+- **We differ:** it would have each team build its own machinery "rather than relying on a predefined
+  harness, spec-driven toolkit or skills framework". We use Claude Code, OpenSpec and Anthropic's
+  skill-creator. It wants the pieces of autonomous work to grow; we keep changes small. And an operator
+  still approves every merge (ADR 0005), because our checks aren't good enough yet.
+- **Its evidence:** the authors' own experience, two experiments of a week each. No data is given.
+
+## Agent instructions and prompts (ADRs 0016 and 0017)
+
+### [Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) (Anthropic)
+- **Read:** page.
+- **Took:** add only what the model doesn't already know, and write as little as does the job.
+- **We differ:** it starts from evaluations: run without the skill, see what goes wrong, then write. We
+  start from a specification of the outcome, and evaluate separately.
+- **Its evidence:** none given. It is the vendor's advice.
+
+### [skill-creator](https://github.com/anthropics/skills/blob/main/skills/skill-creator/SKILL.md) (Anthropic)
+- **Read:** the skill's main file, not the scripts and helper files beside it.
+- **Took:** the skill itself, used as it is. It also asks to explain why rather than command, and to
+  keep the text lean.
+- **We differ:** it drafts before it writes test prompts, and has a person review the results in each
+  round. We write the specification and choose the test cases first, and don't want a person picking.
+- **Its evidence:** none given.
+
+### [The new rules of context engineering for Claude 5 generation models](https://claude.dev/blog/the-new-rules-of-context-engineering-for-claude-5-generation-models/) (Anthropic, July 2026)
+- **Read:** page.
+- **Took:** instructions that contradict each other do harm, and many constraints that older models
+  needed can go.
+- **We differ:** Anthropic trimmed Claude Code's prompt. We replace it.
+- **Its evidence:** the vendor's own measurement. They removed over 80% of the prompt "with no
+  measurable loss on our coding evaluations", which the post doesn't describe.
+
+### [FreeHand](https://github.com/microsoft/FreeHand) (Microsoft, December 2026; [paper](https://arxiv.org/abs/2612.02442))
+- **Read:** the README and its prompt; of the paper, the abstract.
+- **Took:** a thin harness and a short prompt, about 200 words, that describes the situation instead of
+  listing rules.
+- **We differ:** we don't use it, and our first prompt may be up to 1,000 words. It has no sandbox of its
+  own.
+- **Its evidence:** the authors' own benchmarks. It beats the first-party harnesses with the strongest
+  models, and loses to them with weaker ones. The sandbox runs Sonnet today, so the result may not
+  carry over to us.
+
+### [What Prompts Don't Say](https://arxiv.org/abs/2505.13360) (Yang et al., Carnegie Mellon, 2025)
+- **Read:** page.
+- **Took:** models follow requirements less reliably as they pile up. One at a time they were met 98.7%
+  of the time, and with 19 at once 85.0% (GPT-4o) and 79.7% (Llama 3.3 70B).
+- **Speaks against us:** leaving a requirement out has a cost too. Accuracy on it fell by 22.6% on
+  average. So "write only what the agent would get wrong" depends on knowing what it gets wrong.
+- **Limits:** older models, and none of Claude's. Three tasks, none of them an agent's.
+
+### [Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988) (Gloaguen et al., ETH Zurich and LogicStar.ai, 2026)
+- **Read:** page.
+- **Took:** what a context file mentions gets acted on. Agents used the tool `uv` 1.6 times per task when
+  the file named it, and almost never otherwise. The authors advise describing only minimal requirements.
+- **Speaks against us, a little:** files written by developers helped somewhat, about 4% on average, at up
+  to 19% higher cost. Files written by a model made results slightly worse.
+- **Limits:** Python only, one run per agent and task.
+
+### Where the seven principles come from
+We wrote them; no source lists them. Closest support for each:
+
+| Principle | Support |
+|---|---|
+| 1. Start from the outcome | Our own choice. Anthropic's guide starts from evaluations instead |
+| 2. Goal and reason, not method | skill-creator: explain why |
+| 3. Everything mentioned becomes a requirement | Our wording, wider than the evidence: Evaluating AGENTS.md shows it for tools |
+| 4. Only what the agent can't know or would get wrong | Anthropic's guide; What Prompts Don't Say, with the caveat above |
+| 5. Leave out what the setup ensures | Our own, from how the sandbox works. Hyper-Agentic Engineering argues along the same lines |
+| 6. Once, without contradictions | Anthropic's context engineering post |
+| 7. Say when to stop | Our own: nobody can answer the agent during a run |
+
+## Splitting the work and testing it (ADRs 0018 and 0019)
+
+### [TDD inside the agent loop: theater or actual value?](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) (Birgitta Böckeler, Thoughtworks, 2026)
+- **Read:** page.
+- **Took:** agents aren't told to work test-first. In five rounds, solutions built that way came out on
+  top once, their tests caught no more, and they used about 3 to 8.5 times the tokens.
+- **Limits:** the author calls it a very small sample. A model did the ranking. The token count includes
+  cache reads, so it likely overstates the cost. All tasks were small and started from nothing.
+
+### Studies of tests as the target
+All came from the search on [#305](https://github.com/tunnel49/loom/issues/305#issuecomment-7866827778).
+They measure whether the code is correct, not whether it is well designed.
+
+- **[Test-Driven Development for Code Generation](https://arxiv.org/abs/2402.13521)** (Mathews and
+  Nagappan, 2024). Read: abstract. Giving a model the tests along with the problem gives more correct
+  code. Small single functions only.
+- **[TDDev](https://arxiv.org/abs/2605.17242)** (Wan et al., 2026). Read: abstract. Acceptance tests
+  made from the requirements, and fed back to the agent, raised accuracy on web applications with strong
+  enough models. The abstract gives 15.5 to 23.7 points; the figures in our note on #305 are different
+  ones.
+- **[TDD-Agent](https://arxiv.org/abs/2608.16742)** (Yu et al., 2026). Read: page. Most of its failures
+  were code that passed the agent's own tests and failed the held-out ones, which supports having a
+  separate agent write the behaviour tests. **It also speaks against us:** its agent writes its own tests
+  first, and still beat an agent that doesn't (78% against 61% with one model, less with two others).
+
+### [Combining the strengths of radiologists and AI for breast cancer screening](https://pmc.ncbi.nlm.nih.gov/articles/PMC9839981/) (Leibig et al., 2022)
+- **Read:** page. The second study cited for this, [Dvijotham et al.
+  2023](https://doi.org/10.1038/s41591-023-02437-x), is second-hand, from
+  [#306](https://github.com/tunnel49/loom/issues/306).
+- **Took:** two judges that fail in different ways do better together than either alone. We used that as
+  a reason to have the tests and the code written by different agents.
+- **Limits:** the step from breast screening to software is ours, and two agents on the same model may
+  well share blind spots. The study was paid for by the company whose product it tests, and several of
+  its authors work there.
+
+### Our own, with no source behind it
+- One implement step per scenario. #305 found practitioners who recommend small slices from end to end,
+  but nothing that compares ways of splitting. It is a default to test.
+- One run at a time per repo.
+- Comparing prompts on real Tasks rather than a benchmark, and the small advantage for a shorter prompt.

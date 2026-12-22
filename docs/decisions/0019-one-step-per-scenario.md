@@ -8,11 +8,16 @@ run takes on, how it is split between agents, and who writes the tests. Loom's o
 test-first, so the obvious choice was to tell the agents to work that way as well.
 [#305](https://github.com/tunnel49/loom/issues/305) gathered the evidence:
 
-- [Birgitta Böckeler's experiment](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html)
-  found no gain from telling an agent to work test-first, at several times the tokens.
-- The studies that do find a gain from tests get it from acceptance tests as the target, not from the
-  red-green cycle.
-- An agent that tests its own code shares its own blind spots.
+- [Birgitta Böckeler's experiment](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html),
+  a small one, found no gain from telling an agent to work test-first, at several times the tokens.
+- Giving an agent acceptance tests as its target does make its code more often correct.
+- An agent that tests its own code shares its own blind spots. In one study, most failures were code
+  that passed the agent's own tests and failed the held-out ones.
+- Not all of it points the same way: in that same study, an agent that wrote its own tests first still
+  beat one that didn't.
+
+[docs/sources.md](../sources.md#splitting-the-work-and-testing-it-adrs-0018-and-0019) says how well we
+know each source, and which parts of this decision have none.
 
 ## Decision
 - **One run delivers one change:** one Task, one small OpenSpec change, one pull request.

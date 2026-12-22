@@ -10,6 +10,10 @@ diffs without knowing which run made them, and used a small fixed set of tasks. 
 person in the loop that the factory is meant to do without. The second favours whatever is tuned to
 those few tasks.
 
+Moving judgement from people to checks is the direction
+[Hyper-Agentic Engineering](https://hyperagentic.org/) argues for. What we know of it and of the other
+sources: [docs/sources.md](../sources.md#the-direction).
+
 ## Decision
 - **Nobody picks between diffs by hand.** A run is scored on the hidden acceptance tests, lines
   changed, tokens and minutes. Once review agents read the code, their findings can count too.

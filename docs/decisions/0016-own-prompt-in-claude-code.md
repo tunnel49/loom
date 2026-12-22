@@ -17,6 +17,8 @@ Options considered:
 | **Replace the built-in prompt, keep Claude Code** | Our text decides; the tools, the login and the sandbox work stay as they are |
 | Another harness, such as [FreeHand](https://github.com/microsoft/FreeHand) | What we want from it is its principles, a thin harness and a short prompt, and those can be used without it |
 
+How well we know these sources: [docs/sources.md](../sources.md#agent-instructions-and-prompts-adrs-0016-and-0017).
+
 ## Decision
 - Our baseline prompt **replaces** Claude Code's built-in system prompt for every factory agent.
   The step's own instructions and its issue come after it, as today.

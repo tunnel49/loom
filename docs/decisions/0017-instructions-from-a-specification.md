@@ -11,7 +11,9 @@ each extra line costs something.
 
 Anthropic already has a
 [guide to writing skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
-and a skill for it, skill-creator.
+and a skill for it, skill-creator. What we took from them and from the studies behind the principles,
+and which principles are our own, is in
+[docs/sources.md](../sources.md#agent-instructions-and-prompts-adrs-0016-and-0017).
 
 ## Decision
 - **The specification comes first:** what must be true when the agent is done, and how anyone could
