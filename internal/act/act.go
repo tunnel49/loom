@@ -25,13 +25,21 @@ import (
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
-// claude is the command that has Claude Code do what instructions say, with nobody there to ask: its
+// claude is the command that has Claude Code do what prompt says, with nobody there to ask: its
 // container is what holds it, not its permissions. The four tools are those that make sense there.
 // It prints each thing it does, as a line of JSON.
-func claude(instructions string) []string {
-	return []string{"claude", "-p", instructions, "--model", "sonnet", "--max-turns", "60",
+func claude(prompt string) []string {
+	return []string{"claude", "-p", prompt, "--model", "sonnet", "--max-turns", "60",
 		"--tools", "Bash,Edit,Read,Write", "--dangerously-skip-permissions",
 		"--output-format", "stream-json", "--verbose"}
+}
+
+// prompt is what the step's agent is told: its instructions, and then the issue it works on, if any.
+func prompt(instructions, issue string) string {
+	if issue == "" {
+		return instructions
+	}
+	return strings.TrimRight(instructions, "\n") + "\n\n" + issue
 }
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It leaves the
@@ -57,6 +65,10 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		return err
 	}
 	d, err := openDefinition(kms, getenv)
+	if err != nil {
+		return err
+	}
+	issue, err := open(kms, getenv, "issue.md")
 	if err != nil {
 		return err
 	}
@@ -87,7 +99,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	proxy := modelproxy.Proxy{Token: getenv("CLAUDE_CODE_OAUTH_TOKEN"), Address: getenv("ANTHROPIC_ADDRESS"), CA: getenv("ANTHROPIC_CA")}
 	// The proxy's log and the patch's container too: they can name paths the agent chose.
 	err = asText(out, func() (err error) {
-		if err := runAgent(agent, claude(d.Instructions), proxy, out); err != nil {
+		if err := runAgent(agent, claude(prompt(d.Instructions, string(issue))), proxy, out); err != nil {
 			return err
 		}
 		changes, err = patch.Diff(agent.Runtime, view, dir, out)

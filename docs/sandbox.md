@@ -6,8 +6,10 @@ Status: being built, one Task of #206 at a time. An agent runs in it, but nothin
 `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted workspace, and
 then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
 runs Claude Code on the step's instructions in the agent's container, makes the patch of its changes
-in another one and uploads it encrypted. They run for `trial`, a step that opens a few files and asks
-for a small change, until a real step has its definition.
+in another one and uploads it encrypted. Started by hand, a step works on any public repo of the
+organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
+`trial`, a step that opens a few files and asks for a small change. No real step has its definition
+yet.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -72,6 +74,17 @@ matches the tests (both match `internal/run/` as a folder); `/internal/**/*.go` 
 works, because it matches files, not folders. So where a definition needs an exception, its
 pattern matches files.
 
+## The issue a step works on
+
+A step is started for a repo and, if it needs one, an issue there. prepare reads the issue's title and
+text and hands them on beside the definition, and the agent is told them after the step's
+instructions. An issue's comments are left out.
+
+The issue is used only when an operator was the last to write it: to open it, change its text or
+rename it. So an operator takes over an issue an agent filed by editing it once, and anyone else's
+later change stops the next run. An operator here is one of loom's (Admin or Maintain), whichever repo
+the issue is in: the job's token can't read roles elsewhere.
+
 ## Three jobs, three VMs
 
 A step runs as three GitHub Actions jobs, four when its checks need code run (a verify job,
@@ -80,7 +93,7 @@ artifacts pass between them.
 
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
-| prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it (regular files with git's modes, the same bytes for the same tree) and records the archive's SHA-256 as a job output |
+| prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, reads the issue, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it (regular files with git's modes, the same bytes for the same tree) and records the archive's SHA-256 as a job output |
 | act | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace, builds the agent's view (only the readable and writable paths) and the full view for `run-tests`, builds the agent's view a second time to compare with, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
 | verify (only when a check runs code) | the job yes, the tree's code no | `contents: read` and `id-token: write` for the KMS identity, nothing else | Checks out the commit itself, decrypts the patch (its job needs the run's artifacts) and applies it in a throwaway container, runs finalize's policy checks first (they run no code) and stops on the first failure, then runs the definition's collectors against the tree before and after in containers with no network, hands back only the facts (see [Checks](#checks-what-the-result-must-show)) |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the act job for "what went in"), applies the patch, checks the result against the definition (the policy, then the checks' rules over the facts), commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
@@ -676,8 +689,9 @@ care:
 - **The workflows that react to the PR** (fix, chat, merge, audit, pr-title) treat it as untrusted.
   The fix and chat agents read CI logs and PR text that an agent may have written, so they run
   through the same sandbox, instead of with a write token today.
-- **Prompt sources:** the agent's task comes from the operator's issue body and operators'
-  comments only. Beyond that, a proxy's allow-list decides who else can speak to the agent: a
+- **Prompt sources:** the agent's task comes only from an issue that an operator was the last to
+  write: its title and text, not its comments. Beyond that, a proxy's allow-list decides who else
+  can speak to the agent: a
   definition that opens third-party content (a package's README, public issue comments) says so
   by name, and a GitHub proxy is limited to operators' content where it can be.
 
