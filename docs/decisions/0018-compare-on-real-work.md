@@ -23,8 +23,11 @@ starting point that only has to be good enough, and doesn't have to win a compar
 - **A shorter prompt gets a small advantage,** weighted much lower than any other measure.
 - **Prompts are compared mostly on the work we actually do,** our own Tasks, not on a small fixed
   benchmark.
-- **Runs are kept in an archive,** so that a later prompt can be compared with the runs of earlier
-  ones.
+- **Variants are equal and compared blind.** A variant is one combination of prompt, model and tool
+  version, under a neutral label. Whoever scores isn't told which one is older or in use. A model
+  change is just another variant.
+- **Runs are kept in an archive,** so that a later variant can be compared with earlier ones. What has
+  already been run isn't run again.
 - Comparing instructions is separate from writing them
   ([ADR 0017](0017-instructions-from-a-specification.md)).
 
