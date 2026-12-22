@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -26,7 +27,10 @@ func readIssue(getenv func(string) string) (string, error) {
 	var answer struct {
 		Data struct {
 			Repository struct {
-				Issue struct{ Title, Body string }
+				Issue struct {
+					Title, Body string
+					Author      struct{ Login string }
+				}
 			}
 		}
 	}
@@ -38,14 +42,33 @@ func readIssue(getenv func(string) string) (string, error) {
 		return "", fmt.Errorf("prepare: reading %s#%d: %w", repo, number, err)
 	}
 	issue := answer.Data.Repository.Issue
+	if err := checkOperator(getenv, issue.Author.Login); err != nil {
+		return "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
+	}
 	return fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, issue.Title, issue.Body), nil
 }
 
 const issueQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
-    issue(number: $number) { title body }
+    issue(number: $number) { title body author { login } }
   }
 }`
+
+// checkOperator checks that user is an operator (ADR 0007): someone with the role Admin or Maintain in
+// GITHUB_REPOSITORY, the repository of the run, which is the only one whose roles its token can read.
+func checkOperator(getenv func(string) string, user string) error {
+	repo := getenv("GITHUB_REPOSITORY")
+	var answer struct {
+		RoleName string `json:"role_name"`
+	}
+	if err := github(getenv, http.MethodGet, "/repos/"+repo+"/collaborators/"+url.PathEscape(user)+"/permission", nil, &answer); err != nil {
+		return fmt.Errorf("%s, whose role in %s can't be read: %w", user, repo, err)
+	}
+	if answer.RoleName != "admin" && answer.RoleName != "maintain" {
+		return fmt.Errorf("%s, who is no operator of %s (role: %s; needs admin or maintain)", user, repo, answer.RoleName)
+	}
+	return nil
+}
 
 // github asks GitHub's API, at GITHUB_API_URL, with the job's GH_TOKEN, and reads its answer into out.
 // A refusal returns GitHub's own message.

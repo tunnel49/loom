@@ -219,6 +219,12 @@ func TestIssueThatCantBeRead(t *testing.T) {
 	})
 }
 
+// Scenario: An issue someone else wrote (spec agent-sandbox).
+func TestIssueSomeoneElseWrote(t *testing.T) {
+	j, _ := onIssue(t, "7", githubtest.Issue{Title: "Count words", Author: "wren"})
+	wantRefused(t, j, "tunnel49/loom-e2e#7 was last written by wren, who is no operator of tunnel49/loom")
+}
+
 // Case 1.4 (spec step-artifacts, "A step's commit"): the key loom's main names is one key of Cloud
 // KMS, and every step definition there is one prepare takes.
 func TestKeyAndDefinitionsOnMain(t *testing.T) {
