@@ -1,6 +1,10 @@
 # 0007 — Operators are a repository role, not a username
 
-Date: 2026-12-09 · Status: accepted (operator chose the role, not a team, 2026-12-09)
+Date: 2026-12-09 · Status: accepted (operator chose the role, not a team, 2026-12-09). Amended
+2026-12-22 ([#365](https://github.com/tunnel49/loom/issues/365)): for the sandbox's steps, Write in
+loom is enough, both to start a step and for the text of the issue it works on. Only those trusted
+with loom's code get Write there, the account Loom's own Claude sessions use among them. implement,
+fix, chat and merge still ask for Admin or Maintain
 
 ## Context
 Authority in Loom is one person: the org variable `LOOM_OPERATOR` holds a GitHub login, every
