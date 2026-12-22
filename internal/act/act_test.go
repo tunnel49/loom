@@ -2,9 +2,6 @@ package act_test
 
 import (
 	"bytes"
-	"context"
-	"crypto/sha256"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -13,9 +10,8 @@ import (
 	"testing"
 
 	"github.com/tunnel49/loom/internal/act"
-	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/envelope/envelopetest"
-	"github.com/tunnel49/loom/internal/workspace"
+	"github.com/tunnel49/loom/internal/prepare"
 )
 
 const (
@@ -61,7 +57,7 @@ type job struct {
 }
 
 // run runs the act job in a checkout of loom's main that pins pinned, with stand-ins for podman,
-// gh and Cloud KMS, after a prepare job that packed a commit with one script, scripts/run.sh.
+// gh and Cloud KMS, after the prepare job packed a commit with one script, scripts/run.sh.
 // change changes the job's environment first. It checks that nothing is left on the machine
 // outside the commit's folder: no login, no decrypted archive.
 func run(t *testing.T, change map[string]string) job {
@@ -74,14 +70,6 @@ func run(t *testing.T, change map[string]string) job {
 	if err := os.WriteFile(filepath.Join(commit, "scripts", "run.sh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	var packed bytes.Buffer
-	if err := workspace.Pack(commit, &packed); err != nil {
-		t.Fatal(err)
-	}
-	sealed, err := envelope.Seal(context.Background(), kms, packed.Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
 	loom, bin, machine, artifact := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	if err := os.MkdirAll(filepath.Join(loom, "config", "sandbox"), 0o755); err != nil {
 		t.Fatal(err)
@@ -89,13 +77,30 @@ func run(t *testing.T, change map[string]string) job {
 	for path, content := range map[string]string{
 		filepath.Join(loom, "config", "sandbox", "agent-image"):  pinned + "\n",
 		filepath.Join(loom, "config", "sandbox", "artifact-key"): envelopetest.Key + "\n",
-		filepath.Join(artifact, "workspace.tar.sealed"):          string(sealed),
+		filepath.Join(loom, "config", "sandbox", "trial.yaml"):   "permissions: {}\n",
 		filepath.Join(bin, "podman"):                             podmanStandIn,
 		filepath.Join(bin, "gh"):                                 ghStandIn,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	outputs := filepath.Join(t.TempDir(), "outputs")
+	prepared := map[string]string{
+		"STEP": "trial", "COMMIT_DIR": commit, "UPLOAD_DIR": artifact, "GITHUB_OUTPUT": outputs,
+		"GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
+	}
+	var out bytes.Buffer
+	if code := prepare.Main(loom, func(name string) string { return prepared[name] }, &out); code != 0 {
+		t.Fatalf("the prepare job failed:\n%s", out.String())
+	}
+	set, err := os.ReadFile(outputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, ok := strings.CutPrefix(strings.TrimSpace(string(set)), "workspace-sha256=")
+	if !ok {
+		t.Fatalf("the prepare job's outputs = %q", set)
 	}
 	record := filepath.Join(t.TempDir(), "calls")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -109,13 +114,13 @@ func run(t *testing.T, change map[string]string) job {
 	env := map[string]string{
 		"PACKAGES_READ_TOKEN": token,
 		"ARTIFACT_DIR":        artifact,
-		"WORKSPACE_SHA256":    fmt.Sprintf("%x", sha256.Sum256(packed.Bytes())),
+		"WORKSPACE_SHA256":    hash,
 		"COMMIT_DIR":          j.commit,
 		"GOOGLE_TOKEN":        kms.Token,
 		"CLOUDKMS_API_URL":    kms.URL,
 	}
 	maps.Copy(env, change)
-	var out bytes.Buffer
+	out.Reset()
 	j.code = act.Main(loom, func(name string) string { return env[name] }, &out)
 	j.log = out.String()
 	got, err := os.ReadFile(record)

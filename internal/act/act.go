@@ -35,7 +35,8 @@ func Main(loom string, getenv func(string) string, out io.Writer) int {
 }
 
 // openWorkspace decrypts the workspace in ARTIFACT_DIR, the prepare job's artifact, and unpacks it
-// in COMMIT_DIR if its SHA-256 is WORKSPACE_SHA256, the prepare job's output. The decrypted archive is never written to disk.
+// in COMMIT_DIR if its SHA-256 is WORKSPACE_SHA256, the prepare job's output. The
+// decrypted archive is never written to disk.
 func openWorkspace(loom string, getenv func(string) string) error {
 	kms, err := envelope.LoomKey(loom, getenv)
 	if err != nil {

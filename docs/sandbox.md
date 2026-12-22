@@ -2,9 +2,9 @@
 
 Design for running one agent step in isolation ([#206](https://github.com/tunnel49/loom/issues/206),
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
-Status: being built, one Task of #206 at a time. No agent runs in it yet: the prepare
-job (`.github/workflows/prepare.yaml`) uploads the encrypted workspace, which no job reads yet, and
-the act job (`.github/workflows/act.yaml`) so far only gets the agent's image ready. They run for
+Status: being built, one Task of #206 at a time. No agent runs in it yet:
+`.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted workspace, and
+then the act job, which so far opens that workspace and gets the agent's image ready. They run for
 `trial`, a step that opens nothing, until a real step has its definition.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
@@ -128,7 +128,9 @@ key declared in Tackler and reached through Workload Identity Federation (no key
 job fetches its own run's artifacts, so a file from another run would take a broken pipeline; files
 are not bound to their run. The key's name is in `config/sandbox/artifact-key`. The prepare job
 uploads `workspace.tar.sealed` and `definition.yaml.sealed` (`internal/prepare`,
-`internal/envelope`); when Cloud KMS refuses, it uploads nothing.
+`internal/envelope`); when Cloud KMS refuses, it uploads nothing. The act job (`internal/act`)
+unpacks the workspace only once it is decrypted and its SHA-256 is the one prepare gave as its job
+output.
 
 Any trusted stage of the pipeline may encrypt and decrypt, and the jobs after the act job must: verify and finalize decrypt the patch to do their work. The identity is bound to GitHub environments restricted to `main`, one per job and named after it (`prepare`, `act`, `verify`, `finalize`), since GitHub's
 OIDC token names no job. Google Cloud enforces the restriction itself: its provider refuses a token
