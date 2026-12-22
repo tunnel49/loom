@@ -158,13 +158,14 @@ func TestCloudKMSRefuses(t *testing.T) {
 }
 
 // onIssue runs the prepare job for number, an issue in loom-e2e, with a stand-in GitHub that has issue
-// as its number 7. An operator is ada, who has Admin, or mai, who has Maintain, in loom.
+// as its number 7. In loom, ada has the role Admin, mai Maintain, wren Write and tim Triage; the rest of
+// the world can read it.
 func onIssue(t *testing.T, number string, issue githubtest.Issue) (job, envelope.KMS) {
 	t.Helper()
 	kms := envelopetest.CloudKMS(t, "", 0)
 	return run(t, kms, stepsFile, map[string]string{
 		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": number, "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
-		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin", "mai": "maintain", "wren": "write"}),
+		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin", "mai": "maintain", "wren": "write", "tim": "triage", "eve": "read"}),
 	}), kms
 }
 
@@ -219,32 +220,48 @@ func TestIssueThatCantBeRead(t *testing.T) {
 	})
 }
 
-// Scenario: An issue someone else wrote (spec agent-sandbox).
-func TestIssueSomeoneElseWrote(t *testing.T) {
-	j, _ := onIssue(t, "7", githubtest.Issue{Title: "Count words", Author: "wren"})
-	wantRefused(t, j, "tunnel49/loom-e2e#7 was last written by wren, who is no operator of tunnel49/loom")
+// Scenario: An issue from someone with Write (spec agent-sandbox).
+func TestIssueFromSomeoneWithWrite(t *testing.T) {
+	for _, author := range []string{"wren", "mai", "ada"} {
+		t.Run(author, func(t *testing.T) {
+			j, _ := onIssue(t, "7", githubtest.Issue{Title: "Count words", Author: author})
+			if j.code != 0 || len(j.upload) != 3 {
+				t.Errorf("exit code %d, %d files to upload; want the issue handed on:\n%s", j.code, len(j.upload), j.log)
+			}
+		})
+	}
 }
 
-// Scenarios: An operator edits someone else's issue, Someone else changes an operator's issue (spec
+// Scenario: An issue someone else wrote (spec agent-sandbox).
+func TestIssueSomeoneElseWrote(t *testing.T) {
+	for author, role := range map[string]string{"tim": "triage", "eve": "read"} {
+		t.Run(role, func(t *testing.T) {
+			j, _ := onIssue(t, "7", githubtest.Issue{Title: "Count words", Author: author})
+			wantRefused(t, j, "tunnel49/loom-e2e#7 was last written by "+author+", who lacks Write in tunnel49/loom (role: "+role+")")
+		})
+	}
+}
+
+// Scenarios: Someone with Write edits someone else's issue, Someone else changes the issue (spec
 // agent-sandbox).
 func TestWhoLastWroteTheIssue(t *testing.T) {
 	for name, c := range map[string]struct {
 		issue   githubtest.Issue
 		refused string // who the log says wrote it last; empty: the step works on it
 	}{
-		"an operator edits its text": {issue: githubtest.Issue{Author: "wren", Editor: "mai", EditedOn: "2026-12-02"}},
-		"an operator renames it":     {issue: githubtest.Issue{Author: "wren", Renamer: "ada", RenamedOn: "2026-12-02"}},
-		"an operator edits its text after a rename": {issue: githubtest.Issue{
-			Author: "wren", Renamer: "wren", RenamedOn: "2026-12-02", Editor: "ada", EditedOn: "2026-12-03"}},
+		"someone with Write edits its text": {issue: githubtest.Issue{Author: "eve", Editor: "wren", EditedOn: "2026-12-02"}},
+		"someone with Write renames it":     {issue: githubtest.Issue{Author: "eve", Renamer: "wren", RenamedOn: "2026-12-02"}},
+		"someone with Write edits its text after a rename": {issue: githubtest.Issue{
+			Author: "eve", Renamer: "eve", RenamedOn: "2026-12-02", Editor: "wren", EditedOn: "2026-12-03"}},
 		"someone else edits its text": {
-			issue: githubtest.Issue{Author: "ada", Editor: "wren", EditedOn: "2026-12-02"}, refused: "wren, who is no operator"},
+			issue: githubtest.Issue{Author: "wren", Editor: "eve", EditedOn: "2026-12-02"}, refused: "eve, who lacks Write"},
 		"someone else renames it": {
-			issue: githubtest.Issue{Author: "ada", Renamer: "wren", RenamedOn: "2026-12-02"}, refused: "wren, who is no operator"},
-		"someone else renames it after an operator's edit": {
-			issue:   githubtest.Issue{Author: "ada", Editor: "ada", EditedOn: "2026-12-02", Renamer: "wren", RenamedOn: "2026-12-03"},
-			refused: "wren, who is no operator"},
+			issue: githubtest.Issue{Author: "wren", Renamer: "eve", RenamedOn: "2026-12-02"}, refused: "eve, who lacks Write"},
+		"someone else renames it after an edit by someone with Write": {
+			issue:   githubtest.Issue{Author: "wren", Editor: "wren", EditedOn: "2026-12-02", Renamer: "eve", RenamedOn: "2026-12-03"},
+			refused: "eve, who lacks Write"},
 		"someone GitHub no longer knows edits its text": {
-			issue: githubtest.Issue{Author: "ada", EditedOn: "2026-12-02"}, refused: "a user GitHub no longer knows"},
+			issue: githubtest.Issue{Author: "wren", EditedOn: "2026-12-02"}, refused: "a user GitHub no longer knows"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, _ := onIssue(t, "7", c.issue)

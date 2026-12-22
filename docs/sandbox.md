@@ -81,10 +81,11 @@ A step is started for a repo and, if it needs one, an issue there. prepare reads
 text and hands them on beside the definition, and the agent is told them after the step's
 instructions. An issue's comments are left out.
 
-The issue is used only when an operator was the last to write it: to open it, change its text or
-rename it. So an operator takes over an issue an agent filed by editing it once, and anyone else's
-later change stops the next run. An operator here is one of loom's (Admin or Maintain), whichever repo
-the issue is in: the job's token can't read roles elsewhere.
+The issue is used only when someone with at least the role Write in loom was the last to write it: to
+open it, change its text or rename it. A later change by anyone else stops the next run. The role that
+counts is the one in loom, whichever repo the issue is in: the job's token can't read roles elsewhere.
+Write in loom is only given to those trusted with its code, the account loom's own Claude sessions use
+among them, so an issue one of them files can be worked on as it is.
 
 ## Three jobs, three VMs
 
@@ -257,6 +258,11 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   or VM as a non-root user: the boundary, not prompts, keeps the agent in.
 - **Instructions:** the `instructions` in the step's definition, as Claude Code's prompt. prepare
   refuses a definition without them.
+- **Prompt:** `config/sandbox/prompt.md` on loom's `main`, the same for every step, in place of Claude
+  Code's built-in system prompt; its git and pull request instructions are off too
+  (`CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS`). It says what any step's result must be and what the agent
+  can't know otherwise. Leave out what the sandbox enforces, what one step needs (its `instructions`)
+  and a repo's conventions (its `CLAUDE.md`, which the agent gets when the step can read it).
 - **Tools:** Claude Code's Bash, Edit, Read and Write. Its others start other agents, plan later runs
   or need the web. The log gets each thing the agent does, as a line of JSON.
 - **Environment:** no secrets. The model credential stays with the model proxy.
@@ -690,10 +696,9 @@ care:
 - **The workflows that react to the PR** (fix, chat, merge, audit, pr-title) treat it as untrusted.
   The fix and chat agents read CI logs and PR text that an agent may have written, so they run
   through the same sandbox, instead of with a write token today.
-- **Prompt sources:** the agent's task comes only from an issue that an operator was the last to
-  write: its title and text, not its comments. Beyond that, a proxy's allow-list decides who else
-  can speak to the agent: a
-  definition that opens third-party content (a package's README, public issue comments) says so
+- **Prompt sources:** the agent's task comes only from an issue that someone with Write in loom was
+  the last to write: its title and text, not its comments. Beyond that, a proxy's allow-list decides
+  who else can speak to the agent: a definition that opens third-party content (a package's README, public issue comments) says so
   by name, and a GitHub proxy is limited to operators' content where it can be.
 
 ## Where we follow Anthropic's guidance and where we differ

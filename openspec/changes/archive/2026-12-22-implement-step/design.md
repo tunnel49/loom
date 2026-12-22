@@ -13,8 +13,8 @@ issue's text follows the instructions ([loom#355](https://github.com/tunnel49/lo
 
 1. **The scenario comes in the issue, and the agent can't change `openspec/`.** The scenario is given
    before the step starts and no later step edits it (docs/factory-loop.md).
-2. **The step's instructions say only what this step is for.** How every agent that writes code should
-   work is the same for the steps to come, and gets a place of its own in a change of its own.
+2. **The step's instructions say only what this step delivers.** How an agent works and reports is in
+   loom's own prompt, `config/sandbox/prompt.md`, which every step gets.
 3. **`cmd/` and `internal/` are opened by name.** A definition can't make every path writable, and
    these are where a Go repository of ours has its code and tests.
 4. **The act job's limit is 30 minutes.** The agent may take 60 turns, and a cold `go test` takes about
