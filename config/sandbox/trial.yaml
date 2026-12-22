@@ -1,0 +1,3 @@
+# A step that opens nothing: it runs the pipeline's jobs for real until a step of the factory has
+# its own definition (loom#206).
+permissions: {}

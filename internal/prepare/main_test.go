@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -168,6 +169,29 @@ func TestCloudKMSRefuses(t *testing.T) {
 		}
 		if len(j.upload) > 0 || j.outputs != "" {
 			t.Errorf("after %d files: %d files to upload, job outputs %q; want none", allowed, len(j.upload), j.outputs)
+		}
+	}
+}
+
+// Case 1.4 (spec step-artifacts, "A step's commit"): the key loom's main names is one key of Cloud
+// KMS, and every step definition there is one prepare takes.
+func TestKeyAndDefinitionsOnMain(t *testing.T) {
+	loom := filepath.Join("..", "..")
+	key, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "artifact-key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`^projects/[^/\s]+/locations/[^/\s]+/keyRings/[^/\s]+/cryptoKeys/[^/\s]+\n$`).Match(key) {
+		t.Errorf("config/sandbox/artifact-key = %q, want a Cloud KMS key's resource name", key)
+	}
+	steps, err := filepath.Glob(filepath.Join(loom, "config", "sandbox", "*.yaml"))
+	if err != nil || len(steps) == 0 {
+		t.Fatalf("no step definitions, %v", err)
+	}
+	for _, path := range steps {
+		step := strings.TrimSuffix(filepath.Base(path), ".yaml")
+		if _, err := prepare.Run(loom, step, t.TempDir(), t.TempDir()); err != nil {
+			t.Error(err)
 		}
 	}
 }
