@@ -195,3 +195,20 @@ func TestDirectFSOff(t *testing.T) {
 		t.Errorf("the agent's runsc runs with DirectFS on: %s", args)
 	}
 }
+
+// Scenario: A local server in the agent's container (spec agent-sandbox): a program there listens
+// on 127.0.0.1, and another one connects to it and gets its answer.
+func TestLocalServerInTheAgentsContainer(t *testing.T) {
+	a := agent(t, map[string]string{"README.md": "read me\n"}, def)
+	var out bytes.Buffer
+	err := a.Run(&out, &out, "sh", "-c", `
+echo "hello from localhost" | timeout 10 nc -l -s 127.0.0.1 -p 8080 &
+for i in 1 2 3 4 5; do
+  sleep 1
+  nc -w 2 127.0.0.1 8080 </dev/null && break
+done
+`)
+	if !strings.Contains(out.String(), "hello from localhost") {
+		t.Errorf("no answer from the local server on 127.0.0.1: %v\n%s", err, out.String())
+	}
+}
