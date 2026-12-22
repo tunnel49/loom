@@ -95,7 +95,8 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 func asText(out io.Writer, print func() error) error {
 	token := rand.Text()
 	fmt.Fprintf(out, "::stop-commands::%s\n", token)
-	defer fmt.Fprintf(out, "::%s::\n", token)
+	// On a line of its own, even after an unfinished one.
+	defer fmt.Fprintf(out, "\n::%s::\n", token)
 	return print()
 }
 

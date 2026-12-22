@@ -510,6 +510,15 @@ func TestAgentPrintsAWorkflowCommand(t *testing.T) {
 	}
 }
 
+// Scenario: The job fails after the agent's output (spec step-artifacts).
+func TestJobFailsAfterTheAgentsOutput(t *testing.T) {
+	t.Setenv("COMMAND_FAILURE", "an unfinished line")
+	j := run(t, nil)
+	if want := "::error::act: the step's command: exit status 3"; !slices.Contains(acted(j.log), want) {
+		t.Errorf("the runner doesn't act on the job's %q:\n%s", want, j.log)
+	}
+}
+
 // Case 1.4 (spec agent-sandbox, "The pinned image"): the pin on main names loom's agent image by
 // its digest.
 func TestPin(t *testing.T) {
