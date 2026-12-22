@@ -180,6 +180,16 @@ func TestCloudKMSRefusesToDecrypt(t *testing.T) {
 	}
 }
 
+// Scenario: Not the files prepare packed (spec step-artifacts).
+func TestNotTheFilesPreparePacked(t *testing.T) {
+	recorded := strings.Repeat("0", 64)
+	j := run(t, map[string]string{"WORKSPACE_SHA256": recorded})
+	nothingUnpacked(t, j)
+	if hashes := regexp.MustCompile("[0-9a-f]{64}").FindAllString(j.log, -1); len(hashes) != 2 || !strings.Contains(j.log, recorded) {
+		t.Errorf("want prepare's SHA-256 %s and the files' own in the log:\n%s", recorded, j.log)
+	}
+}
+
 // Scenario: The pinned image (spec agent-sandbox).
 func TestPinnedImage(t *testing.T) {
 	j := run(t, nil)

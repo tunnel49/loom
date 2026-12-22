@@ -6,6 +6,7 @@ package act
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -34,7 +35,7 @@ func Main(loom string, getenv func(string) string, out io.Writer) int {
 }
 
 // openWorkspace decrypts the workspace in ARTIFACT_DIR, the prepare job's artifact, and unpacks it
-// in COMMIT_DIR. The decrypted archive is never written to disk.
+// in COMMIT_DIR if its SHA-256 is WORKSPACE_SHA256, the prepare job's output. The decrypted archive is never written to disk.
 func openWorkspace(loom string, getenv func(string) string) error {
 	kms, err := envelope.LoomKey(loom, getenv)
 	if err != nil {
@@ -47,6 +48,9 @@ func openWorkspace(loom string, getenv func(string) string) error {
 	packed, err := envelope.Open(context.Background(), kms, sealed)
 	if err != nil {
 		return fmt.Errorf("act: decrypting the workspace: %w", err)
+	}
+	if got, want := fmt.Sprintf("%x", sha256.Sum256(packed)), getenv("WORKSPACE_SHA256"); got != want {
+		return fmt.Errorf("act: the workspace's SHA-256 is %s, but the prepare job packed %s", got, want)
 	}
 	if err := workspace.Unpack(bytes.NewReader(packed), getenv("COMMIT_DIR")); err != nil {
 		return fmt.Errorf("act: unpacking the workspace: %w", err)
