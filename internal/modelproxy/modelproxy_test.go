@@ -31,8 +31,8 @@ import (
 
 const token = "the-subscription-token"
 
-// anthropic stands in for api.anthropic.com: a TLS server on the host's own address, which the
-// proxy's container reaches. It records the requests it gets.
+// anthropic stands in for api.anthropic.com: a TLS server on the host, which the proxy's container
+// reaches. It records the requests it gets.
 type anthropic struct {
 	*httptest.Server
 	addr string // host:port
@@ -57,7 +57,9 @@ func standIn(t *testing.T, name string, handler http.HandlerFunc) *anthropic {
 		t.Fatal(err)
 	}
 	_, port, _ := net.SplitHostPort(ln.Addr().String())
-	a.addr = net.JoinHostPort(hostAddress(t), port)
+	// Podman's name for the host. The host's own address doesn't do: with pasta, Podman's network
+	// for rootless containers since 5.0, the container has that address itself.
+	a.addr = net.JoinHostPort("host.containers.internal", port)
 	a.Server = &httptest.Server{Listener: ln, Config: &http.Server{
 		ErrorLog: log.New(io.Discard, "", 0), // a refused handshake is expected in some tests
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,22 +83,6 @@ func standIn(t *testing.T, name string, handler http.HandlerFunc) *anthropic {
 // answer is a handler that answers with text.
 func answer(text string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, text) }
-}
-
-// hostAddress is the host's own IPv4 address on its network.
-func hostAddress(t *testing.T) string {
-	t.Helper()
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, a := range addrs {
-		if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil && ip.IP.IsGlobalUnicast() {
-			return ip.IP.String()
-		}
-	}
-	t.Fatal("the host has no IPv4 address but localhost")
-	return ""
 }
 
 // certificate makes a certificate for name, signed by an authority of its own, whose certificate it
@@ -288,9 +274,21 @@ func TestServerThatIsNotAnthropics(t *testing.T) {
 		"another name":         standIn(t, "example.com", answer("hello")),
 	} {
 		t.Run(name, func(t *testing.T) {
-			c := start(t, a)
-			if status, body := send(t, c, "POST", "/v1/messages", nil); status != 503 {
+			needPodman(t)
+			var log bytes.Buffer
+			r, err := modelproxy.Proxy{Token: token, Address: a.addr, CA: a.ca}.Start(&log)
+			if err != nil {
+				t.Fatalf("Start: %v\n%s", err, log.String())
+			}
+			if status, body := send(t, client(r), "POST", "/v1/messages", nil); status != 503 {
 				t.Errorf("the agent got %d %q, want an error", status, body)
+			}
+			if err := r.Stop(); err != nil {
+				t.Errorf("Stop: %v", err)
+			}
+			// Not just a server that can't be reached.
+			if !strings.Contains(log.String(), "CERTIFICATE_VERIFY_FAILED") {
+				t.Errorf("the log doesn't say that the certificate was refused:\n%s", log.String())
 			}
 			for _, got := range a.requests() {
 				t.Errorf("the server got %s %s with %q", got.Method, got.RequestURI, got.Header["Authorization"])
