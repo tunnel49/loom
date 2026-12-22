@@ -200,8 +200,9 @@ podman run --runtime=runsc --runtime-flag directfs=false \
 - **Image:** pulled by digest. It is built only by a workflow on `main` that no agent branch can
   change (`.github/workflows/agent-image.yaml`), from a lockfile (`npm ci --ignore-scripts`), and
   published to `ghcr.io/tunnel49/loom/agent` with GitHub's build provenance (`actions/attest`),
-  which the act job verifies before `podman run` (`gh attestation verify`, naming loom, `main`
-  and that workflow).
+  which is checked before the image is pulled (`gh attestation verify`, naming loom, `main` and
+  that workflow; `internal/container`). An image that fails the check, or can't be checked, is not
+  pulled, so no agent starts from it.
 - **Scratch:** `/scratch` is mounted only when the definition names a scratch volume (see
   Files).
 - **Limits:** CPU, memory and process count on the container; the scratch volume, when there is

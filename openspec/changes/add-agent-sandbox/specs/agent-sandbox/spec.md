@@ -107,16 +107,11 @@ Nothing on it SHALL reach the patch.
 
 ### Requirement: The agent's image comes only from loom's main
 The agent's image SHALL be built from loom's `main` by loom's image workflow only, published by
-its digest with build provenance that names that repository, branch and workflow. The sandbox
-job SHALL run only an image whose provenance it has checked.
+its digest with build provenance that names that repository, branch and workflow.
 
 #### Scenario: The image built on main
 - **WHEN** a change to the agent's image lands on loom's `main`
 - **THEN** the image is in the registry by its digest, with build provenance that names loom, `main` and the image workflow, which checks out against them
-
-#### Scenario: An image from elsewhere
-- **WHEN** the act job is given an image whose provenance names another repository, branch or workflow, or that has none
-- **THEN** it refuses to run it, and no agent starts
 
 ### Requirement: Limits bound the agent's run
 The agent SHALL run within the definition's limits (time, turns, memory, CPU, processes), and
