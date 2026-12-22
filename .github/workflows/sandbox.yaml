@@ -124,7 +124,9 @@ jobs:
   act:
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # An agent has 60 turns, and a cold `go test` takes about half a minute. Well below the hour that
+    # the sign-in to Google Cloud, which encrypts the patch at the end, is good for.
+    timeout-minutes: 30
     environment:
       name: act
       deployment: false
