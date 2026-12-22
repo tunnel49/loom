@@ -519,6 +519,21 @@ func TestJobFailsAfterTheAgentsOutput(t *testing.T) {
 	}
 }
 
+// Scenario: The agent makes a folder named like a workflow command (spec step-artifacts).
+func TestAgentMakesAFolderNamedLikeAWorkflowCommand(t *testing.T) {
+	const command = "::error::not the job's"
+	t.Setenv("PATCH_FAILURE", "the agent made notes\n"+command+"/.git; no patch is made")
+	j := run(t, nil)
+	if !strings.Contains(j.log, command) {
+		t.Errorf("want the folder's name in the log:\n%s", j.log)
+	}
+	for _, line := range acted(j.log) {
+		if strings.HasPrefix(line, command) {
+			t.Errorf("the runner acts on the folder's name %q", line)
+		}
+	}
+}
+
 // Case 1.4 (spec agent-sandbox, "The pinned image"): the pin on main names loom's agent image by
 // its digest.
 func TestPin(t *testing.T) {

@@ -75,10 +75,15 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	dir := getenv("WORKSPACE_DIR")
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
-	if err := asText(out, func() error { return agent.Run(out, out, command...) }); err != nil {
-		return fmt.Errorf("act: the step's command: %w", err)
-	}
-	changes, err := patch.Diff(agent.Runtime, view, dir, out)
+	var changes []byte
+	// The patch's container too: its messages can name files the agent made.
+	err = asText(out, func() (err error) {
+		if err := agent.Run(out, out, command...); err != nil {
+			return fmt.Errorf("act: the step's command: %w", err)
+		}
+		changes, err = patch.Diff(agent.Runtime, view, dir, out)
+		return err
+	})
 	if err != nil {
 		return err
 	}
