@@ -33,7 +33,7 @@ func tree(t *testing.T, files map[string]string) string {
 // Scenario: A commit that changes its own definition (spec sandbox-definition): the step runs
 // with the definition on loom's main, and the commit's copy has no effect.
 func TestCommitChangesItsOwnDefinition(t *testing.T) {
-	const onMain = "permissions:\n  readable: [\"/internal/\"]\n"
+	const onMain = "instructions: Write it.\npermissions:\n  readable: [\"/internal/\"]\n"
 	loom := tree(t, map[string]string{"config/sandbox/write-tests.yaml": onMain})
 	commit := tree(t, map[string]string{
 		"config/sandbox/write-tests.yaml": "permissions:\n  writable: [\"/\"]\n",
@@ -74,7 +74,7 @@ func archive(t *testing.T, out string) map[string]int64 {
 // Scenario: A commit with a symlink and an .env file (spec agent-sandbox), for the archive
 // prepare hands on: neither is in it, nor a key, a special file or .git.
 func TestArchiveSymlinkAndEnvFile(t *testing.T) {
-	loom := tree(t, map[string]string{"config/sandbox/s.yaml": "permissions:\n  readable: [\"/\"]\n"})
+	loom := tree(t, map[string]string{"config/sandbox/s.yaml": "instructions: Write it.\npermissions:\n  readable: [\"/\"]\n"})
 	commit := tree(t, map[string]string{
 		".env": "TOKEN=x\n", "deploy/server.pem": "key\n", ".git/config": "[core]\n", "README.md": "hi\n",
 	})
@@ -97,7 +97,7 @@ func TestArchiveSymlinkAndEnvFile(t *testing.T) {
 // Run (mechanics): prepare records the archive's SHA-256, for the act job to check what it
 // unpacks.
 func TestRecordsArchiveHash(t *testing.T) {
-	loom := tree(t, map[string]string{"config/sandbox/s.yaml": "permissions:\n  readable: [\"/\"]\n"})
+	loom := tree(t, map[string]string{"config/sandbox/s.yaml": "instructions: Write it.\npermissions:\n  readable: [\"/\"]\n"})
 	commit := tree(t, map[string]string{"README.md": "hi\n"})
 	out := t.TempDir()
 	got, err := prepare.Run(loom, "s", commit, out)

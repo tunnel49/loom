@@ -14,7 +14,9 @@ import (
 
 // Definition is a step's sandbox definition.
 type Definition struct {
-	Permissions struct {
+	// Instructions tell the step's agent what to do.
+	Instructions string `yaml:"instructions"`
+	Permissions  struct {
 		Readable []string `yaml:"readable"`
 		Writable []string `yaml:"writable"`
 	} `yaml:"permissions"`

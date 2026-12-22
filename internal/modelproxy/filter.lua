@@ -15,6 +15,7 @@ local betas = {
   ["mid-conversation-tool-changes-2026-07-01"] = true,
   ["oauth-2025-04-20"] = true,
   ["per-turn-control-2026-07-01"] = true,
+  ["thinking-display-updates-2026-08-18"] = true,
   ["thinking-token-count-2026-05-13"] = true,
 }
 

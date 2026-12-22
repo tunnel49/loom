@@ -3,7 +3,6 @@ package act_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -22,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/loom/internal/act"
+	"github.com/tunnel49/loom/internal/container/containertest"
 	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 	"github.com/tunnel49/loom/internal/modelproxy/modelproxytest"
@@ -36,7 +36,9 @@ const (
 	model  = "the-subscription-token"
 	pinned = "ghcr.io/tunnel49/loom/agent@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
-	definition = `
+	instructions = "Add a line to the notes."
+	definition   = `
+instructions: ` + instructions + `
 permissions:
   readable: ["/README.md"]
   writable: ["/notes/todo.txt"]
@@ -49,17 +51,14 @@ permissions:
 // each argument that names a mounted one. The agent's command fails with COMMAND_FAILURE as its
 // output, and the patch's with PATCH_FAILURE, neither ending its last line. It records each call.
 // The model proxy is this test's own program (standInProxy).
-// Given CONTAINER_IMAGE, it hands the runs to the real Podman instead, with that image for the pin
-// and the stand-in for Claude Code in it, the proxy's credential too, and the pull of any other image.
+// Given CONTAINER_IMAGE, it hands the runs to the real Podman instead, with that image for the pin,
+// the proxy's credential too, and the pull of any other image.
 const podmanStandIn = `#!/bin/sh
 cmd=$1; shift
 if [ -n "$CONTAINER_IMAGE" ] && case "$cmd $1" in run* | secret* | "pull docker.io/"*) ;; *) false ;; esac; then
 	for arg; do
 		shift
-		if [ "$arg" = "$IMAGE" ]; then
-			set -- "$@" --mount "type=bind,src=$CLAUDE,dst=/usr/local/bin/claude,ro"
-			arg=$CONTAINER_IMAGE
-		fi
+		[ "$arg" != "$IMAGE" ] || arg=$CONTAINER_IMAGE
 		set -- "$@" "$arg"
 	done
 	export HOME="$REAL_HOME" XDG_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR" TMPDIR=
@@ -107,8 +106,13 @@ pull)
 esac
 `
 
-// claudeStandIn answers a question without a model.
-const claudeStandIn = "#!/bin/sh\necho an answer\n"
+// claudeStandIn works without a model: it says what it was told, lists the workspace's files and adds
+// a line to each one it may change.
+const claudeStandIn = `#!/bin/sh
+[ "$1" != -p ] || echo "told: $2"
+find . -type f | sort
+find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done
+`
 
 // TestMain makes this program the model proxy where podmanStandIn starts it as that: it accepts
 // connections on the socket in PROXY_FOLDER until it is told to stop, which it records, and logs
@@ -407,7 +411,19 @@ func TestStepThatOpensSomeFiles(t *testing.T) {
 		t.Errorf("the workspace holds %q, want %q", got, want)
 	}
 	if found := strings.Fields(j.log); !slices.Contains(found, "./README.md") || !slices.Contains(found, "./notes/todo.txt") {
-		t.Errorf("the log doesn't say which files the command found:\n%s", j.log)
+		t.Errorf("the log doesn't say which files the agent found:\n%s", j.log)
+	}
+}
+
+// Scenario: The agent works on its instructions (spec agent-sandbox): Claude Code is told what the
+// step's definition says.
+func TestAgentIsToldItsInstructions(t *testing.T) {
+	j := run(t, nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if !strings.Contains(j.log, "told: "+instructions+"\n") {
+		t.Errorf("Claude Code wasn't told %q:\n%s", instructions, j.log)
 	}
 }
 
@@ -509,28 +525,12 @@ func TestPatchCantBeMade(t *testing.T) {
 	}
 }
 
-// claudeInContainer stands in for Claude Code in the agent's container: it sends its question to the
-// model the way Claude Code does, where its variables say, prints the answer and fails on an error.
-// It also prints its environment, for what the agent could read there.
-const claudeInContainer = `#!/usr/bin/env node
-console.log(JSON.stringify(process.env))
-const { ANTHROPIC_UNIX_SOCKET: socketPath, ANTHROPIC_BASE_URL: base, CLAUDE_CODE_OAUTH_TOKEN: login } = process.env
-if (!socketPath || !base || !login) { console.log("Not logged in"); process.exit(1) }
-const question = process.argv[process.argv.indexOf("-p") + 1]
-require("http").request(base + "/v1/messages?beta=true", { socketPath, method: "POST", headers: { authorization: "Bearer " + login } }, res => {
-	let text = ""
-	res.on("data", d => text += d).on("end", () => { console.log(text); process.exitCode = res.statusCode == 200 ? 0 : 1 })
-}).end(JSON.stringify({ messages: [{ role: "user", content: question }] }))
-`
-
-// inContainers runs the act job with its containers for real: rootless Podman, gVisor's runsc and
-// the model proxy, in front of a stand-in for Anthropic that answers with handler. A public image
-// with Node.js and claudeInContainer stands in for the agent's. Without LOOM_RUNSC and
-// LOOM_WORKSPACE_GID the test is skipped, unless LOOM_CONTAINER_TESTS is set, as in ci, where it
-// fails.
+// inContainers runs the act job with its containers for real: rootless Podman, gVisor's runsc, the
+// agent's image with the pinned Claude Code, and the model proxy, in front of a stand-in for Anthropic
+// that answers with handler. Without LOOM_RUNSC and LOOM_WORKSPACE_GID the test is skipped, unless
+// LOOM_CONTAINER_TESTS is set, as in ci, where it fails.
 func inContainers(t *testing.T, handler http.HandlerFunc) (job, *modelproxytest.Anthropic) {
 	t.Helper()
-	const image = "docker.io/library/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f"
 	runsc, gid := os.Getenv("LOOM_RUNSC"), os.Getenv("LOOM_WORKSPACE_GID")
 	if runsc == "" || gid == "" {
 		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
@@ -542,15 +542,7 @@ func inContainers(t *testing.T, handler http.HandlerFunc) (job, *modelproxytest.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command(podman, "pull", image).CombinedOutput(); err != nil {
-		t.Fatalf("podman pull: %v\n%s", err, out)
-	}
-	claude := filepath.Join(t.TempDir(), "claude")
-	if err := os.WriteFile(claude, []byte(claudeInContainer), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("CLAUDE", claude)
-	t.Setenv("CONTAINER_IMAGE", image)
+	t.Setenv("CONTAINER_IMAGE", containertest.AgentImage(t))
 	t.Setenv("REAL_PODMAN", podman)
 	t.Setenv("REAL_HOME", os.Getenv("HOME"))
 	t.Setenv("REAL_XDG_RUNTIME_DIR", os.Getenv("XDG_RUNTIME_DIR"))
@@ -558,29 +550,56 @@ func inContainers(t *testing.T, handler http.HandlerFunc) (job, *modelproxytest.
 	return run(t, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid, "ANTHROPIC_ADDRESS": a.Addr, "ANTHROPIC_CA": a.CA}), a
 }
 
-// Scenarios: A step that opens some files (spec agent-sandbox), The step's changes (spec
-// step-artifacts), The step's command asks the model (spec model-proxy), in the containers for real.
+// Scenarios: The agent works on its instructions, A step that opens some files (spec
+// agent-sandbox), The step's changes (spec step-artifacts), The step's command asks the model (spec
+// model-proxy), in the containers for real. What the agent could read of its environment is in the
+// log, where run looks for the token.
 func TestStepInItsContainer(t *testing.T) {
-	j, a := inContainers(t, modelproxytest.Answer("hello from the model"))
+	j, a := inContainers(t, modelproxytest.Model("The notes have another line.",
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "env; find . -type f | sort"}},
+		modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/notes/todo.txt"}},
+		modelproxytest.ToolCall{Name: "Edit", Input: map[string]any{
+			"file_path": "/workspace/notes/todo.txt", "old_string": "one thing", "new_string": "one thing\nanother thing"}},
+	))
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	if !strings.Contains(j.log, "./README.md\n./notes/todo.txt\n") || strings.Contains(j.log, "scripts") {
-		t.Errorf("want README.md and notes/todo.txt as all the command found:\n%s", j.log)
+	if p := handedBack(t, j); strings.Count(p, "diff --git ") != 1 || !strings.Contains(p, "\n+++ b/notes/todo.txt\n") || !strings.HasSuffix(p, "\n one thing\n+another thing\n") {
+		t.Errorf("want the line added to notes/todo.txt as the patch's only change:\n%s", p)
 	}
-	if p := handedBack(t, j); strings.Count(p, "diff --git ") != 1 || !strings.Contains(p, "\n+++ b/notes/todo.txt\n") {
-		t.Errorf("want notes/todo.txt as the patch's only change:\n%s", p)
-	}
-	if !strings.Contains(j.log, "hello from the model") {
-		t.Errorf("the log lacks the model's answer:\n%s", j.log)
+	// Each is a line of JSON.
+	for what, text := range map[string]string{
+		"all the files it found": `./README.md\n./notes/todo.txt"`,
+		"its change":             `"new_string":"one thing\nanother thing"`,
+		"its last message":       "The notes have another line.",
+	} {
+		if !strings.Contains(j.log, text) {
+			t.Errorf("the log lacks %s, %q:\n%s", what, text, j.log)
+		}
 	}
 	got := a.Requests()
-	if len(got) != 1 || got[0].Header.Get("Authorization") != "Bearer "+model {
-		t.Fatalf("Anthropic got %d requests, want one with the subscription token", len(got))
+	if len(got) != 4 || !strings.Contains(got[0].Text, instructions) {
+		t.Errorf("Anthropic got %d requests, want 4, the first with the instructions", len(got))
 	}
-	var question struct{ Messages []struct{ Content string } }
-	if err := json.Unmarshal([]byte(got[0].Text), &question); err != nil || len(question.Messages) != 1 || question.Messages[0].Content == "" {
-		t.Errorf("Anthropic got %q, want a question", got[0].Text)
+	for _, r := range got {
+		if r.Header.Get("Authorization") != "Bearer "+model {
+			t.Errorf("Anthropic got a request with the credential %q, want the subscription token", r.Header.Get("Authorization"))
+		}
+	}
+}
+
+// Scenario: An agent that never finishes (spec agent-sandbox), in the containers for real.
+func TestAgentThatNeverFinishes(t *testing.T) {
+	again := modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/README.md"}}
+	j, a := inContainers(t, modelproxytest.Model("Done at last.", slices.Repeat([]modelproxytest.ToolCall{again}, 100)...))
+	if j.code == 0 {
+		t.Error("the job succeeded")
+	}
+	if n := len(a.Requests()); n != 60 || !strings.Contains(j.log, "Reached maximum number of turns (60)") {
+		t.Errorf("want the agent stopped after 60 requests, not %d, and the log to say so:\n%s", n, j.log)
+	}
+	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
+		t.Errorf("the job uploads %v, %v", files, err)
 	}
 }
 

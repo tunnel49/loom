@@ -111,7 +111,7 @@ func TestLargeRequest(t *testing.T) {
 // betas are the beta values that Claude Code 2.1.352 sends from the sandbox.
 const betas = "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27," +
 	"per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13," +
-	"advanced-tool-use-2025-11-20,effort-2025-11-24,extended-cache-ttl-2025-04-11"
+	"advanced-tool-use-2025-11-20,effort-2025-11-24,extended-cache-ttl-2025-04-11,thinking-display-updates-2026-08-18"
 
 // Scenario: Claude Code's beta features (spec model-proxy).
 func TestClaudeCodesBetaFeatures(t *testing.T) {

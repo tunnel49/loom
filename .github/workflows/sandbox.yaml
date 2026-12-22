@@ -3,9 +3,9 @@
 # Loom's Cloud KMS key and uploads them as the run's artifact `workspace`. act sets up gVisor on its
 # machine, removes its own sudo and Docker, decrypts and unpacks the commit, builds the workspace
 # the definition opens, checks and pulls the agent's image pinned in config/sandbox/agent-image,
-# runs a fixed command in its container, with the model proxy beside it for the question the command
-# asks the model, makes the patch of the command's changes in another one and uploads it, encrypted,
-# as the run's artifact `patch`. No agent starts yet.
+# runs Claude Code on the step's instructions in its container, with the model proxy beside it, makes
+# the patch of its changes in another one and uploads it, encrypted, as the run's artifact `patch`.
+# Nothing uses the patch yet.
 #
 # Runs on main only: by hand for a step and a commit of loom, or, when the code that runs it
 # changes, for the step `trial` and that push's commit. Never on a pull request, since act holds a
@@ -148,7 +148,7 @@ jobs:
           create_credentials_file: false
           export_environment_variables: false
 
-      - name: Run the step's command in the agent's container
+      - name: Run the agent on the step's instructions
         env:
           ARTIFACT_DIR: ${{ runner.temp }}/artifact
           WORKSPACE_SHA256: ${{ needs.prepare.outputs.workspace-sha256 }}

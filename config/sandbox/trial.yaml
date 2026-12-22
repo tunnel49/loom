@@ -1,5 +1,8 @@
-# A step that opens a little: it runs the pipeline's jobs for real, with a fixed command in place of
-# an agent, until a step of the factory has its own definition (loom#206).
+# A step that opens a little and asks for a little: it runs the whole pipeline for real, with a real
+# agent, whenever the code that runs it changes on main (loom#206).
+instructions: |
+  Add one line at the end of README.md, "Changed in the sandbox.", and change nothing else. Then say
+  in one sentence what the first file in docs/, in alphabetical order, is about.
 permissions:
   readable: ["/docs/"]
   writable: ["/README.md"]
