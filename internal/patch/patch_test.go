@@ -1,6 +1,7 @@
 package patch_test
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,41 +10,80 @@ import (
 	"github.com/tunnel49/loom/internal/patch"
 )
 
-// record hands in a workspace holding a.txt and records it, as the act job does before the
-// agent starts.
-func record(t *testing.T) (workspace, store string) {
+// workspace gives a step's view holding a.txt, and the agent's workspace, a copy of it, for the test
+// to change as the agent does.
+func workspace(t *testing.T) (view, ws string) {
 	t.Helper()
-	workspace, store = t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(workspace, "a.txt"), []byte("a\n"), 0o644); err != nil {
+	view, ws = t.TempDir(), t.TempDir()
+	for _, dir := range []string{view, ws} {
+		write(t, dir, "a.txt", "a\n")
+	}
+	return view, ws
+}
+
+func write(t *testing.T, dir, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := patch.Record(workspace, store); err != nil {
-		t.Fatalf("Record: %v", err)
+}
+
+// diff makes the patch from view to ws in its container, for real: it needs rootless Podman and
+// gVisor's runsc (LOOM_RUNSC). Without them the test is skipped, unless LOOM_CONTAINER_TESTS is
+// set, as in ci, where it fails. log is what the container wrote beside the patch.
+func diff(t *testing.T, view, ws string) (p, log string, err error) {
+	t.Helper()
+	runsc := os.Getenv("LOOM_RUNSC")
+	if runsc == "" {
+		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
+			t.Fatal("LOOM_CONTAINER_TESTS is set but LOOM_RUNSC is not")
+		}
+		t.Skip("no gVisor set up: LOOM_RUNSC is not set")
 	}
-	return workspace, store
+	var out bytes.Buffer
+	if err := patch.Pull(&out); err != nil {
+		t.Fatalf("Pull: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	made, err := patch.Diff(runsc, view, ws, &out)
+	return string(made), out.String(), err
+}
+
+// Scenario: Writing a writable file (spec agent-sandbox), the patch's side: a changed file and a
+// file added beside it are both in the patch.
+func TestWritingWritableFile(t *testing.T) {
+	view, ws := workspace(t)
+	write(t, ws, "a.txt", "a changed\n")
+	write(t, ws, "b.txt", "b added\n")
+	p, log, err := diff(t, view, ws)
+	if err != nil {
+		t.Fatalf("Diff: %v\n%s", err, log)
+	}
+	for _, want := range []string{"+++ b/a.txt", "+a changed", "+++ b/b.txt", "+b added"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("patch lacks %q:\n%s", want, p)
+		}
+	}
 }
 
 // Scenario: A link to a secret file (spec agent-sandbox).
 func TestLinkToSecretFile(t *testing.T) {
-	workspace, store := record(t)
-	secret := filepath.Join(t.TempDir(), "env")
-	if err := os.WriteFile(secret, []byte("TOKEN=s3cr3t\n"), 0o644); err != nil {
+	view, ws := workspace(t)
+	// In the workspace's own container path, so that following the link would find the secret.
+	write(t, view, "env", "TOKEN=s3cr3t\n")
+	write(t, ws, "env", "TOKEN=s3cr3t\n")
+	if err := os.Symlink("env", filepath.Join(ws, "notes.txt")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(secret, filepath.Join(workspace, "notes.txt")); err != nil {
-		t.Fatal(err)
-	}
-
-	p, err := patch.Diff(workspace, store)
+	p, log, err := diff(t, view, ws)
 	if err != nil {
-		t.Fatalf("Diff: %v", err)
+		t.Fatalf("Diff: %v\n%s", err, log)
 	}
-	text := string(p)
-	if !strings.Contains(text, "new file mode 120000") || !strings.Contains(text, "+"+secret) {
-		t.Errorf("patch lacks the link notes.txt -> %s:\n%s", secret, text)
+	if !strings.Contains(p, "new file mode 120000") || !strings.Contains(p, "\n+env\n") {
+		t.Errorf("patch lacks the link notes.txt -> env:\n%s", p)
 	}
-	if strings.Contains(text, "s3cr3t") {
-		t.Errorf("patch holds the target's content:\n%s", text)
+	if strings.Contains(p, "s3cr3t") {
+		t.Errorf("patch holds the target's content:\n%s", p)
 	}
 }
 
@@ -51,41 +91,66 @@ func TestLinkToSecretFile(t *testing.T) {
 func TestGitMadeByAgent(t *testing.T) {
 	for name, make := range map[string]func(dir string) error{
 		"folder": func(dir string) error { return os.MkdirAll(filepath.Join(dir, ".git", "hooks"), 0o755) },
-		"file":   func(dir string) error { return os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: /proxy\n"), 0o644) },
+		"file": func(dir string) error {
+			return os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: /proxy\n"), 0o644)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			workspace, store := record(t)
-			dir := filepath.Join(workspace, "src")
+			view, ws := workspace(t)
+			dir := filepath.Join(ws, "src")
 			if err := os.Mkdir(dir, 0o775); err != nil {
 				t.Fatal(err)
 			}
 			if err := make(dir); err != nil {
 				t.Fatal(err)
 			}
-			if p, err := patch.Diff(workspace, store); err == nil || !strings.Contains(err.Error(), "src/.git") {
-				t.Errorf("Diff = %q, %v; want an error naming src/.git", p, err)
+			if p, log, err := diff(t, view, ws); err == nil || p != "" || !strings.Contains(log, "src/.git") {
+				t.Errorf("Diff = %q, %v; want no patch and src/.git named in the log:\n%s", p, err, log)
 			}
 		})
 	}
 }
 
-// Scenario: Writing a writable file (spec agent-sandbox), the patch's side: a changed file and a
-// file added beside it are both in the patch.
-func TestWritingWritableFile(t *testing.T) {
-	workspace, store := record(t)
-	if err := os.WriteFile(filepath.Join(workspace, "a.txt"), []byte("a changed\n"), 0o664); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(workspace, "b.txt"), []byte("b added\n"), 0o664); err != nil {
-		t.Fatal(err)
-	}
-	p, err := patch.Diff(workspace, store)
+// Scenario: Files that would change how git works (spec step-artifacts).
+func TestFilesThatWouldChangeHowGitWorks(t *testing.T) {
+	view, ws := workspace(t)
+	write(t, ws, ".gitignore", "new.txt\n")
+	write(t, ws, ".gitattributes", "* filter=upper text eol=crlf -diff\n")
+	write(t, ws, ".gitconfig", "[filter \"upper\"]\n\tclean = tr a-z A-Z\n")
+	write(t, ws, "new.txt", "new\r\n")
+	p, log, err := diff(t, view, ws)
 	if err != nil {
-		t.Fatalf("Diff: %v", err)
+		t.Fatalf("Diff: %v\n%s", err, log)
 	}
-	for _, want := range []string{"+++ b/a.txt", "+a changed", "+++ b/b.txt", "+b added"} {
-		if !strings.Contains(string(p), want) {
+	for _, want := range []string{"+new.txt\n", "+* filter=upper", "+\tclean = tr a-z A-Z\n", "+++ b/new.txt", "+new\r\n"} {
+		if !strings.Contains(p, want) {
 			t.Errorf("patch lacks %q:\n%s", want, p)
+		}
+	}
+}
+
+// Case (spec step-artifacts, "The patch is made in a container of its own"): the container has no
+// network, can write neither folder, and its runsc runs with DirectFS off.
+func TestArgs(t *testing.T) {
+	bin, calls := t.TempDir(), filepath.Join(t.TempDir(), "calls")
+	if err := os.WriteFile(filepath.Join(bin, "podman"), []byte("#!/bin/sh\necho \"$*\" > \"$CALLS\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("CALLS", calls)
+	if _, err := patch.Diff("/opt/runsc", "/the/view", "/the/workspace", os.Stderr); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"--runtime /opt/runsc ", "--runtime-flag directfs=false ", "--network none --runtime-flag network=none ",
+		"src=/the/view,dst=/before,ro ", "src=/the/workspace,dst=/after,ro ", "--cap-drop ALL --cap-add DAC_READ_SEARCH ", "--read-only ",
+	} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("podman's arguments lack %q:\n%s", want, got)
 		}
 	}
 }

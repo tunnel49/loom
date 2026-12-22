@@ -10,7 +10,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/tunnel49/loom/internal/definition"
-	"github.com/tunnel49/loom/internal/patch"
 	"github.com/tunnel49/loom/internal/result"
 )
 
@@ -54,17 +53,15 @@ func commit(t *testing.T, files map[string]string) string {
 	return dir
 }
 
-// agentPatch hands the agent a workspace holding files, lets it change them and returns the
-// patch the sandbox hands back.
+// agentPatch gives the patch from files to what change makes of them, as the sandbox hands it back.
 func agentPatch(t *testing.T, files map[string]string, change func(workspace string)) []byte {
 	t.Helper()
-	workspace, store := t.TempDir(), t.TempDir()
-	write(t, workspace, files)
-	if err := patch.Record(workspace, store); err != nil {
-		t.Fatal(err)
+	dir := commit(t, files)
+	change(dir)
+	if out, err := exec.Command("git", "-C", dir, "add", "--all", "--force").CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v: %s", err, out)
 	}
-	change(workspace)
-	p, err := patch.Diff(workspace, store)
+	p, err := exec.Command("git", "-C", dir, "diff", "--cached", "--binary", "--no-renames", "--full-index").Output()
 	if err != nil {
 		t.Fatal(err)
 	}

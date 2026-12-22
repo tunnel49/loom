@@ -2,8 +2,9 @@
 # role. prepare packs the commit the step works on and the step's definition, encrypts both with
 # Loom's Cloud KMS key and uploads them as the run's artifact `workspace`. act sets up gVisor on its
 # machine, decrypts and unpacks the commit, builds the workspace the definition opens, checks and
-# pulls the agent's image pinned in config/sandbox/agent-image, runs a fixed command in its container
-# and uploads the command's changes, encrypted, as the run's artifact `patch`. No agent starts yet.
+# pulls the agent's image pinned in config/sandbox/agent-image, runs a fixed command in its
+# container, makes the patch of the command's changes in another one and uploads it, encrypted, as
+# the run's artifact `patch`. No agent starts yet.
 #
 # Runs on main only: by hand for a step and a commit of loom, or, when the code that runs it
 # changes, for the step `trial` and that push's commit. Never on a pull request, since act holds a

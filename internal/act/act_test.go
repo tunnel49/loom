@@ -35,39 +35,52 @@ permissions:
 )
 
 // podmanStandIn logs in with the token on standard input, as podman does, unless LOGIN_REFUSAL
-// makes the registry refuse it, and pulls only with that login. It runs a command in the workspace
-// bound at /workspace, with no container around it, or fails with COMMAND_FAILURE as the command's
-// output. It records each call.
-// Given CONTAINER_IMAGE, it hands the run to the real Podman instead, with that image for the pin.
+// makes the registry refuse it, and pulls the agent's image only with that login. It runs a command
+// with no container around it: in the workspace bound at /workspace, and with the host's folder for
+// each argument that names a mounted one. The agent's command fails with COMMAND_FAILURE as its
+// output, and the patch's with PATCH_FAILURE. It records each call.
+// Given CONTAINER_IMAGE, it hands the runs to the real Podman instead, with that image for the pin,
+// and the pull of any other image.
 const podmanStandIn = `#!/bin/sh
 cmd=$1; shift
-if [ "$cmd" = run ] && [ -n "$CONTAINER_IMAGE" ]; then
+if [ -n "$CONTAINER_IMAGE" ] && case "$cmd $1" in run* | "pull docker.io/"*) ;; *) false ;; esac; then
 	for arg; do
 		shift
 		[ "$arg" != "$IMAGE" ] || arg=$CONTAINER_IMAGE
 		set -- "$@" "$arg"
 	done
 	export HOME="$REAL_HOME" XDG_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR" TMPDIR=
-	exec "$REAL_PODMAN" run "$@"
+	exec "$REAL_PODMAN" "$cmd" "$@"
 fi
 if [ "$cmd" = run ]; then
-	while [ "$1" != "$IMAGE" ]; do
-		case "$1" in type=bind,src=*,dst=/workspace)
-			dir=${1#type=bind,src=}
-			cd "${dir%,dst=/workspace}" || exit 125 ;;
-		esac
+	mounts=
+	while case "$1" in *@sha256:*) false ;; esac; do
+		case "$1" in type=bind,src=*) mounts="$mounts ${1#type=bind,src=}" ;; esac
 		shift
 	done
-	echo "podman run $1" >> "$CALLS"
+	image=$1 failure=$PATCH_FAILURE
+	echo "podman run $image" >> "$CALLS"
 	shift
-	[ -z "$COMMAND_FAILURE" ] || { echo "$COMMAND_FAILURE"; exit 3; }
-	exec "$@"
+	[ "$image" != "$IMAGE" ] || failure=$COMMAND_FAILURE
+	[ -z "$failure" ] || { echo "$failure" >&2; exit 3; }
+	for mount in $mounts; do
+		src=${mount%%,*} dst=${mount#*,dst=}
+		dst=${dst%,ro}
+		[ "$dst" != /workspace ] || cd "$src" || exit 125
+		for arg; do
+			shift
+			[ "$arg" != "$dst" ] || arg=$src
+			set -- "$@" "$arg"
+		done
+	done
+	TMPDIR=$SCRATCH exec "$@"
 fi
 echo "podman $cmd $*" >> "$CALLS"
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--authfile) auth=$2; shift ;;
 	--password-stdin) password=$(cat) ;;
+	*) image=$1 ;;
 	esac
 	shift
 done
@@ -76,7 +89,7 @@ login)
 	[ -z "$LOGIN_REFUSAL" ] || { echo "Error: $LOGIN_REFUSAL" >&2; exit 125; }
 	printf %s "$password" > "$auth" ;;
 pull)
-	[ "$(cat "$auth")" = "$TOKEN" ] || { echo "Error: unauthorized" >&2; exit 125; } ;;
+	[ "$image" != "$IMAGE" ] || [ "$(cat "$auth")" = "$TOKEN" ] || { echo "Error: unauthorized" >&2; exit 125; } ;;
 esac
 `
 
@@ -152,6 +165,7 @@ func run(t *testing.T, change map[string]string) job {
 	t.Setenv("CALLS", record)
 	t.Setenv("TOKEN", token)
 	t.Setenv("IMAGE", pinned)
+	t.Setenv("SCRATCH", t.TempDir())
 	// Every place the job could leave a login.
 	for _, name := range []string{"HOME", "TMPDIR", "XDG_RUNTIME_DIR"} {
 		t.Setenv(name, machine)
@@ -251,9 +265,8 @@ func TestPinnedImage(t *testing.T) {
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	verify := strings.Index(j.calls, "gh attestation verify oci://"+pinned+"\n")
-	pull := strings.Index(j.calls, "podman pull ")
-	if verify < 0 || pull < verify || !strings.HasSuffix(j.calls, " "+pinned+"\npodman run "+pinned+"\n") {
+	order := regexp.MustCompile(`(?s)gh attestation verify oci://` + pinned + `\n.*podman pull [^\n]* ` + pinned + `\n.*podman run ` + pinned + `\n`)
+	if !order.MatchString(j.calls) || strings.Count(j.calls, "podman run "+pinned) != 1 {
 		t.Errorf("want the pinned image checked, then pulled, then run:\n%s", j.calls)
 	}
 }
@@ -349,6 +362,36 @@ func TestStepsChanges(t *testing.T) {
 	p := handedBack(t, j)
 	if strings.Count(p, "diff --git ") != 1 || !strings.Contains(p, "\n+++ b/notes/todo.txt\n") || !strings.HasSuffix(p, "\n one thing\n+Changed in the sandbox.\n") {
 		t.Errorf("want the line added to notes/todo.txt as the patch's only change:\n%s", p)
+	}
+}
+
+// Case (spec step-artifacts, "The patch is made in a container of its own"): the image that makes
+// the patch is pulled before the step's command runs, and its container starts after the command.
+func TestPatchIsMadeAfterTheCommand(t *testing.T) {
+	j := run(t, nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	calls := strings.Split(strings.TrimSpace(j.calls), "\n")
+	image, ok := strings.CutPrefix(calls[len(calls)-1], "podman run ")
+	if !ok || image == pinned || calls[len(calls)-2] != "podman run "+pinned || !slices.Contains(calls[:len(calls)-2], "podman pull "+image) {
+		t.Errorf("want another image than the agent's pulled first and run last:\n%s", j.calls)
+	}
+}
+
+// Scenario: The patch can't be made (spec step-artifacts).
+func TestPatchCantBeMade(t *testing.T) {
+	const reason = "the agent made src/.git; no patch is made"
+	t.Setenv("PATCH_FAILURE", reason)
+	j := run(t, nil)
+	if j.code == 0 {
+		t.Error("the job succeeded")
+	}
+	if !strings.Contains(j.log, reason) || !strings.Contains(j.log, "::error::making the patch: exit status 3") {
+		t.Errorf("want the container's reason and that no patch was made in the log:\n%s", j.log)
+	}
+	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
+		t.Errorf("the job uploads %v, %v", files, err)
 	}
 }
 
