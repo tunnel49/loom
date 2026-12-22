@@ -47,11 +47,20 @@ static_resources:
                             idle_timeout: 0s
                         - match:
                             prefix: /
+                          typed_per_filter_config:
+                            envoy.filters.http.lua:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.LuaPerRoute
+                              disabled: true
                           direct_response:
                             status: 403
                             body:
                               inline_string: "Loom's model proxy forwards only POST /v1/messages and POST /v1/messages/count_tokens.\n"
                 http_filters:
+                  - name: envoy.filters.http.lua
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      default_source_code:
+                        inline_string: {{.Filter}}
                   - name: envoy.filters.http.credential_injector
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.credential_injector.v3.CredentialInjector

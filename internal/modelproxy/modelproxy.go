@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +27,17 @@ const image = "docker.io/envoyproxy/envoy@sha256:09ca6f2140a61ad8df11779a4a30d52
 
 //go:embed envoy.yaml
 var configuration string
+
+// filter decides which requests are forwarded.
+//
+//go:embed filter.lua
+var filter string
+
+// dkjson is the JSON decoder for filter: Lua has none. It is version 2.6 as published
+// (http://dkolf.de/src/dkjson-lua.fsl/), under the MIT license in it.
+//
+//go:embed dkjson.lua
+var dkjson string
 
 // Proxy is the model proxy.
 type Proxy struct {
@@ -140,9 +152,14 @@ func (p Proxy) config() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// A JSON string is a YAML string too.
+	script, err := json.Marshal("local json = (function()\n" + dkjson + "\nend)()\n" + filter)
+	if err != nil {
+		return "", err
+	}
 	var config strings.Builder
 	err = template.Must(template.New("envoy.yaml").Parse(configuration)).Execute(&config,
-		struct{ Host, Port string }{host, port})
+		struct{ Host, Port, Filter string }{host, port, string(script)})
 	return config.String(), err
 }
 
