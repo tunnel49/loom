@@ -1,5 +1,5 @@
 {
-  "_comment": "Planning as code: org issue types and the Loom GitHub Project. Applied by the planning workflow (scripts/planning.sh, ADR 0008). The model is in issue #32.",
+  "_comment": "Planning as code: org issue types and fields, and the Weave GitHub Project's items. Applied by the planning workflow (scripts/planning.sh, ADR 0008). The model is in issue #32.",
   "issue_types": [
     { "name": "Goal",     "color": "blue",   "enabled": true,  "description": "What must be reached for a release: the Themes it needs, listed by reference" },
     { "name": "Theme",    "color": "purple", "enabled": true,  "description": "A grouping of issues by reference: a current focus or a long-lived area" },
@@ -24,30 +24,13 @@
     { "name": "Effort" }, { "name": "Priority" }, { "name": "Start date" }, { "name": "Target date" }
   ],
   "project": {
-    "_number": "The project is found by its number, which a rename doesn't change; planning sets its title from \"title\". With no number, planning creates the project and says which number to put here.",
+    "_number": "The project is found by its number, which a rename doesn't change; Tackler sets its title, short description, Status options and views (tunnel49/tackler, config/github/projects.yaml); \"title\" is only its name in messages and for a project planning creates. With no number, planning creates the project and says which number to put here.",
     "number": 2,
     "title": "Weave",
-    "short_description": "Planning across loom and the product repos",
     "_repositories_topic": "Repos on the project: every org repo with this topic. Setup · Repo settings adds it to each repo it sets up. Add \"repositories\": [\"name\"] to include others by name.",
     "repositories_topic": "loom",
     "_repositories": "Repos on the project by name, beside the topic: tackler uses the Weave board but not Setup · Repo settings, which would apply loom's rulesets over its own (#155).",
     "repositories": ["tackler"],
-    "views": [
-      { "name": "By type", "layout": "table", "filter": "is:open", "group_by": "Type" },
-      { "name": "Board",   "layout": "board", "filter": "",        "vertical_group_by": "Status" }
-    ],
-    "_status_options": "The project's Status options: GitHub's issue statuses, in order, so an issue's status and its project Status sync (same name). Issue statuses are fixed: Backlog, Todo, In progress, In review, Done, Not planned, Duplicate.",
-  "status_options": [
-    { "name": "Backlog",     "color": "GRAY",   "description": "Not planned for now" },
-    { "name": "Todo",        "color": "BLUE",   "description": "Ready to be worked on" },
-    { "name": "In progress", "color": "YELLOW", "description": "Being worked on" },
-    { "name": "In review",   "color": "ORANGE", "description": "A pull request is waiting for review" },
-    { "name": "Done",        "color": "GREEN",  "description": "Finished" },
-    { "name": "Not planned", "color": "GRAY",   "description": "Closed without doing it" },
-    { "name": "Duplicate",   "color": "GRAY",   "description": "Closed as a duplicate" }
-  ],
-  "_unlisted_views": "delete: views not listed above are removed, such as GitHub's default \"View 1\". report: only listed as steps by hand.",
-    "unlisted_views": "delete",
     "_workflows": {
       "Item closed": "on: a closed issue or PR shows as Done",
       "Pull request merged": "on: a merged PR shows as Done",
@@ -56,7 +39,7 @@
       "Auto-close issue": "on: Done on the board means the issue is closed, so the two never disagree",
       "Item added to project": "off: it forces Todo on every added item, and through the status sync onto the issue too; an issue's own status should decide",
       "Pull request linked to issue": "on: an issue with a PR shows as being worked on (the same move GitHub makes on the issue's own status)",
-      "Sync with issue status": "on: keeps an issue's status and its project Status the same, which the Status options above are built for",
+      "Sync with issue status": "on: keeps an issue's status and its project Status the same, which the Status options are built for",
       "Item reopened": "on, setting Status Todo (set by hand; the API shows only on or off): a reopened issue leaves Done and is ready to work on again",
       "Auto-archive items": "on, filter is:issue is:closed updated:<@today-14d (set by hand; the API shows only on or off): closed issues leave the board two weeks after their last update, until Loom has something better; archived items stay searchable and can be restored",
       "Code changes requested": "off: only issues are on the project, and their status comes from the issue",

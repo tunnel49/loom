@@ -526,8 +526,8 @@ test_planning_round_trip() {
   expect_no_changes "the second plan"
   # The project's workflows can't be switched by the API, and the readonly token can't see them.
   expect_in "$T/plan.md" "built-in workflows not compared"
-  jq -e '.orgs.tunnel49.projects[0] | (.views | map(.name)) == ["By type", "Board"] and .items == ["I_loom_1", "I_tackler_2"]' \
-    "$FAKE_GH_STATE" >/dev/null || fail "the project doesn't have the configured views and the open issue"
+  jq -e '.orgs.tunnel49.projects[0].items == ["I_loom_1", "I_tackler_2"]' \
+    "$FAKE_GH_STATE" >/dev/null || fail "the project doesn't have the open issues"
   expect_readonly_wrote_nothing
 }
 
@@ -597,24 +597,27 @@ test_planning_creates_the_goal_type_for_release_goals() {
   expect_not_in "$T/plan.md" "issue type \`Goal\`"
 }
 
-test_planning_sets_the_title_of_the_numbered_project() {
-  # The project was renamed by hand (Loom -> Weave, #192): it is found by its number and gets
-  # the configured title back, instead of a second project being created under the new name.
+test_planning_leaves_the_projects_settings_to_tackler() {
+  # Scenario "Settings and views that loom doesn't know" (spec planning-project, #344): Tackler
+  # keeps the title, short description, Status options and views. A renamed project is still
+  # found by its number, so no second one is created.
   fresh
   new_project
-  edit '.orgs.tunnel49.projects[0].title = "Renamed by hand"'
+  edit '.orgs.tunnel49.projects[0] |= (.title = "Renamed" | .shortDescription = "Set elsewhere"
+    | (.fields[] | select(.name == "Status") | .options) = [{id: "opt1", name: "Waiting", color: "PINK", description: "Not loom'"'"'s"}]
+    | .views = [{id: "PVTV_1", name: "By type", layout: "BOARD_LAYOUT", filter: "is:closed"},
+                {id: "PVTV_2", name: "Made elsewhere", layout: "TABLE_LAYOUT", filter: null}])'
+  local before
+  before=$(jq -cS '.orgs.tunnel49.projects' "$FAKE_GH_STATE")
   intake tunnel49
   expect_rc 0 "intake with the project renamed"
   plan planning.sh tunnel49
   expect_rc 0 "the plan"
-  expect_in "$T/plan.md" 'project title: "Renamed by hand" → "Weave"'
-  expect_not_in "$T/plan.md" "create"
+  expect_no_changes "the plan with settings loom doesn't know"
   apply planning.sh tunnel49
   expect_rc 0 "Apply"
-  jq -e '.orgs.tunnel49.projects | length == 1 and .[0].title == "Weave"' "$FAKE_GH_STATE" >/dev/null ||
-    fail "the numbered project isn't the only one, titled Weave"
-  plan planning.sh tunnel49
-  expect_no_changes "the plan after the rename"
+  [ "$(jq -cS '.orgs.tunnel49.projects' "$FAKE_GH_STATE")" = "$before" ] ||
+    fail "the project's settings or views changed, or a second project was created" "$FAKE_GH_STATE"
 }
 
 test_planning_finds_copied_workflows() {

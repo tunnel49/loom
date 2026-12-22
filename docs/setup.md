@@ -78,14 +78,13 @@ file downloaded: open it in a text viewer, select all, copy, paste into the secr
 table and environment `planning`. Run it from Actions → "Setup · Issue types and project" →
 **Run workflow**, read the plan, then Approve. It applies `config/planning.json`: creates or
 updates the issue types and issue fields (a field or option the config doesn't name is reported, never deleted; a field whose data type differs stops the run, since GitHub can't change it), finds the Weave Project by `project.number` (a rename doesn't change
-it) and sets its title from `project.title`, so the name is changed in the config, not in
-GitHub's UI. With no number in the config it creates the project and its log says which number
-to add. It sets the project's Status options to the
-issue statuses (so an issue's status and its project Status stay in sync), makes the views
-match the config (a view that differs is made again; unlisted views such as "View 1" are
-deleted) and adds the open issues of every repo with the `loom` topic. Apply isn't held to the
+it) and adds the open issues of every repo with the `loom` topic. Apply isn't held to the
 issues the plan listed to add: intake adds them too, without approval, so Apply adds whichever
-are still missing when it runs (#221). Any other difference from the plan still stops it. Linking a repo to the
+are still missing when it runs (#221). Any other difference from the plan still stops it. With no number in the config it creates the
+project and its log says which number to add. The project's title, short description, Status
+options and views are not planning's: Tackler keeps them, from its
+[config/github/projects.yaml](https://github.com/tunnel49/tackler/blob/main/config/github/projects.yaml)
+([#344](https://github.com/tunnel49/loom/issues/344)). Linking a repo to the
 Project is done by repo-setup, which has the repo rights; the plan lists repos not linked yet.
 The Project's built-in workflows (auto-add, item closed → Done, …) can't be switched by the
 API: they are compared with the config and differences are listed as steps by hand.
@@ -159,7 +158,8 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Issue types Goal, Theme, Capture, Proposal, Story, Bug, Task; Feature, Signal and Idea off (folded into Capture, #252), Change off (a Task is one change, #264) | org | `planning` (`config/planning.json`) | any |
 | Issue field Capture kind (Signal, Idea); GitHub's default fields Effort, Priority, Start date and Target date kept as GitHub made them (named only, #255) | org | `planning` (`config/planning.json`) | any |
 | Capture kind pinned to the Capture type | org | manual, once: no API pins a field to a type. Org → Settings → Planning → Issue fields → Capture kind → Pin to types: Capture → Save field (`pin_to` in `config/planning.json`) | any |
-| Project "Weave": Status options, views, open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler) added | org | `planning` | any |
+| Project "Weave": title, short description, Status options, views | org | Tackler's stage `2-github` (tunnel49/tackler, `config/github/projects.yaml`) | any |
+| Project "Weave": open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler) added | org | `planning` | any |
 | New issues of `loom`-topic and listed repos added to the Weave Project | org | `intake`: on open in loom, and every 15 minutes for every Loom repo (ADR 0013) | any |
 | Repos linked to the Weave Project (not tackler, which repo-setup leaves alone) | repo | `repo-setup` | any |
 | Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` compares them and lists steps by hand | any |
