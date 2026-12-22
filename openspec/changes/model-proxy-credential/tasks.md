@@ -16,4 +16,4 @@ The test list, from the spec scenarios, in the order they will be taken. All thr
 
 ## 2. Documentation
 
-- [ ] 2.1 Update `docs/sandbox.md` (how Claude Code is pointed at the socket, how Envoy runs) and `CLAUDE.md`; move the two requirements and tasks 5.1 to 5.3 out of `add-agent-sandbox`
+- [x] 2.1 Update `docs/sandbox.md` (how Claude Code is pointed at the socket, how Envoy runs) and `CLAUDE.md`; move the two requirements and tasks 5.1 to 5.3 out of `add-agent-sandbox`
