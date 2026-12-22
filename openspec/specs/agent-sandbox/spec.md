@@ -108,7 +108,7 @@ agent's image holds, from a cold start and with no network.
 The act job SHALL run the step's command in the agent's container, started from the pinned image,
 on a workspace built from the commit and the definition that the prepare job of the same run
 packed. Until a step runs an agent, the command is a fixed one of loom's, which changes the files
-it may write. When the command fails, the job SHALL fail.
+it may write and asks the model one fixed question. When the command fails, the job SHALL fail.
 
 #### Scenario: A step that opens some files
 - **WHEN** the act job runs for a step whose definition makes one file readable and another writable

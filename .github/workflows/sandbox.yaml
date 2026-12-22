@@ -1,10 +1,11 @@
 # sandbox — runs one step in the sandbox (docs/sandbox.md, "Three jobs, three VMs"), a job per
 # role. prepare packs the commit the step works on and the step's definition, encrypts both with
 # Loom's Cloud KMS key and uploads them as the run's artifact `workspace`. act sets up gVisor on its
-# machine, removes its own sudo and Docker, decrypts and unpacks the commit, builds the workspace the definition opens, checks and
-# pulls the agent's image pinned in config/sandbox/agent-image, runs a fixed command in its
-# container, makes the patch of the command's changes in another one and uploads it, encrypted, as
-# the run's artifact `patch`. No agent starts yet.
+# machine, removes its own sudo and Docker, decrypts and unpacks the commit, builds the workspace
+# the definition opens, checks and pulls the agent's image pinned in config/sandbox/agent-image,
+# runs a fixed command in its container, with the model proxy beside it for the question the command
+# asks the model, makes the patch of the command's changes in another one and uploads it, encrypted,
+# as the run's artifact `patch`. No agent starts yet.
 #
 # Runs on main only: by hand for a step and a commit of loom, or, when the code that runs it
 # changes, for the step `trial` and that push's commit. Never on a pull request, since act holds a
@@ -24,6 +25,7 @@ on:
       - internal/container/**
       - internal/definition/**
       - internal/envelope/**
+      - internal/modelproxy/**
       - internal/patch/**
       - internal/prepare/**
       - internal/workspace/**
@@ -159,12 +161,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # Organization secret, can only read packages: the image's package is private.
           PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+          # Organization secret, the subscription's token (ADR 0003): for the model proxy, which
+          # keeps it out of the agent's container.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         # In the workspace group, and without sudo and Docker from here on, for the rest of the job
         # (how: .github/actions/sandbox-setup).
         run: |
           mkdir "$COMMIT_DIR" "$WORKSPACE_DIR" "$UPLOAD_DIR"
           names=ARTIFACT_DIR,WORKSPACE_SHA256,COMMIT_DIR,WORKSPACE_DIR,WORKSPACE_GID,RUNSC,UPLOAD_DIR
-          names+=,GOOGLE_TOKEN,GH_TOKEN,PACKAGES_READ_TOKEN
+          names+=,GOOGLE_TOKEN,GH_TOKEN,PACKAGES_READ_TOKEN,CLAUDE_CODE_OAUTH_TOKEN
           sudo -u "$USER" "--preserve-env=$names" env "PATH=$PATH" \
             .github/actions/sandbox-setup/drop-root.sh go run ./cmd/act
 

@@ -194,8 +194,8 @@ Anthropic's hardened container, run under gVisor:
 ```bash
 podman run --runtime=runsc --runtime-flag directfs=false \
   --uidmap 0:1:1 --uidmap 64000:2:1 \
-  --gidmap "$WORKSPACE_GID":1:1 --gidmap 0:2:1 --gidmap 64000:3:1 \
-  --group-add "$WORKSPACE_GID" \
+  --gidmap 0:@"$WORKSPACE_GID":1 --gidmap 64000:2:1 \
+  --group-add 0 \
   --cap-drop ALL --security-opt no-new-privileges \
   --read-only \
   --tmpfs /tmp:rw,noexec,nosuid,size=100m \
@@ -219,7 +219,8 @@ podman run --runtime=runsc --runtime-flag directfs=false \
 - **User:** uid 64000 (the agent user), mapped to one of the runner user's subordinate uids, which
   no account on the VM has, so the agent owns nothing on the VM; files it adds belong to that uid.
   Only the `workspace` group is mapped in beside the agent's own; every other owner, the runner
-  user included, shows as nobody. No capabilities, no sudo in the image, no container socket.
+  user included, shows as nobody. It is group 0 inside, the gofer's own group: a gofer that may
+  connect to host sockets drops all its other groups, and could then not write the workspace. No capabilities, no sudo in the image, no container socket.
 - **Image:** pulled by digest. It is built only by a workflow on `main` that no agent branch can
   change (`.github/workflows/agent-image.yaml`), from a lockfile (`npm ci --ignore-scripts`), and
   published to `ghcr.io/tunnel49/loom/agent` with GitHub's build provenance (`actions/attest`),
@@ -414,7 +415,7 @@ Claude Code is pointed at its socket with three variables, none of them a secret
 | `CLAUDE_CODE_OAUTH_TOKEN` | a placeholder | Without a login it sends nothing. The proxy replaces it |
 
 Tried with the pinned Claude Code (2.1.352) in a container under gVisor, through the real proxy to
-a stand-in for Anthropic. The environment variable reference doesn't list the first one (the
+a stand-in for Anthropic; each run of the act job tries it with the real one. The environment variable reference doesn't list the first one (the
 [errors page](https://code.claude.com/docs/en/errors#remote-control-requires-the-anthropic-api)
 does), so an upgrade could drop it; the fallback is the loopback relay with
 `ANTHROPIC_BASE_URL=http://127.0.0.2`, as Anthropic's guide shows.
@@ -431,7 +432,9 @@ and the two endpoints below. It runs in plain rootless Podman, not under gVisor:
 code, needs the network and makes a socket on the host. Its container has no capabilities, a
 read-only file system, a user of its own and one folder, the socket's. The token gets there as a
 Podman secret, removed once Envoy runs. A Lua filter in Envoy (`filter.lua`) checks each request
-as described below. Nothing starts the proxy yet.
+as described below. The act job starts it for as long as the step's command runs, and gives the
+agent's container its socket and the variables. Until a real agent runs, that command asks the
+model one fixed question through Claude Code, without tools.
 
 Inside the image, a root-owned managed settings file
 (`/etc/claude-code/managed-settings.json`) denies `WebSearch` and `WebFetch`, so the CLI never
@@ -479,7 +482,7 @@ the steps whose definition names it. A read-only GitHub API for one repository i
 The agent's output, `run-tests`' output and the proxy's access log go to the job log, wrapped in
 `::stop-commands::<random>` so no line can act as a workflow command, and the log stays usable for
 troubleshooting. So do the messages of the container that makes the patch, which can name files the
-agent made. Built so far: the agent's container and the patch's (`internal/act`). A step that read anything non-public (below) sends them only to encrypted
+agent made. Built so far: the agent's container, the patch's and the model proxy (`internal/act`). A step that read anything non-public (below) sends them only to encrypted
 artifacts instead, since logs of a public repository are public.
 
 **Non-public reads.** A definition that opens anything non-public (a private repository, a

@@ -111,7 +111,8 @@ esac
 const claudeStandIn = "#!/bin/sh\necho an answer\n"
 
 // TestMain makes this program the model proxy where podmanStandIn starts it as that: it accepts
-// connections on the socket in PROXY_FOLDER until it is told to stop.
+// connections on the socket in PROXY_FOLDER until it is told to stop, which it records, and logs
+// PROXY_LOG.
 func TestMain(m *testing.M) {
 	folder := os.Getenv("PROXY_FOLDER")
 	if folder == "" {
@@ -123,8 +124,17 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	fmt.Println(os.Getenv("PROXY_LOG"))
 	<-stop
+	calls, err := os.OpenFile(os.Getenv("CALLS"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Fprintln(calls, proxyStopped)
 }
+
+const proxyStopped = "the model proxy stopped"
 
 // jobLog is a job's log, which several programs write at the same time.
 type jobLog struct {
@@ -469,7 +479,8 @@ func TestStepsChanges(t *testing.T) {
 }
 
 // Case (spec step-artifacts, "The patch is made in a container of its own"): the image that makes
-// the patch is pulled before the step's command runs, and its container starts after the command.
+// the patch is pulled before the step's command runs, and its container starts after the command, when
+// the model proxy has stopped too.
 func TestPatchIsMadeAfterTheCommand(t *testing.T) {
 	j := run(t, nil)
 	if j.code != 0 {
@@ -477,8 +488,8 @@ func TestPatchIsMadeAfterTheCommand(t *testing.T) {
 	}
 	calls := strings.Split(strings.TrimSpace(j.calls), "\n")
 	image, ok := strings.CutPrefix(calls[len(calls)-1], "podman run ")
-	if !ok || image == pinned || calls[len(calls)-2] != "podman run "+pinned || !slices.Contains(calls[:len(calls)-2], "podman pull "+image) {
-		t.Errorf("want another image than the agent's pulled first and run last:\n%s", j.calls)
+	if !ok || image == pinned || calls[len(calls)-2] != proxyStopped || calls[len(calls)-3] != "podman run "+pinned || !slices.Contains(calls[:len(calls)-3], "podman pull "+image) {
+		t.Errorf("want another image than the agent's pulled first and run last, after the model proxy stopped:\n%s", j.calls)
 	}
 }
 
@@ -573,6 +584,37 @@ func TestStepInItsContainer(t *testing.T) {
 	}
 }
 
+// Scenario: Anthropic refuses the token (spec model-proxy), in the containers for real.
+func TestAnthropicRefusesTheToken(t *testing.T) {
+	const refusal = "Invalid bearer token"
+	j, _ := inContainers(t, func(w http.ResponseWriter, _ *http.Request) { http.Error(w, refusal, http.StatusUnauthorized) })
+	if j.code == 0 {
+		t.Error("the job succeeded")
+	}
+	if !strings.Contains(j.log, refusal) || !strings.Contains(j.log, "::error::act: the step's command: ") {
+		t.Errorf("want Anthropic's message and that the command failed in the log:\n%s", j.log)
+	}
+	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
+		t.Errorf("the job uploads %v, %v", files, err)
+	}
+}
+
+// Scenario: The job has no token (spec model-proxy).
+func TestJobHasNoToken(t *testing.T) {
+	j := run(t, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": ""})
+	if j.code == 0 {
+		t.Error("the job succeeded")
+	}
+	if !slices.ContainsFunc(acted(j.log), func(line string) bool {
+		return strings.HasPrefix(line, "::error::") && strings.Contains(line, "CLAUDE_CODE_OAUTH_TOKEN")
+	}) {
+		t.Errorf("no error names the missing secret:\n%s", j.log)
+	}
+	if strings.Contains(j.calls, "podman run ") {
+		t.Errorf("a container started:\n%s", j.calls)
+	}
+}
+
 // Scenario: Cloud KMS refuses to encrypt the patch (spec step-artifacts).
 func TestCloudKMSRefusesToEncryptThePatch(t *testing.T) {
 	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToEncrypt' denied on resource"
@@ -602,6 +644,9 @@ func TestCommandFails(t *testing.T) {
 	}
 	if !strings.Contains(j.log, output) || !strings.Contains(j.log, "::error::act: the step's command: exit status 3") {
 		t.Errorf("want the command's output and that it failed in the log:\n%s", j.log)
+	}
+	if !strings.HasSuffix(j.calls, "podman run "+pinned+"\n"+proxyStopped+"\n") {
+		t.Errorf("want the model proxy stopped and no container after the command's:\n%s", j.calls)
 	}
 	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
 		t.Errorf("the job uploads %v, %v", files, err)
@@ -673,6 +718,19 @@ func TestAgentMakesAFolderNamedLikeAWorkflowCommand(t *testing.T) {
 		if strings.HasPrefix(line, command) {
 			t.Errorf("the runner acts on the folder's name %q", line)
 		}
+	}
+}
+
+// Scenario: The model proxy logs a workflow command (spec step-artifacts).
+func TestModelProxyLogsAWorkflowCommand(t *testing.T) {
+	const line = "model proxy: POST /##[error]not-the-job's 403"
+	t.Setenv("PROXY_LOG", line)
+	j := run(t, nil)
+	if !strings.Contains(j.log, line+"\n") {
+		t.Errorf("want the proxy's log in the job's:\n%s", j.log)
+	}
+	if slices.Contains(acted(j.log), line) {
+		t.Errorf("the runner acts on the proxy's line %q", line)
 	}
 }
 
