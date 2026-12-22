@@ -1,8 +1,8 @@
 # sandbox — runs one step in the sandbox (docs/sandbox.md, "Three jobs, three VMs"), a job per
 # role. prepare packs the commit the step works on and the step's definition, encrypts both with
-# Loom's Cloud KMS key and uploads them as the run's artifact `workspace`. act decrypts and unpacks
-# the commit, then checks and pulls the agent's image pinned in config/sandbox/agent-image. No agent
-# starts yet.
+# Loom's Cloud KMS key and uploads them as the run's artifact `workspace`. act sets up gVisor on its
+# machine, decrypts and unpacks the commit, then checks and pulls the agent's image pinned in
+# config/sandbox/agent-image. No agent starts yet.
 #
 # Runs on main only: by hand for a step and a commit of loom, or, when the code that runs it
 # changes, for the step `trial` and that push's commit. Never on a pull request, since act holds a
@@ -24,6 +24,7 @@ on:
       - internal/envelope/**
       - internal/prepare/**
       - internal/workspace/**
+      - .github/actions/sandbox-setup/**
       - .github/workflows/sandbox.yaml
   workflow_dispatch:
     inputs:
@@ -117,6 +118,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+
+      # First, so that nothing is signed in to or decrypted on a machine that can't run the agent.
+      - name: Set up gVisor and the workspace group
+        uses: ./.github/actions/sandbox-setup
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

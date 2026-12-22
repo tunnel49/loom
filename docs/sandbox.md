@@ -4,8 +4,9 @@ Design for running one agent step in isolation ([#206](https://github.com/tunnel
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
 Status: being built, one Task of #206 at a time. No agent runs in it yet:
 `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted workspace, and
-then the act job, which so far opens that workspace and gets the agent's image ready. They run for
-`trial`, a step that opens nothing, until a real step has its definition.
+then the act job, which so far sets up gVisor on its machine, opens that workspace and gets the
+agent's image ready. They run for `trial`, a step that opens nothing, until a real step has its
+definition.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -159,6 +160,10 @@ which starts the proxies and the agent's container under `runsc`. Rootless Podma
 and no socket: whatever flags a step passes, a container gets no more than the runner user has,
 and `--privileged` with the host's `/` mounted can't write it (tried on a hosted runner,
 2026-12-17). No setuid program and no extra user are needed. Root is used only in setup.
+
+Built so far: gVisor and the workspace group, by the action `.github/actions/sandbox-setup`. loom's
+ci sets up its machine with the same action, so its container tests show that the setup works. The
+workspace folder and the drop are not built yet.
 
 **If gVisor is escaped,** the agent is an unprivileged user on the VM: `runsc` runs in the runner
 user's user namespace, and after the drop that user has no sudo and no Docker. It can still read
