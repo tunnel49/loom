@@ -4,12 +4,12 @@ The test list, from the spec scenarios, in the order they will be taken. All thr
 
 ## 1. The model proxy (spec model-proxy)
 
-- [ ] 1.1 Scenario "A messages endpoint": each endpoint, with and without `?beta=true`, with the credential added
+- [x] 1.1 Scenario "A messages endpoint": each endpoint, with and without `?beta=true`, with the credential added
 - [ ] 1.2 Scenario "Another endpoint": one case per form
 - [ ] 1.3 Scenario "The agent sends its own credential": each header, and `Authorization` sent twice
 - [ ] 1.4 Scenario "A server that isn't Anthropic's": an unknown authority, and another name
 - [ ] 1.5 Scenario "A long answer"
-- [ ] 1.6 Scenario "The proxy can't start"
+- [x] 1.6 Scenario "The proxy can't start"
 - [ ] 1.7 Scenario "No credential"
 - [ ] 1.8 Scenario "A request through the proxy", from the agent's container under gVisor
 - [ ] 1.9 Case: the token is in no command line, log or Podman secret once the proxy runs

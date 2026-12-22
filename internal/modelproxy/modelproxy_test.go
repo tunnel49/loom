@@ -1,0 +1,224 @@
+package modelproxy_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"io"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/tunnel49/loom/internal/modelproxy"
+)
+
+const token = "the-subscription-token"
+
+// anthropic stands in for api.anthropic.com: a TLS server on the host's own address, which the
+// proxy's container reaches. It records the requests it gets.
+type anthropic struct {
+	*httptest.Server
+	addr string // host:port
+	ca   string // the PEM file of the authority that signed its certificate
+
+	mu  sync.Mutex
+	got []*http.Request
+}
+
+func (a *anthropic) requests() []*http.Request {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.got
+}
+
+// standIn starts a stand-in whose certificate is for name and which answers with handler.
+func standIn(t *testing.T, name string, handler http.HandlerFunc) *anthropic {
+	t.Helper()
+	a := &anthropic{}
+	ln, err := net.Listen("tcp4", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	a.addr = net.JoinHostPort(hostAddress(t), port)
+	a.Server = &httptest.Server{Listener: ln, Config: &http.Server{
+		ErrorLog: log.New(io.Discard, "", 0), // a refused handshake is expected in some tests
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			a.mu.Lock()
+			a.got = append(a.got, r)
+			a.mu.Unlock()
+			handler(w, r)
+		}),
+	}}
+	cert, ca := certificate(t, name)
+	a.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+	a.StartTLS()
+	t.Cleanup(a.Close)
+	a.ca = filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(a.ca, ca, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// answer is a handler that answers with text.
+func answer(text string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, text) }
+}
+
+// hostAddress is the host's own IPv4 address on its network.
+func hostAddress(t *testing.T) string {
+	t.Helper()
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range addrs {
+		if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil && ip.IP.IsGlobalUnicast() {
+			return ip.IP.String()
+		}
+	}
+	t.Fatal("the host has no IPv4 address but localhost")
+	return ""
+}
+
+// certificate makes a certificate for name, signed by an authority of its own, whose certificate it
+// gives as PEM.
+func certificate(t *testing.T, name string) (cert tls.Certificate, ca []byte) {
+	t.Helper()
+	sign := func(template, parent *x509.Certificate, parentKey *ecdsa.PrivateKey) ([]byte, *ecdsa.PrivateKey) {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if parentKey == nil {
+			parentKey = key
+		}
+		template.NotBefore, template.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+		der, err := x509.CreateCertificate(rand.Reader, template, parent, &key.PublicKey, parentKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return der, key
+	}
+	authority := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test authority"},
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	caDER, caKey := sign(authority, authority, nil)
+	leaf := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: name}, DNSNames: []string{name},
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, key := sign(leaf, authority, caKey)
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key},
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
+}
+
+// needPodman skips the test where there is no rootless Podman, unless LOOM_CONTAINER_TESTS is set,
+// as in ci, where it fails.
+func needPodman(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("podman"); err != nil {
+		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
+			t.Fatal("LOOM_CONTAINER_TESTS is set but there is no podman")
+		}
+		t.Skip("no podman")
+	}
+	var out bytes.Buffer
+	if err := modelproxy.Pull(&out); err != nil {
+		t.Fatalf("Pull: %v\n%s", err, out.String())
+	}
+}
+
+// start starts the proxy in front of a, for the test's duration, and gives a client whose every
+// connection goes to the proxy's socket.
+func start(t *testing.T, a *anthropic) *http.Client {
+	t.Helper()
+	needPodman(t)
+	var out bytes.Buffer
+	r, err := modelproxy.Proxy{Token: token, Address: a.addr, CA: a.ca}.Start(&out)
+	if err != nil {
+		t.Fatalf("Start: %v\n%s", err, out.String())
+	}
+	t.Cleanup(func() {
+		if err := r.Stop(); err != nil {
+			t.Errorf("Stop: %v", err)
+		}
+		if t.Failed() {
+			t.Logf("the proxy's log:\n%s", out.String())
+		}
+	})
+	return &http.Client{Transport: &http.Transport{
+		DisableCompression: true,
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return new(net.Dialer).DialContext(ctx, "unix", r.Socket)
+		},
+	}}
+}
+
+// send sends a request as the agent does, over plain HTTP, and gives the answer's status and body.
+func send(t *testing.T, c *http.Client, method, path string, header http.Header) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, "http://model.gateway/", strings.NewReader(`{"model":"m"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.URL.Opaque = path // sent as it is
+	for name, values := range header {
+		req.Header[name] = values
+	}
+	res, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, string(body)
+}
+
+// Scenario: A messages endpoint (spec model-proxy).
+func TestMessagesEndpoint(t *testing.T) {
+	a := standIn(t, "api.anthropic.com", answer("hello"))
+	c := start(t, a)
+	for i, path := range []string{"/v1/messages", "/v1/messages?beta=true", "/v1/messages/count_tokens", "/v1/messages/count_tokens?beta=true"} {
+		if status, body := send(t, c, "POST", path, nil); status != 200 || body != "hello" {
+			t.Fatalf("POST %s = %d %q, want Anthropic's answer", path, status, body)
+		}
+		got := a.requests()[i]
+		if got.Method != "POST" || got.RequestURI != path || got.Host != "api.anthropic.com" {
+			t.Errorf("POST %s reached Anthropic as %s %s at %s", path, got.Method, got.RequestURI, got.Host)
+		}
+		if auth := got.Header["Authorization"]; len(auth) != 1 || auth[0] != "Bearer "+token {
+			t.Errorf("POST %s: Authorization = %q, want the subscription token", path, auth)
+		}
+	}
+}
+
+// Scenario: The proxy can't start (spec model-proxy): Envoy refuses its configuration.
+func TestProxyCannotStart(t *testing.T) {
+	needPodman(t)
+	var out bytes.Buffer
+	r, err := modelproxy.Proxy{Token: token, Address: "api.anthropic.com:99999"}.Start(&out)
+	if err == nil {
+		r.Stop()
+		t.Fatal("Start succeeded with an address that can't be")
+	}
+	if !strings.Contains(out.String(), "99999") {
+		t.Errorf("the log lacks Envoy's reason:\n%s", out.String())
+	}
+}

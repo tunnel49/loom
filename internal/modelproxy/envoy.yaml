@@ -1,0 +1,65 @@
+# The model proxy's Envoy configuration (docs/sandbox.md, "The model proxy"), a Go template that
+# modelproxy.go fills in. It holds no secret.
+static_resources:
+  listeners:
+    - name: agent
+      address:
+        pipe:
+          path: /run/proxy/model.sock
+          # Inside gVisor the socket's owner shows as nobody, so anyone may connect; the folder it
+          # is in keeps others on the host out.
+          mode: 0666
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: agent
+                route_config:
+                  virtual_hosts:
+                    - name: anthropic
+                      domains: ["*"]
+                      routes:
+                        - match:
+                            prefix: /
+                          route:
+                            cluster: anthropic
+                            host_rewrite_literal: api.anthropic.com
+                http_filters:
+                  - name: envoy.filters.http.credential_injector
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.credential_injector.v3.CredentialInjector
+                      credential:
+                        name: envoy.http.injected_credentials.generic
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.http.injected_credentials.generic.v3.Generic
+                          credential:
+                            name: token
+                          header_value_prefix: "Bearer "
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: anthropic
+      type: STRICT_DNS
+      # Hosted runners have no IPv6.
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: anthropic
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: "{{.Host}}"
+                      port_value: {{.Port}}
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: api.anthropic.com
+  secrets:
+    - name: token
+      generic_secret:
+        secret:
+          filename: /run/model-token
