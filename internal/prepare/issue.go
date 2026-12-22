@@ -48,6 +48,7 @@ const issueQuery = `query($owner: String!, $name: String!, $number: Int!) {
 }`
 
 // github asks GitHub's API, at GITHUB_API_URL, with the job's GH_TOKEN, and reads its answer into out.
+// A refusal returns GitHub's own message.
 func github(getenv func(string) string, method, path string, in, out any) error {
 	body, err := json.Marshal(in)
 	if err != nil {
@@ -66,6 +67,21 @@ func github(getenv func(string) string, method, path string, in, out any) error 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return err
+	}
+	// GraphQL answers 200 to a query it can't fulfil, and says why in errors.
+	var refusal struct {
+		Message string
+		Errors  []struct{ Message string }
+	}
+	err = json.Unmarshal(data, &refusal)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("GitHub answered %s: %s", resp.Status, refusal.Message)
+	}
+	if err != nil {
+		return fmt.Errorf("unreadable answer from GitHub: %w", err)
+	}
+	if len(refusal.Errors) > 0 {
+		return fmt.Errorf("GitHub answered: %s", refusal.Errors[0].Message)
 	}
 	return json.Unmarshal(data, out)
 }

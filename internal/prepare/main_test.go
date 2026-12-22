@@ -183,6 +183,42 @@ func TestIssueInAnotherRepo(t *testing.T) {
 	}
 }
 
+// wantRefused checks that the job failed with an error that holds want, and handed nothing on.
+func wantRefused(t *testing.T, j job, want string) {
+	t.Helper()
+	if j.code == 0 {
+		t.Error("the job succeeded")
+	}
+	if !strings.HasPrefix(j.log, "::error::prepare: ") || !strings.Contains(j.log, want) {
+		t.Errorf("the log lacks the error %q:\n%s", want, j.log)
+	}
+	if strings.Contains(j.log, githubtest.Token) {
+		t.Errorf("the job's token is in the log:\n%s", j.log)
+	}
+	if len(j.upload) > 0 || j.outputs != "" {
+		t.Errorf("%d files to upload, job outputs %q; want none", len(j.upload), j.outputs)
+	}
+}
+
+// Scenario: An issue that can't be read (spec agent-sandbox).
+func TestIssueThatCantBeRead(t *testing.T) {
+	t.Run("GitHub has none", func(t *testing.T) {
+		j, _ := onIssue(t, "8", githubtest.Issue{Author: "ada"})
+		wantRefused(t, j, githubtest.NoSuchIssue)
+	})
+	t.Run("GitHub refuses", func(t *testing.T) {
+		j := run(t, envelopetest.CloudKMS(t, "", 0), stepsFile, map[string]string{
+			"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": "an-old-token",
+			"GITHUB_API_URL": githubtest.GitHub(t, githubtest.Issue{Author: "ada"}, map[string]string{"ada": "admin"}),
+		})
+		wantRefused(t, j, githubtest.BadToken)
+	})
+	t.Run("not a number", func(t *testing.T) {
+		j, _ := onIssue(t, "seven", githubtest.Issue{Author: "ada"})
+		wantRefused(t, j, `"seven"`)
+	})
+}
+
 // Case 1.4 (spec step-artifacts, "A step's commit"): the key loom's main names is one key of Cloud
 // KMS, and every step definition there is one prepare takes.
 func TestKeyAndDefinitionsOnMain(t *testing.T) {
