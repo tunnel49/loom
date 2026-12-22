@@ -325,3 +325,18 @@ func TestLongAnswer(t *testing.T) {
 		t.Errorf("the agent got %q, %v, want the whole answer", got, err)
 	}
 }
+
+// Scenario: No credential (spec model-proxy).
+func TestNoCredential(t *testing.T) {
+	t.Parallel()
+	needPodman(t)
+	var out bytes.Buffer
+	r, err := modelproxy.Proxy{}.Start(&out)
+	if err == nil {
+		r.Stop()
+		t.Fatal("Start succeeded without a credential")
+	}
+	if !strings.Contains(err.Error(), "CLAUDE_CODE_OAUTH_TOKEN") {
+		t.Errorf("Start = %v, want the missing secret named", err)
+	}
+}

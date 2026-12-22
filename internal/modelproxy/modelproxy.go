@@ -60,6 +60,9 @@ func Pull(out io.Writer) error {
 // Start starts the proxy and returns once it accepts requests. Its log, a line per request among
 // it, goes to log until Stop.
 func (p Proxy) Start(log io.Writer) (r *Running, err error) {
+	if p.Token == "" {
+		return nil, errors.New("the model proxy has no credential: the organization secret CLAUDE_CODE_OAUTH_TOKEN isn't given to this job")
+	}
 	config, err := p.config()
 	if err != nil {
 		return nil, err
