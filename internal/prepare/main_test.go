@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,6 +17,7 @@ import (
 	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 	"github.com/tunnel49/loom/internal/prepare"
+	"github.com/tunnel49/loom/internal/prepare/githubtest"
 )
 
 const stepsFile = "instructions: Write it.\npermissions:\n  readable: [\"/internal/\"]\n"
@@ -29,8 +31,8 @@ type job struct {
 }
 
 // run runs the prepare job for step "s", which definition defines, and a commit with one file,
-// internal/run.go.
-func run(t *testing.T, kms envelope.CloudKMS, definition string) job {
+// internal/run.go. more is added to the job's environment.
+func run(t *testing.T, kms envelope.CloudKMS, definition string, more map[string]string) job {
 	t.Helper()
 	loom := tree(t, map[string]string{
 		"config/sandbox/s.yaml":       definition,
@@ -44,6 +46,7 @@ func run(t *testing.T, kms envelope.CloudKMS, definition string) job {
 		"STEP": "s", "COMMIT_DIR": commit, "UPLOAD_DIR": upload, "GOOGLE_TOKEN": kms.Token,
 		"CLOUDKMS_API_URL": kms.URL, "GITHUB_OUTPUT": outputs,
 	}
+	maps.Copy(env, more)
 	var log bytes.Buffer
 	j := job{upload: map[string][]byte{}}
 	j.code = prepare.Main(loom, func(name string) string { return env[name] }, &log)
@@ -68,25 +71,27 @@ func run(t *testing.T, kms envelope.CloudKMS, definition string) job {
 	return j
 }
 
+// open decrypts an uploaded file.
+func open(t *testing.T, kms envelope.KMS, j job, name string) []byte {
+	t.Helper()
+	plain, err := envelope.Open(context.Background(), kms, j.upload[name])
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return plain
+}
+
 // Scenario: A step's commit (spec step-artifacts).
 func TestAStepsCommit(t *testing.T) {
 	kms := envelopetest.CloudKMS(t, "", 0)
-	j := run(t, kms, stepsFile)
+	j := run(t, kms, stepsFile, nil)
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	open := func(name string) []byte {
-		t.Helper()
-		plain, err := envelope.Open(context.Background(), kms, j.upload[name])
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		return plain
-	}
-	if got := string(open("definition.yaml.sealed")); got != stepsFile {
+	if got := string(open(t, kms, j, "definition.yaml.sealed")); got != stepsFile {
 		t.Errorf("definition = %q, want main's %q", got, stepsFile)
 	}
-	packed := open("workspace.tar.sealed")
+	packed := open(t, kms, j, "workspace.tar.sealed")
 	r := tar.NewReader(bytes.NewReader(packed))
 	h, err := r.Next()
 	if err != nil {
@@ -104,9 +109,9 @@ func TestAStepsCommit(t *testing.T) {
 // Scenario: Downloading a run's artifacts (spec step-artifacts): no uploaded file holds any of what
 // the job packed.
 func TestDownloadingARunsArtifacts(t *testing.T) {
-	j := run(t, envelopetest.CloudKMS(t, "", 0), stepsFile)
-	if len(j.upload) != 2 {
-		t.Errorf("%d files to upload, want 2", len(j.upload))
+	j := run(t, envelopetest.CloudKMS(t, "", 0), stepsFile, nil)
+	if len(j.upload) != 3 {
+		t.Errorf("%d files to upload, want 3", len(j.upload))
 	}
 	for name, data := range j.upload {
 		for _, plain := range []string{"package run", "internal/run.go", "permissions", "readable", "Write it"} {
@@ -121,7 +126,7 @@ func TestDownloadingARunsArtifacts(t *testing.T) {
 func TestStepWithoutInstructions(t *testing.T) {
 	for name, line := range map[string]string{"none": "", "blank": "instructions: \" \"\n"} {
 		t.Run(name, func(t *testing.T) {
-			j := run(t, envelopetest.CloudKMS(t, "", 0), line+"permissions:\n  readable: [\"/internal/\"]\n")
+			j := run(t, envelopetest.CloudKMS(t, "", 0), line+"permissions:\n  readable: [\"/internal/\"]\n", nil)
 			if j.code == 0 {
 				t.Error("the job succeeded")
 			}
@@ -138,8 +143,8 @@ func TestStepWithoutInstructions(t *testing.T) {
 // Scenario: Cloud KMS refuses (spec step-artifacts), from the first file or only after it.
 func TestCloudKMSRefuses(t *testing.T) {
 	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToEncrypt' denied on resource"
-	for allowed := range int32(2) {
-		j := run(t, envelopetest.CloudKMS(t, refusal, allowed), stepsFile)
+	for allowed := range int32(3) {
+		j := run(t, envelopetest.CloudKMS(t, refusal, allowed), stepsFile, nil)
 		if j.code == 0 {
 			t.Errorf("after %d files: the job succeeded", allowed)
 		}
@@ -149,6 +154,32 @@ func TestCloudKMSRefuses(t *testing.T) {
 		if len(j.upload) > 0 || j.outputs != "" {
 			t.Errorf("after %d files: %d files to upload, job outputs %q; want none", allowed, len(j.upload), j.outputs)
 		}
+	}
+}
+
+// onIssue runs the prepare job for number, an issue in loom-e2e, with a stand-in GitHub that has issue
+// as its number 7. An operator is ada, who has Admin, or mai, who has Maintain, in loom.
+func onIssue(t *testing.T, number string, issue githubtest.Issue) (job, envelope.KMS) {
+	t.Helper()
+	kms := envelopetest.CloudKMS(t, "", 0)
+	return run(t, kms, stepsFile, map[string]string{
+		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": number, "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
+		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin", "mai": "maintain", "wren": "write"}),
+	}), kms
+}
+
+// Scenario: A step on an issue in another repo (spec agent-sandbox): what the job hands on.
+func TestIssueInAnotherRepo(t *testing.T) {
+	j, kms := onIssue(t, "7", githubtest.Issue{Title: "Count words", Body: "With `-w`.\n\nAs wc does.", Author: "ada"})
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	got := string(open(t, kms, j, "issue.md.sealed"))
+	if want := "The issue to work on, tunnel49/loom-e2e#7:\n\n# Count words\n\nWith `-w`.\n\nAs wc does.\n"; got != want {
+		t.Errorf("issue = %q, want %q", got, want)
+	}
+	if bytes.Contains(j.upload["issue.md.sealed"], []byte("Count words")) {
+		t.Error("the uploaded issue is plaintext")
 	}
 }
 

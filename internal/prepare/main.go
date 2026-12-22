@@ -11,7 +11,8 @@ import (
 )
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It packs the
-// commit in COMMIT_DIR for step STEP and leaves the files to upload, encrypted, in UPLOAD_DIR.
+// commit in COMMIT_DIR for step STEP and leaves the files to upload, encrypted, in UPLOAD_DIR: beside
+// Run's, issue.md, the issue the step works on, empty when it works on none.
 // Its messages go to out.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	if err := seal(loom, getenv); err != nil {
@@ -37,8 +38,15 @@ func seal(loom string, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
+	issue, err := readIssue(getenv)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(plain, "issue.md"), []byte(issue), 0o600); err != nil {
+		return err
+	}
 	sealed := map[string][]byte{}
-	for _, name := range []string{"definition.yaml", "workspace.tar"} {
+	for _, name := range []string{"definition.yaml", "issue.md", "workspace.tar"} {
 		data, err := os.ReadFile(filepath.Join(plain, name))
 		if err != nil {
 			return err
