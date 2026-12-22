@@ -4,8 +4,9 @@ Design for running one agent step in isolation ([#206](https://github.com/tunnel
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
 Status: being built, one Task of #206 at a time. No agent runs in it yet:
 `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted workspace, and
-then the act job, which so far sets up gVisor on its machine, opens that workspace and gets the
-agent's image ready. They run for `trial`, a step that opens nothing, until a real step has its
+then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
+runs a fixed command on it in the agent's container and uploads the command's changes as an
+encrypted patch. They run for `trial`, a step that opens a few files, until a real step has its
 definition.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
@@ -99,6 +100,9 @@ the workspace mounted read-only, and git configured so that nothing in the works
    then a binary diff against the record, without rename detection. The container can read files
    the agent made unreadable, so that is not a failed step.
 
+Not built yet: git still runs on the act job's machine, configured as above (`internal/patch`), which
+is enough while the command is loom's own. The container comes before a real agent does.
+
 The container's only output is the patch file, which is encrypted before upload (below). git records a symlink as a link, its target as
 text, and never follows it, so a link such as `notes.txt -> /proxy/env` reaches finalize as one
 visible line, never as the contents of what it points to. The workspace itself is never uploaded
@@ -139,6 +143,9 @@ from any other branch, whatever the environment's own rules say. The agent's con
 variable. An agent that reads another stage's output (trace analysis, for example) does so through
 the sandbox like any other agent step. Test: the uploaded files aren't plaintext.
 
+The act job uploads `patch.sealed`, once the step's command has succeeded; when the command fails or
+Cloud KMS refuses, it uploads nothing.
+
 **What crosses as text.** The act job sets no job output derived from the agent. The agent's
 one piece of text that finalize passes on, its summary for the PR body (and the Activity's result,
 which a later step may get as context), travels in the encrypted artifacts with a size limit, and
@@ -163,7 +170,8 @@ and `--privileged` with the host's `/` mounted can't write it (tried on a hosted
 
 Built so far: gVisor and the workspace group, by the action `.github/actions/sandbox-setup`. loom's
 ci sets up its machine with the same action, so its container tests show that the setup works. The
-workspace folder and the drop are not built yet.
+act job then builds the workspace folder and starts the agent's container as an unprivileged step.
+The drop is not built yet.
 
 **If gVisor is escaped,** the agent is an unprivileged user on the VM: `runsc` runs in the runner
 user's user namespace, and after the drop that user has no sudo and no Docker. It can still read
