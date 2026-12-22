@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -64,11 +65,16 @@ func agent(t *testing.T, files map[string]string, def string) container.Agent {
 		t.Fatal(err)
 	}
 	a := container.Agent{Runtime: runsc, Image: image, Workspace: ws, WorkspaceGID: gid}
-	var out bytes.Buffer
-	if err := a.Pull(&out); err != nil {
-		t.Fatalf("Pull: %v\n%s", err, out.String())
-	}
+	pull(t, image)
 	return a
+}
+
+// pull pulls a public stand-in for the agent's image. Agent.Pull refuses it: loom didn't build it.
+func pull(t *testing.T, image string) {
+	t.Helper()
+	if out, err := exec.Command("podman", "pull", image).CombinedOutput(); err != nil {
+		t.Fatalf("podman pull %s: %v\n%s", image, err, out)
+	}
 }
 
 const def = `
@@ -132,10 +138,8 @@ const ask = `require("net").connect("/run/loom/run-tests.sock").on("data", d => 
 func TestAgentAsksForTheTests(t *testing.T) {
 	a := agent(t, map[string]string{"README.md": "read me\n", "internal/a.txt": "a\n"}, def)
 	a.Image = node
+	pull(t, node)
 	var out bytes.Buffer
-	if err := a.Pull(&out); err != nil {
-		t.Fatalf("Pull: %v\n%s", err, out.String())
-	}
 	if err := os.WriteFile(filepath.Join(a.Workspace, "internal", "a.txt"), []byte("changed by the agent\n"), 0o664); err != nil {
 		t.Fatal(err)
 	}

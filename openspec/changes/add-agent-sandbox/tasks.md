@@ -33,7 +33,7 @@ changes as the design emerges.
 - [ ] 2.10 Scenario "Editing outside the policy"
 - [ ] 2.11 Scenario "The agent adds a hook"
 - [ ] 2.12 Scenario "The image built on main" (the image workflow on `main` checks its own attestation as the act job will)
-- [ ] 2.13 Scenario "An image from elsewhere" (the check before `podman run`)
+- [x] 2.13 Scenario "An image from elsewhere": moved to its own change, `check-agent-image` (loom#322)
 
 ## 3. The step's result (spec step-result)
 

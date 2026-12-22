@@ -74,9 +74,9 @@ returns. `actions/attest` then signs SLSA build provenance for that digest (Sigs
 instance, loom being public) and stores it with GitHub's attestations and in the registry. The
 run checks its own attestation with `gh attestation verify oci://…@<digest> --repo tunnel49/loom
 --signer-workflow tunnel49/loom/.github/workflows/agent-image.yaml --source-ref refs/heads/main`,
-the same check the act job makes before `podman run` (2.13), so the first run on `main` is
-that check's test. The package inherits loom's public visibility (published with the workflow's
-`GITHUB_TOKEN`), so any repository's job pulls it with no token and no package setting by hand.
+the same check made before the agent's image is pulled (change `check-agent-image`), so the first run on `main` is
+that check's test. The package came out private (GitHub has no API for its visibility), so a job
+that checks or pulls the image logs in to the registry first.
 A branch can push its own workflow but not get `main` or this workflow into the provenance: the
 certificate holds the ref and workflow GitHub's OIDC token names. Alternatives:
 `docker/build-push-action` (the documented example; a second build engine and three third-party
