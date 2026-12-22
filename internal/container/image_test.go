@@ -82,6 +82,20 @@ func TestAgentTestsGoModule(t *testing.T) {
 	}
 }
 
+// Scenario: The agent runs a Go program twice (spec agent-sandbox): the second time, go run starts the
+// program from its build cache, in the agent's home folder.
+func TestAgentRunsGoProgramTwice(t *testing.T) {
+	a := agent(t, map[string]string{
+		"go.mod":  "module example.com/hi\n\ngo 1.27\n",
+		"main.go": "package main\n\nfunc main() { println(\"hi\") }\n",
+	}, "permissions:\n  readable: [\"/*\"]\n")
+	a.Image = containertest.AgentImage(t)
+	var out bytes.Buffer
+	if err := a.Run(&out, &out, "sh", "-c", "go run . && go run ."); err != nil || strings.Count(out.String(), "hi\n") != 2 {
+		t.Errorf("the program didn't run twice: %v\n%s", err, out.String())
+	}
+}
+
 const helloMain = `package main
 
 import (
