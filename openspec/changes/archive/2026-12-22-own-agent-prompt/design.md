@@ -13,7 +13,6 @@ instructions with its issue, and the `CLAUDE.md` of the repo it works on.
 
 1. **The prompt is written from what must be true of any step's result,** not from a list of rules:
    - It delivers what the step asked for, and only that: every change traces back to the request.
-   - It fits where it lands: it reads like the code around it.
    - What it says about itself is true: the report agrees with the run's log.
    - The choices the agent made are visible: nothing in the patch surprises who read the report.
    - If it can't be done, that is the result: an empty patch, and a report of what stood in the way.
