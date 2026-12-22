@@ -27,8 +27,9 @@ How well we know these sources: [docs/sources.md](../sources.md#agent-instructio
   trusted to follow our conventions.
 - The first baseline is **under 1,000 words**. That is a ceiling, not a length to fill, and doesn't
   count the step's instructions or `CLAUDE.md`. Getting much shorter takes tuning, which comes later.
-- **No agent writes code in the sandbox until the baseline is in place.** It doesn't have to be
-  perfect. How it is written: [ADR 0017](0017-instructions-from-a-specification.md).
+- **No agent writes code in the sandbox until the baseline is in place.** It only has to be a
+  good enough starting point. How later ones are made:
+  [ADR 0017](0017-instructions-from-a-specification.md).
 
 ## Consequences
 - What the built-in prompt did well is ours to notice and replace.

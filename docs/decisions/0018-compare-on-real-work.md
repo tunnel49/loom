@@ -15,6 +15,9 @@ Moving judgement from people to checks is the direction
 sources: [docs/sources.md](../sources.md#the-direction).
 
 ## Decision
+This applies once the factory builds its own instructions. The first baseline is a starting point that
+only has to be good enough, and doesn't have to win a comparison first.
+
 - **Nobody picks between diffs by hand.** A run is scored on the hidden acceptance tests, lines
   changed, tokens and minutes. Once review agents read the code, their findings can count too.
 - **A shorter prompt gets a small advantage,** weighted much lower than any other measure.

@@ -16,6 +16,9 @@ and which principles are our own, is in
 [docs/sources.md](../sources.md#agent-instructions-and-prompts-adrs-0016-and-0017).
 
 ## Decision
+This is the method for when the factory builds its own instructions. The first baseline is written by
+hand as a starting point: it only has to be good enough, and isn't held to all of this.
+
 - **The specification comes first:** what must be true when the agent is done, and how anyone could
   see it. No instruction text is written before that.
 - **We use Anthropic's guide and skill-creator as they are,** and don't write a skill of our own for
