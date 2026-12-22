@@ -8,14 +8,6 @@ from acting on the workflow.
 
 ## ADDED Requirements
 
-### Requirement: Every artifact is encrypted
-Every artifact a step uploads SHALL be encrypted with a key no one outside the pipeline's
-trusted jobs can use; no key SHALL be stored in GitHub.
-
-#### Scenario: Downloading a run's artifacts
-- **WHEN** anyone signed in to GitHub downloads a step's artifacts
-- **THEN** none of them is plaintext
-
 ### Requirement: Only trusted jobs on main can decrypt
 Decryption SHALL be possible only to the pipeline's trusted jobs running from `main`.
 

@@ -2,8 +2,10 @@
 
 Design for running one agent step in isolation ([#206](https://github.com/tunnel49/loom/issues/206),
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
-Status: being built, one Task of #206 at a time. No agent runs in it yet: the act job
-(`.github/workflows/act.yaml`) so far only gets the agent's image ready.
+Status: being built, one Task of #206 at a time. No agent runs in it yet: the prepare
+job (`.github/workflows/prepare.yaml`) uploads the encrypted workspace, which no job reads yet, and
+the act job (`.github/workflows/act.yaml`) so far only gets the agent's image ready. They run for
+`trial`, a step that opens nothing, until a real step has its definition.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -124,10 +126,13 @@ the facts, and the output of a step that read anything non-public are all encryp
 AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
 key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). Each
 job fetches its own run's artifacts, so a file from another run would take a broken pipeline; files
-are not bound to their run.
+are not bound to their run. The key's name is in `config/sandbox/artifact-key`. The prepare job
+uploads `workspace.tar.sealed` and `definition.yaml.sealed` (`internal/prepare`,
+`internal/envelope`); when Cloud KMS refuses, it uploads nothing.
 
 Any trusted stage of the pipeline may encrypt and decrypt, and the jobs after the act job must: verify and finalize decrypt the patch to do their work. The identity is bound to GitHub environments restricted to `main`, one per job and named after it (`prepare`, `act`, `verify`, `finalize`), since GitHub's
-OIDC token names no job. The agent's container gets no credential and no token request
+OIDC token names no job. Google Cloud enforces the restriction itself: its provider refuses a token
+from any other branch, whatever the environment's own rules say. The agent's container gets no credential and no token request
 variable. An agent that reads another stage's output (trace analysis, for example) does so through
 the sandbox like any other agent step. Test: the uploaded files aren't plaintext.
 

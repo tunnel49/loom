@@ -51,7 +51,7 @@ changes as the design emerges.
 
 ## 4. Run artifacts (spec step-artifacts)
 
-- [ ] 4.1 Scenario "Downloading a run's artifacts" (the uploaded files, once the prepare job uploads)
+- [x] 4.1 Scenario "Downloading a run's artifacts": moved to its own change, `prepare-uploads-workspace` (loom#326)
 - [x] 4.1a Case: a sealed file holds none of its plaintext, opens to the same bytes, and a file changed in any byte is refused (internal/envelope)
 - [x] 4.1b Case: the data key is wrapped and unwrapped by Cloud KMS for the named key with the job's token; a refusal stops it with Cloud KMS's own message
 - [ ] 4.3 Scenario "A workflow from another branch"

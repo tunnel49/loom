@@ -1,0 +1,68 @@
+package prepare
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/tunnel49/loom/internal/envelope"
+)
+
+// Main runs the job from loom, a checkout of loom's main, and gives its exit code. It packs the
+// commit in COMMIT_DIR for step STEP and leaves the files to upload, encrypted, in UPLOAD_DIR.
+// Its messages go to out.
+func Main(loom string, getenv func(string) string, out io.Writer) int {
+	if err := seal(loom, getenv); err != nil {
+		fmt.Fprintf(out, "::error::%v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// seal packs the files in a temporary folder, so that the upload folder never holds plaintext, and
+// writes there only once every file is encrypted.
+func seal(loom string, getenv func(string) string) error {
+	key, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "artifact-key"))
+	if err != nil {
+		return err
+	}
+	kms := envelope.CloudKMS{
+		Key:   strings.TrimSpace(string(key)),
+		Token: getenv("GOOGLE_TOKEN"),
+		URL:   getenv("CLOUDKMS_API_URL"),
+	}
+	plain, err := os.MkdirTemp("", "prepare-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(plain)
+	packed, err := Run(loom, getenv("STEP"), getenv("COMMIT_DIR"), plain)
+	if err != nil {
+		return err
+	}
+	sealed := map[string][]byte{}
+	for _, name := range []string{"definition.yaml", "workspace.tar"} {
+		data, err := os.ReadFile(filepath.Join(plain, name))
+		if err != nil {
+			return err
+		}
+		if sealed[name+".sealed"], err = envelope.Seal(context.Background(), kms, data); err != nil {
+			return fmt.Errorf("prepare: encrypting %s: %w", name, err)
+		}
+	}
+	for name, data := range sealed {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), name), data, 0o644); err != nil {
+			return err
+		}
+	}
+	outputs, err := os.OpenFile(getenv("GITHUB_OUTPUT"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer outputs.Close()
+	_, err = fmt.Fprintf(outputs, "workspace-sha256=%s\n", packed.SHA256)
+	return err
+}
