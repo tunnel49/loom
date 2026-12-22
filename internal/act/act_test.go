@@ -37,6 +37,7 @@ const (
 	model  = "the-subscription-token"
 	pinned = "ghcr.io/tunnel49/loom/agent@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
+	prompt       = "You carry out one step."
 	instructions = "Add a line to the notes."
 	definition   = `
 instructions: ` + instructions + `
@@ -107,10 +108,11 @@ pull)
 esac
 `
 
-// claudeStandIn works without a model: it says what it was told, lists the workspace's files and adds
+// claudeStandIn works without a model: it says what it was told and its system prompt, lists the workspace's files and adds
 // a line to each one it may change.
 const claudeStandIn = `#!/bin/sh
 [ "$1" != -p ] || echo "told: $2<end>"
+for arg; do [ "$last" != --system-prompt ] || echo "system prompt: $arg<end>"; last=$arg; done
 find . -type f | sort
 find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done
 `
@@ -217,6 +219,7 @@ func runPrepared(t *testing.T, more, change map[string]string) job {
 		filepath.Join(commit, "scripts", "run.sh"):               script,
 		filepath.Join(loom, "config", "sandbox", "agent-image"):  pinned + "\n",
 		filepath.Join(loom, "config", "sandbox", "artifact-key"): envelopetest.Key + "\n",
+		filepath.Join(loom, "config", "sandbox", "prompt.md"):    prompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "trial.yaml"):   definition,
 		filepath.Join(bin, "podman"):                             podmanStandIn,
 		filepath.Join(bin, "gh"):                                 ghStandIn,
@@ -429,6 +432,14 @@ func TestAgentIsToldItsInstructions(t *testing.T) {
 	wantTold(t, run(t, nil), instructions)
 }
 
+// Scenario: Loom's prompt (spec agent-sandbox).
+func TestAgentGetsLoomsPrompt(t *testing.T) {
+	j := run(t, nil)
+	if j.code != 0 || !strings.Contains(j.log, "system prompt: "+prompt) {
+		t.Errorf("exit code %d; want Claude Code to have the system prompt %q:\n%s", j.code, prompt, j.log)
+	}
+}
+
 // Scenario: A step on an issue in another repo (spec agent-sandbox).
 func TestAgentIsToldItsIssue(t *testing.T) {
 	issue := githubtest.Issue{Title: "Count words", Body: "With `-w`.", Author: "ada"}
@@ -573,7 +584,7 @@ func inContainers(t *testing.T, handler http.HandlerFunc) (job, *modelproxytest.
 	return run(t, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid, "ANTHROPIC_ADDRESS": a.Addr, "ANTHROPIC_CA": a.CA}), a
 }
 
-// Scenarios: The agent works on its instructions, A step that opens some files (spec
+// Scenarios: The agent works on its instructions, Loom's prompt, A step that opens some files (spec
 // agent-sandbox), The step's changes (spec step-artifacts), The step's command asks the model (spec
 // model-proxy), in the containers for real. What the agent could read of its environment is in the
 // log, where run looks for the token.
@@ -605,6 +616,15 @@ func TestStepInItsContainer(t *testing.T) {
 		t.Errorf("Anthropic got %d requests, want 4, the first with the instructions", len(got))
 	}
 	for _, r := range got {
+		// Each of these is in what the pinned Claude Code sends when it isn't told otherwise.
+		for _, own := range []string{"# Harness", "# Git", "Co-Authored-By"} {
+			if strings.Contains(r.Text, own) {
+				t.Errorf("the model got instructions of Claude Code's own, %q", own)
+			}
+		}
+		if !strings.Contains(r.Text, prompt) {
+			t.Errorf("the model didn't get loom's prompt, %q", prompt)
+		}
 		if r.Header.Get("Authorization") != "Bearer "+model {
 			t.Errorf("Anthropic got a request with the credential %q, want the subscription token", r.Header.Get("Authorization"))
 		}
