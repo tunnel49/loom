@@ -62,10 +62,7 @@ changes as the design emerges.
 ## 5. Model proxy (spec model-proxy), through the real Envoy
 
 - [x] 5.1 to 5.3 Scenarios "A request through the proxy", "The agent sends its own credential" and "Another endpoint": moved to their own change, `model-proxy-credential` (loom#347)
-- [ ] 5.4 Scenario "An unknown beta header"
-- [ ] 5.5 Scenario "A server tool": web search, web fetch, code execution
-- [ ] 5.6 Scenario "An MCP server"
-- [ ] 5.7 Scenario "A URL source inside a tool result"
+- [x] 5.4 to 5.7 Scenarios "An unknown beta header", "A server tool", "An MCP server" and "A URL source inside a tool result": moved to their own change, `model-proxy-no-web-access` (loom#349)
 
 ## 6. Isolation end to end (spec agent-sandbox)
 

@@ -430,34 +430,37 @@ Built so far (`internal/modelproxy`): Envoy's official image, pinned by digest, 
 and the two endpoints below. It runs in plain rootless Podman, not under gVisor: it is trusted
 code, needs the network and makes a socket on the host. Its container has no capabilities, a
 read-only file system, a user of its own and one folder, the socket's. The token gets there as a
-Podman secret, removed once Envoy runs. Nothing starts the proxy yet, and the checks of the
-request's content are not built.
+Podman secret, removed once Envoy runs. A Lua filter in Envoy (`filter.lua`) checks each request
+as described below. Nothing starts the proxy yet.
 
 Inside the image, a root-owned managed settings file
 (`/etc/claude-code/managed-settings.json`) denies `WebSearch` and `WebFetch`, so the CLI never
 asks for them.
 
-**What still needs a check of ours.** Some request fields make Anthropic's servers reach out on
+**What needs a check of ours.** Some request fields make Anthropic's servers reach out on
 the agent's behalf, and with a subscription token there is no Console switch to turn them off
 (that switch exists only for API keys). The managed settings stop the CLI from using them, but not
-a raw request to the socket. So Envoy also refuses, with a short filter, a request that:
+a raw request to the socket. So the filter forwards only what the pinned CLI sends (checked with
+2.1.352), none of which reaches out:
 
-1. **defines a server tool.** Tools may only be client tools (a name, a description and an input
-   schema, run by the CLI inside the sandbox). Web search, web fetch, code execution and any
-   future server tool all have a `type`, so this one rule covers them.
-2. **has `mcp_servers`,** which makes Anthropic connect to the named servers.
-3. **has a content `source` of type `url`,** which makes Anthropic fetch that URL.
+| In a request | Forwarded | So this is refused |
+|---|---|---|
+| A tool | one with no `type`: a client tool, run by the CLI inside the sandbox | web search, web fetch, code execution, an MCP toolset and any other tool that Anthropic defines: each has a `type` |
+| An image or document in the messages | a `source` of type `base64`, which carries the data | a URL that Anthropic would fetch, also inside a tool result or another document |
+| An `anthropic-beta` value | the ten that the CLI sends | any other feature, such as the MCP connector (`mcp_servers`), which needs a value of its own |
 
-Two plain limits sit around those rules: only `POST /v1/messages` and
-`POST /v1/messages/count_tokens` are forwarded, and an `anthropic-beta` header must be one the
-pinned CLI sends (the OAuth one among them), since a beta feature could add a new way out. Envoy
+A refusal is a 403 that says why, which the CLI shows the agent, and a line in the proxy's log. A
+request is held until all of it is checked, up to Anthropic's limit of 32 MB; one whose body isn't
+uncompressed JSON is refused. A new CLI version may send a new beta value: the pull request that
+pins the version adds it to the list in `filter.lua`.
+
+Only `POST /v1/messages` and `POST /v1/messages/count_tokens` are forwarded at all. Envoy
 also drops any `authorization`, `x-api-key` or cookie header the agent sends, before adding the
 token. Each rule gets a test that sends the rejected form through the real Envoy.
 
-The rules are about what the CLI sends. A request built by a hostile process to slip past them
-(escaped field names, duplicate keys, a compressed body) is not guarded by parsing and
-re-serialising every body in a service of our own: that needs a malicious agent, and a whole
-extra service is too much for it.
+The filter reads the body and passes it on as it came. Rewriting every body in a service of our
+own, against requests built so that Anthropic reads them differently than the filter does, is more
+than this needs.
 
 **Usage.** The subscription has no spend cap to set; its own usage limits apply. A run is bounded
 by the step's time limit and `--max-turns`; spending more only hurts the agent's own run, which is
@@ -676,7 +679,7 @@ care:
 | Container flags | Hardened `podman run` | The same flags | |
 | Network | `--network none` plus a Unix socket to a proxy outside | The same | |
 | Egress firewall inside the container | Reference dev container's `init-firewall.sh`, with `NET_ADMIN` and `NET_RAW` | Not used | It needs capabilities inside the boundary; with no network at all there is nothing to filter. The guide says the firewall is optional when other network controls exist |
-| Credentials | Proxy pattern, credential injected outside | The same, with Envoy's `credential_injector` and the subscription token; a short filter refuses server tools, `mcp_servers` and URL sources | Closes the allowed host as a way out, where no Console switch applies |
+| Credentials | Proxy pattern, credential injected outside | The same, with Envoy's `credential_injector` and the subscription token; a short filter refuses server tools, MCP servers and URL sources | Closes the allowed host as a way out, where no Console switch applies |
 | Code mount | Read-only, writable locations via `tmpfs` or a volume | The agent's workspace is a projection holding only its readable and writable paths, ownership makes each readable or writable; `run-tests` gets a fresh copy of the full checkout with the agent's current files copied over it; new names held to the definition by a hook and by finalize | The agent sees exactly what it may read and change; support files don't exist for it |
 | Secret-bearing files | Exclude `.env`, keys and the like before mounting | prepare leaves those out of the workspace | |
 | Inner Bash sandbox (bubblewrap) | Optional extra layer inside a container (`enableWeakerNestedSandbox`) | Left out on purpose | The whole container is the untrusted zone: no credential, no route out, nothing beyond its own workspace to protect. bubblewrap would only separate the Claude client from its own commands, which have the same trust; it would also need user namespaces inside gVisor. Anthropic itself calls the Bash sandbox "not a security boundary" on its own |
@@ -692,8 +695,8 @@ definition, a malicious agent and a reviewer who misses it, all at once, gets no
 nothing is guarded by a block list. On that ground these were dropped after the security
 reviews had added them ([audit on #206](https://github.com/tunnel49/loom/issues/206#issuecomment-7823271222)):
 
-- a model proxy service that parses, allow-lists and re-serialises every body (Envoy's three
-  rules stay), and a model list, `max_tokens` ceiling, rate limit and request cap;
+- a model proxy service that parses, allow-lists and re-serialises every body (a short filter in
+  Envoy stays), and a model list, `max_tokens` ceiling, rate limit and request cap;
 - refusing what a reviewer might not see on GitHub (binaries, generated-file markers, invisible
   Unicode, colliding paths, rendering limits), and new links after a non-public read;
 - refusing symlinks, submodules and executable bits the definition doesn't name;
@@ -709,8 +712,7 @@ reviews had added them ([audit on #206](https://github.com/tunnel49/loom/issues/
 
 - ~~`runsc --host-uds=open` on a hosted runner, or the internal-network fallback.~~ Answered: it works under rootless Podman on a hosted runner (task 2.8a, in ci), so no fallback.
 - ~~`ANTHROPIC_UNIX_SOCKET` with the proxy, or the loopback relay.~~ Answered: the socket works, with a plain HTTP base URL and a placeholder token (see The model proxy).
-- Envoy with the subscription's OAuth token: the beta headers the pinned CLI sends, the filter
-  that reads the body for the three rules, and that each rejected form is refused end to end.
+- Envoy with the subscription's real OAuth token. ~~The beta headers the pinned CLI sends, and the filter.~~ Answered: see The model proxy.
 - Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
   Tackler (Cloud Run), with the act job holding only a credential that expires with the run.
 - CPU, memory and process limits under rootless Podman: `runsc` ran with `--ignore-cgroups` in

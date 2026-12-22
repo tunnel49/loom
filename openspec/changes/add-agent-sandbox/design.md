@@ -124,7 +124,8 @@ proxies.
 
 **D6. Model proxy: Envoy with a short filter.** Envoy (`credential_injector`, the two routes, the
 CLI's beta headers) with a short filter for three rules: no server tool, no `mcp_servers`, no
-`url` source (owner, [360a5fb](https://github.com/tunnel49/loom/commit/360a5fb)). Alternative:
+`url` source (owner, [360a5fb](https://github.com/tunnel49/loom/commit/360a5fb)). Built in the
+change `model-proxy-no-web-access`, as an allow-list. Alternative:
 an `ext_proc` service of ours that parses each body, allows known fields only and re-serialises
 it, against escapes, duplicate keys and compression; dropped (audit on #206) because they guard
 against requests the CLI never sends, made by a hostile process, and a whole extra service is
@@ -172,5 +173,5 @@ until the factory on Temporal replaces them.
 From `docs/sandbox.md` "Open points for the POC", none changing the specs:
 - ~~`runsc --host-uds=open` on a hosted runner, or the internal-network fallback (D5).~~ Answered: it works (task 2.8a, in ci); no fallback.
 - ~~`ANTHROPIC_UNIX_SOCKET` with the proxy, or the loopback relay.~~ Answered: the socket (change `model-proxy-credential`).
-- The beta headers the pinned CLI sends with the OAuth token.
+- ~~The beta headers the pinned CLI sends with the OAuth token.~~ Answered: ten (change `model-proxy-no-web-access`).
 - Which mutation tool per language, and the cap on mutants.
