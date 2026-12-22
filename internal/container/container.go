@@ -5,7 +5,9 @@ package container
 import (
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 )
 
@@ -28,6 +30,9 @@ type Agent struct {
 	// Sockets are the host sockets the agent may connect to, each mounted into the container on
 	// its own.
 	Sockets []Socket
+	// RegistryLogin is a folder whose config.json, in Docker's format, holds the login to the
+	// image's registry, for Pull. Empty means the caller's own logins, if any.
+	RegistryLogin string
 }
 
 // Socket is a host socket file mounted into the agent's container.
@@ -91,11 +96,16 @@ func (a Agent) Pull(out io.Writer) error {
 		"--repo", "tunnel49/loom",
 		"--signer-workflow", "tunnel49/loom/.github/workflows/agent-image.yaml",
 		"--source-ref", "refs/heads/main")
+	pull := []string{"pull"}
+	if a.RegistryLogin != "" {
+		check.Env = append(os.Environ(), "DOCKER_CONFIG="+a.RegistryLogin)
+		pull = append(pull, "--authfile", filepath.Join(a.RegistryLogin, "config.json"))
+	}
 	check.Stdout, check.Stderr = out, out
 	if err := check.Run(); err != nil {
 		return fmt.Errorf("checking that loom's main built %s: %w", a.Image, err)
 	}
-	cmd := exec.Command("podman", "pull", a.Image)
+	cmd := exec.Command("podman", append(pull, a.Image)...)
 	cmd.Stdout, cmd.Stderr = out, out
 	return cmd.Run()
 }
