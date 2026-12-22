@@ -20,6 +20,7 @@ import (
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
+	"github.com/tunnel49/loom/internal/patch"
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
@@ -28,8 +29,9 @@ import (
 var command = []string{"sh", "-ec", `find . -type f | sort
 find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done`}
 
-// Main runs the job from loom, a checkout of loom's main, and gives its exit code. Its messages
-// and those of the programs it runs go to out.
+// Main runs the job from loom, a checkout of loom's main, and gives its exit code. It leaves the
+// patch of what the command changed, encrypted, in UPLOAD_DIR. Its messages and those of the
+// programs it runs go to out.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	if err := run(loom, getenv, out); err != nil {
 		fmt.Fprintf(out, "::error::%v\n", err)
@@ -54,11 +56,28 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: getenv("WORKSPACE_DIR"), WorkspaceGID: gid}
+	store, err := os.MkdirTemp("", "recorded-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(store)
+	dir := getenv("WORKSPACE_DIR")
+	if err := patch.Record(dir, store); err != nil {
+		return err
+	}
+	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
 	if err := agent.Run(out, out, command...); err != nil {
 		return fmt.Errorf("act: the step's command: %w", err)
 	}
-	return nil
+	changes, err := patch.Diff(dir, store)
+	if err != nil {
+		return err
+	}
+	sealed, err := envelope.Seal(context.Background(), kms, changes)
+	if err != nil {
+		return fmt.Errorf("act: encrypting the patch: %w", err)
+	}
+	return os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "patch.sealed"), sealed, 0o644)
 }
 
 // open decrypts a file of the prepare job's artifact, which is in ARTIFACT_DIR.

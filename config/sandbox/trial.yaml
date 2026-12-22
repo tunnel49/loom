@@ -1,3 +1,5 @@
-# A step that opens nothing: it runs the pipeline's jobs for real until a step of the factory has
-# its own definition (loom#206).
-permissions: {}
+# A step that opens a little: it runs the pipeline's jobs for real, with a fixed command in place of
+# an agent, until a step of the factory has its own definition (loom#206).
+permissions:
+  readable: ["/docs/"]
+  writable: ["/README.md"]

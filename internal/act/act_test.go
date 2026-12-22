@@ -2,9 +2,11 @@ package act_test
 
 import (
 	"bytes"
+	"context"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -13,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/loom/internal/act"
+	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 	"github.com/tunnel49/loom/internal/prepare"
 )
@@ -35,8 +38,18 @@ permissions:
 // makes the registry refuse it, and pulls only with that login. It runs a command in the workspace
 // bound at /workspace, with no container around it, or fails with COMMAND_FAILURE as the command's
 // output. It records each call.
+// Given CONTAINER_IMAGE, it hands the run to the real Podman instead, with that image for the pin.
 const podmanStandIn = `#!/bin/sh
 cmd=$1; shift
+if [ "$cmd" = run ] && [ -n "$CONTAINER_IMAGE" ]; then
+	for arg; do
+		shift
+		[ "$arg" != "$IMAGE" ] || arg=$CONTAINER_IMAGE
+		set -- "$@" "$arg"
+	done
+	export HOME="$REAL_HOME" XDG_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR" TMPDIR=
+	exec "$REAL_PODMAN" run "$@"
+fi
 if [ "$cmd" = run ]; then
 	while [ "$1" != "$IMAGE" ]; do
 		case "$1" in type=bind,src=*,dst=/workspace)
@@ -81,6 +94,8 @@ type job struct {
 	code      int
 	commit    string // the folder it unpacks the commit's files in
 	workspace string // the agent's workspace
+	upload    string // the folder of the files to upload
+	kms       envelope.KMS
 }
 
 // run runs the act job in a checkout of loom's main that pins pinned, with stand-ins for podman,
@@ -141,13 +156,14 @@ func run(t *testing.T, change map[string]string) job {
 	for _, name := range []string{"HOME", "TMPDIR", "XDG_RUNTIME_DIR"} {
 		t.Setenv(name, machine)
 	}
-	j := job{commit: t.TempDir(), workspace: t.TempDir()}
+	j := job{commit: t.TempDir(), workspace: t.TempDir(), upload: t.TempDir(), kms: kms}
 	env := map[string]string{
 		"PACKAGES_READ_TOKEN": token,
 		"ARTIFACT_DIR":        artifact,
 		"WORKSPACE_SHA256":    hash,
 		"COMMIT_DIR":          j.commit,
 		"WORKSPACE_DIR":       j.workspace,
+		"UPLOAD_DIR":          j.upload,
 		"WORKSPACE_GID":       strconv.Itoa(os.Getgid()),
 		"RUNSC":               "runsc",
 		"GOOGLE_TOKEN":        kms.Token,
@@ -299,6 +315,98 @@ func TestNoRegistryToken(t *testing.T) {
 	}
 }
 
+// handedBack gives the patch that the job left to upload, as a later job of the run decrypts it, and
+// checks that it is the only file there and isn't plaintext.
+func handedBack(t *testing.T, j job) string {
+	t.Helper()
+	files, err := os.ReadDir(j.upload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Name() != "patch.sealed" {
+		t.Fatalf("the job uploads %v, want patch.sealed alone", files)
+	}
+	sealed, err := os.ReadFile(filepath.Join(j.upload, "patch.sealed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(sealed, []byte("todo.txt")) {
+		t.Errorf("the upload is plaintext:\n%s", sealed)
+	}
+	p, err := envelope.Open(context.Background(), j.kms, sealed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(p)
+}
+
+// Scenario: The step's changes (spec step-artifacts).
+func TestStepsChanges(t *testing.T) {
+	j := run(t, nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	p := handedBack(t, j)
+	if strings.Count(p, "diff --git ") != 1 || !strings.Contains(p, "\n+++ b/notes/todo.txt\n") || !strings.HasSuffix(p, "\n one thing\n+Changed in the sandbox.\n") {
+		t.Errorf("want the line added to notes/todo.txt as the patch's only change:\n%s", p)
+	}
+}
+
+// Scenarios: A step that opens some files (spec agent-sandbox), The step's changes (spec
+// step-artifacts), in the agent's container for real: rootless Podman and gVisor's runsc, with a
+// small public image for the agent's. Without LOOM_RUNSC and LOOM_WORKSPACE_GID the test is
+// skipped, unless LOOM_CONTAINER_TESTS is set, as in ci, where it fails.
+func TestStepInItsContainer(t *testing.T) {
+	const image = "docker.io/library/alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
+	runsc, gid := os.Getenv("LOOM_RUNSC"), os.Getenv("LOOM_WORKSPACE_GID")
+	if runsc == "" || gid == "" {
+		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
+			t.Fatal("LOOM_CONTAINER_TESTS is set but LOOM_WORKSPACE_GID or LOOM_RUNSC is not")
+		}
+		t.Skip("no gVisor set up: LOOM_WORKSPACE_GID and LOOM_RUNSC are not set")
+	}
+	podman, err := exec.LookPath("podman")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(podman, "pull", image).CombinedOutput(); err != nil {
+		t.Fatalf("podman pull: %v\n%s", err, out)
+	}
+	t.Setenv("CONTAINER_IMAGE", image)
+	t.Setenv("REAL_PODMAN", podman)
+	t.Setenv("REAL_HOME", os.Getenv("HOME"))
+	t.Setenv("REAL_XDG_RUNTIME_DIR", os.Getenv("XDG_RUNTIME_DIR"))
+	j := run(t, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid})
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if !strings.Contains(j.log, "./README.md\n./notes/todo.txt\n") || strings.Contains(j.log, "scripts") {
+		t.Errorf("want README.md and notes/todo.txt as all the command found:\n%s", j.log)
+	}
+	if p := handedBack(t, j); strings.Count(p, "diff --git ") != 1 || !strings.Contains(p, "\n+++ b/notes/todo.txt\n") {
+		t.Errorf("want notes/todo.txt as the patch's only change:\n%s", p)
+	}
+}
+
+// Scenario: Cloud KMS refuses to encrypt the patch (spec step-artifacts).
+func TestCloudKMSRefusesToEncryptThePatch(t *testing.T) {
+	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToEncrypt' denied on resource"
+	// It has decrypted the commit and the definition before.
+	j := run(t, map[string]string{"CLOUDKMS_API_URL": envelopetest.CloudKMS(t, refusal, 2).URL})
+	if j.code == 0 {
+		t.Error("the job succeeded")
+	}
+	if !strings.Contains(j.calls, "podman run ") {
+		t.Errorf("the job stopped before the step's command:\n%s", j.log)
+	}
+	if !strings.Contains(j.log, refusal) || strings.Contains(j.log, envelopetest.Token) {
+		t.Errorf("want Cloud KMS's message and no token in the log:\n%s", j.log)
+	}
+	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
+		t.Errorf("the job uploads %v, %v", files, err)
+	}
+}
+
 // Scenario: The command fails (spec agent-sandbox).
 func TestCommandFails(t *testing.T) {
 	const output = "sh: ./notes/todo.txt: Permission denied"
@@ -309,6 +417,9 @@ func TestCommandFails(t *testing.T) {
 	}
 	if !strings.Contains(j.log, output) || !strings.Contains(j.log, "::error::act: the step's command: exit status 3") {
 		t.Errorf("want the command's output and that it failed in the log:\n%s", j.log)
+	}
+	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
+		t.Errorf("the job uploads %v, %v", files, err)
 	}
 }
 
