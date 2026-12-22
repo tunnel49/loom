@@ -62,7 +62,7 @@ flowchart LR
     op -. "once per org / repo" .-> repo-setup
     repo-setup -. "labels, settings,<br/>ruleset" .-> gh
     op -. "when planning config changes" .-> planning
-    planning -. "issue types,<br/>Weave Project" .-> gh
+    planning -. "issue types,<br/>Weave Project items" .-> gh
     callers -- "uses: @main" --> agents
     callers -- "uses: @main" --> merge
     agents -- "claude-code-action" --> claude

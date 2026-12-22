@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # GraphQL variables live in single-quoted queries
-# planning — apply config/planning.json: the org's issue types and the Loom GitHub Project.
+# planning — apply config/planning.json: the org's issue types and fields, and the Weave Project's items.
 # Safe to re-run: every step finds by name and creates or updates in place. ADR 0008.
 #
 #   scripts/planning.sh tunnel49
@@ -14,9 +14,8 @@
 # What the API (or the App) can't do is collected as steps to do by hand and reported as one
 # warning at the end, not a failure:
 #   - switch a project's built-in workflows on or off: compared with config only;
-#     workflows the config doesn't name (such as the issue-status sync) are listed, not changed;
-#   - a view whose group-by field isn't on the project yet (it is replaced on a later run).
-# Views follow the config exactly: a view that differs is deleted and made again.
+#     workflows the config doesn't name (such as the issue-status sync) are listed, not changed.
+# The project's title, short description, Status options and views are kept by Tackler, not here.
 # Requires: gh (GH_TOKEN or a gh login), jq.
 set -euo pipefail
 
@@ -24,8 +23,6 @@ set -euo pipefail
 set -- "${PLAN_ARGS[@]}"
 ORG="${1:-}"; [ -n "$ORG" ] || { sed -n '6,7p' "$0" | sed 's/^# *//' >&2; exit 2; }
 CONFIG="${PLANNING_CONFIG:-$(dirname "$0")/../config/planning.json}"
-# The REST project views endpoint is only in this API version (docs, 2026-12).
-VIEWS_API_VERSION=2026-03-10
 
 # api() is in lib/plan.sh: it shows GitHub's error body and keeps it for the plan.
 gql() { api graphql "$@"; }
@@ -33,7 +30,7 @@ gql() { api graphql "$@"; }
 DRIFT=0
 drift() { DRIFT=$((DRIFT + 1)); plan_note "$*"; }
 
-# Differences the API can't fix (views, built-in workflows). Listed in the log as they
+# Differences the API can't fix (built-in workflows). Listed in the log as they
 # are found and reported together as one warning at the end, with what to do in the UI.
 MANUAL=()
 manual() {
@@ -148,9 +145,9 @@ done < <(jq -r --argjson declared "$(cfg '[.issue_fields // [] | .[].name | asci
 plan_section "Issue fields" plan_issue_fields
 
 # --------------------------------------------------------------------------- project
-# The project is found by its number, which never changes; its title is set from the config, so a
-# rename is a change to config/planning.json, not something to chase. With no number yet, the
-# project is created and the run says which number to put in the config.
+# The project is found by its number, which never changes; the config's title only names it in
+# messages. With no number yet, the project is created with that title and
+# the run says which number to put in the config.
 TITLE=$(jq -r .project.title "$CONFIG")
 WANT_NUMBER=$(jq -r '.project.number // empty' "$CONFIG")
 section "Project #${WANT_NUMBER:-new} '$TITLE'"
@@ -191,31 +188,11 @@ PID=$(jq -r '.id // empty' <<<"$project")
 NUMBER=$(jq -r '.number // "new"' <<<"$project")
 echo "    #$NUMBER: https://github.com/orgs/$ORG/projects/$NUMBER"
 
-have_title=$(jq -r '.title // empty' <<<"$project")
-if [ -n "$PID" ] && [ "$have_title" != "$TITLE" ]; then
-  change "project title: \"$have_title\" → \"$TITLE\"" gql -f query='mutation($id: ID!, $t: String!) {
-      updateProjectV2(input: {projectId: $id, title: $t}) { projectV2 { id } } }' \
-    -f id="$PID" -f t="$TITLE" >/dev/null
-fi
-
-load_state() {
-  [ -n "$PID" ] || { echo '{"shortDescription":null,"repositories":{"nodes":[]},"fields":{"nodes":[]},"views":{"nodes":[]}}'; return; }
-  gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 { shortDescription
-    repositories(first: 100) { nodes { name } }
-    fields(first: 50) { nodes { ... on ProjectV2FieldCommon { name databaseId dataType }
-      ... on ProjectV2SingleSelectField { id options { id name color description } } } }
-    views(first: 50) { nodes { id name layout filter
-      groupByFields(first: 5) { nodes { __typename ... on ProjectV2FieldCommon { name } } }
-      verticalGroupByFields(first: 5) { nodes { __typename ... on ProjectV2FieldCommon { name } } } } } } } }' \
-  -f id="$PID" | jq -c .data.node; }
-state=$(load_state)
-
-want_desc=$(jq -r '.project.short_description // ""' "$CONFIG")
-if [ "$(jq -r '.shortDescription // ""' <<<"$state")" != "$want_desc" ]; then
-  change "project description: \"$want_desc\"" gql -f query='mutation($id: ID!, $d: String!) {
-      updateProjectV2(input: {projectId: $id, shortDescription: $d}) { projectV2 { id } } }' \
-    -f id="$PID" -f d="$want_desc" >/dev/null
-fi
+# The project's repos, to report which aren't linked. Its title, short description, Status options
+# and views are Tackler's (tofu/2-github, #344): not read or written here.
+state='{"repositories":{"nodes":[]}}'
+[ -z "$PID" ] || state=$(gql -f query='query($id: ID!) { node(id: $id) { ... on ProjectV2 {
+    repositories(first: 100) { nodes { name } } } } }' -f id="$PID" | jq -c .data.node)
 
 # The project's repos: every repo in the org with the topic in config (repo-setup sets `loom`),
 # plus any listed by name. Search returns public repos and repos this token can read.
@@ -287,174 +264,8 @@ if [ "$(jq length <<<"$missing")" -gt 0 ]; then
 else
   echo "    every open issue is on the project"
 fi
-# Fields such as Type can appear only once items are on the project, so read them again.
-[ "$PLAN_MODE" = plan ] || state=$(load_state)
 }
 plan_section "Items: open issues of the configured repositories" plan_items
-
-plan_status() {
-# GitHub syncs an issue's status with the project's Status when an option has the same name
-# (changelog 2026-11-23). Issue statuses are a fixed set, so the config lists exactly those.
-# An existing option whose name matches (ignoring case, e.g. "In Progress") keeps its id, so items
-# keep their value (ProjectV2SingleSelectFieldOptionInput.id, GraphQL changelog 2026-04-23).
-local want_opts status new_opts same dropped what
-want_opts=$(cfg '.project.status_options // []')
-status=$(jq -c '[.fields.nodes[] | select(.name == "Status" and .options != null)][0] // empty' <<<"$state")
-if [ "$(jq length <<<"$want_opts")" -eq 0 ]; then
-  echo "    no status_options in config; left as they are"
-elif [ -z "$status" ]; then
-  if [ -z "$PID" ]; then
-    echo "    the Status field comes with the new project; its options are set on the next run"
-  else
-    drift "the project has no Status field to set its options on"
-  fi
-else
-  new_opts=$(jq -c --argjson cur "$(jq -c .options <<<"$status")" 'map(. as $w
-      | ($cur | map(select((.name | ascii_downcase) == ($w.name | ascii_downcase))) | .[0]) as $c
-      | {name, color, description: (.description // "")} + (if $c then {id: $c.id} else {} end))' <<<"$want_opts")
-  while IFS= read -r extra; do
-    drift "option '$extra' of issue field '$name' is not in config/planning.json"
-  done < <(jq -r --argjson o_names "$(jq -c '[.options[] | .name | ascii_downcase]' <<<"$body")" \
-    '.options // [] | .[] | select((.name | ascii_downcase) as $n | $o_names | index($n) | not) | .name' <<<"$have")
-  same=$(jq -n --argjson cur "$(jq -c .options <<<"$status")" --argjson want "$new_opts" \
-    '($cur | map({name, color, description: (.description // "")})) == ($want | map({name, color, description}))')
-  if [ "$same" = true ]; then
-    echo "    Status options: as configured"
-  else
-    dropped=$(jq -r --argjson want "$new_opts" '[.options[] | select(.id as $i | $want | map(.id) | index($i) | not) | .name] | join(", ")' <<<"$status")
-    what="Status options: $(jq -r 'map(.name) | join(", ")' <<<"$new_opts")"
-    [ -z "$dropped" ] || what="$what; removes $dropped (items with it lose their Status)"
-    STATUS_FIELD=$(jq -r .id <<<"$status"); STATUS_OPTS=$new_opts
-    change "$what" set_status_options
-  fi
-fi
-}
-set_status_options() {
-  jq -nc --arg f "$STATUS_FIELD" --argjson o "$STATUS_OPTS" '{
-      query: "mutation($f: ID!, $o: [ProjectV2SingleSelectFieldOptionInput!]) { updateProjectV2Field(input: {fieldId: $f, singleSelectOptions: $o}) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }",
-      variables: {f: $f, o: $o}}' | api graphql --input - >/dev/null
-}
-plan_section "Status options: the issue statuses, so an issue's status and its project Status sync" plan_status
-
-plan_views() {
-# Field ids for the REST views endpoint. The issue type field may be called "Type" or "Issue type".
-# For messages: the fields the project has, with their types, so a missing one can be diagnosed.
-# GraphQL doesn't list the issue Type field (checked 2026-12-09: Title, Assignees, Status, …, no
-# Type), so the REST fields list, which belongs with the REST views API, is asked as well.
-REST_FIELDS=""
-rest_fields() {
-  [ -n "$REST_FIELDS" ] || REST_FIELDS=$(api -H "X-GitHub-Api-Version: $VIEWS_API_VERSION" \
-    "orgs/$ORG/projectsV2/$NUMBER/fields?per_page=100") || REST_FIELDS='[]'
-  printf '%s' "$REST_FIELDS"
-}
-field_names() {
-  echo "GraphQL: $(jq -r '[.fields.nodes[] | select(.name != null) | "\(.name) (\(.dataType))"] | join(", ")' <<<"$state");" \
-    "REST: $(rest_fields | jq -r '[.[] | "\(.name) (\(.data_type))"] | join(", ")')"
-}
-field_id() {
-  local id
-  id=$(jq -r --arg n "$1" '[.fields.nodes[] | select(.name != null)
-      | select((.name | ascii_downcase) == ($n | ascii_downcase)
-               or (($n | ascii_downcase) == "type" and .dataType == "ISSUE_TYPE"))] | .[0].databaseId // empty' <<<"$state")
-  [ -n "$id" ] || id=$(rest_fields | jq -r --arg n "$1" '[.[]
-      | select((.name | ascii_downcase) == ($n | ascii_downcase)
-               or (($n | ascii_downcase) == "type" and (.data_type | ascii_downcase) == "issue_type"))] | .[0].id // empty')
-  printf '%s' "$id"
-}
-layout_enum() { case "$1" in table) echo TABLE_LAYOUT ;; board) echo BOARD_LAYOUT ;; roadmap) echo ROADMAP_LAYOUT ;; esac; }
-
-# Create a view from its config entry. Returns 1 if a group-by field doesn't exist yet, so the
-# view was made without it (it is replaced on a later run, once the field is there).
-create_view() {
-  local v=$1 name layout filter body pair key fname fid complete=0
-  name=$(jq -r .name <<<"$v"); layout=$(jq -r .layout <<<"$v"); filter=$(jq -r '.filter // ""' <<<"$v")
-  body=$(jq -nc --arg name "$name" --arg layout "$layout" --arg filter "$filter" '{name: $name, layout: $layout}
-    + (if $filter != "" then {filter: $filter} else {} end)')
-  for pair in "group_by:$(jq -r '.group_by // ""' <<<"$v")" "vertical_group_by:$(jq -r '.vertical_group_by // ""' <<<"$v")"; do
-    key="${pair%%:*}"; fname="${pair#*:}"
-    [ -n "$fname" ] || continue
-    fid=$(field_id "$fname")
-    if [ -z "$fid" ]; then complete=1; continue; fi
-    body=$(jq -c --arg k "$key" --argjson id "$fid" '. + {($k): [$id]}' <<<"$body")
-  done
-  api -X POST -H "X-GitHub-Api-Version: $VIEWS_API_VERSION" \
-    "orgs/$ORG/projectsV2/$NUMBER/views" --input - <<<"$body" >/dev/null
-  [ "$complete" = 0 ] || manual "view '$name': made without its grouping, because the field isn't on the project yet (the next run replaces it). Fields: $(field_names)"
-}
-# GraphQL deleteProjectV2View (added 2026-07-28). A view holds no data, only how items are shown.
-delete_view() {
-  gql -f query='mutation($v: ID!) { deleteProjectV2View(input: {viewId: $v}) { clientMutationId } }' \
-    -f v="$1" >/dev/null
-}
-replace_view() { delete_view "$1" && create_view "$2"; }
-fields_ready() {  # all of a view's group-by fields exist on the project
-  local f
-  for f in $(jq -r '[.group_by, .vertical_group_by] | map(select(. != null and . != "")) | .[]' <<<"$1"); do
-    [ -n "$(field_id "$f")" ] || return 1
-  done
-}
-describe_view() {
-  jq -r '"\(.layout)" + (if (.filter // "") != "" then ", filter \(.filter)" else "" end)
-    + (if .group_by then ", grouped by \(.group_by)" else "" end)
-    + (if .vertical_group_by then ", columns by \(.vertical_group_by)" else "" end)' <<<"$1"
-}
-
-# The config is the source of truth for views: a view that differs is deleted and made again
-# (REST can create a view with its grouping; GraphQL can delete one), so nothing is left by hand.
-while IFS= read -r v; do
-  name=$(jq -r .name <<<"$v")
-  layout=$(jq -r .layout <<<"$v")
-  filter=$(jq -r '.filter // ""' <<<"$v")
-  group=$(jq -r '.group_by // ""' <<<"$v")
-  vgroup=$(jq -r '.vertical_group_by // ""' <<<"$v")
-  actual=$(jq -c --arg n "$name" '.views.nodes[] | select(.name == $n)' <<<"$state" | head -n1)
-  if [ -z "$actual" ]; then
-    change "view \`$name\`: create ($(describe_view "$v"))" create_view "$v"
-    continue
-  fi
-  a_layout=$(jq -r .layout <<<"$actual")
-  a_filter=$(jq -r '.filter // ""' <<<"$actual")
-  # GraphQL names only fields of ProjectV2FieldCommon. The issue Type field isn't one (it is
-  # also missing from the project's GraphQL field list, hence the REST lookup in field_id), so a
-  # view grouped by Type has a group-by node with no name: shown as its __typename.
-  a_group=$(jq -r '[.groupByFields.nodes[] | .name // "<\(.__typename)>"] | join(",")' <<<"$actual")
-  a_vgroup=$(jq -r '[.verticalGroupByFields.nodes[] | .name // "<\(.__typename)>"] | join(",")' <<<"$actual")
-  type_unnamed=$(jq -r '[.fields.nodes[] | select((.name // "" | ascii_downcase) == "type" or (.dataType // "") == "ISSUE_TYPE")] | length == 0' <<<"$state")
-  diffs=()
-  [ "$a_layout" = "$(layout_enum "$layout")" ] || diffs+=("layout $a_layout")
-  [ "$a_filter" = "$filter" ] || diffs+=("filter '$a_filter'")
-  if [ "${group,,}" = type ] && [ "$type_unnamed" = true ] && [[ "$a_group" == "<"*">" ]] && [[ "$a_group" != *,* ]]; then
-    echo "    view '$name': grouped by $a_group, the one field GraphQL doesn't name; taken as Type"
-  elif [ -n "$group$a_group" ] && [ "${a_group,,}" != "${group,,}" ] && ! { [ "${group,,}" = type ] && [ "${a_group,,}" = "issue type" ]; }; then
-    diffs+=("grouped by '${a_group:-nothing}'")
-  fi
-  if [ -n "$vgroup$a_vgroup" ] && [ "${a_vgroup,,}" != "${vgroup,,}" ]; then
-    diffs+=("columns by '${a_vgroup:-nothing}'")
-  fi
-  if [ "${#diffs[@]}" -eq 0 ]; then
-    echo "    view '$name': ok"
-  elif ! fields_ready "$v"; then
-    manual "view '$name': differs ($(IFS=,; echo "${diffs[*]}")), but its group-by field isn't on the project. Fields: $(field_names)"
-  else
-    change "view \`$name\`: replace (now $(IFS=,; echo "${diffs[*]}"); becomes $(describe_view "$v"))" \
-      replace_view "$(jq -r .id <<<"$actual")" "$v"
-  fi
-done < <(jq -c '.project.views[]' "$CONFIG")
-
-# Views not in the config: "unlisted_views": "delete" removes them (such as GitHub's default
-# "View 1"); anything else only reports them.
-unlisted=$(jq -r '.project.unlisted_views // "report"' "$CONFIG")
-while IFS=$'\t' read -r vid extra; do
-  [ -n "$vid" ] || continue
-  if [ "$unlisted" = delete ]; then
-    change "view \`$extra\`: delete (not in config/planning.json)" delete_view "$vid"
-  else
-    manual "view '$extra' is not in config: delete it, or add it to config/planning.json"
-  fi
-done < <(jq -r --argjson declared "$(cfg '[.project.views[].name]')" \
-  '.views.nodes[] | select(.name as $n | $declared | index($n) | not) | [.id, .name] | @tsv' <<<"$state")
-}
-plan_section "Views" plan_views
 
 plan_workflows() {
 # Asked for on their own: GitHub only shows a project's workflows to a token that can write the
