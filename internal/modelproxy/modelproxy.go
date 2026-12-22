@@ -86,6 +86,8 @@ func (p Proxy) Start(log io.Writer) (r *Running, err error) {
 	if err := podman(p.Token, "secret", "create", secret, "-"); err != nil {
 		return nil, fmt.Errorf("handing the model proxy its credential: %w", err)
 	}
+	// Podman gave the container a copy by the time it runs.
+	defer func() { err = errors.Join(err, podman("", "secret", "rm", secret)) }()
 	args := []string{
 		"run", "--rm",
 		"--pull", "never",

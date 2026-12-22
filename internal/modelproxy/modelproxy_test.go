@@ -142,8 +142,7 @@ func needPodman(t *testing.T) {
 	}
 }
 
-// start starts the proxy in front of a, for the test's duration, and gives a client whose every
-// connection goes to the proxy's socket.
+// start starts the proxy in front of a, for the test's duration, and gives a client of it.
 func start(t *testing.T, a *anthropic) *http.Client {
 	t.Helper()
 	needPodman(t)
@@ -160,6 +159,11 @@ func start(t *testing.T, a *anthropic) *http.Client {
 			t.Logf("the proxy's log:\n%s", out.String())
 		}
 	})
+	return client(r)
+}
+
+// client gives a client whose every connection goes to the proxy's socket.
+func client(r *modelproxy.Running) *http.Client {
 	return &http.Client{Transport: &http.Transport{
 		DisableCompression: true,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -338,5 +342,46 @@ func TestNoCredential(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "CLAUDE_CODE_OAUTH_TOKEN") {
 		t.Errorf("Start = %v, want the missing secret named", err)
+	}
+}
+
+// Scenario: A request through the proxy (spec model-proxy), mechanics: once the proxy runs, its
+// token is in no process's command line, no Podman secret and not in the log, which has a line per
+// request.
+func TestTokenIsNowhereElse(t *testing.T) {
+	t.Parallel()
+	needPodman(t)
+	a := standIn(t, "api.anthropic.com", answer("hello"))
+	const token = "a-token-only-this-test-has"
+	var out bytes.Buffer
+	r, err := modelproxy.Proxy{Token: token, Address: a.addr, CA: a.ca}.Start(&out)
+	if err != nil {
+		t.Fatalf("Start: %v\n%s", err, out.String())
+	}
+	processes, err := exec.Command("ps", "-eww", "-o", "args").Output()
+	if err != nil {
+		t.Error(err)
+	}
+	ids, err := exec.Command("podman", "secret", "ls", "--quiet").Output()
+	if err != nil {
+		t.Error(err)
+	}
+	secrets := ""
+	for _, id := range strings.Fields(string(ids)) {
+		// Another test's secret may be gone by now.
+		secret, _ := exec.Command("podman", "secret", "inspect", "--showsecret", id).Output()
+		secrets += string(secret)
+	}
+	send(t, client(r), "POST", "/v1/messages?beta=true", nil)
+	if err := r.Stop(); err != nil {
+		t.Errorf("Stop: %v", err)
+	}
+	for where, text := range map[string]string{"a command line": string(processes), "a Podman secret": secrets, "the log": out.String()} {
+		if strings.Contains(text, token) {
+			t.Errorf("the token is in %s", where)
+		}
+	}
+	if !strings.Contains(out.String(), "POST /v1/messages?beta=true 200") {
+		t.Errorf("the log has no line for the request:\n%s", out.String())
 	}
 }
