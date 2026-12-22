@@ -23,7 +23,9 @@ only has to be good enough, and isn't held to all of this.
 - **The specification comes first:** what must be true when the agent is done, and how anyone could
   see it. No instruction text is written before that.
 - **We use Anthropic's guide and skill-creator as they are,** and don't write a skill of our own for
-  this. Our principles are given beside the skill, as instructions, and not put inside it.
+  this. They are today's established practice, and can be replaced
+  ([ADR 0020](0020-established-practices-not-vendors.md)). Our principles are given beside the skill,
+  as instructions, and not put inside it.
 - **The principles:**
   1. Start from the outcome.
   2. Give the goal and the reason, not the method.

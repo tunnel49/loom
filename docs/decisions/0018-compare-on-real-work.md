@@ -23,6 +23,8 @@ starting point that only has to be good enough, and doesn't have to win a compar
 - **A shorter prompt gets a small advantage,** weighted much lower than any other measure.
 - **Prompts are compared mostly on the work we actually do,** our own Tasks, not on a small fixed
   benchmark.
+- **Runs are kept in an archive,** so that a later prompt can be compared with the runs of earlier
+  ones.
 - Comparing instructions is separate from writing them
   ([ADR 0017](0017-instructions-from-a-specification.md)).
 
@@ -32,5 +34,5 @@ starting point that only has to be good enough, and doesn't have to win a compar
 - Real Tasks differ from each other, so one result says little. It takes many to tell two prompts
   apart.
 - Still open, on [#305](https://github.com/tunnel49/loom/issues/305#issuecomment-7970872035): how
-  the runs are set up, the weights, and whether a public benchmark is kept in reserve for big changes
-  such as a new model.
+  the runs are set up, what the archive keeps and where it lives, the weights, and whether a public
+  benchmark is kept in reserve for big changes such as a new model.

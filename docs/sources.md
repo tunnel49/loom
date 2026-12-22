@@ -2,7 +2,7 @@
 
 What Loom's decisions lean on from outside: what we took, where we differ, and how well we know each
 source. Listed are the sources that shaped a decision, not everything read; the rest is logged on
-[#281](https://github.com/tunnel49/loom/issues/281). So far this covers ADRs 0016 to 0019. The
+[#281](https://github.com/tunnel49/loom/issues/281). So far this covers ADRs 0016 to 0020. The
 sandbox design names its own sources in [sandbox.md](sandbox.md).
 
 **How we read them.** Claude sessions did the reading, mostly by putting questions to a model that
@@ -13,6 +13,9 @@ had the page, not by going through the text line by line. "Read" says how much w
 - **Second-hand:** known from our own earlier notes, not opened again for this list.
 
 All but the second-hand ones were opened on 2026-12-22, some as copies stored earlier.
+
+A source here is what we use today, not a commitment to who wrote it
+([ADR 0020](decisions/0020-established-practices-not-vendors.md)).
 
 ## The direction
 

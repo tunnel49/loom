@@ -23,6 +23,8 @@ How well we know these sources: [docs/sources.md](../sources.md#agent-instructio
 - Our baseline prompt **replaces** Claude Code's built-in system prompt for every factory agent.
   The step's own instructions and its issue come after it, as today.
 - **Claude Code stays the harness,** kept as lean as it allows. We don't adopt FreeHand.
+  This is today's choice, not a commitment to the vendor
+  ([ADR 0020](0020-established-practices-not-vendors.md)).
 - **The repo's `CLAUDE.md` stays loaded.** It is instructions, not harness, and the repos are
   trusted to follow our conventions.
 - The first baseline is **under 1,000 words**. That is a ceiling, not a length to fill, and doesn't
