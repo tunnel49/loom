@@ -1,0 +1,22 @@
+# Tasks
+
+The test list, from the spec scenarios, in the order they will be taken.
+
+## 1. The step's command (spec agent-sandbox)
+
+- [ ] 1.1 Scenario "A step that opens some files"
+- [ ] 1.2 Scenario "The command fails"
+
+## 2. The patch (spec step-artifacts)
+
+- [ ] 2.1 Scenario "The step's changes"
+- [ ] 2.2 Scenario "Cloud KMS refuses to encrypt the patch"
+- [ ] 2.3 Case: with rootless Podman and gVisor for real, the readable file stays as it was and only the writable one's change is in the patch
+
+## 3. The job (both specs)
+
+- [ ] 3.1 Case: the act job gives the command the workspace group, runs it for `trial` and uploads the patch; its first real run is the one on `main` at the merge
+
+## 4. Documentation
+
+- [ ] 4.1 Update `docs/sandbox.md` and `CLAUDE.md` so they describe the act job as built
