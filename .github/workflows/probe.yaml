@@ -1,0 +1,39 @@
+name: "Check · Temporary probe"
+on:
+  push:
+    branches: [step-works-on-issue]
+permissions:
+  contents: read
+  issues: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {repo: loom-e2e, issue: 36}
+          - {repo: loom-e2e, issue: 9999}
+          - {repo: loom, issue: 143}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with: {path: loom, persist-credentials: false}
+      - uses: actions/checkout@v6
+        with:
+          repository: tunnel49/${{ matrix.repo }}
+          ref: main
+          path: commit
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: loom/go.mod, cache: false}
+      - working-directory: loom
+        env:
+          STEP: trial
+          COMMIT_DIR: ${{ github.workspace }}/commit
+          UPLOAD_DIR: ${{ runner.temp }}
+          REPOSITORY: tunnel49/${{ matrix.repo }}
+          ISSUE: ${{ matrix.issue }}
+          GH_TOKEN: ${{ github.token }}
+          GOOGLE_TOKEN: none
+        run: go run ./cmd/prepare
