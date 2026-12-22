@@ -4,8 +4,9 @@ The test list, from the spec scenarios, in the order they will be taken.
 
 ## 1. The step's command (spec agent-sandbox)
 
-- [ ] 1.1 Scenario "A step that opens some files"
-- [ ] 1.2 Scenario "The command fails"
+- [x] 1.1 Scenario "A step that opens some files"
+- [x] 1.2 Scenario "The command fails"
+- [x] 1.3 Case: a folder below one that holds a writable file still gives its files the workspace group (found while planning the trial: building the view dropped the folder's setgid bit)
 
 ## 2. The patch (spec step-artifacts)
 

@@ -33,7 +33,8 @@ permissions:
 
 // podmanStandIn logs in with the token on standard input, as podman does, unless LOGIN_REFUSAL
 // makes the registry refuse it, and pulls only with that login. It runs a command in the workspace
-// bound at /workspace, with no container around it. It records each call.
+// bound at /workspace, with no container around it, or fails with COMMAND_FAILURE as the command's
+// output. It records each call.
 const podmanStandIn = `#!/bin/sh
 cmd=$1; shift
 if [ "$cmd" = run ]; then
@@ -46,6 +47,7 @@ if [ "$cmd" = run ]; then
 	done
 	echo "podman run $1" >> "$CALLS"
 	shift
+	[ -z "$COMMAND_FAILURE" ] || { echo "$COMMAND_FAILURE"; exit 3; }
 	exec "$@"
 fi
 echo "podman $cmd $*" >> "$CALLS"
@@ -294,6 +296,19 @@ func TestNoRegistryToken(t *testing.T) {
 	}
 	if j.calls != "" {
 		t.Errorf("the job called:\n%s", j.calls)
+	}
+}
+
+// Scenario: The command fails (spec agent-sandbox).
+func TestCommandFails(t *testing.T) {
+	const output = "sh: ./notes/todo.txt: Permission denied"
+	t.Setenv("COMMAND_FAILURE", output)
+	j := run(t, nil)
+	if j.code == 0 {
+		t.Error("the job succeeded")
+	}
+	if !strings.Contains(j.log, output) || !strings.Contains(j.log, "::error::act: the step's command: exit status 3") {
+		t.Errorf("want the command's output and that it failed in the log:\n%s", j.log)
 	}
 }
 

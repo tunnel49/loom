@@ -55,7 +55,10 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		return err
 	}
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: getenv("WORKSPACE_DIR"), WorkspaceGID: gid}
-	return agent.Run(out, out, command...)
+	if err := agent.Run(out, out, command...); err != nil {
+		return fmt.Errorf("act: the step's command: %w", err)
+	}
+	return nil
 }
 
 // open decrypts a file of the prepare job's artifact, which is in ARTIFACT_DIR.
