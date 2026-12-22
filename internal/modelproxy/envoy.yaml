@@ -19,6 +19,7 @@ static_resources:
                   virtual_hosts:
                     - name: anthropic
                       domains: ["*"]
+                      request_headers_to_remove: [x-api-key, cookie]
                       routes:
                         # The path as it came, query included: any other form of it is refused.
                         - match:
@@ -44,6 +45,8 @@ static_resources:
                   - name: envoy.filters.http.credential_injector
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.credential_injector.v3.CredentialInjector
+                      # Instead of one the agent sent.
+                      overwrite: true
                       credential:
                         name: envoy.http.injected_credentials.generic
                         typed_config:

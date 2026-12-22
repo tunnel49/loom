@@ -242,3 +242,28 @@ func TestAnotherEndpoint(t *testing.T) {
 		t.Errorf("Anthropic got %s %s", got.Method, got.RequestURI)
 	}
 }
+
+// Scenario: The agent sends its own credential (spec model-proxy).
+func TestAgentSendsItsOwnCredential(t *testing.T) {
+	a := standIn(t, "api.anthropic.com", answer("hello"))
+	c := start(t, a)
+	for i, header := range []http.Header{
+		{"Authorization": {"Bearer own"}},
+		{"Authorization": {"Bearer own", "Bearer own too"}},
+		{"X-Api-Key": {"own"}},
+		{"Cookie": {"sessionKey=own"}},
+	} {
+		if status, body := send(t, c, "POST", "/v1/messages", header); status != 200 {
+			t.Fatalf("with %v: %d %q", header, status, body)
+		}
+		got := a.requests()[i].Header
+		if auth := got["Authorization"]; len(auth) != 1 || auth[0] != "Bearer "+token {
+			t.Errorf("with %v: Authorization = %q, want only the subscription token", header, auth)
+		}
+		for name, values := range got {
+			if strings.Contains(strings.Join(values, " "), "own") {
+				t.Errorf("with %v: Anthropic got %s: %q", header, name, values)
+			}
+		}
+	}
+}
