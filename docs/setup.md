@@ -190,6 +190,10 @@ The parts repo-setup does not set. Each is a one-time step in the GitHub UI.
    operator's Max plan (this is the one step that needs the Claude CLI), then Org → Settings →
    Secrets and variables → Actions → New organization secret: `CLAUDE_CODE_OAUTH_TOKEN`,
    repository access: All repositories. Regenerate it when runs fail with 401.
+   Another secret in the same place, `PACKAGES_READ_TOKEN`, lets the sandbox's act job pull the
+   agent's image: a classic token with only `read:packages`
+   ([tackler#227](https://github.com/tunnel49/tackler/issues/227)), for the repositories whose
+   jobs pull it (loom so far). Regenerate it when the act job's registry login is refused.
 3. **Operators** (ADR 0007): an operator is anyone with the **Admin** or **Maintain** role on
    the repo. Org owners have Admin everywhere, so the owner needs no step. To add one:
    repo → Settings → Collaborators and teams → Add people → role **Maintain**. No variable.

@@ -1,0 +1,48 @@
+# act — the job of a sandboxed step that the agent runs in (docs/sandbox.md, "Inside the act
+# job"). So far it only gets the agent's image ready: it checks and pulls the image pinned in
+# config/sandbox/agent-image. No agent starts yet.
+#
+# Runs on main only, when the pin or the code that pulls it changes, or by hand; never on a pull
+# request, since it holds a secret. PACKAGES_READ_TOKEN (organization secret) can only read
+# packages: the image's package is private.
+name: "Agent · Act in the sandbox"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - config/sandbox/agent-image
+      - cmd/act/**
+      - internal/act/**
+      - internal/container/**
+      - .github/workflows/act.yaml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: act
+  cancel-in-progress: false
+
+jobs:
+  act:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read # the image's build provenance
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Get the agent's image (pinned, checked, pulled)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
+        run: go run ./cmd/act
