@@ -2,10 +2,13 @@ package act_test
 
 import (
 	"bytes"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -16,15 +19,36 @@ import (
 
 const (
 	script = "echo hi\n"
+	readme = "read me\n"
+	todo   = "one thing\n"
 	token  = "a-registry-token"
 	pinned = "ghcr.io/tunnel49/loom/agent@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+
+	definition = `
+permissions:
+  readable: ["/README.md"]
+  writable: ["/notes/todo.txt"]
+`
 )
 
 // podmanStandIn logs in with the token on standard input, as podman does, unless LOGIN_REFUSAL
-// makes the registry refuse it, and pulls only with that login. It records each call.
+// makes the registry refuse it, and pulls only with that login. It runs a command in the workspace
+// bound at /workspace, with no container around it. It records each call.
 const podmanStandIn = `#!/bin/sh
-echo "podman $*" >> "$CALLS"
 cmd=$1; shift
+if [ "$cmd" = run ]; then
+	while [ "$1" != "$IMAGE" ]; do
+		case "$1" in type=bind,src=*,dst=/workspace)
+			dir=${1#type=bind,src=}
+			cd "${dir%,dst=/workspace}" || exit 125 ;;
+		esac
+		shift
+	done
+	echo "podman run $1" >> "$CALLS"
+	shift
+	exec "$@"
+fi
+echo "podman $cmd $*" >> "$CALLS"
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--authfile) auth=$2; shift ;;
@@ -50,34 +74,38 @@ echo "gh $1 $2 $3" >> "$CALLS"
 
 // job is what a run of the act job left behind.
 type job struct {
-	calls  string // the external calls it made
-	log    string
-	code   int
-	commit string // the folder it unpacks the commit's files in
+	calls     string // the external calls it made
+	log       string
+	code      int
+	commit    string // the folder it unpacks the commit's files in
+	workspace string // the agent's workspace
 }
 
 // run runs the act job in a checkout of loom's main that pins pinned, with stand-ins for podman,
-// gh and Cloud KMS, after the prepare job packed a commit with one script, scripts/run.sh.
+// gh and Cloud KMS, after the prepare job packed a commit with three files, for a step that makes
+// README.md readable, notes/todo.txt writable and leaves scripts/run.sh hidden.
 // change changes the job's environment first. It checks that nothing is left on the machine
-// outside the commit's folder: no login, no decrypted archive.
+// outside the job's folders: no login, no decrypted archive.
 func run(t *testing.T, change map[string]string) job {
 	t.Helper()
 	kms := envelopetest.CloudKMS(t, "", 0)
 	commit := t.TempDir()
-	if err := os.Mkdir(filepath.Join(commit, "scripts"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(commit, "scripts", "run.sh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"notes", "scripts"} {
+		if err := os.Mkdir(filepath.Join(commit, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	loom, bin, machine, artifact := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	if err := os.MkdirAll(filepath.Join(loom, "config", "sandbox"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for path, content := range map[string]string{
+		filepath.Join(commit, "README.md"):                       readme,
+		filepath.Join(commit, "notes", "todo.txt"):               todo,
+		filepath.Join(commit, "scripts", "run.sh"):               script,
 		filepath.Join(loom, "config", "sandbox", "agent-image"):  pinned + "\n",
 		filepath.Join(loom, "config", "sandbox", "artifact-key"): envelopetest.Key + "\n",
-		filepath.Join(loom, "config", "sandbox", "trial.yaml"):   "permissions: {}\n",
+		filepath.Join(loom, "config", "sandbox", "trial.yaml"):   definition,
 		filepath.Join(bin, "podman"):                             podmanStandIn,
 		filepath.Join(bin, "gh"):                                 ghStandIn,
 	} {
@@ -106,16 +134,20 @@ func run(t *testing.T, change map[string]string) job {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("CALLS", record)
 	t.Setenv("TOKEN", token)
+	t.Setenv("IMAGE", pinned)
 	// Every place the job could leave a login.
 	for _, name := range []string{"HOME", "TMPDIR", "XDG_RUNTIME_DIR"} {
 		t.Setenv(name, machine)
 	}
-	j := job{commit: t.TempDir()}
+	j := job{commit: t.TempDir(), workspace: t.TempDir()}
 	env := map[string]string{
 		"PACKAGES_READ_TOKEN": token,
 		"ARTIFACT_DIR":        artifact,
 		"WORKSPACE_SHA256":    hash,
 		"COMMIT_DIR":          j.commit,
+		"WORKSPACE_DIR":       j.workspace,
+		"WORKSPACE_GID":       strconv.Itoa(os.Getgid()),
+		"RUNSC":               "runsc",
 		"GOOGLE_TOKEN":        kms.Token,
 		"CLOUDKMS_API_URL":    kms.URL,
 	}
@@ -203,8 +235,35 @@ func TestPinnedImage(t *testing.T) {
 	}
 	verify := strings.Index(j.calls, "gh attestation verify oci://"+pinned+"\n")
 	pull := strings.Index(j.calls, "podman pull ")
-	if verify < 0 || pull < verify || !strings.HasSuffix(j.calls, " "+pinned+"\n") {
-		t.Errorf("want the pinned image checked, then pulled:\n%s", j.calls)
+	if verify < 0 || pull < verify || !strings.HasSuffix(j.calls, " "+pinned+"\npodman run "+pinned+"\n") {
+		t.Errorf("want the pinned image checked, then pulled, then run:\n%s", j.calls)
+	}
+}
+
+// Scenario: A step that opens some files (spec agent-sandbox).
+func TestStepThatOpensSomeFiles(t *testing.T) {
+	j := run(t, nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	want := map[string]string{"README.md": readme, "notes/todo.txt": todo + "Changed in the sandbox.\n"}
+	got := map[string]string{}
+	err := fs.WalkDir(os.DirFS(j.workspace), ".", func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(filepath.Join(j.workspace, p))
+		got[p] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("the workspace holds %q, want %q", got, want)
+	}
+	if found := strings.Fields(j.log); !slices.Contains(found, "./README.md") || !slices.Contains(found, "./notes/todo.txt") {
+		t.Errorf("the log doesn't say which files the command found:\n%s", j.log)
 	}
 }
 
