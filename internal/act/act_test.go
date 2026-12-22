@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -99,5 +100,47 @@ func TestPinnedImage(t *testing.T) {
 	pull := strings.Index(calls, "podman pull ")
 	if verify < 0 || pull < verify || !strings.HasSuffix(calls, " "+pinned+"\n") {
 		t.Errorf("want the pinned image checked, then pulled:\n%s", calls)
+	}
+}
+
+// Scenario: The registry refuses the login (spec agent-sandbox).
+func TestRegistryRefusesTheLogin(t *testing.T) {
+	const refusal = "logging into \"ghcr.io\": invalid username/password: denied: denied"
+	t.Setenv("LOGIN_REFUSAL", refusal)
+	calls, log, code := run(t, token)
+	if code == 0 {
+		t.Error("the job succeeded")
+	}
+	if !strings.Contains(log, refusal) {
+		t.Errorf("the log doesn't hold the registry's message %q:\n%s", refusal, log)
+	}
+	if strings.Contains(calls, "podman pull") {
+		t.Errorf("an image was pulled:\n%s", calls)
+	}
+}
+
+// Scenario: No registry token (spec agent-sandbox).
+func TestNoRegistryToken(t *testing.T) {
+	calls, log, code := run(t, "")
+	if code == 0 {
+		t.Error("the job succeeded")
+	}
+	if !strings.Contains(log, "PACKAGES_READ_TOKEN") {
+		t.Errorf("the log doesn't name the missing secret:\n%s", log)
+	}
+	if calls != "" {
+		t.Errorf("the job called:\n%s", calls)
+	}
+}
+
+// Case 1.4 (spec agent-sandbox, "The pinned image"): the pin on main names loom's agent image by
+// its digest.
+func TestPin(t *testing.T) {
+	pin, err := os.ReadFile(filepath.Join("..", "..", "config", "sandbox", "agent-image"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`^ghcr\.io/tunnel49/loom/agent@sha256:[0-9a-f]{64}\n$`).Match(pin) {
+		t.Errorf("config/sandbox/agent-image = %q, want loom's agent image by digest", pin)
 	}
 }

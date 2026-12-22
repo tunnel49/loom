@@ -3,6 +3,7 @@
 package act
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -26,6 +27,9 @@ func Main(loom string, getenv func(string) string, out io.Writer) int {
 // pullImage checks and pulls the agent's image that loom pins. The registry login it needs, with
 // token, is in a folder of its own that is removed before it returns.
 func pullImage(loom, token string, out io.Writer) error {
+	if token == "" {
+		return errors.New("PACKAGES_READ_TOKEN is empty: the organization secret of that name, which can read packages, isn't given to this job")
+	}
 	pin, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "agent-image"))
 	if err != nil {
 		return err
