@@ -58,9 +58,16 @@ The agent has no GitHub access and no credential. A patch that breaks a rule is 
 
 ## The proof of concept
 
-The first version is the smallest loop that runs: a queued issue on `loom-e2e` starts one
-implement step in a sandbox, and its finalize job opens the pull request. The scenario and
-behaviour test steps, and one implement step per scenario, come after it.
+The first version is the smallest loop that runs: one implement step for one scenario, on
+`loom-e2e`. It is built in this order:
+
+1. **One step, without Temporal.** A plain GitHub Actions run takes a queued issue holding one
+   scenario through prepare, act and finalize, which opens the pull request. The agent writes its
+   own tests, and there is no verify job.
+2. **Temporal in front of that same step.** The queued issue starts a Workflow Execution whose only
+   Activity is the implement step. Nothing else is added, and it comes before any second step.
+
+The behaviour test step, and one implement step per scenario, come after that.
 
 ## Decisions behind it
 
@@ -70,6 +77,7 @@ behaviour test steps, and one implement step per scenario, come after it.
 | Agents aren't told to work test-first, until our own A/B runs say otherwise | [#305](https://github.com/tunnel49/loom/issues/305) |
 | A separate agent writes the behaviour tests | [#305, 2026-12-20](https://github.com/tunnel49/loom/issues/305#issuecomment-7879405486) |
 | One run is one change, with one implement step per scenario | [#305, 2026-12-20](https://github.com/tunnel49/loom/issues/305#issuecomment-7879430114) |
+| The first run may do without Temporal, which comes in right after it, minimally scoped | This page, 2026-12-22 |
 | One run at a time per repo: running several adds more pain than value for now | This page, 2026-12-20 |
 
 ## Not decided yet
