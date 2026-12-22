@@ -105,3 +105,40 @@ func TestLargeRequest(t *testing.T) {
 	const start, end = `{"messages":[{"role":"user","content":"`, `"}]}`
 	forwarded(t, nil, start+strings.Repeat(`line\n`, (32<<20-len(start)-len(end))/6)+end)
 }
+
+// betas are the beta values that Claude Code 2.1.352 sends from the sandbox.
+const betas = "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27," +
+	"per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13," +
+	"advanced-tool-use-2025-11-20,effort-2025-11-24,extended-cache-ttl-2025-04-11"
+
+// Scenario: Claude Code's beta features (spec model-proxy).
+func TestClaudeCodesBetaFeatures(t *testing.T) {
+	t.Parallel()
+	got := forwarded(t, http.Header{"Anthropic-Beta": {betas}}, `{"model":"m"}`)
+	if values := got.Header["Anthropic-Beta"]; len(values) != 1 || values[0] != betas {
+		t.Errorf("Anthropic got the beta values %q, want %q", values, betas)
+	}
+}
+
+// Scenario: An unknown beta feature (spec model-proxy).
+func TestUnknownBetaFeature(t *testing.T) {
+	t.Parallel()
+	for name, values := range map[string][]string{
+		"alone":              {"files-api-2025-04-14"},
+		"after known ones":   {betas + ", files-api-2025-04-14"},
+		"in a second header": {betas, "files-api-2025-04-14"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			refused(t, "an unknown beta value (files-api-2025-04-14)", http.Header{"Anthropic-Beta": values},
+				map[string]string{name: `{"model":"m"}`})
+		})
+	}
+}
+
+// Scenario: An MCP server (spec model-proxy).
+func TestMCPServer(t *testing.T) {
+	t.Parallel()
+	refused(t, "an unknown beta value (mcp-client-2025-11-20)", http.Header{"Anthropic-Beta": {betas + ",mcp-client-2025-11-20"}},
+		map[string]string{"an MCP server": `{"mcp_servers":[{"type":"url","url":"https://example.com/mcp","name":"m"}],
+			"tools":[{"type":"mcp_toolset","mcp_server_name":"m"}]}`})
+}
