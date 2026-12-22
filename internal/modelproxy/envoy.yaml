@@ -35,6 +35,9 @@ static_resources:
                           route:
                             cluster: anthropic
                             host_rewrite_literal: api.anthropic.com
+                            # An answer may take as long as the step has.
+                            timeout: 0s
+                            idle_timeout: 0s
                         - match:
                             prefix: /
                           direct_response:

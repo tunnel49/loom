@@ -193,6 +193,7 @@ func send(t *testing.T, c *http.Client, method, path string, header http.Header)
 
 // Scenario: A messages endpoint (spec model-proxy).
 func TestMessagesEndpoint(t *testing.T) {
+	t.Parallel()
 	a := standIn(t, "api.anthropic.com", answer("hello"))
 	c := start(t, a)
 	for i, path := range []string{"/v1/messages", "/v1/messages?beta=true", "/v1/messages/count_tokens", "/v1/messages/count_tokens?beta=true"} {
@@ -211,6 +212,7 @@ func TestMessagesEndpoint(t *testing.T) {
 
 // Scenario: The proxy can't start (spec model-proxy): Envoy refuses its configuration.
 func TestProxyCannotStart(t *testing.T) {
+	t.Parallel()
 	needPodman(t)
 	var out bytes.Buffer
 	r, err := modelproxy.Proxy{Token: token, Address: "api.anthropic.com:99999"}.Start(&out)
@@ -225,6 +227,7 @@ func TestProxyCannotStart(t *testing.T) {
 
 // Scenario: Another endpoint (spec model-proxy).
 func TestAnotherEndpoint(t *testing.T) {
+	t.Parallel()
 	a := standIn(t, "api.anthropic.com", answer("hello"))
 	c := start(t, a)
 	for _, request := range []string{
@@ -245,6 +248,7 @@ func TestAnotherEndpoint(t *testing.T) {
 
 // Scenario: The agent sends its own credential (spec model-proxy).
 func TestAgentSendsItsOwnCredential(t *testing.T) {
+	t.Parallel()
 	a := standIn(t, "api.anthropic.com", answer("hello"))
 	c := start(t, a)
 	for i, header := range []http.Header{
@@ -270,6 +274,7 @@ func TestAgentSendsItsOwnCredential(t *testing.T) {
 
 // Scenario: A server that isn't Anthropic's (spec model-proxy).
 func TestServerThatIsNotAnthropics(t *testing.T) {
+	t.Parallel()
 	unknown := standIn(t, "api.anthropic.com", answer("hello"))
 	unknown.ca = "" // only the public authorities, none of which signed its certificate
 	for name, a := range map[string]*anthropic{
@@ -285,5 +290,38 @@ func TestServerThatIsNotAnthropics(t *testing.T) {
 				t.Errorf("the server got %s %s with %q", got.Method, got.RequestURI, got.Header["Authorization"])
 			}
 		})
+	}
+}
+
+// Scenario: A long answer (spec model-proxy). Envoy gives a request 15 seconds unless told
+// otherwise.
+func TestLongAnswer(t *testing.T) {
+	t.Parallel()
+	firstRead := make(chan struct{})
+	a := standIn(t, "api.anthropic.com", func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, "first ")
+		w.(http.Flusher).Flush()
+		select {
+		case <-firstRead:
+		case <-time.After(10 * time.Second):
+			t.Error("the agent didn't get the first part while the rest was still to come")
+		}
+		time.Sleep(16 * time.Second)
+		io.WriteString(w, "last")
+	})
+	c := start(t, a)
+	res, err := c.Post("http://model.gateway/v1/messages", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	first := make([]byte, len("first "))
+	if _, err := io.ReadFull(res.Body, first); err != nil {
+		t.Fatal(err)
+	}
+	close(firstRead)
+	rest, err := io.ReadAll(res.Body)
+	if got := string(first) + string(rest); err != nil || got != "first last" {
+		t.Errorf("the agent got %q, %v, want the whole answer", got, err)
 	}
 }

@@ -8,7 +8,7 @@ The test list, from the spec scenarios, in the order they will be taken. All thr
 - [x] 1.2 Scenario "Another endpoint": one case per form
 - [x] 1.3 Scenario "The agent sends its own credential": each header, and `Authorization` sent twice
 - [x] 1.4 Scenario "A server that isn't Anthropic's": an unknown authority, and another name
-- [ ] 1.5 Scenario "A long answer"
+- [x] 1.5 Scenario "A long answer"
 - [x] 1.6 Scenario "The proxy can't start"
 - [ ] 1.7 Scenario "No credential"
 - [ ] 1.8 Scenario "A request through the proxy", from the agent's container under gVisor
