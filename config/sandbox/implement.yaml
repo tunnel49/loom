@@ -2,6 +2,7 @@
 # laid out as loom-e2e is (loom#356). It has the specs to read and can't change them.
 instructions: |
   Build the scenario in the issue below, and write the tests that show it.
+  openspec/ is there to read: the spec change for the scenario isn't part of this step.
 permissions:
   readable: ["/CLAUDE.md", "/go.mod", "/go.sum", "/openspec/"]
   writable: ["/cmd/", "/internal/"]
