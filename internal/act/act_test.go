@@ -36,7 +36,9 @@ const (
 	model  = "the-subscription-token"
 	pinned = "ghcr.io/tunnel49/loom/agent@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
-	definition = `
+	instructions = "Add a line to the notes."
+	definition   = `
+instructions: ` + instructions + `
 permissions:
   readable: ["/README.md"]
   writable: ["/notes/todo.txt"]
@@ -107,8 +109,13 @@ pull)
 esac
 `
 
-// claudeStandIn answers a question without a model.
-const claudeStandIn = "#!/bin/sh\necho an answer\n"
+// claudeStandIn works without a model: it says what it was told, lists the workspace's files and adds
+// a line to each one it may change.
+const claudeStandIn = `#!/bin/sh
+[ "$1" != -p ] || echo "told: $2"
+find . -type f | sort
+find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done
+`
 
 // TestMain makes this program the model proxy where podmanStandIn starts it as that: it accepts
 // connections on the socket in PROXY_FOLDER until it is told to stop, which it records, and logs
@@ -407,7 +414,19 @@ func TestStepThatOpensSomeFiles(t *testing.T) {
 		t.Errorf("the workspace holds %q, want %q", got, want)
 	}
 	if found := strings.Fields(j.log); !slices.Contains(found, "./README.md") || !slices.Contains(found, "./notes/todo.txt") {
-		t.Errorf("the log doesn't say which files the command found:\n%s", j.log)
+		t.Errorf("the log doesn't say which files the agent found:\n%s", j.log)
+	}
+}
+
+// Scenario: The agent works on its instructions (spec agent-sandbox): Claude Code is told what the
+// step's definition says.
+func TestAgentIsToldItsInstructions(t *testing.T) {
+	j := run(t, nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if !strings.Contains(j.log, "told: "+instructions+"\n") {
+		t.Errorf("Claude Code wasn't told %q:\n%s", instructions, j.log)
 	}
 }
 
