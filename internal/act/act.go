@@ -1,7 +1,7 @@
 // Package act is the job of a sandboxed step that the agent runs in (docs/sandbox.md, "Inside
 // the act job"): it opens the commit that prepare packed, builds the agent's view of it and runs
-// the step's command there, in the agent's container. No agent starts yet: the command is a fixed
-// one of loom's.
+// the step's command there, in the agent's container, with the model proxy beside it. No agent starts
+// yet: the command is a fixed one of loom's.
 package act
 
 import (
@@ -21,18 +21,20 @@ import (
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
+	"github.com/tunnel49/loom/internal/modelproxy"
 	"github.com/tunnel49/loom/internal/patch"
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
-// command stands in for the agent, for any step: it lists the workspace's files and adds a line to
-// each one the agent may change.
+// command stands in for the agent, for any step: it lists the workspace's files, adds a line to each
+// one the agent may change, and asks the model a question through Claude Code, which gets no tools.
 var command = []string{"sh", "-ec", `find . -type f | sort
-find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done`}
+find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done
+claude -p "Reply with one word: ready" --model haiku --tools ""`}
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It leaves the
 // patch of what the command changed, encrypted, in UPLOAD_DIR. Its messages and those of the
-// programs it runs go to out.
+// programs it runs go to out, some at the same time.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	if err := run(loom, getenv, out); err != nil {
 		fmt.Fprintf(out, "::error::%v\n", err)
@@ -73,16 +75,18 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := patch.Pull(out); err != nil {
+	if err := errors.Join(patch.Pull(out), modelproxy.Pull(out)); err != nil {
 		return err
 	}
 	dir := getenv("WORKSPACE_DIR")
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
 	var changes []byte
-	// The patch's container too: its messages can name files the agent made.
+	// Anthropic's address and authority are only set in tests.
+	proxy := modelproxy.Proxy{Token: getenv("CLAUDE_CODE_OAUTH_TOKEN"), Address: getenv("ANTHROPIC_ADDRESS"), CA: getenv("ANTHROPIC_CA")}
+	// The proxy's log and the patch's container too: they can name paths the agent chose.
 	err = asText(out, func() (err error) {
-		if err := agent.Run(out, out, command...); err != nil {
-			return fmt.Errorf("act: the step's command: %w", err)
+		if err := runCommand(agent, proxy, out); err != nil {
+			return err
 		}
 		changes, err = patch.Diff(agent.Runtime, view, dir, out)
 		return err
@@ -95,6 +99,23 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		return fmt.Errorf("act: encrypting the patch: %w", err)
 	}
 	return os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "patch.sealed"), sealed, 0o644)
+}
+
+// runCommand runs the step's command in the agent's container, with proxy running only as long.
+func runCommand(agent container.Agent, proxy modelproxy.Proxy, out io.Writer) error {
+	running, err := proxy.Start(out)
+	if err != nil {
+		return fmt.Errorf("act: %w", err)
+	}
+	agent.Sockets = []container.Socket{{Host: running.Socket, Path: modelproxy.AgentSocket}}
+	agent.Env = modelproxy.AgentEnv
+	if err = agent.Run(out, out, command...); err != nil {
+		err = fmt.Errorf("act: the step's command: %w", err)
+	}
+	if stop := running.Stop(); stop != nil {
+		err = errors.Join(err, fmt.Errorf("act: stopping the model proxy: %w", stop))
+	}
+	return err
 }
 
 // checkMachine checks that this user can't become root, so that an agent that escapes its container

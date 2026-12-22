@@ -5,13 +5,15 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/loom/internal/modelproxy/modelproxytest"
 )
 
 // refused sends each body, by name, to both endpoints, and checks that the proxy refuses it with an
 // answer that says why, and that nothing reaches Anthropic.
 func refused(t *testing.T, why string, header http.Header, bodies map[string]string) {
 	t.Helper()
-	a := standIn(t, "api.anthropic.com", answer("hello"))
+	a := modelproxytest.New(t, "api.anthropic.com", modelproxytest.Answer("hello"))
 	c := start(t, a)
 	for name, body := range bodies {
 		for _, path := range []string{"/v1/messages?beta=true", "/v1/messages/count_tokens"} {
@@ -21,8 +23,8 @@ func refused(t *testing.T, why string, header http.Header, bodies map[string]str
 			}
 		}
 	}
-	for _, got := range a.requests() {
-		t.Errorf("Anthropic got %s %s", got.RequestURI, got.body)
+	for _, got := range a.Requests() {
+		t.Errorf("Anthropic got %s %s", got.RequestURI, got.Text)
 	}
 }
 
@@ -71,15 +73,15 @@ func TestBodyThatCannotBeRead(t *testing.T) {
 }
 
 // forwarded sends a body and checks that Anthropic gets it as it is.
-func forwarded(t *testing.T, header http.Header, body string) *request {
+func forwarded(t *testing.T, header http.Header, body string) *modelproxytest.Request {
 	t.Helper()
-	a := standIn(t, "api.anthropic.com", answer("hello"))
+	a := modelproxytest.New(t, "api.anthropic.com", modelproxytest.Answer("hello"))
 	if status, got := sendBody(t, start(t, a), "POST", "/v1/messages?beta=true", header, body); status != 200 || got != "hello" {
 		t.Fatalf("the agent got %d %.300q, want Anthropic's answer", status, got)
 	}
-	got := a.requests()[0]
-	if got.body != body {
-		t.Errorf("Anthropic got %d bytes, %.300q, want the %d sent", len(got.body), got.body, len(body))
+	got := a.Requests()[0]
+	if got.Text != body {
+		t.Errorf("Anthropic got %d bytes, %.300q, want the %d sent", len(got.Text), got.Text, len(body))
 	}
 	return got
 }

@@ -3,126 +3,22 @@ package modelproxy_test
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
 	"io"
-	"log"
-	"math/big"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/modelproxy"
+	"github.com/tunnel49/loom/internal/modelproxy/modelproxytest"
 )
 
 const token = "the-subscription-token"
-
-// anthropic stands in for api.anthropic.com: a TLS server on the host, which the proxy's container
-// reaches. It records the requests it gets.
-type anthropic struct {
-	*httptest.Server
-	addr string // host:port
-	ca   string // the PEM file of the authority that signed its certificate
-
-	mu  sync.Mutex
-	got []*request
-}
-
-// request is a request as Anthropic gets it.
-type request struct {
-	*http.Request
-	body string
-}
-
-func (a *anthropic) requests() []*request {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.got
-}
-
-// standIn starts a stand-in whose certificate is for name and which answers with handler.
-func standIn(t *testing.T, name string, handler http.HandlerFunc) *anthropic {
-	t.Helper()
-	a := &anthropic{}
-	ln, err := net.Listen("tcp4", "0.0.0.0:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, port, _ := net.SplitHostPort(ln.Addr().String())
-	// Podman's name for the host. The host's own address doesn't do: with pasta, Podman's network
-	// for rootless containers since 5.0, the container has that address itself.
-	a.addr = net.JoinHostPort("host.containers.internal", port)
-	a.Server = &httptest.Server{Listener: ln, Config: &http.Server{
-		ErrorLog: log.New(io.Discard, "", 0), // a refused handshake is expected in some tests
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			body, err := io.ReadAll(r.Body)
-			if err != nil {
-				t.Errorf("%s %s: %v", r.Method, r.RequestURI, err)
-			}
-			a.mu.Lock()
-			a.got = append(a.got, &request{r, string(body)})
-			a.mu.Unlock()
-			handler(w, r)
-		}),
-	}}
-	cert, ca := certificate(t, name)
-	a.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
-	a.StartTLS()
-	t.Cleanup(a.Close)
-	a.ca = filepath.Join(t.TempDir(), "ca.pem")
-	if err := os.WriteFile(a.ca, ca, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return a
-}
-
-// answer is a handler that answers with text.
-func answer(text string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, text) }
-}
-
-// certificate makes a certificate for name, signed by an authority of its own, whose certificate it
-// gives as PEM.
-func certificate(t *testing.T, name string) (cert tls.Certificate, ca []byte) {
-	t.Helper()
-	sign := func(template, parent *x509.Certificate, parentKey *ecdsa.PrivateKey) ([]byte, *ecdsa.PrivateKey) {
-		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if parentKey == nil {
-			parentKey = key
-		}
-		template.NotBefore, template.NotAfter = time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
-		der, err := x509.CreateCertificate(rand.Reader, template, parent, &key.PublicKey, parentKey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return der, key
-	}
-	authority := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test authority"},
-		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
-	caDER, caKey := sign(authority, authority, nil)
-	leaf := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: name}, DNSNames: []string{name},
-		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
-	der, key := sign(leaf, authority, caKey)
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key},
-		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
-}
 
 // needPodman skips the test where there is no rootless Podman, unless LOOM_CONTAINER_TESTS is set,
 // as in ci, where it fails.
@@ -141,11 +37,11 @@ func needPodman(t *testing.T) {
 }
 
 // start starts the proxy in front of a, for the test's duration, and gives a client of it.
-func start(t *testing.T, a *anthropic) *http.Client {
+func start(t *testing.T, a *modelproxytest.Anthropic) *http.Client {
 	t.Helper()
 	needPodman(t)
 	var out bytes.Buffer
-	r, err := modelproxy.Proxy{Token: token, Address: a.addr, CA: a.ca}.Start(&out)
+	r, err := modelproxy.Proxy{Token: token, Address: a.Addr, CA: a.CA}.Start(&out)
 	if err != nil {
 		t.Fatalf("Start: %v\n%s", err, out.String())
 	}
@@ -203,13 +99,13 @@ func sendBody(t *testing.T, c *http.Client, method, path string, header http.Hea
 // Scenario: A messages endpoint (spec model-proxy).
 func TestMessagesEndpoint(t *testing.T) {
 	t.Parallel()
-	a := standIn(t, "api.anthropic.com", answer("hello"))
+	a := modelproxytest.New(t, "api.anthropic.com", modelproxytest.Answer("hello"))
 	c := start(t, a)
 	for i, path := range []string{"/v1/messages", "/v1/messages?beta=true", "/v1/messages/count_tokens", "/v1/messages/count_tokens?beta=true"} {
 		if status, body := send(t, c, "POST", path, nil); status != 200 || body != "hello" {
 			t.Fatalf("POST %s = %d %q, want Anthropic's answer", path, status, body)
 		}
-		got := a.requests()[i]
+		got := a.Requests()[i]
 		if got.Method != "POST" || got.RequestURI != path || got.Host != "api.anthropic.com" {
 			t.Errorf("POST %s reached Anthropic as %s %s at %s", path, got.Method, got.RequestURI, got.Host)
 		}
@@ -237,7 +133,7 @@ func TestProxyCannotStart(t *testing.T) {
 // Scenario: Another endpoint (spec model-proxy).
 func TestAnotherEndpoint(t *testing.T) {
 	t.Parallel()
-	a := standIn(t, "api.anthropic.com", answer("hello"))
+	a := modelproxytest.New(t, "api.anthropic.com", modelproxytest.Answer("hello"))
 	c := start(t, a)
 	for _, request := range []string{
 		"GET /v1/files", "GET /v1/messages", "POST /v1/messages/batches", "POST /", "POST /v1/messages/",
@@ -250,7 +146,7 @@ func TestAnotherEndpoint(t *testing.T) {
 			t.Errorf("%s = %d %q, want it refused by Loom's model proxy", request, status, body)
 		}
 	}
-	for _, got := range a.requests() {
+	for _, got := range a.Requests() {
 		t.Errorf("Anthropic got %s %s", got.Method, got.RequestURI)
 	}
 }
@@ -258,7 +154,7 @@ func TestAnotherEndpoint(t *testing.T) {
 // Scenario: The agent sends its own credential (spec model-proxy).
 func TestAgentSendsItsOwnCredential(t *testing.T) {
 	t.Parallel()
-	a := standIn(t, "api.anthropic.com", answer("hello"))
+	a := modelproxytest.New(t, "api.anthropic.com", modelproxytest.Answer("hello"))
 	c := start(t, a)
 	for i, header := range []http.Header{
 		{"Authorization": {"Bearer own"}},
@@ -269,7 +165,7 @@ func TestAgentSendsItsOwnCredential(t *testing.T) {
 		if status, body := send(t, c, "POST", "/v1/messages", header); status != 200 {
 			t.Fatalf("with %v: %d %q", header, status, body)
 		}
-		got := a.requests()[i].Header
+		got := a.Requests()[i].Header
 		if auth := got["Authorization"]; len(auth) != 1 || auth[0] != "Bearer "+token {
 			t.Errorf("with %v: Authorization = %q, want only the subscription token", header, auth)
 		}
@@ -284,16 +180,16 @@ func TestAgentSendsItsOwnCredential(t *testing.T) {
 // Scenario: A server that isn't Anthropic's (spec model-proxy).
 func TestServerThatIsNotAnthropics(t *testing.T) {
 	t.Parallel()
-	unknown := standIn(t, "api.anthropic.com", answer("hello"))
-	unknown.ca = "" // only the public authorities, none of which signed its certificate
-	for name, a := range map[string]*anthropic{
+	unknown := modelproxytest.New(t, "api.anthropic.com", modelproxytest.Answer("hello"))
+	unknown.CA = "" // only the public authorities, none of which signed its certificate
+	for name, a := range map[string]*modelproxytest.Anthropic{
 		"an unknown authority": unknown,
-		"another name":         standIn(t, "example.com", answer("hello")),
+		"another name":         modelproxytest.New(t, "example.com", modelproxytest.Answer("hello")),
 	} {
 		t.Run(name, func(t *testing.T) {
 			needPodman(t)
 			var log bytes.Buffer
-			r, err := modelproxy.Proxy{Token: token, Address: a.addr, CA: a.ca}.Start(&log)
+			r, err := modelproxy.Proxy{Token: token, Address: a.Addr, CA: a.CA}.Start(&log)
 			if err != nil {
 				t.Fatalf("Start: %v\n%s", err, log.String())
 			}
@@ -307,7 +203,7 @@ func TestServerThatIsNotAnthropics(t *testing.T) {
 			if !strings.Contains(log.String(), "CERTIFICATE_VERIFY_FAILED") {
 				t.Errorf("the log doesn't say that the certificate was refused:\n%s", log.String())
 			}
-			for _, got := range a.requests() {
+			for _, got := range a.Requests() {
 				t.Errorf("the server got %s %s with %q", got.Method, got.RequestURI, got.Header["Authorization"])
 			}
 		})
@@ -319,7 +215,7 @@ func TestServerThatIsNotAnthropics(t *testing.T) {
 func TestLongAnswer(t *testing.T) {
 	t.Parallel()
 	firstRead := make(chan struct{})
-	a := standIn(t, "api.anthropic.com", func(w http.ResponseWriter, _ *http.Request) {
+	a := modelproxytest.New(t, "api.anthropic.com", func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, "first ")
 		w.(http.Flusher).Flush()
 		select {
@@ -368,10 +264,10 @@ func TestNoCredential(t *testing.T) {
 func TestTokenIsNowhereElse(t *testing.T) {
 	t.Parallel()
 	needPodman(t)
-	a := standIn(t, "api.anthropic.com", answer("hello"))
+	a := modelproxytest.New(t, "api.anthropic.com", modelproxytest.Answer("hello"))
 	const token = "a-token-only-this-test-has"
 	var out bytes.Buffer
-	r, err := modelproxy.Proxy{Token: token, Address: a.addr, CA: a.ca}.Start(&out)
+	r, err := modelproxy.Proxy{Token: token, Address: a.Addr, CA: a.CA}.Start(&out)
 	if err != nil {
 		t.Fatalf("Start: %v\n%s", err, out.String())
 	}
@@ -423,9 +319,9 @@ func TestRequestFromTheAgentsContainer(t *testing.T) {
 	if out, err := exec.Command("podman", "pull", curl).CombinedOutput(); err != nil {
 		t.Fatalf("podman pull %s: %v\n%s", curl, err, out)
 	}
-	a := standIn(t, "api.anthropic.com", answer("hello from the model"))
+	a := modelproxytest.New(t, "api.anthropic.com", modelproxytest.Answer("hello from the model"))
 	var log bytes.Buffer
-	r, err := modelproxy.Proxy{Token: token, Address: a.addr, CA: a.ca}.Start(&log)
+	r, err := modelproxy.Proxy{Token: token, Address: a.Addr, CA: a.CA}.Start(&log)
 	if err != nil {
 		t.Fatalf("Start: %v\n%s", err, log.String())
 	}
@@ -438,7 +334,7 @@ func TestRequestFromTheAgentsContainer(t *testing.T) {
 		"--data", "{}", "http://model.gateway/v1/messages"); err != nil || !strings.Contains(out.String(), "hello from the model") {
 		t.Errorf("the agent got no answer from the model: %v\n%s", err, out.String())
 	}
-	if got := a.requests(); len(got) != 1 || got[0].Header.Get("Authorization") != "Bearer "+token {
+	if got := a.Requests(); len(got) != 1 || got[0].Header.Get("Authorization") != "Bearer "+token {
 		t.Errorf("Anthropic got %d requests, want one with the subscription token", len(got))
 	}
 }

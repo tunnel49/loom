@@ -77,9 +77,9 @@ patch can't be made, the job SHALL fail and upload nothing.
 - **THEN** the job fails, its log holds the reason that container gave, and nothing is uploaded
 
 ### Requirement: The containers' output is only text in the job's log
-What the agent's container and the patch's print SHALL be in the act job's log unchanged, and no
-line of it SHALL act as a GitHub workflow command. The job's own messages after it SHALL still act
-as the commands they are.
+What the agent's container, the patch's and the model proxy print SHALL be in the act job's log
+unchanged, and no line of it SHALL act as a GitHub workflow command. The job's own messages after it
+SHALL still act as the commands they are.
 
 #### Scenario: The agent prints a workflow command
 - **WHEN** the agent's container prints lines that are GitHub workflow commands, one that sets an error and one that stops the reading of commands among them
@@ -92,3 +92,7 @@ as the commands they are.
 #### Scenario: The job fails after the agent's output
 - **WHEN** the agent's container prints an unfinished line and exits with an error
 - **THEN** the job's own message that the command failed is an error on the run page
+
+#### Scenario: The model proxy logs a workflow command
+- **WHEN** the model proxy's log holds a workflow command, such as in the path of a request the agent sent
+- **THEN** it is in the job's log, and it doesn't act

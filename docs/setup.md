@@ -190,6 +190,7 @@ The parts repo-setup does not set. Each is a one-time step in the GitHub UI.
    operator's Max plan (this is the one step that needs the Claude CLI), then Org → Settings →
    Secrets and variables → Actions → New organization secret: `CLAUDE_CODE_OAUTH_TOKEN`,
    repository access: All repositories. Regenerate it when runs fail with 401.
+   The sandbox's act job in loom uses it too, for its model proxy.
    Another secret in the same place, `PACKAGES_READ_TOKEN`, lets the sandbox's act job pull the
    agent's image: a classic token with only `read:packages`
    ([tackler#227](https://github.com/tunnel49/tackler/issues/227)), for the repositories whose

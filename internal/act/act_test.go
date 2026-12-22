@@ -3,20 +3,28 @@ package act_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"io/fs"
 	"maps"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/tunnel49/loom/internal/act"
 	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/envelope/envelopetest"
+	"github.com/tunnel49/loom/internal/modelproxy/modelproxytest"
 	"github.com/tunnel49/loom/internal/prepare"
 )
 
@@ -25,6 +33,7 @@ const (
 	readme = "read me\n"
 	todo   = "one thing\n"
 	token  = "a-registry-token"
+	model  = "the-subscription-token"
 	pinned = "ghcr.io/tunnel49/loom/agent@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
 	definition = `
@@ -39,14 +48,18 @@ permissions:
 // with no container around it: in the workspace bound at /workspace, and with the host's folder for
 // each argument that names a mounted one. The agent's command fails with COMMAND_FAILURE as its
 // output, and the patch's with PATCH_FAILURE, neither ending its last line. It records each call.
-// Given CONTAINER_IMAGE, it hands the runs to the real Podman instead, with that image for the pin,
-// and the pull of any other image.
+// The model proxy is this test's own program (standInProxy).
+// Given CONTAINER_IMAGE, it hands the runs to the real Podman instead, with that image for the pin
+// and the stand-in for Claude Code in it, the proxy's credential too, and the pull of any other image.
 const podmanStandIn = `#!/bin/sh
 cmd=$1; shift
-if [ -n "$CONTAINER_IMAGE" ] && case "$cmd $1" in run* | "pull docker.io/"*) ;; *) false ;; esac; then
+if [ -n "$CONTAINER_IMAGE" ] && case "$cmd $1" in run* | secret* | "pull docker.io/"*) ;; *) false ;; esac; then
 	for arg; do
 		shift
-		[ "$arg" != "$IMAGE" ] || arg=$CONTAINER_IMAGE
+		if [ "$arg" = "$IMAGE" ]; then
+			set -- "$@" --mount "type=bind,src=$CLAUDE,dst=/usr/local/bin/claude,ro"
+			arg=$CONTAINER_IMAGE
+		fi
 		set -- "$@" "$arg"
 	done
 	export HOME="$REAL_HOME" XDG_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR" TMPDIR=
@@ -61,6 +74,7 @@ if [ "$cmd" = run ]; then
 	image=$1 failure=$PATCH_FAILURE
 	echo "podman run $image" >> "$CALLS"
 	shift
+	case "$image" in *envoy*) PROXY_FOLDER=${mounts%%,*}; export PROXY_FOLDER; exec "$TEST_PROGRAM" ;; esac
 	[ "$image" != "$IMAGE" ] || failure=$COMMAND_FAILURE
 	[ -z "$failure" ] || { printf %s "$failure" >&2; exit 3; }
 	for mount in $mounts; do
@@ -92,6 +106,47 @@ pull)
 	[ "$image" != "$IMAGE" ] || [ "$(cat "$auth")" = "$TOKEN" ] || { echo "Error: unauthorized" >&2; exit 125; } ;;
 esac
 `
+
+// claudeStandIn answers a question without a model.
+const claudeStandIn = "#!/bin/sh\necho an answer\n"
+
+// TestMain makes this program the model proxy where podmanStandIn starts it as that: it accepts
+// connections on the socket in PROXY_FOLDER until it is told to stop, which it records, and logs
+// PROXY_LOG.
+func TestMain(m *testing.M) {
+	folder := os.Getenv("PROXY_FOLDER")
+	if folder == "" {
+		os.Exit(m.Run())
+	}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM)
+	if _, err := net.Listen("unix", filepath.Join(strings.TrimSpace(folder), "model.sock")); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Println(os.Getenv("PROXY_LOG"))
+	<-stop
+	calls, err := os.OpenFile(os.Getenv("CALLS"), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Fprintln(calls, proxyStopped)
+}
+
+const proxyStopped = "the model proxy stopped"
+
+// jobLog is a job's log, which several programs write at the same time.
+type jobLog struct {
+	mu   sync.Mutex
+	text bytes.Buffer
+}
+
+func (l *jobLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(p)
+}
 
 // ghStandIn verifies an image's attestation only with the registry login, found where Docker's
 // credentials file is, as gh does. It records each call.
@@ -135,7 +190,13 @@ func run(t *testing.T, change map[string]string) job {
 			t.Fatal(err)
 		}
 	}
-	loom, bin, machine, artifact := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	loom, bin, artifact := t.TempDir(), t.TempDir(), t.TempDir()
+	// Not in the test's own folder: a socket's path can't be longer than 107 bytes.
+	machine, err := os.MkdirTemp("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(machine) })
 	if err := os.MkdirAll(filepath.Join(loom, "config", "sandbox"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +209,7 @@ func run(t *testing.T, change map[string]string) job {
 		filepath.Join(loom, "config", "sandbox", "trial.yaml"):   definition,
 		filepath.Join(bin, "podman"):                             podmanStandIn,
 		filepath.Join(bin, "gh"):                                 ghStandIn,
+		filepath.Join(bin, "claude"):                             claudeStandIn,
 		filepath.Join(bin, "sudo"):                               sudoStandIn,
 		filepath.Join(bin, "docker"):                             dockerStandIn,
 	} {
@@ -160,9 +222,9 @@ func run(t *testing.T, change map[string]string) job {
 		"STEP": "trial", "COMMIT_DIR": commit, "UPLOAD_DIR": artifact, "GITHUB_OUTPUT": outputs,
 		"GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}
-	var out bytes.Buffer
+	var out jobLog
 	if code := prepare.Main(loom, func(name string) string { return prepared[name] }, &out); code != 0 {
-		t.Fatalf("the prepare job failed:\n%s", out.String())
+		t.Fatalf("the prepare job failed:\n%s", out.text.String())
 	}
 	set, err := os.ReadFile(outputs)
 	if err != nil {
@@ -178,27 +240,33 @@ func run(t *testing.T, change map[string]string) job {
 	t.Setenv("TOKEN", token)
 	t.Setenv("IMAGE", pinned)
 	t.Setenv("SCRATCH", t.TempDir())
+	program, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TEST_PROGRAM", program)
 	// Every place the job could leave a login.
 	for _, name := range []string{"HOME", "TMPDIR", "XDG_RUNTIME_DIR"} {
 		t.Setenv(name, machine)
 	}
 	j := job{commit: t.TempDir(), workspace: t.TempDir(), upload: t.TempDir(), kms: kms}
 	env := map[string]string{
-		"PACKAGES_READ_TOKEN": token,
-		"ARTIFACT_DIR":        artifact,
-		"WORKSPACE_SHA256":    hash,
-		"COMMIT_DIR":          j.commit,
-		"WORKSPACE_DIR":       j.workspace,
-		"UPLOAD_DIR":          j.upload,
-		"WORKSPACE_GID":       strconv.Itoa(os.Getgid()),
-		"RUNSC":               "runsc",
-		"GOOGLE_TOKEN":        kms.Token,
-		"CLOUDKMS_API_URL":    kms.URL,
+		"PACKAGES_READ_TOKEN":     token,
+		"CLAUDE_CODE_OAUTH_TOKEN": model,
+		"ARTIFACT_DIR":            artifact,
+		"WORKSPACE_SHA256":        hash,
+		"COMMIT_DIR":              j.commit,
+		"WORKSPACE_DIR":           j.workspace,
+		"UPLOAD_DIR":              j.upload,
+		"WORKSPACE_GID":           strconv.Itoa(os.Getgid()),
+		"RUNSC":                   "runsc",
+		"GOOGLE_TOKEN":            kms.Token,
+		"CLOUDKMS_API_URL":        kms.URL,
 	}
 	maps.Copy(env, change)
-	out.Reset()
+	out.text.Reset()
 	j.code = act.Main(loom, func(name string) string { return env[name] }, &out)
-	j.log = out.String()
+	j.log = out.text.String()
 	got, err := os.ReadFile(record)
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
@@ -211,8 +279,11 @@ func run(t *testing.T, change map[string]string) job {
 	if len(left) > 0 {
 		t.Errorf("the job left %v on its machine", left)
 	}
-	if strings.Contains(j.calls, token) {
-		t.Errorf("the token is in a command's arguments:\n%s", j.calls)
+	if strings.Contains(j.calls, token) || strings.Contains(j.calls, model) {
+		t.Errorf("a token is in a command's arguments:\n%s", j.calls)
+	}
+	if strings.Contains(j.log, model) {
+		t.Errorf("the subscription token is in the log:\n%s", j.log)
 	}
 	return j
 }
@@ -408,7 +479,8 @@ func TestStepsChanges(t *testing.T) {
 }
 
 // Case (spec step-artifacts, "The patch is made in a container of its own"): the image that makes
-// the patch is pulled before the step's command runs, and its container starts after the command.
+// the patch is pulled before the step's command runs, and its container starts after the command, when
+// the model proxy has stopped too.
 func TestPatchIsMadeAfterTheCommand(t *testing.T) {
 	j := run(t, nil)
 	if j.code != 0 {
@@ -416,8 +488,8 @@ func TestPatchIsMadeAfterTheCommand(t *testing.T) {
 	}
 	calls := strings.Split(strings.TrimSpace(j.calls), "\n")
 	image, ok := strings.CutPrefix(calls[len(calls)-1], "podman run ")
-	if !ok || image == pinned || calls[len(calls)-2] != "podman run "+pinned || !slices.Contains(calls[:len(calls)-2], "podman pull "+image) {
-		t.Errorf("want another image than the agent's pulled first and run last:\n%s", j.calls)
+	if !ok || image == pinned || calls[len(calls)-2] != proxyStopped || calls[len(calls)-3] != "podman run "+pinned || !slices.Contains(calls[:len(calls)-3], "podman pull "+image) {
+		t.Errorf("want another image than the agent's pulled first and run last, after the model proxy stopped:\n%s", j.calls)
 	}
 }
 
@@ -437,12 +509,28 @@ func TestPatchCantBeMade(t *testing.T) {
 	}
 }
 
-// Scenarios: A step that opens some files (spec agent-sandbox), The step's changes (spec
-// step-artifacts), in the agent's container for real: rootless Podman and gVisor's runsc, with a
-// small public image for the agent's. Without LOOM_RUNSC and LOOM_WORKSPACE_GID the test is
-// skipped, unless LOOM_CONTAINER_TESTS is set, as in ci, where it fails.
-func TestStepInItsContainer(t *testing.T) {
-	const image = "docker.io/library/alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
+// claudeInContainer stands in for Claude Code in the agent's container: it sends its question to the
+// model the way Claude Code does, where its variables say, prints the answer and fails on an error.
+// It also prints its environment, for what the agent could read there.
+const claudeInContainer = `#!/usr/bin/env node
+console.log(JSON.stringify(process.env))
+const { ANTHROPIC_UNIX_SOCKET: socketPath, ANTHROPIC_BASE_URL: base, CLAUDE_CODE_OAUTH_TOKEN: login } = process.env
+if (!socketPath || !base || !login) { console.log("Not logged in"); process.exit(1) }
+const question = process.argv[process.argv.indexOf("-p") + 1]
+require("http").request(base + "/v1/messages?beta=true", { socketPath, method: "POST", headers: { authorization: "Bearer " + login } }, res => {
+	let text = ""
+	res.on("data", d => text += d).on("end", () => { console.log(text); process.exitCode = res.statusCode == 200 ? 0 : 1 })
+}).end(JSON.stringify({ messages: [{ role: "user", content: question }] }))
+`
+
+// inContainers runs the act job with its containers for real: rootless Podman, gVisor's runsc and
+// the model proxy, in front of a stand-in for Anthropic that answers with handler. A public image
+// with Node.js and claudeInContainer stands in for the agent's. Without LOOM_RUNSC and
+// LOOM_WORKSPACE_GID the test is skipped, unless LOOM_CONTAINER_TESTS is set, as in ci, where it
+// fails.
+func inContainers(t *testing.T, handler http.HandlerFunc) (job, *modelproxytest.Anthropic) {
+	t.Helper()
+	const image = "docker.io/library/node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f"
 	runsc, gid := os.Getenv("LOOM_RUNSC"), os.Getenv("LOOM_WORKSPACE_GID")
 	if runsc == "" || gid == "" {
 		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
@@ -457,11 +545,23 @@ func TestStepInItsContainer(t *testing.T) {
 	if out, err := exec.Command(podman, "pull", image).CombinedOutput(); err != nil {
 		t.Fatalf("podman pull: %v\n%s", err, out)
 	}
+	claude := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(claude, []byte(claudeInContainer), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE", claude)
 	t.Setenv("CONTAINER_IMAGE", image)
 	t.Setenv("REAL_PODMAN", podman)
 	t.Setenv("REAL_HOME", os.Getenv("HOME"))
 	t.Setenv("REAL_XDG_RUNTIME_DIR", os.Getenv("XDG_RUNTIME_DIR"))
-	j := run(t, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid})
+	a := modelproxytest.New(t, "api.anthropic.com", handler)
+	return run(t, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid, "ANTHROPIC_ADDRESS": a.Addr, "ANTHROPIC_CA": a.CA}), a
+}
+
+// Scenarios: A step that opens some files (spec agent-sandbox), The step's changes (spec
+// step-artifacts), The step's command asks the model (spec model-proxy), in the containers for real.
+func TestStepInItsContainer(t *testing.T) {
+	j, a := inContainers(t, modelproxytest.Answer("hello from the model"))
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
@@ -470,6 +570,48 @@ func TestStepInItsContainer(t *testing.T) {
 	}
 	if p := handedBack(t, j); strings.Count(p, "diff --git ") != 1 || !strings.Contains(p, "\n+++ b/notes/todo.txt\n") {
 		t.Errorf("want notes/todo.txt as the patch's only change:\n%s", p)
+	}
+	if !strings.Contains(j.log, "hello from the model") {
+		t.Errorf("the log lacks the model's answer:\n%s", j.log)
+	}
+	got := a.Requests()
+	if len(got) != 1 || got[0].Header.Get("Authorization") != "Bearer "+model {
+		t.Fatalf("Anthropic got %d requests, want one with the subscription token", len(got))
+	}
+	var question struct{ Messages []struct{ Content string } }
+	if err := json.Unmarshal([]byte(got[0].Text), &question); err != nil || len(question.Messages) != 1 || question.Messages[0].Content == "" {
+		t.Errorf("Anthropic got %q, want a question", got[0].Text)
+	}
+}
+
+// Scenario: Anthropic refuses the token (spec model-proxy), in the containers for real.
+func TestAnthropicRefusesTheToken(t *testing.T) {
+	const refusal = "Invalid bearer token"
+	j, _ := inContainers(t, func(w http.ResponseWriter, _ *http.Request) { http.Error(w, refusal, http.StatusUnauthorized) })
+	if j.code == 0 {
+		t.Error("the job succeeded")
+	}
+	if !strings.Contains(j.log, refusal) || !strings.Contains(j.log, "::error::act: the step's command: ") {
+		t.Errorf("want Anthropic's message and that the command failed in the log:\n%s", j.log)
+	}
+	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
+		t.Errorf("the job uploads %v, %v", files, err)
+	}
+}
+
+// Scenario: The job has no token (spec model-proxy).
+func TestJobHasNoToken(t *testing.T) {
+	j := run(t, map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": ""})
+	if j.code == 0 {
+		t.Error("the job succeeded")
+	}
+	if !slices.ContainsFunc(acted(j.log), func(line string) bool {
+		return strings.HasPrefix(line, "::error::") && strings.Contains(line, "CLAUDE_CODE_OAUTH_TOKEN")
+	}) {
+		t.Errorf("no error names the missing secret:\n%s", j.log)
+	}
+	if strings.Contains(j.calls, "podman run ") {
+		t.Errorf("a container started:\n%s", j.calls)
 	}
 }
 
@@ -502,6 +644,9 @@ func TestCommandFails(t *testing.T) {
 	}
 	if !strings.Contains(j.log, output) || !strings.Contains(j.log, "::error::act: the step's command: exit status 3") {
 		t.Errorf("want the command's output and that it failed in the log:\n%s", j.log)
+	}
+	if !strings.HasSuffix(j.calls, "podman run "+pinned+"\n"+proxyStopped+"\n") {
+		t.Errorf("want the model proxy stopped and no container after the command's:\n%s", j.calls)
 	}
 	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
 		t.Errorf("the job uploads %v, %v", files, err)
@@ -573,6 +718,19 @@ func TestAgentMakesAFolderNamedLikeAWorkflowCommand(t *testing.T) {
 		if strings.HasPrefix(line, command) {
 			t.Errorf("the runner acts on the folder's name %q", line)
 		}
+	}
+}
+
+// Scenario: The model proxy logs a workflow command (spec step-artifacts).
+func TestModelProxyLogsAWorkflowCommand(t *testing.T) {
+	const line = "model proxy: POST /##[error]not-the-job's 403"
+	t.Setenv("PROXY_LOG", line)
+	j := run(t, nil)
+	if !strings.Contains(j.log, line+"\n") {
+		t.Errorf("want the proxy's log in the job's:\n%s", j.log)
+	}
+	if slices.Contains(acted(j.log), line) {
+		t.Errorf("the runner acts on the proxy's line %q", line)
 	}
 }
 

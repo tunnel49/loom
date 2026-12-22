@@ -59,6 +59,22 @@ type Running struct {
 	stopped chan error // gets the proxy's end
 }
 
+// AgentSocket is where Claude Code in the agent's container finds the proxy's socket.
+const AgentSocket = "/run/proxy/model.sock"
+
+// AgentEnv are the variables that Claude Code needs to reach the model through AgentSocket
+// (docs/sandbox.md, "The model proxy").
+var AgentEnv = []string{
+	"ANTHROPIC_UNIX_SOCKET=" + AgentSocket,
+	// In plain HTTP, which the proxy can read. The name is never looked up.
+	"ANTHROPIC_BASE_URL=http://model.gateway",
+	// Without a login it sends nothing. The proxy puts the real one in its place.
+	"CLAUDE_CODE_OAUTH_TOKEN=placeholder",
+	// It has no way to anything but the model.
+	"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
+	"DISABLE_AUTOUPDATER=1",
+}
+
 // Pull pulls the proxy's image. Podman's output goes to out.
 func Pull(out io.Writer) error {
 	cmd := exec.Command("podman", "pull", image)
