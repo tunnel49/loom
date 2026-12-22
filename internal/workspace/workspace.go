@@ -62,11 +62,12 @@ func Build(src, dst string, d definition.Definition) error {
 			return nil
 		}
 		// Writable by the group, and its folder too, so the agent can add files beside it; the
-		// folder's sticky bit keeps the agent from deleting or renaming files it can't write.
+		// folder's sticky bit keeps the agent from deleting or renaming files it can't write, and
+		// its setgid bit gives what is made in it the folder's group.
 		if err := os.Chmod(out, 0o664); err != nil {
 			return err
 		}
-		return os.Chmod(filepath.Dir(out), 0o775|os.ModeSticky)
+		return os.Chmod(filepath.Dir(out), 0o775|os.ModeSticky|os.ModeSetgid)
 	})
 }
 

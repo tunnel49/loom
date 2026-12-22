@@ -1,6 +1,7 @@
 // Package act is the job of a sandboxed step that the agent runs in (docs/sandbox.md, "Inside
-// the act job"). So far it opens the workspace that prepare packed and gets the agent's image
-// ready; no agent starts yet.
+// the act job"): it opens the commit that prepare packed, builds the agent's view of it and runs
+// the step's command there, in the agent's container. No agent starts yet: the command is a fixed
+// one of loom's.
 package act
 
 import (
@@ -13,42 +14,91 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/tunnel49/loom/internal/container"
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
+	"github.com/tunnel49/loom/internal/patch"
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
-// Main runs the job from loom, a checkout of loom's main, and gives its exit code. Its messages
-// and those of the programs it runs go to out.
+// command stands in for the agent, for any step: it lists the workspace's files and adds a line to
+// each one the agent may change.
+var command = []string{"sh", "-ec", `find . -type f | sort
+find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done`}
+
+// Main runs the job from loom, a checkout of loom's main, and gives its exit code. It leaves the
+// patch of what the command changed, encrypted, in UPLOAD_DIR. Its messages and those of the
+// programs it runs go to out.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
-	err := openWorkspace(loom, getenv)
-	if err == nil {
-		err = pullImage(loom, getenv("PACKAGES_READ_TOKEN"), out)
-	}
-	if err != nil {
+	if err := run(loom, getenv, out); err != nil {
 		fmt.Fprintf(out, "::error::%v\n", err)
 		return 1
 	}
 	return 0
 }
 
-// openWorkspace decrypts the workspace in ARTIFACT_DIR, the prepare job's artifact, and unpacks it
-// in COMMIT_DIR if its SHA-256 is WORKSPACE_SHA256, the prepare job's output. The
-// decrypted archive is never written to disk.
-func openWorkspace(loom string, getenv func(string) string) error {
+func run(loom string, getenv func(string) string, out io.Writer) error {
 	kms, err := envelope.LoomKey(loom, getenv)
 	if err != nil {
 		return err
 	}
-	sealed, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "workspace.tar.sealed"))
+	if err := openCommit(kms, getenv); err != nil {
+		return err
+	}
+	gid, err := buildWorkspace(kms, getenv)
 	if err != nil {
 		return err
 	}
-	packed, err := envelope.Open(context.Background(), kms, sealed)
+	image, err := pullImage(loom, getenv("PACKAGES_READ_TOKEN"), out)
 	if err != nil {
-		return fmt.Errorf("act: decrypting the workspace: %w", err)
+		return err
+	}
+	store, err := os.MkdirTemp("", "recorded-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(store)
+	dir := getenv("WORKSPACE_DIR")
+	if err := patch.Record(dir, store); err != nil {
+		return err
+	}
+	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
+	if err := agent.Run(out, out, command...); err != nil {
+		return fmt.Errorf("act: the step's command: %w", err)
+	}
+	changes, err := patch.Diff(dir, store)
+	if err != nil {
+		return err
+	}
+	sealed, err := envelope.Seal(context.Background(), kms, changes)
+	if err != nil {
+		return fmt.Errorf("act: encrypting the patch: %w", err)
+	}
+	return os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "patch.sealed"), sealed, 0o644)
+}
+
+// open decrypts a file of the prepare job's artifact, which is in ARTIFACT_DIR.
+func open(kms envelope.KMS, getenv func(string) string, name string) ([]byte, error) {
+	sealed, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), name+".sealed"))
+	if err != nil {
+		return nil, err
+	}
+	data, err := envelope.Open(context.Background(), kms, sealed)
+	if err != nil {
+		return nil, fmt.Errorf("act: decrypting %s: %w", name, err)
+	}
+	return data, nil
+}
+
+// openCommit unpacks the step's commit in COMMIT_DIR if its SHA-256 is WORKSPACE_SHA256, the
+// prepare job's output. The decrypted archive is never written to disk.
+func openCommit(kms envelope.KMS, getenv func(string) string) error {
+	packed, err := open(kms, getenv, "workspace.tar")
+	if err != nil {
+		return err
 	}
 	if got, want := fmt.Sprintf("%x", sha256.Sum256(packed)), getenv("WORKSPACE_SHA256"); got != want {
 		return fmt.Errorf("act: the workspace's SHA-256 is %s, but the prepare job packed %s", got, want)
@@ -59,22 +109,47 @@ func openWorkspace(loom string, getenv func(string) string) error {
 	return nil
 }
 
-// pullImage checks and pulls the agent's image that loom pins. The registry login it needs, with
+// buildWorkspace fills WORKSPACE_DIR, an empty folder, with the files of the commit that the step's
+// definition opens, and gives the workspace group, WORKSPACE_GID. The folder is given to that group
+// with the setgid bit, so everything made in it belongs to the group too.
+func buildWorkspace(kms envelope.KMS, getenv func(string) string) (gid int, err error) {
+	data, err := open(kms, getenv, "definition.yaml")
+	if err != nil {
+		return 0, err
+	}
+	d, err := definition.Parse(data)
+	if err != nil {
+		return 0, err
+	}
+	if gid, err = strconv.Atoi(getenv("WORKSPACE_GID")); err != nil {
+		return 0, fmt.Errorf("act: WORKSPACE_GID: %w", err)
+	}
+	dir := getenv("WORKSPACE_DIR")
+	if err := os.Chown(dir, -1, gid); err != nil {
+		return 0, err
+	}
+	if err := os.Chmod(dir, 0o755|os.ModeSetgid); err != nil {
+		return 0, err
+	}
+	return gid, workspace.Build(getenv("COMMIT_DIR"), dir, d)
+}
+
+// pullImage checks and pulls the agent's image that loom pins, and gives its name. The registry login it needs, with
 // token, is in a folder of its own that is removed before it returns.
-func pullImage(loom, token string, out io.Writer) error {
+func pullImage(loom, token string, out io.Writer) (image string, err error) {
 	if token == "" {
-		return errors.New("PACKAGES_READ_TOKEN is empty: the organization secret of that name, which can read packages, isn't given to this job")
+		return "", errors.New("PACKAGES_READ_TOKEN is empty: the organization secret of that name, which can read packages, isn't given to this job")
 	}
 	pin, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "agent-image"))
 	if err != nil {
-		return err
+		return "", err
 	}
 	login, err := os.MkdirTemp("", "registry-login-")
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer os.RemoveAll(login)
-	image := strings.TrimSpace(string(pin))
+	image = strings.TrimSpace(string(pin))
 	registry, _, _ := strings.Cut(image, "/")
 	// The registry goes by the token alone; the user name only has to be there.
 	cmd := exec.Command("podman", "login", "--authfile", filepath.Join(login, "config.json"),
@@ -82,7 +157,7 @@ func pullImage(loom, token string, out io.Writer) error {
 	cmd.Stdin = strings.NewReader(token)
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("logging in to %s: %w", registry, err)
+		return "", fmt.Errorf("logging in to %s: %w", registry, err)
 	}
-	return container.Agent{Image: image, RegistryLogin: login}.Pull(out)
+	return image, container.Agent{Image: image, RegistryLogin: login}.Pull(out)
 }

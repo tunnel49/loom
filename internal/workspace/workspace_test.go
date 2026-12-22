@@ -143,6 +143,30 @@ func TestWritingWritableFile(t *testing.T) {
 	}
 }
 
+// Scenario: Writing a writable file (spec agent-sandbox), case: the act job gives the workspace
+// folder to the workspace group with the setgid bit, which is how every file in it gets that group.
+// A folder below one that holds a writable file must keep getting it, or the agent couldn't write
+// there.
+func TestWritableFilesInNestedFolders(t *testing.T) {
+	src := tree(t, map[string]string{"a.txt": "a\n", "notes/b.txt": "b\n", "notes/old/c.txt": "c\n"})
+	dst := t.TempDir()
+	if err := os.Chmod(dst, 0o755|fs.ModeSetgid); err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.Build(src, dst, parse(t, "permissions:\n  writable: [\"*.txt\"]\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{".", "notes", "notes/old"} {
+		info, err := os.Stat(filepath.Join(dst, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode()&fs.ModeSetgid == 0 {
+			t.Errorf("folder %s has mode %v, want the setgid bit kept", name, info.Mode())
+		}
+	}
+}
+
 // Pack (mechanics for prepare): files keep git's modes, 644 or 755, whatever else the checkout
 // gave them, and the same tree gives the same bytes whatever its files' times.
 func TestPackModesAndSameBytes(t *testing.T) {

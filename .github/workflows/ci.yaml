@@ -77,8 +77,8 @@ jobs:
           LOOM_WORKSPACE_GID: ${{ steps.sandbox.outputs.workspace-gid }}
         # In the workspace group, through sudo (why: .github/actions/sandbox-setup).
         run: |
-          sudo -u "$USER" env "PATH=$PATH" LOOM_CONTAINER_TESTS=1 \
-            "LOOM_RUNSC=$LOOM_RUNSC" "LOOM_WORKSPACE_GID=$LOOM_WORKSPACE_GID" go test ./...
+          sudo -u "$USER" --preserve-env=LOOM_RUNSC,LOOM_WORKSPACE_GID \
+            env "PATH=$PATH" LOOM_CONTAINER_TESTS=1 go test ./...
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
