@@ -222,3 +222,23 @@ func TestProxyCannotStart(t *testing.T) {
 		t.Errorf("the log lacks Envoy's reason:\n%s", out.String())
 	}
 }
+
+// Scenario: Another endpoint (spec model-proxy).
+func TestAnotherEndpoint(t *testing.T) {
+	a := standIn(t, "api.anthropic.com", answer("hello"))
+	c := start(t, a)
+	for _, request := range []string{
+		"GET /v1/files", "GET /v1/messages", "POST /v1/messages/batches", "POST /", "POST /v1/messages/",
+		"POST /v1/messages?beta=false", "POST /v1/messages?beta=true&x=1", "POST /v1/messages?x=1",
+		"POST //v1/messages", "POST /v1//messages", "POST /v1%2Fmessages", "POST /v1/files/../messages",
+		"POST /v1/messages/../files", "POST /V1/messages",
+	} {
+		method, path, _ := strings.Cut(request, " ")
+		if status, body := send(t, c, method, path, nil); status != 403 || !strings.Contains(body, "Loom's model proxy") {
+			t.Errorf("%s = %d %q, want it refused by Loom's model proxy", request, status, body)
+		}
+	}
+	for _, got := range a.requests() {
+		t.Errorf("Anthropic got %s %s", got.Method, got.RequestURI)
+	}
+}
