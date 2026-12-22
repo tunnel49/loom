@@ -483,7 +483,9 @@ def graphql(s, q, v):
         content = v["id"].removeprefix("PVTI_")
         p = next(p for o in s["orgs"].values() for p in o.get("projects", []) if content in p["items"])
         # For a test: a Status someone sets while a script runs, seen only once the item is read on its own.
-        p.setdefault("statuses", {}).update(p.get("statuses_set_meanwhile", {}))
+        if p.get("statuses_set_meanwhile"):
+            p.setdefault("statuses", {}).update(p.pop("statuses_set_meanwhile"))
+            save(s)
         return {"node": gql_item(s, p, content)}
     if "node(id:" in q:
         _, p = find_node(s, v["id"])

@@ -1,4 +1,5 @@
-# intake — puts the open issues of Loom's repos on the Weave project (ADR 0013).
+# intake — puts the open issues of Loom's repos on the Weave project (ADR 0013), and gives those
+# there without a Status the Status Backlog.
 #
 # An issue opened or reopened in loom is added at once. Every 15 minutes a sweep adds any open
 # issue of a Loom repo (topic `loom`, config/planning.json) that isn't on the project yet: issues
@@ -7,7 +8,7 @@
 #
 # Runs as tunnel49-loom-intake (org Projects write, Issues read), from environment `intake`:
 # no reviewer, main only (app-setup creates it so). No approval, because it only adds issues to
-# the project, which planning would add anyway. GitHub has no permission narrower than Projects
+# the project, which planning would add anyway, and never changes a Status that is set. GitHub has no permission narrower than Projects
 # write, so the key stays in an environment that only workflows on main can use; this job also
 # refuses any other ref. Anyone can open an issue in a public repo, so issue text is never put in
 # a command: only the issue's node id and number, from the event, through env.
