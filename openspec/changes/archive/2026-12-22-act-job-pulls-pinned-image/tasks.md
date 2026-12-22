@@ -8,8 +8,8 @@ The test list, from the spec scenarios, in the order they will be taken.
 - [x] 1.2 Scenario "The registry refuses the login"
 - [x] 1.3 Scenario "No registry token"
 - [x] 1.4 Case: the pin on `main` names loom's agent image by digest
-- [ ] 1.5 Scenario "The pinned image" for real: the workflow's job on a hosted runner
+- [x] 1.5 Scenario "The pinned image" for real: the workflow's job on a hosted runner
 
 ## 2. Documentation
 
-- [ ] 2.1 Update `docs/sandbox.md` and `CLAUDE.md` so they describe the act job as built
+- [x] 2.1 Update `docs/sandbox.md` and `CLAUDE.md` so they describe the act job as built

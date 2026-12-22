@@ -2,7 +2,8 @@
 
 Design for running one agent step in isolation ([#206](https://github.com/tunnel49/loom/issues/206),
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
-Status: proposal for the POC; nothing here is built yet.
+Status: being built, one Task of #206 at a time. No agent runs in it yet: the act job
+(`.github/workflows/act.yaml`) so far only gets the agent's image ready.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -202,7 +203,10 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   published to `ghcr.io/tunnel49/loom/agent` with GitHub's build provenance (`actions/attest`),
   which is checked before the image is pulled (`gh attestation verify`, naming loom, `main` and
   that workflow; `internal/container`). An image that fails the check, or can't be checked, is not
-  pulled, so no agent starts from it.
+  pulled, so no agent starts from it. The digest to run is pinned in `config/sandbox/agent-image`;
+  a newly built image is used once a pull request changes that file. The package is private, so
+  the act job (`internal/act`) logs in with the organization secret `PACKAGES_READ_TOKEN`, which
+  can only read packages; the login is for the check and the pull only and is then removed.
 - **Scratch:** `/scratch` is mounted only when the definition names a scratch volume (see
   Files).
 - **Limits:** CPU, memory and process count on the container; the scratch volume, when there is

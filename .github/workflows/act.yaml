@@ -9,7 +9,7 @@ name: "Agent · Act in the sandbox"
 
 on:
   push:
-    branches: [main, act-job-pulls-pinned-image]
+    branches: [main]
     paths:
       - config/sandbox/agent-image
       - cmd/act/**
@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   act:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
