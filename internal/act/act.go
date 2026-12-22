@@ -7,6 +7,7 @@ package act
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -74,10 +75,15 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	dir := getenv("WORKSPACE_DIR")
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
-	if err := agent.Run(out, out, command...); err != nil {
-		return fmt.Errorf("act: the step's command: %w", err)
-	}
-	changes, err := patch.Diff(agent.Runtime, view, dir, out)
+	var changes []byte
+	// The patch's container too: its messages can name files the agent made.
+	err = asText(out, func() (err error) {
+		if err := agent.Run(out, out, command...); err != nil {
+			return fmt.Errorf("act: the step's command: %w", err)
+		}
+		changes, err = patch.Diff(agent.Runtime, view, dir, out)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -86,6 +92,17 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		return fmt.Errorf("act: encrypting the patch: %w", err)
 	}
 	return os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "patch.sealed"), sealed, 0o644)
+}
+
+// asText calls print and keeps GitHub's runner from acting on what it writes to out, a job's log:
+// the runner reads no workflow command from the first line here until the last, whose token nobody
+// can know beforehand.
+func asText(out io.Writer, print func() error) error {
+	token := rand.Text()
+	fmt.Fprintf(out, "::stop-commands::%s\n", token)
+	// On a line of its own, even after an unfinished one.
+	defer fmt.Fprintf(out, "\n::%s::\n", token)
+	return print()
 }
 
 // open decrypts a file of the prepare job's artifact, which is in ARTIFACT_DIR.
