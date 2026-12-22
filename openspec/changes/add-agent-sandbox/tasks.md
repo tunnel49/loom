@@ -61,9 +61,7 @@ changes as the design emerges.
 
 ## 5. Model proxy (spec model-proxy), through the real Envoy
 
-- [ ] 5.1 Scenario "A request through the proxy"
-- [ ] 5.2 Scenario "The agent sends its own credential"
-- [ ] 5.3 Scenario "Another endpoint": one case per path form
+- [x] 5.1 to 5.3 Scenarios "A request through the proxy", "The agent sends its own credential" and "Another endpoint": moved to their own change, `model-proxy-credential` (loom#347)
 - [ ] 5.4 Scenario "An unknown beta header"
 - [ ] 5.5 Scenario "A server tool": web search, web fetch, code execution
 - [ ] 5.6 Scenario "An MCP server"
