@@ -115,3 +115,20 @@ func TestTriggerDirectFSOff(t *testing.T) {
 		t.Errorf("the tests' runsc runs with DirectFS on: %s", args)
 	}
 }
+
+// Scenario: A test that starts a local server (spec agent-sandbox): a test in the tests'
+// container listens on 127.0.0.1, connects to it and gets the answer.
+func TestTestThatStartsALocalServer(t *testing.T) {
+	checkout, ws := t.TempDir(), t.TempDir()
+	write(t, ws, map[string]string{"test.sh": `
+echo "hello from localhost" | timeout 10 nc -l -s 127.0.0.1 -p 8080 &
+for i in 1 2 3 4 5; do
+  sleep 1
+  nc -w 2 127.0.0.1 8080 </dev/null && break
+done
+`})
+	out := ask(t, runtests.Trigger{Checkout: checkout, Workspace: ws, Command: []string{"sh", "/workspace/test.sh"}})
+	if !strings.Contains(out, "hello from localhost") {
+		t.Errorf("the test couldn't reach its own server on 127.0.0.1:\n%s", out)
+	}
+}
