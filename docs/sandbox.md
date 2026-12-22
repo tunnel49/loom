@@ -164,7 +164,7 @@ effect, and reaching Docker is as good as root), then remove the runner's sudoer
 job then checks that neither answers, and fails before it opens the workspace if one does.
 Every later step runs unprivileged: building the workspace (writable files are
 writable by `workspace`, see Permissions), then rootless Podman, run by the runner user itself,
-which starts the proxies and the agent's container under `runsc`. Rootless Podman has no daemon
+which starts the proxies, and the agent's container under `runsc`. Rootless Podman has no daemon
 and no socket: whatever flags a step passes, a container gets no more than the runner user has,
 and `--privileged` with the host's `/` mounted can't write it (tried on a hosted runner,
 2026-12-17). No setuid program and no extra user are needed. Root is used only in setup.
@@ -372,7 +372,7 @@ same.
 Each proxy runs **outside** the agent's container, in the act job, as its own container under its own user, and listens on a
 Unix socket. Each socket file is mounted into the container on its own (never a directory), and the
 act job checks before `podman run` that exactly the expected sockets are mounted. Claude Code
-sends its model requests straight to the model proxy's socket (`ANTHROPIC_UNIX_SOCKET`, see below).
+sends its model requests straight to the model proxy's socket (see below).
 For a tool that only takes a URL, a small relay inside the container listens on IPv4 loopback and
 passes each connection to its socket: one address per proxy from `127.0.0.0/8` (`127.0.0.2`,
 `127.0.0.3`, ...), each on its service's usual port. (IPv6 loopback is the single address `::1`.)
@@ -405,11 +405,18 @@ turned off and each proxy bound to that network only, never `0.0.0.0`.
 ### The model proxy
 
 Anthropic's **proxy pattern**: the credential lives outside the boundary and the proxy injects it.
-Claude Code is pointed at its socket with `ANTHROPIC_UNIX_SOCKET=/run/proxy/model.sock`, so the
-proxy sees each request in plain text (no TLS tunnel, so no domain fronting). Claude Code reads
-this variable (its [errors page](https://code.claude.com/docs/en/errors#remote-control-requires-the-anthropic-api)
-says it then "sends its requests through a local socket"), but the environment variable reference
-doesn't list it yet, so the POC confirms it; the fallback is the loopback relay with
+Claude Code is pointed at its socket with three variables, none of them a secret:
+
+| Variable | Value | Why |
+|---|---|---|
+| `ANTHROPIC_UNIX_SOCKET` | `/run/proxy/model.sock` | Its requests go to this socket |
+| `ANTHROPIC_BASE_URL` | `http://model.gateway` | In plain HTTP, so the proxy can read them (no TLS tunnel, so no domain fronting); alone, the socket gets TLS. The name is never looked up |
+| `CLAUDE_CODE_OAUTH_TOKEN` | a placeholder | Without a login it sends nothing. The proxy replaces it |
+
+Tried with the pinned Claude Code (2.1.352) in a container under gVisor, through the real proxy to
+a stand-in for Anthropic. The environment variable reference doesn't list the first one (the
+[errors page](https://code.claude.com/docs/en/errors#remote-control-requires-the-anthropic-api)
+does), so an upgrade could drop it; the fallback is the loopback relay with
 `ANTHROPIC_BASE_URL=http://127.0.0.2`, as Anthropic's guide shows.
 
 **Standard parts first.** Following Anthropic's secure deployment guide, the proxy is
@@ -417,7 +424,16 @@ doesn't list it yet, so the POC confirms it; the fallback is the loopback relay 
 [`credential_injector`](https://envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/credential_injector_filter)
 filter, not a program of ours. The credential is the subscription's OAuth token
 (`CLAUDE_CODE_OAUTH_TOKEN`, ADR 0003), which Envoy reads from a file only it can read and sends
-as `Authorization: Bearer …`. Inside the image, a root-owned managed settings file
+as `Authorization: Bearer …`, only to a server whose certificate is for `api.anthropic.com`.
+
+Built so far (`internal/modelproxy`): Envoy's official image, pinned by digest, with the credential
+and the two endpoints below. It runs in plain rootless Podman, not under gVisor: it is trusted
+code, needs the network and makes a socket on the host. Its container has no capabilities, a
+read-only file system, a user of its own and one folder, the socket's. The token gets there as a
+Podman secret, removed once Envoy runs. Nothing starts the proxy yet, and the checks of the
+request's content are not built.
+
+Inside the image, a root-owned managed settings file
 (`/etc/claude-code/managed-settings.json`) denies `WebSearch` and `WebFetch`, so the CLI never
 asks for them.
 
@@ -692,7 +708,7 @@ reviews had added them ([audit on #206](https://github.com/tunnel49/loom/issues/
 ## Open points for the POC
 
 - ~~`runsc --host-uds=open` on a hosted runner, or the internal-network fallback.~~ Answered: it works under rootless Podman on a hosted runner (task 2.8a, in ci), so no fallback.
-- `ANTHROPIC_UNIX_SOCKET` with the proxy, or the loopback relay.
+- ~~`ANTHROPIC_UNIX_SOCKET` with the proxy, or the loopback relay.~~ Answered: the socket works, with a plain HTTP base URL and a placeholder token (see The model proxy).
 - Envoy with the subscription's OAuth token: the beta headers the pinned CLI sends, the filter
   that reads the body for the three rules, and that each rejected form is refused end to end.
 - Later, to bound a gVisor escape: keep the model token off the VM, in a model proxy run by
