@@ -1,0 +1,34 @@
+# Temporary: what gives the hosted runner's user root, before the drop is written. Removed before review.
+name: "Check · Probe sudo and Docker"
+on:
+  push:
+    branches: [drop-docker-and-sudo]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          set -x
+          id; cat /etc/os-release | head -3
+          sudo -l || true
+          sudo ls -la /etc/sudoers.d /etc/polkit-1/rules.d /etc/polkit-1/localauthority /run/docker.sock /run/podman /run/containerd || true
+          sudo grep -rnE '^[^#]*(ALL|include)' /etc/sudoers /etc/sudoers.d || true
+          sudo passwd -S "$USER" root
+          systemctl list-units --all --no-pager '*docker*' '*containerd*' || true
+          ls -ld / /etc /usr/local/bin /usr/local/sbin /usr/bin /opt /etc/cron.d /etc/systemd/system
+      - run: |
+          set -x
+          sudo systemctl stop docker.socket docker.service; echo "stop=$?"
+          ls -la /run/docker.sock || true
+          docker version || true
+          sudo rm -f /run/docker.sock
+          grant="$(sudo grep -lrE "^$USER" /etc/sudoers /etc/sudoers.d)"; echo "$grant"
+          sudo rm $grant
+          sudo -k -n true; echo "sudo=$?"
+          sudo -n -l; echo "list=$?"
+          systemctl start docker.service --no-ask-password; echo "start=$?"
+          docker version; echo "docker=$?"
+          podman info >/dev/null; echo "podman=$?"
+        shell: bash --noprofile --norc {0}
