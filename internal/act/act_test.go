@@ -100,6 +100,16 @@ echo "gh $1 $2 $3" >> "$CALLS"
 [ "$(cat "$DOCKER_CONFIG/config.json")" = "$TOKEN" ] || { echo "Error: unauthorized" >&2; exit 1; }
 `
 
+// sudoStandIn refuses sudo, as on a machine it was removed from, unless SUDO_WORKS is set.
+const sudoStandIn = `#!/bin/sh
+[ -n "$SUDO_WORKS" ] || { echo "sudo: a password is required" >&2; exit 1; }
+`
+
+// dockerStandIn can't reach Docker, as on a machine it was stopped on, unless DOCKER_WORKS is set.
+const dockerStandIn = `#!/bin/sh
+[ -n "$DOCKER_WORKS" ] || { echo "failed to connect to the docker API" >&2; exit 1; }
+`
+
 // job is what a run of the act job left behind.
 type job struct {
 	calls     string // the external calls it made
@@ -138,6 +148,8 @@ func run(t *testing.T, change map[string]string) job {
 		filepath.Join(loom, "config", "sandbox", "trial.yaml"):   definition,
 		filepath.Join(bin, "podman"):                             podmanStandIn,
 		filepath.Join(bin, "gh"):                                 ghStandIn,
+		filepath.Join(bin, "sudo"):                               sudoStandIn,
+		filepath.Join(bin, "docker"):                             dockerStandIn,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
 			t.Fatal(err)
@@ -203,6 +215,36 @@ func run(t *testing.T, change map[string]string) job {
 		t.Errorf("the token is in a command's arguments:\n%s", j.calls)
 	}
 	return j
+}
+
+// wantRefusedMachine checks that the job failed with an error that says want, before it opened the
+// workspace or called a program.
+func wantRefusedMachine(t *testing.T, j job, want string) {
+	t.Helper()
+	if j.code == 0 {
+		t.Errorf("the job succeeded:\n%s", j.log)
+	}
+	if !strings.Contains(j.log, "::error::"+want) {
+		t.Errorf("the log lacks the error %q:\n%s", want, j.log)
+	}
+	if j.calls != "" {
+		t.Errorf("the job went on:\n%s", j.calls)
+	}
+	if files, err := os.ReadDir(j.commit); err != nil || len(files) > 0 {
+		t.Errorf("the job opened the workspace: %v, %v", files, err)
+	}
+}
+
+// Scenario: Sudo is still there (spec agent-sandbox).
+func TestSudoIsStillThere(t *testing.T) {
+	t.Setenv("SUDO_WORKS", "yes")
+	wantRefusedMachine(t, run(t, nil), "act: sudo is still available")
+}
+
+// Scenario: Docker is still there (spec agent-sandbox).
+func TestDockerIsStillThere(t *testing.T) {
+	t.Setenv("DOCKER_WORKS", "yes")
+	wantRefusedMachine(t, run(t, nil), "act: Docker is still available")
 }
 
 // Scenario: The run's workspace (spec step-artifacts).

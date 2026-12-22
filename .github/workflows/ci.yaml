@@ -75,10 +75,12 @@ jobs:
         env:
           LOOM_RUNSC: ${{ steps.sandbox.outputs.runsc }}
           LOOM_WORKSPACE_GID: ${{ steps.sandbox.outputs.workspace-gid }}
-        # In the workspace group, through sudo (why: .github/actions/sandbox-setup).
+        # In the workspace group, and without sudo and Docker from here on, as the act job's command
+        # (how: .github/actions/sandbox-setup).
         run: |
           sudo -u "$USER" --preserve-env=LOOM_RUNSC,LOOM_WORKSPACE_GID \
-            env "PATH=$PATH" LOOM_CONTAINER_TESTS=1 go test ./...
+            env "PATH=$PATH" LOOM_CONTAINER_TESTS=1 \
+            .github/actions/sandbox-setup/drop-root.sh go test ./...
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

@@ -2,6 +2,7 @@ package container_test
 
 import (
 	"bytes"
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -96,6 +97,23 @@ func TestWritingReadableFile(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(a.Workspace, "README.md")); string(got) != "read me\n" {
 		t.Errorf("README.md = %q, want it unchanged", got)
+	}
+}
+
+// Scenario: After the setup (spec agent-sandbox), on a machine set up as the act job's is, whose
+// sudo and Docker .github/actions/sandbox-setup/drop-root.sh removed before it started the tests.
+func TestAfterTheSetup(t *testing.T) {
+	a := agent(t, map[string]string{"README.md": "read me\n"}, def)
+	for _, root := range [][]string{{"sudo", "-k", "-n", "true"}, {"docker", "version"}} {
+		out, err := exec.Command(root[0], root[1:]...).CombinedOutput()
+		var refused *exec.ExitError
+		if !errors.As(err, &refused) {
+			t.Errorf("%v: %v, want it refused:\n%s", root, err, out)
+		}
+	}
+	var out bytes.Buffer
+	if err := a.Run(&out, &out, "cat", "/workspace/README.md"); err != nil || !strings.Contains(out.String(), "read me") {
+		t.Errorf("the agent's container: %v\n%s", err, out.String())
 	}
 }
 

@@ -4,11 +4,14 @@
 # and so does loom's ci, whose container tests show that a machine set up this way works.
 #
 # A step that builds the workspace or starts a container needs the workspace group, which the job's
-# own process joined too late to have: start it with
-# `sudo -u "$USER" --preserve-env=NAME,… env "PATH=$PATH" command`, which gives it all of the user's
-# groups. sudo resets the environment, so pass on by name what the command needs; by name only, since
-# a value in the command line, such as a token's, shows in the process list and sudo's log. (Not with sg: that makes it the primary group, which newuidmap refuses, since
-# rootless Podman needs the user's own primary group.)
+# own process joined too late to have, and must run without sudo and Docker, which only setup needs.
+# Start it with
+# `sudo -u "$USER" --preserve-env=NAME,… env "PATH=$PATH" .github/actions/sandbox-setup/drop-root.sh command`:
+# sudo gives it all of the user's groups, and drop-root.sh then removes sudo and Docker for the rest
+# of the job, so there can be only one such step. sudo resets the environment, so pass on by name
+# what the command needs; by name only, since a value in the command line, such as a token's, shows
+# in the process list and sudo's log. (Not with sg: that makes it the primary group, which newuidmap
+# refuses, since rootless Podman needs the user's own primary group.)
 name: Loom sandbox setup
 description: Set up gVisor and the workspace group for the agent's container
 

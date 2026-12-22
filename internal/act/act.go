@@ -42,6 +42,9 @@ func Main(loom string, getenv func(string) string, out io.Writer) int {
 }
 
 func run(loom string, getenv func(string) string, out io.Writer) error {
+	if err := checkMachine(); err != nil {
+		return err
+	}
 	kms, err := envelope.LoomKey(loom, getenv)
 	if err != nil {
 		return err
@@ -92,6 +95,20 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		return fmt.Errorf("act: encrypting the patch: %w", err)
 	}
 	return os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "patch.sealed"), sealed, 0o644)
+}
+
+// checkMachine checks that this user can't become root, so that an agent that escapes its container
+// can't either. The job's setup removed what could (.github/actions/sandbox-setup/drop-root.sh).
+func checkMachine() error {
+	// -k: whatever sudo remembers of an earlier call doesn't count.
+	if exec.Command("sudo", "-k", "-n", "true").Run() == nil {
+		return errors.New("act: sudo is still available on this machine: the job's setup should have removed it")
+	}
+	// Reaching Docker is as good as root. It answers this only when it is reached.
+	if exec.Command("docker", "version").Run() == nil {
+		return errors.New("act: Docker is still available on this machine: the job's setup should have stopped it")
+	}
+	return nil
 }
 
 // asText calls print and keeps GitHub's runner from acting on what it writes to out, a job's log:
