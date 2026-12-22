@@ -5,7 +5,7 @@ While the step's agent runs, the act job SHALL run the model proxy with the subs
 and Claude Code in the agent's container SHALL reach the model through it with no setup of its own.
 The job SHALL give the token to nothing but the proxy.
 
-#### Scenario: The agent asks the model
+#### Scenario: The step's command asks the model
 - **WHEN** Claude Code sends the agent's requests to the model
 - **THEN** Anthropic receives them with the subscription token, the model's answers are in the job's log, and the token is neither in the agent's container nor in the log
 

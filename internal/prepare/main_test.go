@@ -18,7 +18,7 @@ import (
 	"github.com/tunnel49/loom/internal/prepare"
 )
 
-const stepsFile = "permissions:\n  readable: [\"/internal/\"]\n"
+const stepsFile = "instructions: Write it.\npermissions:\n  readable: [\"/internal/\"]\n"
 
 // job is what a run of the prepare job left behind.
 type job struct {
@@ -28,11 +28,12 @@ type job struct {
 	upload  map[string][]byte // the files in the folder that is uploaded
 }
 
-// run runs the prepare job for step "s" and a commit with one file, internal/run.go.
-func run(t *testing.T, kms envelope.CloudKMS) job {
+// run runs the prepare job for step "s", which definition defines, and a commit with one file,
+// internal/run.go.
+func run(t *testing.T, kms envelope.CloudKMS, definition string) job {
 	t.Helper()
 	loom := tree(t, map[string]string{
-		"config/sandbox/s.yaml":       stepsFile,
+		"config/sandbox/s.yaml":       definition,
 		"config/sandbox/artifact-key": envelopetest.Key + "\n",
 	})
 	commit := tree(t, map[string]string{"internal/run.go": "package run\n"})
@@ -70,7 +71,7 @@ func run(t *testing.T, kms envelope.CloudKMS) job {
 // Scenario: A step's commit (spec step-artifacts).
 func TestAStepsCommit(t *testing.T) {
 	kms := envelopetest.CloudKMS(t, "", 0)
-	j := run(t, kms)
+	j := run(t, kms, stepsFile)
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
@@ -103,12 +104,12 @@ func TestAStepsCommit(t *testing.T) {
 // Scenario: Downloading a run's artifacts (spec step-artifacts): no uploaded file holds any of what
 // the job packed.
 func TestDownloadingARunsArtifacts(t *testing.T) {
-	j := run(t, envelopetest.CloudKMS(t, "", 0))
+	j := run(t, envelopetest.CloudKMS(t, "", 0), stepsFile)
 	if len(j.upload) != 2 {
 		t.Errorf("%d files to upload, want 2", len(j.upload))
 	}
 	for name, data := range j.upload {
-		for _, plain := range []string{"package run", "internal/run.go", "permissions", "readable"} {
+		for _, plain := range []string{"package run", "internal/run.go", "permissions", "readable", "Write it"} {
 			if bytes.Contains(data, []byte(plain)) {
 				t.Errorf("%s holds the plaintext %q", name, plain)
 			}
@@ -116,11 +117,29 @@ func TestDownloadingARunsArtifacts(t *testing.T) {
 	}
 }
 
+// Scenario: A step without instructions (spec agent-sandbox).
+func TestStepWithoutInstructions(t *testing.T) {
+	for name, line := range map[string]string{"none": "", "blank": "instructions: \" \"\n"} {
+		t.Run(name, func(t *testing.T) {
+			j := run(t, envelopetest.CloudKMS(t, "", 0), line+"permissions:\n  readable: [\"/internal/\"]\n")
+			if j.code == 0 {
+				t.Error("the job succeeded")
+			}
+			if want := `::error::prepare: step "s": the definition has no instructions`; !strings.Contains(j.log, want) {
+				t.Errorf("the log lacks the error %q:\n%s", want, j.log)
+			}
+			if len(j.upload) > 0 || j.outputs != "" {
+				t.Errorf("%d files to upload, job outputs %q; want none", len(j.upload), j.outputs)
+			}
+		})
+	}
+}
+
 // Scenario: Cloud KMS refuses (spec step-artifacts), from the first file or only after it.
 func TestCloudKMSRefuses(t *testing.T) {
 	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToEncrypt' denied on resource"
 	for allowed := range int32(2) {
-		j := run(t, envelopetest.CloudKMS(t, refusal, allowed))
+		j := run(t, envelopetest.CloudKMS(t, refusal, allowed), stepsFile)
 		if j.code == 0 {
 			t.Errorf("after %d files: the job succeeded", allowed)
 		}
