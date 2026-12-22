@@ -33,7 +33,11 @@ fresh() {
   cp "$LOOM_ROOT/config/planning.json" "$PLANNING_CONFIG"
 }
 # new_project: planning creates the project (#1 in a fresh fake) and the config gets its number.
-new_project() { project_number null; setup planning.sh tunnel49; project_number 1; }
+# Tackler then sets its Status options, of which intake needs Backlog.
+new_project() {
+  project_number null; setup planning.sh tunnel49; project_number 1
+  edit '(.orgs.tunnel49.projects[0].fields[] | select(.name == "Status") | .options) |= [{id: "optBacklog", name: "Backlog", color: "GRAY", description: ""}] + .'
+}
 # project_number <n|null>: the project.number config/planning.json gives (null: none yet).
 project_number() {
   jq --argjson n "$1" 'if $n == null then del(.project.number) else .project.number = $n end' \
@@ -725,6 +729,24 @@ test_intake_adds_new_issues() {
   expect_in "$T/out" "already on the project: every open issue"
   jq -e '.orgs.tunnel49.projects[0].items | sort == ["I_e2e_5", "I_loom_1", "I_loom_4", "I_tackler_2"]' "$FAKE_GH_STATE" >/dev/null ||
     fail "the project doesn't have exactly the open issues"
+}
+
+# expect_status <issue node id> <Status, or null for none>: its Status on the project.
+expect_status() {
+  local got
+  got=$(jq -r --arg i "$1" '.orgs.tunnel49.projects[0].statuses[$i] // "null"' "$FAKE_GH_STATE")
+  [ "$got" = "$2" ] || fail "$1 has the Status $got, expected $2" "$T/out"
+}
+
+test_intake_gives_an_added_issue_backlog() {
+  # Scenario "An issue that intake adds" (spec project-intake, #361).
+  fresh
+  new_project
+  edit '.repos["tunnel49/loom"].issues += [{number: 4, node_id: "I_loom_4", title: "Opened later"}]'
+  intake tunnel49 I_loom_4 loom#4
+  expect_rc 0 "intake for one issue"
+  expect_status I_loom_4 Backlog
+  expect_in "$T/out" "loom#4: Status Backlog"
 }
 
 test_intake_without_project_says_so() {

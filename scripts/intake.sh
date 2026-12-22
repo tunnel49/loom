@@ -24,7 +24,8 @@ if [ -z "$NUMBER" ]; then
 fi
 # By number, which a rename doesn't change. gh shows GitHub's own message if it can't be read.
 project=$(gql -f query='query($org: String!, $n: Int!) {
-    organization(login: $org) { projectV2(number: $n) { id number title closed } } }' \
+    organization(login: $org) { projectV2(number: $n) { id number title closed
+      field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }' \
   -f org="$ORG" -F n="$NUMBER" | jq -c '.data.organization.projectV2 // empty') || {
   echo "::error::Can't read project #$NUMBER of $ORG (project.number in config/planning.json)."
   exit 1
@@ -35,6 +36,17 @@ if [ -z "$project" ] || [ "$(jq -r .closed <<<"$project")" = true ]; then
 fi
 PID=$(jq -r .id <<<"$project")
 echo "==> Project $(jq -r .title <<<"$project"): https://github.com/orgs/$ORG/projects/$NUMBER"
+
+FIELD=$(jq -r '.field.id // empty' <<<"$project")
+BACKLOG=$(jq -r '[.field.options // [] | .[] | select(.name == "Backlog") | .id][0] // empty' <<<"$project")
+# set_backlog <item id> <ref>: give the item the Status Backlog.
+set_backlog() {
+  gql -f query='mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) {
+      updateProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f,
+        value: {singleSelectOptionId: $o}}) { projectV2Item { id } } }' \
+    -f p="$PID" -f i="$1" -f f="$FIELD" -f o="$BACKLOG" >/dev/null
+  echo "    $2: Status Backlog"
+}
 
 # Issues already on the project.
 on_project='[]'; cursor=null
@@ -79,8 +91,9 @@ if [ "$(jq length <<<"$missing")" = 0 ]; then
   exit 0
 fi
 while IFS=$'\t' read -r node ref; do
-  gql -f query='mutation($p: ID!, $c: ID!) {
+  item=$(gql -f query='mutation($p: ID!, $c: ID!) {
       addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }' \
-    -f p="$PID" -f c="$node" >/dev/null
+    -f p="$PID" -f c="$node" | jq -r .data.addProjectV2ItemById.item.id)
   echo "    added $ref"
+  set_backlog "$item" "$ref"
 done < <(jq -r '.[] | [.node_id, .ref] | @tsv' <<<"$missing")
