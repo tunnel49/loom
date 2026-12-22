@@ -39,10 +39,16 @@ type anthropic struct {
 	ca   string // the PEM file of the authority that signed its certificate
 
 	mu  sync.Mutex
-	got []*http.Request
+	got []*request
 }
 
-func (a *anthropic) requests() []*http.Request {
+// request is a request as Anthropic gets it.
+type request struct {
+	*http.Request
+	body string
+}
+
+func (a *anthropic) requests() []*request {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.got
@@ -63,8 +69,12 @@ func standIn(t *testing.T, name string, handler http.HandlerFunc) *anthropic {
 	a.Server = &httptest.Server{Listener: ln, Config: &http.Server{
 		ErrorLog: log.New(io.Discard, "", 0), // a refused handshake is expected in some tests
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Errorf("%s %s: %v", r.Method, r.RequestURI, err)
+			}
 			a.mu.Lock()
-			a.got = append(a.got, r)
+			a.got = append(a.got, &request{r, string(body)})
 			a.mu.Unlock()
 			handler(w, r)
 		}),
@@ -160,10 +170,17 @@ func client(r *modelproxy.Running) *http.Client {
 	}}
 }
 
-// send sends a request as the agent does, over plain HTTP, and gives the answer's status and body.
+// send sends a small request as the agent does, over plain HTTP, and gives the answer's status and
+// body.
 func send(t *testing.T, c *http.Client, method, path string, header http.Header) (int, string) {
 	t.Helper()
-	req, err := http.NewRequest(method, "http://model.gateway/", strings.NewReader(`{"model":"m"}`))
+	return sendBody(t, c, method, path, header, `{"model":"m"}`)
+}
+
+// sendBody is send with a body.
+func sendBody(t *testing.T, c *http.Client, method, path string, header http.Header, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, "http://model.gateway/", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,11 +193,11 @@ func send(t *testing.T, c *http.Client, method, path string, header http.Header)
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	body, err := io.ReadAll(res.Body)
+	answer, err := io.ReadAll(res.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return res.StatusCode, string(body)
+	return res.StatusCode, string(answer)
 }
 
 // Scenario: A messages endpoint (spec model-proxy).
