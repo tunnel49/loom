@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -22,6 +24,20 @@ type CloudKMS struct {
 	URL string
 	// Client makes the requests, http.DefaultClient when nil.
 	Client *http.Client
+}
+
+// LoomKey is the key that loom, a checkout of loom's main, names in config/sandbox/artifact-key,
+// used with the job's GOOGLE_TOKEN, at CLOUDKMS_API_URL when that is set.
+func LoomKey(loom string, getenv func(string) string) (CloudKMS, error) {
+	name, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "artifact-key"))
+	if err != nil {
+		return CloudKMS{}, err
+	}
+	return CloudKMS{
+		Key:   strings.TrimSpace(string(name)),
+		Token: getenv("GOOGLE_TOKEN"),
+		URL:   getenv("CLOUDKMS_API_URL"),
+	}, nil
 }
 
 // Wrap encrypts key with Cloud KMS.

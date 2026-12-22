@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/tunnel49/loom/internal/envelope"
 )
@@ -25,14 +24,9 @@ func Main(loom string, getenv func(string) string, out io.Writer) int {
 // seal packs the files in a temporary folder, so that the upload folder never holds plaintext, and
 // writes there only once every file is encrypted.
 func seal(loom string, getenv func(string) string) error {
-	key, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "artifact-key"))
+	kms, err := envelope.LoomKey(loom, getenv)
 	if err != nil {
 		return err
-	}
-	kms := envelope.CloudKMS{
-		Key:   strings.TrimSpace(string(key)),
-		Token: getenv("GOOGLE_TOKEN"),
-		URL:   getenv("CLOUDKMS_API_URL"),
 	}
 	plain, err := os.MkdirTemp("", "prepare-")
 	if err != nil {
