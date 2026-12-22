@@ -4,7 +4,7 @@ The test list, from the spec scenarios, in the order they will be taken.
 
 ## 1. The act job opens the workspace (spec step-artifacts)
 
-- [ ] 1.1 Case: an archive prepare packs unpacks to the same files, with their executable bits
+- [x] 1.1 Case: an archive prepare packs unpacks to the same files, with their executable bits
 - [ ] 1.2 Scenario "The run's workspace"
 - [ ] 1.3 Scenario "Cloud KMS refuses to decrypt"
 - [ ] 1.4 Scenario "Not the files prepare packed"
