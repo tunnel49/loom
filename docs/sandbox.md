@@ -307,7 +307,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   --cap-drop ALL --security-opt no-new-privileges \
   --read-only \
   --tmpfs /tmp:rw,nosuid,size=1g \
-  --tmpfs /home/agent:rw,nosuid,size=500m \
+  --tmpfs /home/agent:rw,nosuid,size=2g \
   --mount type=bind,src="$SCRATCH",dst=/scratch \
   --network none --runtime-flag network=none \
   --memory 4g --cpus 2 --pids-limit 600 \
@@ -490,7 +490,8 @@ permission bit, whether it is executable (`100644` or `100755`). Finalize applie
 own checkout, so the pushed files get their modes from git, never from the sandbox.
 
 `/tmp` and the agent's home folder are `tmpfs` for the CLI's own state and for what the agent builds
-(`go test`'s programs, Go's build cache); they are thrown away and never handed back. Both allow
+(`go test`'s programs, Go's build cache); they are thrown away and never handed back. `/tmp` holds 1 GB and the home folder 2 GB (room for the
+build cache of a large module's tests); both stay in memory. Both allow
 exec, since Go runs programs from both. `noexec` there would stop nothing: the agent can run what it
 puts in `/workspace`.
 
