@@ -339,3 +339,23 @@ change that the issue names. The run SHALL stop before the agent starts when the
 #### Scenario: An issue that names no change
 - **WHEN** the step `propose` is started for an issue without `## Change`, or with something there that is no change's name
 - **THEN** the prepare job fails and says so, and nothing is uploaded
+
+### Requirement: The agent can delete and rename files where the definition opens a folder
+In a folder that a step's definition makes writable as a whole, the agent SHALL be able to delete and rename the
+commit's files and folders, and to move them to another such folder. In a folder of which the definition makes only
+some files writable, it SHALL NOT be able to delete or rename any of the commit's files.
+
+#### Scenario: Files deleted, renamed and moved
+- **WHEN** the definition makes `cmd/` and `internal/` writable, and the agent deletes a file in `internal/`, renames another one there and moves a folder from `internal/` to `cmd/`
+- **THEN** the patch deletes all of them at their old paths, adds the renamed and the moved files at their new ones with the same content, and holds no other change
+
+#### Scenario: A folder opened in part
+- **WHEN** the definition makes `/docs/*.md` writable and `/docs/list.txt` readable, and the agent tries to delete a page in `docs/`, and to rename `docs/list.txt`
+- **THEN** both are refused, and the patch holds neither
+
+### Requirement: The agent's home folder has room for a large build
+The agent's home folder, where Go keeps its build cache, SHALL hold 2 GB.
+
+#### Scenario: A large build cache
+- **WHEN** a command in the agent's container writes 1,500 MB to files in the agent's home folder
+- **THEN** the command succeeds, and the files hold all of it
