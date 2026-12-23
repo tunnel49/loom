@@ -33,3 +33,11 @@ implementation. The file's `context` is in all of them.
   which knew what each change had used. The first real changes will show whether an agent finds the
   right line.
 - The eight are changes that did name a record. Changes that should have and didn't aren't in it.
+
+## How others mark a choice nobody evaluated
+Read 2026-12-23, when "Provisional" was added. [Microsoft](https://learn.microsoft.com/en-us/azure/well-architected/architect-role/architecture-decision-record)
+and [Martin Fowler](https://www.martinfowler.com/bliki/ArchitectureDecisionRecord.html) both advise writing
+down how confident a decision is, since low confidence helps when it is looked at again. Olaf Zimmermann's
+[definition of done](https://ozimmer.ch/practices/2020/05/22/ADDefinitionOfDone.html) asks for evidence, and for
+when the decision will be revisited. We use one word instead of a scale: it says what was done, which is a
+fact, and it shows in the list without opening the record.

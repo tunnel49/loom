@@ -1,4 +1,4 @@
-# Agents use the subscription's Claude token, kept in one place
+# Provisional: agents use the subscription's Claude token, kept in one place
 
 **Decided:** agents sign in to Claude with `CLAUDE_CODE_OAUTH_TOKEN`, from the operator's Max plan. It is
 one organization secret, and every workflow reads it from there.
@@ -18,4 +18,4 @@ Moving the token to Google Secret Manager
 ([weave/ADR-0012](https://github.com/tunnel49/weave/tree/main/docs/decisions)) is
 [#210](https://github.com/tunnel49/loom/issues/210).
 
-**Evidence:** 2026-12-09, from Anthropic's documentation. Nothing was compared.
+**Evidence:** 2026-12-09. None beyond Anthropic's documentation: the two weren't compared.
