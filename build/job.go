@@ -23,7 +23,7 @@ import (
 type Flow func(workflow.Context, Change) (Built, error)
 
 // Flows are the flows by the name that the form takes. A flow added here needs no change to build.yaml.
-var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit}
+var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit, "propose": ProposeChange}
 
 // building is the flow that runs when the form names none.
 const building = "build"
