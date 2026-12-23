@@ -11,8 +11,9 @@ the files it changes on the run page. Started by hand, a step works on any publi
 organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
 whose agent builds the change an issue names, in a Go repository: it can change `cmd/`, `internal/`,
-`tests/`, `tofu/`, `config/`, `images/`, `apps/`, `README.md` and the pages directly in `docs/`, and read
-`FACTORY.md`, the Go module files, the modules they name, `openspec/specs/` and `.github/`. The step
+`tests/`, `tofu/`, `config/`, `images/`, `apps/`, the Go files directly in `build/` and anything under
+`build/cmd/`, `README.md` and the pages directly in `docs/`, and read `FACTORY.md`, the Go module files
+(`build/go.mod` and `build/go.sum` too), the modules they name, `openspec/specs/` and `.github/`. The step
 `review` changes nothing and [hands back findings](#a-step-that-reviews).
 
 The design follows Anthropic's guidance for running Claude Code unattended:
@@ -312,11 +313,14 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   digest) and git, for tests that run it: its base is the image that `internal/patch` uses. Go never
   downloads another toolchain there (`GOTOOLCHAIN=local`). There is no C compiler, so no cgo and no
   `go test -race`.
-- **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit when
-  the definition opens `/go.mod`, and packs the folder `vendor/` with the rest (`internal/prepare`). Go
-  checks each module against `go.sum` and uses that folder by itself. The definition opens `/vendor/`
-  for reading. The modules come from `proxy.golang.org`, never from a module's own server. Only the Go
-  module in the repo's root gets this, and an agent can't add a module.
+- **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit, in
+  the folder of every `go.mod` the definition opens (the root's, and `build/go.mod` when it opens that),
+  and packs each `vendor/` folder with the rest (`internal/prepare`). Go checks each module against the
+  `go.sum` beside it and uses that folder by itself. The definition opens `/vendor/` and `/build/vendor/`
+  for reading, never for change: `/build/*.go` and `/build/cmd/` open the code in `build/` and leave
+  its dependencies closed. A step that opens one `go.mod` downloads nothing for the other. If a module
+  can't be had, the job fails and its error names the folder besides Go's own message. The modules come
+  from `proxy.golang.org`, never from a module's own server, and an agent can't add a module.
 - **Scratch:** `/scratch` is mounted only when the definition names a scratch volume (see
   Files).
 - **Limits:** CPU, memory and process count on the container; the scratch volume, when there is

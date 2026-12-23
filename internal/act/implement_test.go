@@ -172,6 +172,91 @@ func TestImplementWithAnotherModule(t *testing.T) {
 	}
 }
 
+// buildModule adds to the commit of s a Go module in build/ that uses the module moduletest's proxy has, and gives the
+// environment for the prepare job.
+func buildModule(t *testing.T, s step) map[string]string {
+	t.Helper()
+	s.commit["build/go.mod"] = strings.Replace(moduletest.GoMod, "example.com/loomed", "example.com/loomed/build", 1)
+	s.commit["build/go.sum"] = moduletest.GoSum
+	s.commit["build/flow.go"] = "package build\n"
+	s.commit["build/cmd/flow/main.go"] = "package main\n\nfunc main() {}\n"
+	env := onGreetIssue(t)
+	env["GOPROXY"] = moduletest.Proxy(t)
+	return env
+}
+
+// Scenario: The agent changes the module in build/ (spec implement-step), also for a change under build/cmd/, in the
+// containers for real.
+func TestImplementInTheBuildModule(t *testing.T) {
+	s := implement(t)
+	env := buildModule(t, s)
+	j, a := stepInContainers(t, s, env, modelproxytest.Model("Done.",
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/build/flow.go", "content": "package build\n\nconst Name = \"flow\"\n"}},
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/build/flow_test.go", "content": "package build_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/thread\"\n)\n\nfunc TestFlow(t *testing.T) {\n\tif thread.Colour != \"red\" {\n\t\tt.Error(thread.Colour)\n\t}\n}\n"}},
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/build/cmd/flow/main.go", "content": "package main\n\nfunc main() { println(\"flow\") }\n"}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "cd build && go test ./..."}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	got := a.Requests()
+	if len(got) != 5 {
+		t.Fatalf("the model got %d requests, want 5:\n%s", len(got), j.log)
+	}
+	if !strings.Contains(got[4].Text, `ok  \texample.com/loomed/build`) {
+		t.Errorf("the agent didn't get the passing test:\n%s", j.log)
+	}
+	if got, want := changed(handedBack(t, j)), []string{"build/cmd/flow/main.go", "build/flow.go", "build/flow_test.go"}; !slices.Equal(got, want) {
+		t.Errorf("the patch changes %q, want %q", got, want)
+	}
+}
+
+// Scenario: The agent changes a dependency (spec implement-step), in the containers for real.
+func TestImplementCannotChangeADependency(t *testing.T) {
+	s := implement(t)
+	env := buildModule(t, s)
+	j, a := stepInContainers(t, s, env, modelproxytest.Model("Done.",
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "echo '// x' >> build/go.mod"}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "echo '// x' >> build/vendor/example.com/thread/thread.go"}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	got := a.Requests()
+	if len(got) != 3 {
+		t.Fatalf("the model got %d requests, want 3:\n%s", len(got), j.log)
+	}
+	for _, r := range got[1:] {
+		if !strings.Contains(r.Text, "Permission denied") {
+			t.Errorf("a change wasn't refused:\n%s", r.Text)
+		}
+	}
+	if got := changed(handedBack(t, j)); len(got) != 0 {
+		t.Errorf("the patch changes %q, want nothing", got)
+	}
+}
+
+// Case (spec implement-step, "The implement step opens the module in build/"): the definition opens the code in build/
+// for change, its module files and dependencies for reading only, and its policy allows what the agent can change.
+func TestImplementDefinitionOfBuild(t *testing.T) {
+	d, err := definition.Parse([]byte(implement(t).definition))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, writable := range map[string]bool{"build/flow.go": true, "build/cmd/flow/main.go": true, "build/cmd/flow/x/y.go": true,
+		"build/go.mod": false, "build/go.sum": false, "build/vendor/example.com/thread/thread.go": false, "build/vendor/modules.txt": false,
+		"build/internal/x.go": false} {
+		if d.Writable(name) != writable || d.Allowed(name) != writable {
+			t.Errorf("%s: writable %t, allowed %t, want %t", name, d.Writable(name), d.Allowed(name), writable)
+		}
+	}
+	for _, name := range []string{"build/go.mod", "build/go.sum", "build/vendor/example.com/thread/thread.go"} {
+		if !d.Readable(name) {
+			t.Errorf("%s isn't readable", name)
+		}
+	}
+}
+
 // Scenario: A new folder (spec agent-sandbox), for a scenario that needs a new package and command, in the containers for real.
 func TestImplementANewPackage(t *testing.T) {
 	j, _ := stepInContainers(t, implement(t), onGreetIssue(t), modelproxytest.Model("It has a package for names.",
