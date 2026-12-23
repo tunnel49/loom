@@ -34,7 +34,9 @@ flowchart TD
    point to test against other ways of splitting ([ADR 0021](decisions/0021-one-step-per-task/adr.md)).
 5. **Pull request.** The run ends in one pull request for the whole change. ci runs on it.
 6. **Merge.** Nothing merges without the operator's approval
-   ([ADR 0005](decisions/0005-merge-approved-prs/adr.md)).
+   ([ADR 0005](decisions/0005-merge-approved-prs/adr.md)), except in the repositories on
+   `config/factory-repositories.yaml`, none so far. There the workflow `factory-merge` merges a pull request on
+   which every condition holds ([ADR 0026](decisions/0026-an-app-merges-in-factory-repos/adr.md)).
 
 **One run is one change:** one Task, one small OpenSpec change, one pull request
 ([conventions.md](conventions.md#issues)).

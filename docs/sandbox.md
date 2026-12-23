@@ -206,6 +206,19 @@ The run then hands on the pull request for the workflow that is to merge it
 `pull-request.json`, with the `repository`, the `number`, the `commit` (the full ID of the one the job
 pushed), the `step` and the `issue`. The branch and the pull request's author don't say which commit that was, since anyone with
 write access can push more to the branch. A run that opens no pull request has no such artifact.
+
+## Merging without an approval
+
+In the repositories on `config/factory-repositories.yaml`, none so far, `factory-merge.yaml` merges a step's
+pull request without a person. It is started with the ID of the sandbox run, takes the rest from what that run
+handed on, and merges only when every condition of the spec
+[factory-merge](../openspec/specs/factory-merge/spec.md) holds: above all that the pull request is still the one
+commit finalize pushed, directly on the latest `main`, and that the repository's own ci passed on it. Otherwise
+it merges nothing and says why, and the pull request needs an approval as any other.
+
+It signs in as the App `tunnel49-loom-merge`, whose bypass covers the approval alone
+([weave#38](https://github.com/tunnel49/weave/issues/38)). GitHub's own rules still stop a merge with a red
+required check. The App isn't finalize's, since that job handles the agent's patch.
 It trusts the identity token of a job in one workflow file, `finalize.yaml`, in a run of `sandbox.yaml` on
 `main` that was started by hand. The act job is in `sandbox.yaml` itself, which is what keeps it from
 being the App

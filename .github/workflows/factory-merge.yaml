@@ -1,0 +1,74 @@
+# factory-merge — merges the pull request that one sandbox run opened, without a person's approval, in the
+# repositories on config/factory-repositories.yaml (spec factory-merge, docs/decisions/0026-an-app-merges-in-factory-repos).
+# It is started with that run's ID, by hand or by API, and reads the rest from the run. It checks every condition
+# once, never waits for ci, and says on the run page what it merged or which condition doesn't hold.
+#
+# It merges as the App tunnel49-loom-merge, which skips the approval, so this file decides what gets on main.
+# The App has no private key: it trusts the identity token of this very file on main, started by
+# workflow_dispatch. So any job added here can be the App too, and moving or renaming the file takes a new
+# policy on the App. Never run an agent here, nor any code from the repository it merges in.
+name: "Agent · Merge a factory pull request"
+run-name: "sandbox run ${{ inputs.run }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The ID of the sandbox run that opened the pull request, the number in the run's address
+        required: true
+
+permissions: {}
+
+# One at a time, so that a second start for the same run finds it merged. Every waiting run keeps its place.
+concurrency:
+  group: factory-merge
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  merge:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # the sandbox run and what it handed on
+      id-token: write # GitHub's sign-in as the App
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: This organization's settings
+        uses: ./.github/actions/settings
+
+      # With the job's own token: the repositories are public.
+      - name: Check every condition
+        id: check
+        env:
+          SANDBOX_RUN: ${{ inputs.run }}
+          MERGE_FILE: ${{ runner.temp }}/merge.json
+          GH_TOKEN: ${{ github.token }}
+        run: go run ./cmd/factory-merge
+
+      # Only now that every condition holds: a token that can write, to this one repository's contents.
+      - name: Sign in to GitHub as the App
+        id: token
+        if: steps.check.outputs.repository
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ env.MERGE_CLIENT_ID }}
+          owner: tunnel49
+          repositories: ${{ steps.check.outputs.repository }}
+          permission-contents: write
+
+      - name: Merge the pull request
+        if: steps.check.outputs.repository
+        env:
+          MERGE_FILE: ${{ runner.temp }}/merge.json
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: go run ./cmd/factory-merge merge
