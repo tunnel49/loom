@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"regexp"
 	"strings"
 )
 
@@ -24,9 +23,6 @@ func changeNamed(text string) (string, bool) {
 	}
 	return "", under
 }
-
-// changeName is how OpenSpec names a change. The archive's have the date in front, and are in a folder of their own.
-var changeName = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 
 // readChange gives what an agent is told of an OpenSpec change in commit, the checkout of a commit: its
 // proposal, specs and task list, word for word, each after its path.

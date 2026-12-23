@@ -68,7 +68,9 @@ prepare then takes the proposal, specs and task list of `openspec/changes/count-
 works on, and the agent gets them word for word in place of the issue's text. The act job's log shows it all.
 
 - **The change is merged to `main` first,** in a pull request of its own. The run stops before the agent starts
-  when the commit lacks it.
+  when the commit lacks it. A person writes it, or the step `propose` does for a Task that names it: its agent is
+  told the Task, and its pull request waits for a person's approval and leaves the Task open
+  ([sandbox.md](sandbox.md#a-step-that-proposes)).
 - **The agent does the whole task list in one run.** How to write one for it: `openspec/config.yaml`, the rules
   for tasks.
 - **After the factory's pull request has merged,** the change is archived in another one.
