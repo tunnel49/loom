@@ -3,7 +3,9 @@
 -- makes Anthropic's servers reach out on the agent's behalf, and refuses the rest. `json` is
 -- dkjson, which modelproxy.go puts in front of this file.
 
--- The beta values that the pinned Claude Code (images/agent/package.json) sends from the sandbox. A
+-- The beta values that the pinned Claude Code (images/agent/package.json) sends from the sandbox. Two
+-- are rare: fallback-credit when it asks again after an answer the model refused to give, which only
+-- changes how that is billed, and token-counting when it counts the tokens of a large file. A
 -- new version may send others: its pull request adds them, once it is clear what they do.
 local betas = {
   ["advanced-tool-use-2025-11-20"] = true,
@@ -11,12 +13,14 @@ local betas = {
   ["context-management-2025-06-27"] = true,
   ["effort-2025-11-24"] = true,
   ["extended-cache-ttl-2025-04-11"] = true,
+  ["fallback-credit-2026-06-01"] = true,
   ["interleaved-thinking-2025-05-14"] = true,
   ["mid-conversation-tool-changes-2026-07-01"] = true,
   ["oauth-2025-04-20"] = true,
   ["per-turn-control-2026-07-01"] = true,
   ["thinking-display-updates-2026-08-18"] = true,
   ["thinking-token-count-2026-05-13"] = true,
+  ["token-counting-2024-11-01"] = true,
 }
 
 -- Raises an error for a beta value that isn't one of them.
