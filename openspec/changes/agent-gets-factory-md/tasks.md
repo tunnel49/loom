@@ -1,0 +1,19 @@
+# Tasks
+
+The test list, from the spec scenarios, in the order they will be taken.
+
+## 1. What the agent is told (spec agent-sandbox)
+
+- [ ] 1.1 Scenario "A repository with a FACTORY.md"
+- [ ] 1.2 Scenario "A repository without a FACTORY.md"
+- [ ] 1.3 Scenario "A step that doesn't open FACTORY.md"
+- [ ] 1.4 Scenario "A repository with CLAUDE.md files", in the containers for real
+
+## 2. The implement step (spec implement-step)
+
+- [ ] 2.1 Scenario "What the agent finds"
+
+## 3. Decision and documentation
+
+- [ ] 3.1 A decision record that replaces the point in ADR 0016 that `CLAUDE.md` stays loaded
+- [ ] 3.2 Update `docs/sandbox.md`
