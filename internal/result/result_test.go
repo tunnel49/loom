@@ -374,3 +374,71 @@ func TestSHA256Repository(t *testing.T) {
 		t.Errorf("Check = %+v, want a pass that changes %q", r, want)
 	}
 }
+
+// Scenario: Files deleted, renamed and moved (spec agent-sandbox), case: a patch that deletes one
+// allowed file and moves another passes finalize's check, and one that also touches a file outside
+// the policy doesn't.
+func TestDeleteAndMoveAllowedFiles(t *testing.T) {
+	files := map[string]string{"internal/a_test.go": "a\n", "internal/b_test.go": "b\n", "internal/helper.go": "h\n"}
+	def := "policy:\n  allow: [\"/internal/**/*_test.go\", \"/cmd/**/*_test.go\"]\n"
+	p := agentPatch(t, files, func(ws string) {
+		if err := os.Remove(filepath.Join(ws, "internal/a_test.go")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(ws, "cmd"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(ws, "internal/b_test.go"), filepath.Join(ws, "cmd/b_test.go")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if r := check(t, def, commit(t, files), p); !r.Passed() {
+		t.Errorf("Check = %+v, want a patch that deletes and moves allowed files to pass", r)
+	}
+
+	p = agentPatch(t, files, func(ws string) {
+		if err := os.Rename(filepath.Join(ws, "internal/helper.go"), filepath.Join(ws, "cmd/helper.go")); err != nil {
+			if os.MkdirAll(filepath.Join(ws, "cmd"), 0o755) != nil || os.Rename(filepath.Join(ws, "internal/helper.go"), filepath.Join(ws, "cmd/helper.go")) != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	r := check(t, def, commit(t, files), p)
+	if want := []string{"cmd/helper.go", "internal/helper.go"}; r.Passed() || !reflect.DeepEqual(r.Outside, want) {
+		t.Errorf("Check = %+v, want a failure naming %q", r, want)
+	}
+}
+
+// Scenario: A script in the commit (spec agent-sandbox), case: a script that Claude Code's Edit
+// saves by renaming a new file over it, with the script's mode, is in the patch as a change of
+// content only, with no change of mode.
+func TestScriptSavedByRename(t *testing.T) {
+	files := map[string]string{"internal/run_test.go": "t\n"}
+	checkout := commit(t, files)
+	write(t, checkout, map[string]string{"internal/run.sh": "echo\n"})
+	for _, args := range [][]string{{"add", "."}, {"update-index", "--chmod=+x", "internal/run.sh"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "script"}} {
+		if out, err := exec.Command("git", append([]string{"-C", checkout}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	if err := os.Chmod(filepath.Join(checkout, "internal/run.sh"), 0o775); err != nil {
+		t.Fatal(err)
+	}
+	run := filepath.Join(checkout, "internal/run.sh")
+	if err := os.WriteFile(run+".tmp", []byte("echo changed\n"), 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(run+".tmp", run); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", checkout, "add", "--all", "--force").CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v: %s", err, out)
+	}
+	p, err := exec.Command("git", "-C", checkout, "diff", "--cached", "--binary", "--no-renames", "--full-index").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(p), "mode") || !strings.Contains(string(p), "+echo changed") {
+		t.Errorf("patch changes the mode or lacks the change:\n%s", p)
+	}
+}

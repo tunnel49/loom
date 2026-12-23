@@ -309,3 +309,42 @@ func TestAgentReachesNoHost(t *testing.T) {
 	}
 	untouched()
 }
+
+// Scenario: Files deleted, renamed and moved (spec agent-sandbox), the container's side, also for a
+// folder inside one that is opened whole: the agent deletes a file, renames one and moves a folder
+// from internal/ to cmd/, and the patch holds exactly that.
+func TestDeleteRenameMove(t *testing.T) {
+	a := agent(t, map[string]string{
+		"cmd/main.go": "m\n", "internal/gone.go": "g\n", "internal/old.go": "o\n", "internal/pkg/deep/p.go": "p\n",
+	}, "permissions:\n  writable: [\"/cmd/\", \"/internal/\"]\n")
+	p := patchAfter(t, a, "cd /workspace && rm internal/gone.go && mv internal/old.go internal/new.go && mv internal/pkg cmd/pkg")
+	for _, want := range []string{
+		"--- a/internal/gone.go\n+++ /dev/null", "--- a/internal/old.go\n+++ /dev/null", "+++ b/internal/new.go", "+o\n",
+		"--- a/internal/pkg/deep/p.go\n+++ /dev/null", "+++ b/cmd/pkg/deep/p.go", "+p\n",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("patch lacks %q:\n%s", want, p)
+		}
+	}
+	if strings.Contains(p, "cmd/main.go") {
+		t.Errorf("patch holds another change:\n%s", p)
+	}
+}
+
+// Scenario: A folder opened in part (spec agent-sandbox), the container's side: the agent can't
+// delete a page in docs/ or rename docs/list.txt, and the patch holds neither.
+func TestFolderOpenedInPartRefusesDeleteAndRename(t *testing.T) {
+	a := agent(t, map[string]string{"docs/a.md": "a\n", "docs/list.txt": "l\n"},
+		"permissions:\n  writable: [\"/docs/*.md\"]\n  readable: [\"/docs/list.txt\"]\n")
+	for _, command := range []string{"rm /workspace/docs/a.md", "mv /workspace/docs/list.txt /workspace/docs/list2.txt"} {
+		var out bytes.Buffer
+		if err := a.Run(&out, &out, "sh", "-c", command); err == nil {
+			t.Errorf("%s succeeded, want it refused", command)
+		}
+	}
+	for _, name := range []string{"docs/a.md", "docs/list.txt"} {
+		if _, err := os.Stat(filepath.Join(a.Workspace, name)); err != nil {
+			t.Errorf("%s: %v, want it kept", name, err)
+		}
+	}
+}
