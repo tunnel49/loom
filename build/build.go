@@ -1,11 +1,14 @@
 // Package build is the Temporal workflow that builds one change: it runs the step `implement` in the
-// sandbox (.github/workflows/sandbox.yaml) on the change's issue and follows it to its end.
+// sandbox (.github/workflows/sandbox.yaml) on the change's issue, then the step `review` on the commit that came of
+// it, and follows each to its end.
 package build
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -19,38 +22,128 @@ type Change struct {
 	Issue      int
 }
 
-// BuildChange builds one change and gives the link to its step's run.
-func BuildChange(ctx workflow.Context, c Change) (string, error) {
+func (c Change) String() string { return fmt.Sprintf("%s#%d", c.Repository, c.Issue) }
+
+// Step is a run of the sandbox: a step's name, the change it is for and, when it isn't the latest on the
+// repository's main, the commit it works on.
+type Step struct {
+	Name   string
+	Change Change
+	Commit string
+}
+
+// title is the title of the step's run: sandbox.yaml's run-name.
+func (s Step) title() string { return s.Name + " " + s.Change.String() }
+
+// Built is what came of a build: links to the runs of its steps and to the pull request, and what the review found.
+type Built struct {
+	Run         string
+	PullRequest string
+	Review      string
+	Findings    Count
+	NoReview    string // why a change that should have been reviewed wasn't, or why there is no link to its pull request
+}
+
+// Count is how many findings of a review there are of each weight that asks for something.
+type Count struct {
+	Block int `json:"block"`
+	Soon  int `json:"soon"`
+}
+
+// PullRequest is what a run hands on of the pull request it opened (its artifact pull-request).
+type PullRequest struct {
+	Repository string `json:"repository"` // with its owner
+	Number     int    `json:"number"`
+	Commit     string `json:"commit"` // the one the run pushed
+}
+
+func (p PullRequest) url() string {
+	return fmt.Sprintf("https://github.com/%s/pull/%d", p.Repository, p.Number)
+}
+
+// reviewed are the repositories whose changes are reviewed. A review's findings are public (loom#169).
+var reviewed = []string{"loom-e2e"}
+
+// BuildChange builds one change, has it reviewed and gives what came of it. Once there is a pull request, nothing
+// but being cancelled makes it fail.
+func BuildChange(ctx workflow.Context, c Change) (Built, error) {
+	implement, err := runStep(ctx, Step{Name: "implement", Change: c}, 2*time.Hour, "")
+	if err != nil {
+		return Built{}, err
+	}
+	built := Built{Run: implement.URL}
+	var a *Activities
+	var pr PullRequest
+	reading := labelled(every(ctx, 15*time.Second, 2*time.Minute), "Read which pull request was opened")
+	if err := workflow.ExecuteActivity(reading, a.OpenedPullRequest, implement.ID).Get(ctx, &pr); err != nil {
+		return built.without(ctx, "the pull request can't be read from the step's run", err)
+	}
+	built.PullRequest = pr.url()
+	if !slices.Contains(reviewed, c.Repository) {
+		return built, nil
+	}
+	review, err := runStep(ctx, Step{Name: "review", Change: c, Commit: pr.Commit}, 30*time.Minute,
+		fmt.Sprintf("[Pull request %d](%s) is open. ", pr.Number, pr.url()))
+	if err != nil {
+		return built.without(ctx, "the change isn't reviewed", err)
+	}
+	built.Review = review.URL
+	reading = labelled(every(ctx, 15*time.Second, 2*time.Minute), "Read what the review found")
+	if err := workflow.ExecuteActivity(reading, a.ReviewCount, review.ID).Get(ctx, &built.Findings); err != nil {
+		return built.without(ctx, "what the review found can't be read", err)
+	}
+	return built, nil
+}
+
+// without gives a build that goes without what failed, unless it failed because the build was cancelled.
+func (b Built) without(ctx workflow.Context, what string, err error) (Built, error) {
+	if ctx.Err() != nil {
+		return Built{}, err
+	}
+	b.NoReview = what + ": " + Reason(err)
+	return b, nil
+}
+
+// labelled gives the Activities of ctx a summary, which Temporal's page shows in the build's timeline.
+func labelled(ctx workflow.Context, summary string) workflow.Context {
+	options := workflow.GetActivityOptions(ctx)
+	options.Summary = summary
+	return workflow.WithActivityOptions(ctx, options)
+}
+
+// runStep runs a step and gives its run once it has succeeded. Temporal's page says so meanwhile, after sofar.
+func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (run, error) {
 	// A step doesn't outlive its build: these go on when the build is cancelled.
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
-	id, err := start(uncancelled, c)
+	workflow.SetCurrentDetails(ctx, sofar+"Starting the step "+s.Name+".")
+	id, err := start(uncancelled, s)
 	if err != nil {
-		return "", err
+		return run{}, err
 	}
-	const limit = 2 * time.Hour
-	r, err := follow(ctx, id, limit)
+	workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sThe step %s runs: [its run](https://github.com/tunnel49/loom/actions/runs/%d).", sofar, s.Name, id))
+	r, err := follow(ctx, s, id, limit)
 	if err != nil {
 		if !temporal.IsCanceledError(err) {
 			err = temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("the step took longer than %s and was stopped: %s", limit, Reason(err)), "TookTooLong", nil)
 		}
-		if stopErr := stop(uncancelled, id); stopErr != nil {
-			return "", temporal.NewNonRetryableApplicationError(
+		if stopErr := stop(uncancelled, s, id); stopErr != nil {
+			return run{}, temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("%s; stopping it failed: %s", Reason(err), Reason(stopErr)), "StillRunning", nil)
 		}
-		return "", err
+		return run{}, err
 	}
 	if r.Conclusion != "success" {
-		return "", temporal.NewNonRetryableApplicationError(
+		return run{}, temporal.NewNonRetryableApplicationError(
 			fmt.Sprintf("the step ended as %s: %s", r.Conclusion, r.URL), "StepFailed", nil)
 	}
-	return r.URL, nil
+	return r, nil
 }
 
 // start starts the step's run, once, and gives its ID. When GitHub's answer doesn't come, the run may
 // have been started all the same, so it looks for that run and never starts another.
-func start(ctx workflow.Context, c Change) (int64, error) {
+func start(ctx workflow.Context, s Step) (int64, error) {
 	var a *Activities
 	var id int64
 	// GitHub gives whole seconds, and its clock isn't Temporal's.
@@ -59,13 +152,13 @@ func start(ctx workflow.Context, c Change) (int64, error) {
 		StartToCloseTimeout: 30 * time.Second,
 		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 1},
 	})
-	err := workflow.ExecuteActivity(once, a.StartStep, c).Get(ctx, &id)
+	err := workflow.ExecuteActivity(labelled(once, "Start "+s.title()), a.StartStep, s).Get(ctx, &id)
 	var app *temporal.ApplicationError
 	if err == nil || errors.As(err, &app) && app.Type() == refused {
 		return id, err
 	}
 	look := every(ctx, 15*time.Second, 5*time.Minute)
-	if notFound := workflow.ExecuteActivity(look, a.FindStep, c, since).Get(ctx, &id); notFound != nil {
+	if notFound := workflow.ExecuteActivity(labelled(look, "Look for the run of "+s.title()), a.FindStep, s, since).Get(ctx, &id); notFound != nil {
 		return 0, temporal.NewNonRetryableApplicationError(fmt.Sprintf(
 			"the step may have been started, but no run of it showed up in 5 minutes: %s; %s",
 			Reason(err), Reason(notFound)), "StepLost", nil)
@@ -74,20 +167,21 @@ func start(ctx workflow.Context, c Change) (int64, error) {
 }
 
 // follow waits until the step's run has ended and gives it.
-func follow(ctx workflow.Context, id int64, limit time.Duration) (run, error) {
+func follow(ctx workflow.Context, s Step, id int64, limit time.Duration) (run, error) {
 	var a *Activities
 	var r run
-	err := workflow.ExecuteActivity(every(ctx, 30*time.Second, limit), a.StepResult, id).Get(ctx, &r)
+	waiting := labelled(every(ctx, 30*time.Second, limit), "Wait for "+s.title())
+	err := workflow.ExecuteActivity(waiting, a.StepResult, id).Get(ctx, &r)
 	return r, err
 }
 
 // stop stops the step's run and waits until it has ended.
-func stop(ctx workflow.Context, id int64) error {
+func stop(ctx workflow.Context, s Step, id int64) error {
 	var a *Activities
-	if err := workflow.ExecuteActivity(every(ctx, 30*time.Second, 10*time.Minute), a.StopStep, id).Get(ctx, nil); err != nil {
+	if err := workflow.ExecuteActivity(labelled(every(ctx, 30*time.Second, 10*time.Minute), "Stop "+s.title()), a.StopStep, id).Get(ctx, nil); err != nil {
 		return err
 	}
-	_, err := follow(ctx, id, 10*time.Minute)
+	_, err := follow(ctx, s, id, 10*time.Minute)
 	return err
 }
 
@@ -106,9 +200,12 @@ func every(ctx workflow.Context, interval, limit time.Duration) workflow.Context
 type Activities struct{ GitHub GitHub }
 
 // StartStep starts the step's run and gives its ID.
-func (a *Activities) StartStep(ctx context.Context, c Change) (int64, error) {
-	id, err := a.GitHub.start(ctx, map[string]string{
-		"step": "implement", "repository": c.Repository, "issue": strconv.Itoa(c.Issue)})
+func (a *Activities) StartStep(ctx context.Context, s Step) (int64, error) {
+	inputs := map[string]string{"step": s.Name, "repository": s.Change.Repository, "issue": strconv.Itoa(s.Change.Issue)}
+	if s.Commit != "" {
+		inputs["commit"] = s.Commit
+	}
+	id, err := a.GitHub.start(ctx, inputs)
 	var answer *badAnswer
 	if errors.As(err, &answer) && answer.status/100 == 4 {
 		return 0, temporal.NewNonRetryableApplicationError(err.Error(), refused, nil)
@@ -120,18 +217,17 @@ func (a *Activities) StartStep(ctx context.Context, c Change) (int64, error) {
 const refused = "Refused"
 
 // FindStep gives the ID of the step's run that was started since, and fails until GitHub lists it.
-func (a *Activities) FindStep(ctx context.Context, c Change, since time.Time) (int64, error) {
+func (a *Activities) FindStep(ctx context.Context, s Step, since time.Time) (int64, error) {
 	runs, err := a.GitHub.list(ctx)
 	if err != nil {
 		return 0, err
 	}
-	title := fmt.Sprintf("implement %s#%d", c.Repository, c.Issue) // sandbox.yaml's run-name
 	for _, r := range runs {
-		if r.Title == title && !r.Created.Before(since) {
+		if r.Title == s.title() && !r.Created.Before(since) {
 			return r.ID, nil
 		}
 	}
-	return 0, fmt.Errorf("GitHub lists no new run titled %q", title)
+	return 0, fmt.Errorf("GitHub lists no new run titled %q", s.title())
 }
 
 // StepResult gives the step's run once it has ended, and fails until then.
@@ -151,6 +247,26 @@ func (a *Activities) StepResult(ctx context.Context, id int64) (run, error) {
 func notEnded(why string) error {
 	return temporal.NewApplicationErrorWithOptions(why, "NotEnded",
 		temporal.ApplicationErrorOptions{Category: temporal.ApplicationErrorCategoryBenign})
+}
+
+// OpenedPullRequest gives the pull request that a run opened.
+func (a *Activities) OpenedPullRequest(ctx context.Context, id int64) (PullRequest, error) {
+	var pr PullRequest
+	data, err := a.GitHub.artifact(ctx, id, "pull-request", "pull-request.json")
+	if err == nil {
+		err = json.Unmarshal(data, &pr)
+	}
+	return pr, err
+}
+
+// ReviewCount gives how many findings the review of a run has.
+func (a *Activities) ReviewCount(ctx context.Context, id int64) (Count, error) {
+	var c Count
+	data, err := a.GitHub.artifact(ctx, id, "review", "review.json")
+	if err == nil {
+		err = json.Unmarshal(data, &c)
+	}
+	return c, err
 }
 
 // StopStep asks GitHub to cancel the step's run.
