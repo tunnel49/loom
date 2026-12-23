@@ -24,8 +24,9 @@ the like), no symlink and no special file, whatever the definition says.
 - **THEN** neither is in the workspace
 
 ### Requirement: Readable files can't be changed, writable ones can
-The agent SHALL be able to read but not change a readable file, and read, change and add files
-beside a writable one. Where both lists match a file, it SHALL be writable.
+The agent SHALL be able to read but not change a readable file, and read and change a writable one
+and add files beside it, unless the definition opens it by its name. Where both lists match a file, it
+SHALL be writable.
 
 #### Scenario: Writing a readable file
 - **WHEN** the agent writes into a file that is readable but not writable
