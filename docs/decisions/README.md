@@ -29,6 +29,8 @@ any other, but nobody has checked that it is the best one.
 - **Provisional. Giving product repos an agent workflow:** they call loom's, and don't copy it. [0004](0004-reusable-workflows/adr.md)
 - **Provisional. Splitting a run into steps, writing its tests, or running several at once:** one run is one Task, built in one implement step as a start, with tests by a separate agent, and one run at a time per repo. [0021](0021-one-step-per-task/adr.md)
 - **Running a container in the sandbox:** gVisor with DirectFS off. [0015](0015-gvisor-directfs-off/adr.md)
+- **Adding a guard to the sandbox, or acting on a security review of it:** a narrow list of what is allowed, and never a list of what is forbidden. [0027](0027-allow-lists-not-block-lists/adr.md)
+- **Publishing or pulling a container image:** GitHub's registry for now, and Google's later. [0028](0028-images-in-githubs-registry/adr.md)
 
 ## What agents are told, and how we choose
 - **Changing an agent's system prompt or harness:** our own prompt, in Claude Code. [0016](0016-own-prompt-in-claude-code/adr.md)
