@@ -188,6 +188,27 @@ func TestWritableFilesInNestedFolders(t *testing.T) {
 	}
 }
 
+// Scenario: A script in the commit (spec agent-sandbox): readable and writable files keep the commit's
+// executable bit, and who may write them doesn't change.
+func TestExecutableFiles(t *testing.T) {
+	src := tree(t, map[string]string{"scripts/run.sh": "echo\n", "internal/run.sh": "echo\n"})
+	for _, name := range []string{"scripts/run.sh", "internal/run.sh"} {
+		if err := os.Chmod(filepath.Join(src, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dst := t.TempDir()
+	def := "permissions:\n  readable: [\"/scripts/\"]\n  writable: [\"/internal/\"]\n"
+	if err := workspace.Build(src, dst, parse(t, def)); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]fs.FileMode{"scripts/run.sh": 0o755, "internal/run.sh": 0o775} {
+		if got, _ := perm(t, filepath.Join(dst, name)); got != want {
+			t.Errorf("%s has mode %v, want %v", name, got, want)
+		}
+	}
+}
+
 // Pack (mechanics for prepare): files keep git's modes, 644 or 755, whatever else the checkout
 // gave them, and the same tree gives the same bytes whatever its files' times.
 func TestPackModesAndSameBytes(t *testing.T) {

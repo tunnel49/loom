@@ -28,12 +28,12 @@ func secret(name string) bool {
 }
 
 // Build copies the files of the checkout src that d opens into dst, at their repository paths.
-// Files belong to the caller and its group. Readable ones are mode 644; writable ones (where both
-// lists match, writable wins) are also writable by the group, which the agent, another user, is
-// given (docker run --group-add), so it can change them and add files beside them. A folder that d
-// makes writable is writable too, whatever it holds, so the agent can add folders there. Every other
-// file is left out, name included, and so are links, special files and secret-bearing
-// files, whatever d says.
+// Files belong to the caller and its group. Readable ones are mode 644, or 755 if executable in src;
+// writable ones (where both lists match, writable wins) are also writable by the group, which the
+// agent, another user, is given (docker run --group-add), so it can change them and add files beside
+// them. A folder that d makes writable is writable too, whatever it holds, so the agent can add
+// folders there. Every other file is left out, name included, and so are links, special files and
+// secret-bearing files, whatever d says.
 func Build(src, dst string, d definition.Definition) error {
 	return filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
 		if err != nil || !e.Type().IsRegular() {
@@ -52,11 +52,16 @@ func Build(src, dst string, d definition.Definition) error {
 		if err != nil {
 			return err
 		}
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		executable := info.Mode() & 0o111
 		out := filepath.Join(dst, rel)
 		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(out, data, 0o644); err != nil {
+		if err := os.WriteFile(out, data, 0o644|executable); err != nil {
 			return err
 		}
 		if !writable {
@@ -65,7 +70,7 @@ func Build(src, dst string, d definition.Definition) error {
 		// Writable by the group, and its folder too, so the agent can add files beside it; the
 		// folder's sticky bit keeps the agent from deleting or renaming files it can't write, and
 		// its setgid bit gives what is made in it the folder's group.
-		if err := os.Chmod(out, 0o664); err != nil {
+		if err := os.Chmod(out, 0o664|executable); err != nil {
 			return err
 		}
 		const shared = 0o775 | os.ModeSticky | os.ModeSetgid

@@ -315,8 +315,8 @@ the projection has one of two states:
 | State | How | The agent |
 |---|---|---|
 | hidden (the default) | left out of the projection | doesn't see it exists |
-| `readable` | owned by `builder`, mode `644` | reads it, can't change its content |
-| `writable` | owned by `builder`, mode `664`, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `1775` | reads and changes it, and can add files beside it |
+| `readable` | owned by `builder`, mode `644`, or `755` for an executable | reads it, can't change its content |
+| `writable` | owned by `builder`, mode `664`, or `775` for an executable, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `1775` | reads and changes it, and can add files beside it |
 
 The agent learns about builds only from what a step makes readable, from its own builds of that and
 from `run-tests`' output.
