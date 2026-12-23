@@ -178,7 +178,7 @@ func buildModule(t *testing.T, s step) map[string]string {
 	t.Helper()
 	s.commit["build/go.mod"] = strings.Replace(moduletest.GoMod, "example.com/loomed", "example.com/loomed/build", 1)
 	s.commit["build/go.sum"] = moduletest.GoSum
-	s.commit["build/flow.go"] = "package build\n"
+	s.commit["build/flow.go"] = "package build\n\nimport _ \"example.com/thread\"\n"
 	s.commit["build/cmd/flow/main.go"] = "package main\n\nfunc main() {}\n"
 	env := onGreetIssue(t)
 	env["GOPROXY"] = moduletest.Proxy(t)
@@ -226,9 +226,9 @@ func TestImplementCannotChangeADependency(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("the model got %d requests, want 3:\n%s", len(got), j.log)
 	}
-	for _, r := range got[1:] {
-		if !strings.Contains(r.Text, "Permission denied") {
-			t.Errorf("a change wasn't refused:\n%s", r.Text)
+	for i, file := range []string{"build/go.mod", "build/vendor/example.com/thread/thread.go"} {
+		if !strings.Contains(got[i+1].Text, file+": Permission denied") {
+			t.Errorf("the change to %s wasn't refused:\n%s", file, got[i+1].Text)
 		}
 	}
 	if got := changed(handedBack(t, j)); len(got) != 0 {
