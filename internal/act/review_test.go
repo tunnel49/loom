@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/modelproxy/modelproxytest"
 )
 
@@ -98,13 +99,16 @@ func TestReviewInItsContainer(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("the model got %d requests, want 3:\n%s", len(got), j.log)
 	}
-	if !strings.Contains(got[1].Text, `+const Name = \\\"weft\\\"`) || strings.Count(got[1].Text, "Permission denied") != 2 {
+	if !strings.Contains(got[1].Text, `+const Name = \"weft\"`) || strings.Count(got[1].Text, "Permission denied") != 2 {
 		t.Errorf("want the change shown and both writes refused:\n%s", got[1].Text)
 	}
 	if !strings.Contains(got[2].Text, "Output does not match required schema: /findings/0/weight") {
 		t.Errorf("the agent wasn't told what is wrong with its answer:\n%s", got[2].Text)
 	}
-	if got := handedBackAs(t, j, "findings.sealed"); got != handed {
-		t.Errorf("findings = %s, want %s", got, handed)
+	// Claude Code gives the fields in an order of its own.
+	found, err := findings.Parse([]byte(handedBackAs(t, j, "findings.sealed")))
+	want := []findings.Finding{{Weight: "block", Place: "internal/greet/greet.go:3", Problem: "It greets nobody."}}
+	if err != nil || !slices.Equal(found, want) {
+		t.Errorf("findings = %+v, %v; want %+v", found, err, want)
 	}
 }
