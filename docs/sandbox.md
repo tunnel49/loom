@@ -11,7 +11,7 @@ the files it changes on the run page. Started by hand, a step works on any publi
 organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
 whose agent builds the one scenario an issue holds, in a Go repository laid out as loom-e2e is: it can
-change `cmd/` and `internal/`, and read `CLAUDE.md`, the Go module files and `openspec/`.
+change `cmd/` and `internal/`, and read `FACTORY.md`, the Go module files and `openspec/specs/`.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -278,9 +278,15 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   Code's built-in system prompt; its git and pull request instructions are off too
   (`CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS`). It says what any step's result must be and what the agent
   can't know otherwise. Leave out what the sandbox enforces, what one step needs (its `instructions`)
-  and a repo's conventions (its `CLAUDE.md`, which the agent gets when the step can read it).
+  and what is true of one repo (its `FACTORY.md`).
+- **About the repo:** the text of its `FACTORY.md`, which act puts in the prompt after the step's
+  instructions when the definition opens that file. A repo without one doesn't stop the step; the log says so.
+  No `CLAUDE.md` is loaded, at the root or in a folder (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`): it is for work
+  outside the factory ([ADR 0024](decisions/0024-factory-agents-get-factory-md.md)).
 - **Tools:** Claude Code's Bash, Edit, Read and Write. Its others start other agents, plan later runs
   or need the web. The log gets each thing the agent does, as a line of JSON.
+  A command that passes its time limit is stopped (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`); otherwise
+  Claude Code moves it to the background and waits for it, up to 10 minutes, before it exits.
 - **Environment:** no secrets. The model credential stays with the model proxy.
 
 ### Files: permissions and policy
