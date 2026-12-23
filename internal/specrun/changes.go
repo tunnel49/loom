@@ -151,3 +151,36 @@ func Load(path string, changes ...string) (spec string, notes []string, err erro
 	}
 	return spec, notes, nil
 }
+
+// Old reads the list of old scenarios, old-scenarios.md beside the spec at path: the name on each line that
+// starts with "- ". Without the file there are none. Old fails, saying which, when the list names a scenario
+// that spec, the spec as Load gives it with its changes, doesn't have.
+func Old(path, spec string) ([]string, error) {
+	text, err := os.ReadFile(filepath.Join(filepath.Dir(path), "old-scenarios.md"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the old scenarios: %w", err)
+	}
+	have := map[string]bool{}
+	for _, sc := range parse(spec) {
+		have[sc.name] = true
+	}
+	var old, missing []string
+	for _, line := range strings.Split(string(text), "\n") {
+		if name, ok := strings.CutPrefix(line, "- "); ok {
+			if name = strings.TrimSpace(name); name == "" {
+				continue
+			}
+			old = append(old, name)
+			if !have[name] {
+				missing = append(missing, fmt.Sprintf("%q", name))
+			}
+		}
+	}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("old-scenarios.md names scenarios that the spec doesn't have: %s", strings.Join(missing, ", "))
+	}
+	return old, nil
+}

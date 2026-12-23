@@ -5,6 +5,7 @@ package specrun
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -23,6 +24,8 @@ type Steps map[string]func(Step) error
 type Result struct {
 	Name string
 	Err  error // nil when the scenario passed
+	// Skipped is set for an old scenario that was passed over: none of its steps ran, and Err is nil.
+	Skipped bool
 }
 
 type scenario struct {
@@ -40,8 +43,18 @@ func (sc *scenario) fail(err error) {
 
 // Run runs every scenario of spec. newSteps gives each scenario its own definitions.
 func Run(spec string, newSteps func() Steps) []Result {
+	return RunOld(spec, nil, newSteps)
+}
+
+// RunOld runs every scenario of spec but those named in old, which are passed over: none of their steps
+// run, and they are reported as skipped.
+func RunOld(spec string, old []string, newSteps func() Steps) []Result {
 	var results []Result
 	for _, sc := range parse(spec) {
+		if slices.Contains(old, sc.name) {
+			results = append(results, Result{Name: sc.name, Skipped: true})
+			continue
+		}
 		defs := newSteps()
 		if sc.err != nil {
 			results = append(results, Result{Name: sc.name, Err: sc.err})
@@ -194,7 +207,7 @@ func args(text string) []string {
 	return values
 }
 
-// Test runs every scenario of the spec at path as a subtest of t, named by the scenario. The scenarios of
+// Test runs every scenario of the spec at path, but the old ones (see Old), which it skips, as a subtest of t, named by the scenario. The scenarios of
 // the named changes run with it (see Load). A spec that can't be read, or has no scenario, fails t.
 func Test(t *testing.T, path string, newSteps func() Steps, changes ...string) {
 	t.Helper()
@@ -205,12 +218,19 @@ func Test(t *testing.T, path string, newSteps func() Steps, changes ...string) {
 	for _, n := range notes {
 		t.Log(n)
 	}
-	results := Run(spec, newSteps)
+	old, err := Old(path, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := RunOld(spec, old, newSteps)
 	if len(results) == 0 {
 		t.Fatalf("the spec %s has no scenario", path)
 	}
 	for _, r := range results {
 		t.Run(r.Name, func(t *testing.T) {
+			if r.Skipped {
+				t.Skip("an old scenario, passed over")
+			}
 			if r.Err != nil {
 				t.Fatal(r.Err)
 			}
