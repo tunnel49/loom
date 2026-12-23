@@ -16,7 +16,7 @@ All but the second-hand ones were opened on 2026-12-22 (What Do Additional Agent
 some as copies stored earlier.
 
 A source here is what we use today, not a commitment to who wrote it
-([ADR 0020](decisions/0020-established-practices-not-vendors.md)).
+([ADR 0020](decisions/0020-established-practices-not-vendors/adr.md)).
 
 ## The direction
 
