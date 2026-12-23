@@ -39,6 +39,7 @@ any other, but nobody has checked that it is the best one.
 - **Telling the factory's agents something about a repository:** in its `FACTORY.md`; they never get `CLAUDE.md`. [0024](0024-factory-agents-get-factory-md/adr.md)
 - **Provisional: giving an agent its task, or something more to know about it:** its issue names the OpenSpec change, and the agent gets that change's text, and its specs as files to run. [0029](0029-provisional-the-agent-can-run-its-scenarios/adr.md)
 - **Writing instructions for an agent:** start from a specification of the outcome, and write as little as does the job. [0017](0017-instructions-from-a-specification/adr.md)
+- **Adding or changing an agent's instructions, or checking that they work:** behaviour cases say what they must achieve, and golden cases show what a change to them changed. [0032](0032-instructions-are-tested-on-cases/adr.md)
 - **Comparing prompts, models or ways of working:** on real Tasks, blind, and no person picks. [0018](0018-compare-on-real-work/adr.md)
 - **Depending on a tool, vendor or method:** use established practices, and expect to replace the product. [0020](0020-established-practices-not-vendors/adr.md)
 - **Deciding something, or looking for why it was decided:** records are read at design time and stay short. [0023](0023-decisions-are-read-at-design/adr.md)
