@@ -402,7 +402,7 @@ the projection has one of two states:
 |---|---|---|
 | hidden (the default) | left out of the projection | doesn't see it exists |
 | `readable` | owned by `builder`, mode `644`, or `755` for an executable | reads it, can't change its content |
-| `writable` | owned by `builder`, mode `664`, or `775` for an executable, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `1775`, unless the definition opens the file by its name | reads and changes it, and can add files beside it, but not beside one opened by its name |
+| `writable` | owned by `builder`, mode `664`, or `775` for an executable, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `775` where the definition opens it whole, and `1775` (sticky) where it opens only some files in it, but not writable for a file opened by its name | reads and changes it, and can add files beside it, but not beside one opened by its name |
 
 The agent learns about builds only from what a step makes readable, from its own builds of that and
 from `run-tests`' output.
@@ -410,11 +410,14 @@ from `run-tests`' output.
 A file that the definition opens by its name, such as `/README.md`, is opened alone. Its folder would be the
 repository's root, and a program built there or a `git init` would get the whole patch rejected.
 
-Nothing is handed over with `chown`, so building the workspace needs no root. A folder the agent can write
-in is sticky, so the agent can delete or rename only the files it added there: it
-changes a writable file in place. A folder that a `writable` pattern matches, such as `internal/` for
-`/internal/`, is mode `1775` too even when it holds only folders, so the agent can add folders there. A tool that saves by writing a new file and renaming it over the
-old one fails on a writable file; Claude Code's Edit and Write don't. The act
+Nothing is handed over with `chown`, so building the workspace needs no root. A folder in which the definition
+opens only some files, such as `docs/` for `/docs/*.md`, is sticky (`1775`), so the agent can delete or rename
+only the files it added there, and none of the commit's. A folder that a `writable` pattern matches whole, such as
+`internal/` for `/internal/`, at any depth, is mode `775`, not sticky, even when it holds only folders: the agent can
+add, delete and rename files and folders there, and move them to another such folder. Claude Code's Edit and Write
+save a file by renaming a new one over it where they can, so in such a folder the file they leave is a new one, owned
+by the agent; elsewhere they write into the old one. finalize holds a deleted path to the policy as it does a changed
+one. The act
 job applies the states before the agent starts. A new file under the name of a hidden one arrives in the patch as a new file, which
 applying refuses because the path exists; the step fails with a message that says so.
 

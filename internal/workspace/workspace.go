@@ -32,7 +32,8 @@ func secret(name string) bool {
 // writable ones (where both lists match, writable wins) are also writable by the group, which the
 // agent, another user, is given (docker run --group-add), so it can change them, and add files beside
 // those that d doesn't open by their name. A folder that d makes writable is writable too, whatever
-// it holds, so the agent can add folders there. Every other file is left out, name included, and so
+// it holds, so the agent can add folders there, and delete and rename files and folders: such a
+// folder is not sticky, any other with a writable file in it is. Every other file is left out, name included, and so
 // are links, special files and secret-bearing files, whatever d says.
 func Build(src, dst string, d definition.Definition) error {
 	return filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
@@ -73,20 +74,30 @@ func Build(src, dst string, d definition.Definition) error {
 		if !d.WritableBeside(repoPath) {
 			return nil
 		}
-		// Its folder is writable by the group too, so the agent can add files beside it; the folder's
-		// sticky bit keeps the agent from deleting or renaming files it can't write, and its setgid
-		// bit gives what is made in it the folder's group.
-		const shared = 0o775 | os.ModeSticky | os.ModeSetgid
-		if err := os.Chmod(filepath.Dir(out), shared); err != nil {
+		// Its folder is writable by the group too, so the agent can add files beside it, and its
+		// setgid bit gives what is made in it the folder's group. A folder that the definition opens
+		// whole has no sticky bit, so the agent can delete and rename what is in it; any other keeps
+		// it, so the agent can't remove the files beside the ones it may write.
+		if err := os.Chmod(filepath.Dir(out), shared(d, path.Dir(repoPath))); err != nil {
 			return err
 		}
 		for folder := path.Dir(path.Dir(repoPath)); folder != "." && d.WritableFolder(folder); folder = path.Dir(folder) {
-			if err := os.Chmod(filepath.Join(dst, filepath.FromSlash(folder)), shared); err != nil {
+			if err := os.Chmod(filepath.Join(dst, filepath.FromSlash(folder)), shared(d, folder)); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// shared is the mode of a folder the agent can write in, at a repository path: group-writable and
+// setgid, and sticky unless the definition makes the whole folder writable.
+func shared(d definition.Definition, folder string) os.FileMode {
+	mode := 0o775 | os.ModeSetgid
+	if !d.WritableFolder(folder) {
+		mode |= os.ModeSticky
+	}
+	return mode
 }
 
 // Pack writes the checkout src to w as a tar archive of its regular files at their repository
