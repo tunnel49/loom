@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -152,5 +153,161 @@ func TestReadableScenarioPasses(t *testing.T) {
 	results, ran := runIt(spec)
 	if len(results) != 1 || results[0].Err != nil || !ran {
 		t.Errorf("results = %+v, ran = %v, want the scenario passed", results, ran)
+	}
+}
+
+// repo writes files, by their path under openspec/, to a new folder and gives the path of the spec words.
+func repo(t *testing.T, files map[string]string) string {
+	t.Helper()
+	root := t.TempDir()
+	for path, text := range files {
+		path = filepath.Join(root, "openspec", path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return filepath.Join(root, "openspec", "specs", "words", "spec.md")
+}
+
+const (
+	greeting = "### Requirement: Greeting\n#### Scenario: Greet once\n- **WHEN** I greet\n"
+	leaving  = "### Requirement: Leaving\n#### Scenario: Leave\n- **WHEN** I leave\n"
+	waving   = "## ADDED Requirements\n### Requirement: Waving\n#### Scenario: Wave once\n- **WHEN** I wave\n"
+)
+
+// loadAndRun loads the spec at path with the changes, runs it, and gives the steps that ran.
+func loadAndRun(t *testing.T, path string, changes ...string) (ran []string, results []specrun.Result, notes []string, err error) {
+	t.Helper()
+	spec, notes, err := specrun.Load(path, changes...)
+	if err != nil {
+		return nil, nil, notes, err
+	}
+	step := func(s specrun.Step) error { ran = append(ran, s.Text); return nil }
+	results = specrun.Run(spec, func() specrun.Steps {
+		return specrun.Steps{"I greet": step, "I leave": step, "I wave": step, "I bow": step}
+	})
+	return ran, results, notes, nil
+}
+
+func names(results []specrun.Result) string {
+	var n []string
+	for _, r := range results {
+		if r.Err != nil {
+			n = append(n, r.Name+" (failed: "+r.Err.Error()+")")
+		} else {
+			n = append(n, r.Name)
+		}
+	}
+	return strings.Join(n, ", ")
+}
+
+// Scenario: A change adds a scenario (spec spec-runner).
+func TestChangeAdds(t *testing.T) {
+	path := repo(t, map[string]string{"specs/words/spec.md": greeting, "changes/wave/specs/words/spec.md": waving})
+	ran, results, _, err := loadAndRun(t, path, "wave")
+	if got := names(results); err != nil || got != "Greet once, Wave once" || strings.Join(ran, ",") != "I greet,I wave" {
+		t.Errorf("err = %v, scenarios = %s, ran = %v", err, got, ran)
+	}
+}
+
+// Scenario: A change rewrites a requirement (spec spec-runner).
+func TestChangeRewrites(t *testing.T) {
+	bow := "## MODIFIED Requirements\n### Requirement: Greeting\n#### Scenario: Greet once\n- **WHEN** I bow\n"
+	path := repo(t, map[string]string{"specs/words/spec.md": greeting + leaving, "changes/bow/specs/words/spec.md": bow})
+	ran, results, _, err := loadAndRun(t, path, "bow")
+	if got := names(results); err != nil || got != "Greet once, Leave" || strings.Join(ran, ",") != "I bow,I leave" {
+		t.Errorf("err = %v, scenarios = %s, ran = %v", err, got, ran)
+	}
+}
+
+// Scenario: A change removes a requirement (spec spec-runner).
+func TestChangeRemoves(t *testing.T) {
+	gone := "## REMOVED Requirements\n### Requirement: Leaving\n**Reason**: Nobody leaves.\n"
+	path := repo(t, map[string]string{"specs/words/spec.md": greeting + leaving, "changes/stay/specs/words/spec.md": gone})
+	ran, results, _, err := loadAndRun(t, path, "stay")
+	if got := names(results); err != nil || got != "Greet once" || strings.Join(ran, ",") != "I greet" {
+		t.Errorf("err = %v, scenarios = %s, ran = %v", err, got, ran)
+	}
+}
+
+// Scenario: A spec that only the change has (spec spec-runner).
+func TestSpecOnlyTheChangeHas(t *testing.T) {
+	path := repo(t, map[string]string{"changes/wave/specs/words/spec.md": waving})
+	ran, results, _, err := loadAndRun(t, path, "wave")
+	if got := names(results); err != nil || got != "Wave once" || strings.Join(ran, ",") != "I wave" {
+		t.Errorf("err = %v, scenarios = %s, ran = %v", err, got, ran)
+	}
+}
+
+// Scenario: A change that no test names (spec spec-runner).
+func TestChangeNotNamed(t *testing.T) {
+	path := repo(t, map[string]string{"specs/words/spec.md": greeting, "changes/wave/specs/words/spec.md": waving})
+	ran, results, _, err := loadAndRun(t, path)
+	if got := names(results); err != nil || got != "Greet once" || strings.Join(ran, ",") != "I greet" {
+		t.Errorf("err = %v, scenarios = %s, ran = %v", err, got, ran)
+	}
+}
+
+// Case (spec spec-runner, "A change's scenarios run with the spec's"): a requirement heading inside a
+// fenced block doesn't start a requirement, and a change's requirement with a scenario's text goes whole.
+func TestFencedHeadingIsNoRequirement(t *testing.T) {
+	spec := "### Requirement: Greeting\n#### Scenario: Greet once\n- **WHEN** I greet\n  ```markdown\n  ### Requirement: Leaving\n  ```\n"
+	gone := "## REMOVED Requirements\n### Requirement: Greeting\n"
+	path := repo(t, map[string]string{"specs/words/spec.md": spec, "changes/stay/specs/words/spec.md": gone})
+	loaded, _, err := specrun.Load(path, "stay")
+	if err != nil || strings.Contains(loaded, "Greet once") || strings.Contains(loaded, "Leaving") {
+		t.Errorf("loaded = %q, err = %v, want the whole requirement gone", loaded, err)
+	}
+}
+
+// Scenario: An archived change (spec spec-runner).
+func TestChangeArchived(t *testing.T) {
+	path := repo(t, map[string]string{"specs/words/spec.md": greeting, "changes/archive/2025-03-01-greet/proposal.md": "x"})
+	ran, results, _, err := loadAndRun(t, path, "greet")
+	if got := names(results); err != nil || got != "Greet once" || strings.Join(ran, ",") != "I greet" {
+		t.Errorf("err = %v, scenarios = %s, ran = %v", err, got, ran)
+	}
+}
+
+// Scenario: A change that is nowhere (spec spec-runner), and one that has nothing for the spec.
+func TestChangeNotThere(t *testing.T) {
+	path := repo(t, map[string]string{
+		"specs/words/spec.md":                greeting,
+		"changes/archive/2025-03-01-greet/x": "x",
+		"changes/other/specs/rules/spec.md":  waving,
+	})
+	for _, name := range []string{"great", "other", "greeting", "archive", "../x"} {
+		if _, _, _, err := loadAndRun(t, path, name); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("change %q: err = %v, want a failure that says so", name, err)
+		}
+	}
+}
+
+// Case (spec spec-runner, "A named change has to be there"): with no archive folder to look in, the run
+// goes on without the change and says that it isn't there.
+func TestNoArchive(t *testing.T) {
+	path := repo(t, map[string]string{"specs/words/spec.md": greeting})
+	ran, results, notes, err := loadAndRun(t, path, "wave")
+	if got := names(results); err != nil || got != "Greet once" || strings.Join(ran, ",") != "I greet" {
+		t.Errorf("err = %v, scenarios = %s, ran = %v", err, got, ran)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "wave") {
+		t.Errorf("notes = %q, want one that names the change", notes)
+	}
+}
+
+// Case (spec spec-runner, "A named change has to be there"): a change that doesn't fit the spec fails,
+// and so does a spec that nothing gives.
+func TestChangeThatDoesNotFit(t *testing.T) {
+	bow := "## MODIFIED Requirements\n### Requirement: Bowing\n#### Scenario: Bow\n- **WHEN** I bow\n"
+	path := repo(t, map[string]string{"specs/words/spec.md": greeting, "changes/bow/specs/words/spec.md": bow})
+	if _, _, err := specrun.Load(path, "bow"); err == nil || !strings.Contains(err.Error(), "bow") {
+		t.Errorf("err = %v, want a failure that names the change", err)
+	}
+	if _, _, err := specrun.Load(repo(t, nil)); err == nil {
+		t.Error("a spec that isn't there loaded")
 	}
 }
