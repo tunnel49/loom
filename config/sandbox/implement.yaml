@@ -3,7 +3,7 @@
 instructions: |
   Build the scenario in the issue below, and write the tests that show it.
 permissions:
-  readable: ["/CLAUDE.md", "/go.mod", "/go.sum", "/openspec/"]
+  readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/openspec/specs/"]
   writable: ["/cmd/", "/internal/"]
 policy:
   allow: ["/cmd/", "/internal/"]

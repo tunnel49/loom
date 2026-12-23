@@ -11,7 +11,7 @@ The test list, from the spec scenarios, in the order they will be taken.
 
 ## 2. The implement step (spec implement-step)
 
-- [ ] 2.1 Scenario "What the agent finds"
+- [x] 2.1 Scenario "What the agent finds"
 
 ## 3. Decision and documentation
 

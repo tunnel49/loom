@@ -23,13 +23,16 @@ func implement(t *testing.T) step {
 	}
 	return step{string(d), map[string]string{
 		".github/workflows/ci.yaml":    "name: ci\n",
-		"CLAUDE.md":                    "Run the tests with `go test ./...`.\n",
+		"CLAUDE.md":                    "@FACTORY.md\n\nEvery change needs a proposal.\n",
+		"FACTORY.md":                   "Run the tests with `go test ./...`.\n",
 		"docs/notes.md":                "notes\n",
 		"go.mod":                       "module example.com/greet\n\ngo 1.27\n",
 		"cmd/greet/main.go":            "package main\n\nimport \"example.com/greet/internal/greet\"\n\nfunc main() { println(greet.Greeting()) }\n",
 		"internal/greet/greet.go":      "package greet\n\nfunc Greeting() string { return \"hello\" }\n",
 		"openspec/config.yaml":         "schema: spec-driven\n",
 		"openspec/specs/greet/spec.md": "# greet\n",
+
+		"openspec/changes/greet-twice/proposal.md": "## Why\n",
 	}}
 }
 
@@ -62,7 +65,7 @@ func TestWhatTheImplementAgentFinds(t *testing.T) {
 			found = append(found, strings.TrimSpace(name))
 		}
 	}
-	want := []string{"CLAUDE.md", "cmd/greet/main.go", "go.mod", "internal/greet/greet.go", "openspec/config.yaml", "openspec/specs/greet/spec.md"}
+	want := []string{"FACTORY.md", "cmd/greet/main.go", "go.mod", "internal/greet/greet.go", "openspec/specs/greet/spec.md"}
 	if slices.Sort(found); !slices.Equal(found, want) {
 		t.Errorf("the agent found %q, want %q", found, want)
 	}
