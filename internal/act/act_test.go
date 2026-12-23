@@ -584,18 +584,21 @@ func TestNoRegistryToken(t *testing.T) {
 }
 
 // handedBack gives the patch that the job left to upload, as a later job of the run decrypts it, and
-// checks that it is the only file there and isn't plaintext.
+// checks that it isn't plaintext, and that nothing else is there but the agent's report, if it left one.
 func handedBack(t *testing.T, j job) string {
 	t.Helper()
 	return handedBackAs(t, j, "patch.sealed")
 }
 
-// handedBackAs is handedBack for a file called name.
+// handedBackAs is handedBack for a file called name, which only a patch's report may be beside.
 func handedBackAs(t *testing.T, j job, name string) string {
 	t.Helper()
 	files, err := os.ReadDir(j.upload)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if name == "patch.sealed" {
+		files = slices.DeleteFunc(files, func(f os.DirEntry) bool { return f.Name() == "report.sealed" })
 	}
 	if len(files) != 1 || files[0].Name() != name {
 		t.Fatalf("the job uploads %v, want %s alone", files, name)
@@ -704,7 +707,7 @@ func stepInContainers(t *testing.T, s step, more map[string]string, handler http
 }
 
 // Scenarios: The agent works on its instructions, Loom's prompt, A step that opens some files (spec
-// agent-sandbox), The step's changes (spec step-artifacts), The step's command asks the model (spec
+// agent-sandbox), The step's changes, The agent's report is handed on (spec step-artifacts), The step's command asks the model (spec
 // model-proxy), in the containers for real. What the agent could read of its environment is in the
 // log, where run looks for the token.
 func TestStepInItsContainer(t *testing.T) {
@@ -719,6 +722,9 @@ func TestStepInItsContainer(t *testing.T) {
 	}
 	if p := handedBack(t, j); strings.Count(p, "diff --git ") != 1 || !strings.Contains(p, "\n+++ b/notes/todo.txt\n") || !strings.HasSuffix(p, "\n one thing\n+another thing\n") {
 		t.Errorf("want the line added to notes/todo.txt as the patch's only change:\n%s", p)
+	}
+	if got := handedBackFile(t, j, "report.sealed"); got != "The notes have another line." {
+		t.Errorf("the agent's report = %q", got)
 	}
 	// Each is a line of JSON.
 	for what, text := range map[string]string{

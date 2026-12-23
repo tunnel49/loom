@@ -2,6 +2,7 @@ package act_test
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -160,7 +161,10 @@ func TestNoReportToHandOn(t *testing.T) {
 			if j.code != 0 {
 				t.Fatalf("exit code %d:\n%s", j.code, j.log)
 			}
-			handedBack(t, j) // the patch alone
+			handedBack(t, j)
+			if _, err := os.Stat(filepath.Join(j.upload, "report.sealed")); !os.IsNotExist(err) {
+				t.Errorf("the job uploads a report: %v", err)
+			}
 		})
 	}
 }
