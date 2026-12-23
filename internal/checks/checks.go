@@ -26,7 +26,7 @@ type Rule struct {
 // Failure is a rule that didn't pass.
 type Failure struct {
 	Message string
-	// Problem is why the rule could not be evaluated, or what it gave in place of true; empty when it gave false.
+	// Problem is why the rule could not be evaluated; empty when it gave something else than true.
 	Problem string
 }
 

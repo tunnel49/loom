@@ -125,11 +125,12 @@ func TestOnlyTicksInTaskList(t *testing.T) {
 func TestMoreThanTicksInTaskList(t *testing.T) {
 	const x = "openspec/changes/x/tasks.md"
 	cases := map[string]map[string]string{
-		"reword":      {x: "# Tasks\n\n- [x] 1.1 one\n- [ ] 1.2 TWO\n- [ ] 1.3 three\n"},
-		"add a task":  {x: "# Tasks\n\n- [x] 1.1 one\n- [ ] 1.2 two\n- [ ] 1.3 three\n- [ ] 1.4 four\n"},
-		"remove task": {x: "# Tasks\n\n- [x] 1.1 one\n- [ ] 1.3 three\n"},
-		"add a list":  {x: "# Tasks\n\n- [x] 1.1 one\n- [ ] 1.2 two\n- [ ] 1.3 three\n", "openspec/changes/z/tasks.md": "# Tasks\n"},
-		"delete list": {x: "# Tasks\n\n- [x] 1.1 one\n- [ ] 1.2 two\n- [ ] 1.3 three\n", "openspec/changes/y/tasks.md": "\x00"},
+		"reword":       {x: "# Tasks\n\n- [x] 1.1 one\n- [ ] 1.2 TWO\n- [ ] 1.3 three\n"},
+		"add a task":   {x: "# Tasks\n\n- [x] 1.1 one\n- [ ] 1.2 two\n- [ ] 1.3 three\n- [ ] 1.4 four\n"},
+		"last newline": {x: "# Tasks\n\n- [x] 1.1 one\n- [ ] 1.2 two\n- [ ] 1.3 three"},
+		"remove task":  {x: "# Tasks\n\n- [x] 1.1 one\n- [ ] 1.3 three\n"},
+		"add a list":   {x: "# Tasks\n\n- [x] 1.1 one\n- [ ] 1.2 two\n- [ ] 1.3 three\n", "openspec/changes/z/tasks.md": "# Tasks\n"},
+		"delete list":  {x: "# Tasks\n\n- [x] 1.1 one\n- [ ] 1.2 two\n- [ ] 1.3 three\n", "openspec/changes/y/tasks.md": "\x00"},
 	}
 	for name, files := range cases {
 		t.Run(name, func(t *testing.T) {

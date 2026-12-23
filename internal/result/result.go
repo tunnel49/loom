@@ -153,13 +153,8 @@ func Lines(checkout string, patterns []string, changed []string) (before, after 
 	return before, after, err
 }
 
-// splitLines splits text at line feeds; the one that ends the text doesn't start another line.
-func splitLines(text string) []string {
-	if text == "" {
-		return []string{}
-	}
-	return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-}
+// splitLines splits text at line feeds. A text that ends in one has an empty last line, so that losing it shows.
+func splitLines(text string) []string { return strings.Split(text, "\n") }
 
 // OneChange checks that all the paths are in the folder of one OpenSpec change, directly under openspec/changes/, and
 // not in the archive there: it is what a proposal's patch may change.
