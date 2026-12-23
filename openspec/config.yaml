@@ -40,14 +40,15 @@ rules:
   tasks:
     - The factory's agent gets this list and does all of it in one run. For a change that the factory builds,
       every item is therefore something the agent can do in its sandbox, under the paths its step can change
-      (config/sandbox/implement.yaml), and says what should be there, not how to go about it. Documentation,
+      (config/sandbox/implement.yaml), and says what should be there, not how to go about it. That includes
+      README.md and the pages in docs/ that the change makes wrong. Decision records, FACTORY.md, CLAUDE.md,
       archiving, pull requests, issues, releases and what a person does go in the proposal's Impact instead
     - A list that gets long means the change is too big. Propose several changes
     - tasks.md is the test list, taken from the spec scenarios and their cases - one line per
       behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
     - Add no tasks for code structure or for writing tests ahead; the loop adds and removes items
       as it learns
-    - Outside the factory, end with a task to correct the documentation the change makes wrong (README.md, docs/).
+    - End with a task to correct the documentation the change makes wrong (README.md, docs/).
       CLAUDE.md changes only when an agent would get something wrong without the new text
 
 operations:
