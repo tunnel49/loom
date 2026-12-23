@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"net"
@@ -17,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 
@@ -673,6 +675,55 @@ func TestAnthropicRefusesTheToken(t *testing.T) {
 	}
 	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
 		t.Errorf("the job uploads %v, %v", files, err)
+	}
+}
+
+// Scenarios: An answer the model refused to give, A large file (spec model-proxy), in the containers for
+// real: the requests Claude Code sends then reach Anthropic.
+func TestClaudeCodesLessCommonRequests(t *testing.T) {
+	refusal := func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, `event: message_start
+data: {"type":"message_start","message":{"id":"refused","type":"message","role":"assistant","model":"stand-in","content":[],"usage":{"input_tokens":1,"output_tokens":1}}}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"refusal","stop_details":{"type":"refusal","category":"cyber"}},"usage":{"output_tokens":1}}
+
+event: message_stop
+data: {"type":"message_stop"}
+
+`)
+	}
+	large := step{trialFile, map[string]string{"README.md": strings.Repeat("some words on a line of text\n", 6000), "notes/todo.txt": todo}}
+	read := modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/README.md"}}
+	for name, c := range map[string]struct {
+		step    step
+		refused int32 // how many answers the model refuses to give first
+		calls   []modelproxytest.ToolCall
+	}{
+		"a refused answer": {step: trial, refused: 1},
+		"a large file":     {step: large, calls: []modelproxytest.ToolCall{read}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var requests atomic.Int32
+			model := modelproxytest.Model("Done.", c.calls...)
+			j, _ := stepInContainers(t, c.step, nil, func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case strings.Contains(r.URL.Path, "count_tokens"):
+					io.WriteString(w, `{"input_tokens":50000}`)
+				case requests.Add(1) <= c.refused:
+					refusal(w)
+				default:
+					model(w, r)
+				}
+			})
+			if j.code != 0 {
+				t.Errorf("exit code %d", j.code)
+			}
+			if t.Failed() || strings.Contains(j.log, "refused: ") {
+				t.Errorf("want every request forwarded:\n%s", j.log)
+			}
+		})
 	}
 }
 

@@ -483,7 +483,7 @@ a raw request to the socket. So the filter forwards only what the pinned CLI sen
 |---|---|---|
 | A tool | one with no `type`: a client tool, run by the CLI inside the sandbox | web search, web fetch, code execution, an MCP toolset and any other tool that Anthropic defines: each has a `type` |
 | An image or document in the messages | a `source` of type `base64`, which carries the data | a URL that Anthropic would fetch, also inside a tool result or another document |
-| An `anthropic-beta` value | the eleven that the CLI sends | any other feature, such as the MCP connector (`mcp_servers`), which needs a value of its own |
+| An `anthropic-beta` value | the thirteen that the CLI sends | any other feature, such as the MCP connector (`mcp_servers`), which needs a value of its own |
 
 A refusal is a 403 that says why, which the CLI shows the agent, and a line in the proxy's log. A
 request is held until all of it is checked, up to Anthropic's limit of 32 MB; one whose body isn't
