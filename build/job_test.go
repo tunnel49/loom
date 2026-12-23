@@ -3,24 +3,32 @@ package build_test
 import (
 	"bytes"
 	"context"
+	"maps"
 	"net"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 
+	"go.temporal.io/sdk/workflow"
+
 	"github.com/tunnel49/loom/build"
 )
 
 // job runs the job of build.yaml for an issue of loom-e2e and gives its exit code and output.
 func job(ctx context.Context, temporal, github, issue string) (int, string) {
+	return jobOf(ctx, build.Flows, "", temporal, github, issue)
+}
+
+// jobOf is job when the form names a flow, one of flows.
+func jobOf(ctx context.Context, flows map[string]build.Flow, flow, temporal, github, issue string) (int, string) {
 	env := map[string]string{
 		"TEMPORAL_ADDRESS": temporal, "TEMPORAL_NAMESPACE": "default",
 		"GITHUB_API_URL": github, "GITHUB_REPOSITORY": "tunnel49/loom", "GITHUB_REF_NAME": "main", "GH_TOKEN": "a-token",
-		"REPOSITORY": "loom-e2e", "ISSUE": issue,
+		"FLOW": flow, "REPOSITORY": "loom-e2e", "ISSUE": issue,
 	}
 	var out bytes.Buffer
-	code := build.Main(ctx, func(name string) string { return env[name] }, &out)
+	code := build.Main(ctx, flows, func(name string) string { return env[name] }, &out)
 	return code, out.String()
 }
 
@@ -126,4 +134,52 @@ func TestAnotherIssuesBuildIsOpen(t *testing.T) {
 	if f.together {
 		t.Error("both steps ran at the same time")
 	}
+}
+
+// withAnother gives the flows and one more, `check`, which ends with the link that it is given.
+func withAnother(link string) map[string]build.Flow {
+	flows := maps.Clone(build.Flows)
+	flows["check"] = func(_ workflow.Context, c build.Change) (build.Built, error) {
+		return build.Built{Run: link + "/" + c.String()}, nil
+	}
+	return flows
+}
+
+// Scenario: Another flow is started (spec change-build).
+func TestAnotherFlowIsStarted(t *testing.T) {
+	f := &fakeGitHub{}
+	temporal, github := servers(t, f)
+	code, out := jobOf(t.Context(), withAnother("https://example.com"), "check", temporal, github, "41")
+	ends(t, code, 0, out, "::notice::", "https://example.com/loom-e2e#41")
+	if len(f.starts) != 0 {
+		t.Errorf("the flow check started %v, a build's step", f.starts)
+	}
+}
+
+// Scenario: Another flow is started (spec change-build): the form's `build` is what it starts when it names none.
+func TestABuildIsStartedByItsName(t *testing.T) {
+	f := &fakeGitHub{}
+	temporal, github := servers(t, f)
+	code, out := jobOf(t.Context(), build.Flows, "build", temporal, github, "41")
+	ends(t, code, 0, out, "Built: ", runURL(101))
+	startedOnce(t, f)
+}
+
+// Scenario: A flow that loom doesn't have (spec change-build). Nothing listens at either address.
+func TestAFlowThatLoomDoesntHave(t *testing.T) {
+	code, out := jobOf(t.Context(), withAnother(""), "bulid", "127.0.0.1:1", "http://127.0.0.1:1", "41")
+	ends(t, code, 1, out, "::error::", `"bulid"`, "build, check")
+	if strings.Contains(out, "refused") {
+		t.Errorf("the job called Temporal: %s", out)
+	}
+}
+
+// Scenario: The next job is for another flow (spec change-build).
+func TestTheNextJobIsForAnotherFlow(t *testing.T) {
+	f := &fakeGitHub{}
+	temporal, github := servers(t, f)
+	lose(t, f, temporal, github, "41")
+	code, out := jobOf(t.Context(), withAnother("https://example.com"), "check", temporal, github, "41")
+	ends(t, code, 0, out, "Finished loom-e2e#41 first", runURL(101), "https://example.com/loom-e2e#41")
+	startedOnce(t, f)
 }
