@@ -5,7 +5,7 @@ This branch holds only settings, no code, and shares no history with `main`. Loo
 It is public, so it holds no secrets.
 
 A change here starts no run. The next one uses it. Why:
-[weave 0011](https://github.com/tunnel49/weave/blob/main/docs/decisions/0011-settings-on-environment-branch.md).
+[weave 0011](https://github.com/tunnel49/weave/blob/main/docs/decisions/README.md).
 
 | Setting | What it is |
 |---|---|
