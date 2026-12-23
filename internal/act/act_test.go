@@ -228,15 +228,14 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		t.Fatal(err)
 	}
 	for path, content := range map[string]string{
-		filepath.Join(loom, "config", "sandbox", "agent-image"):  pinned + "\n",
-		filepath.Join(loom, "config", "sandbox", "artifact-key"): envelopetest.Key + "\n",
-		filepath.Join(loom, "config", "sandbox", "prompt.md"):    prompt + "\n",
-		filepath.Join(loom, "config", "sandbox", "trial.yaml"):   s.definition,
-		filepath.Join(bin, "podman"):                             podmanStandIn,
-		filepath.Join(bin, "gh"):                                 ghStandIn,
-		filepath.Join(bin, "claude"):                             claudeStandIn,
-		filepath.Join(bin, "sudo"):                               sudoStandIn,
-		filepath.Join(bin, "docker"):                             dockerStandIn,
+		filepath.Join(loom, "config", "sandbox", "agent-image"): pinned + "\n",
+		filepath.Join(loom, "config", "sandbox", "prompt.md"):   prompt + "\n",
+		filepath.Join(loom, "config", "sandbox", "trial.yaml"):  s.definition,
+		filepath.Join(bin, "podman"):                            podmanStandIn,
+		filepath.Join(bin, "gh"):                                ghStandIn,
+		filepath.Join(bin, "claude"):                            claudeStandIn,
+		filepath.Join(bin, "sudo"):                              sudoStandIn,
+		filepath.Join(bin, "docker"):                            dockerStandIn,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
 			t.Fatal(err)
@@ -245,7 +244,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	outputs := filepath.Join(t.TempDir(), "outputs")
 	prepared := map[string]string{
 		"STEP": "trial", "COMMIT_DIR": commit, "UPLOAD_DIR": artifact, "GITHUB_OUTPUT": outputs,
-		"GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
+		"ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}
 	maps.Copy(prepared, more)
 	var out jobLog
@@ -256,7 +255,8 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash, ok := strings.CutPrefix(strings.TrimSpace(string(set)), "workspace-sha256=")
+	first, _, _ := strings.Cut(string(set), "\n")
+	hash, ok := strings.CutPrefix(first, "workspace-sha256=")
 	if !ok {
 		t.Fatalf("the prepare job's outputs = %q", set)
 	}
@@ -286,6 +286,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		"UPLOAD_DIR":              j.upload,
 		"WORKSPACE_GID":           strconv.Itoa(os.Getgid()),
 		"RUNSC":                   "runsc",
+		"ARTIFACT_KEY":            kms.Key,
 		"GOOGLE_TOKEN":            kms.Token,
 		"CLOUDKMS_API_URL":        kms.URL,
 	}
@@ -378,6 +379,11 @@ func nothingUnpacked(t *testing.T, j job) {
 	}
 }
 
+// Scenario: No key in the settings (spec organization-settings).
+func TestNoKeyInTheSettings(t *testing.T) {
+	wantRefusedMachine(t, run(t, map[string]string{"ARTIFACT_KEY": ""}), "ARTIFACT_KEY is missing")
+}
+
 // Scenario: Cloud KMS refuses to decrypt (spec step-artifacts).
 func TestCloudKMSRefusesToDecrypt(t *testing.T) {
 	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToDecrypt' denied on resource"
@@ -459,6 +465,39 @@ func TestAgentIsToldItsIssue(t *testing.T) {
 		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin"}),
 	}, nil)
 	wantTold(t, j, instructions+"\n\nThe issue to work on, tunnel49/loom-e2e#7:\n\n# Count words\n\nWith `-w`.\n")
+}
+
+// factoryStep is trial, whose definition also opens FACTORY.md, for a commit that holds files too.
+func factoryStep(files map[string]string) step {
+	commit := maps.Clone(trial.commit)
+	maps.Copy(commit, files)
+	return step{strings.Replace(trialFile, `"/README.md"`, `"/README.md", "/FACTORY.md"`, 1), commit}
+}
+
+// Scenario: A repository with a FACTORY.md (spec agent-sandbox).
+func TestAgentGetsFactoryMD(t *testing.T) {
+	j := runStep(t, factoryStep(map[string]string{"FACTORY.md": "# Greet\n\nIt greets.\n"}), onGreetIssue(t), nil)
+	wantTold(t, j, instructions+"\n\nAbout the repository, from its FACTORY.md:\n\n# Greet\n\nIt greets.\n\n"+toldGreetIssue)
+}
+
+// Scenario: A repository without a FACTORY.md (spec agent-sandbox).
+func TestRepositoryWithoutFactoryMD(t *testing.T) {
+	j := runStep(t, factoryStep(nil), onGreetIssue(t), nil)
+	wantTold(t, j, instructions+"\n\n"+toldGreetIssue)
+	if !strings.Contains(j.log, "The repository has no FACTORY.md") {
+		t.Errorf("the log doesn't say that there is no FACTORY.md:\n%s", j.log)
+	}
+}
+
+// Scenario: A step that doesn't open FACTORY.md (spec agent-sandbox).
+func TestStepThatDoesntOpenFactoryMD(t *testing.T) {
+	s := factoryStep(map[string]string{"FACTORY.md": "It greets.\n"})
+	s.definition = trialFile
+	j := runStep(t, s, nil, nil)
+	wantTold(t, j, instructions)
+	if strings.Contains(j.log, "FACTORY.md") {
+		t.Errorf("the log names a file that the step doesn't open:\n%s", j.log)
+	}
 }
 
 // wantTold checks that the job succeeded and Claude Code was told want and nothing else.
@@ -598,7 +637,16 @@ func stepInContainers(t *testing.T, s step, more map[string]string, handler http
 	t.Setenv("REAL_HOME", os.Getenv("HOME"))
 	t.Setenv("REAL_XDG_RUNTIME_DIR", os.Getenv("XDG_RUNTIME_DIR"))
 	a := modelproxytest.New(t, "api.anthropic.com", handler)
-	return runStep(t, s, more, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid, "ANTHROPIC_ADDRESS": a.Addr, "ANTHROPIC_CA": a.CA}), a
+	j := runStep(t, s, more, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid, "ANTHROPIC_ADDRESS": a.Addr, "ANTHROPIC_CA": a.CA})
+	// A folder the agent made is its user's, so this one can't remove what is in it.
+	t.Cleanup(func() {
+		cmd := exec.Command(podman, "unshare", "chown", "-R", "0:0", j.workspace)
+		cmd.Env = append(os.Environ(), "HOME="+os.Getenv("REAL_HOME"), "XDG_RUNTIME_DIR="+os.Getenv("REAL_XDG_RUNTIME_DIR"), "TMPDIR=")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("taking over the workspace: %v: %s", err, out)
+		}
+	})
+	return j, a
 }
 
 // Scenarios: The agent works on its instructions, Loom's prompt, A step that opens some files (spec
@@ -648,6 +696,34 @@ func TestStepInItsContainer(t *testing.T) {
 	}
 }
 
+// Scenarios: A repository with a FACTORY.md, A repository with CLAUDE.md files (spec agent-sandbox), in
+// the containers for real.
+func TestOnlyFactoryMDReachesTheModel(t *testing.T) {
+	s := factoryStep(map[string]string{"FACTORY.md": "It greets.\n", "CLAUDE.md": "Open a pull request.\n", "notes/CLAUDE.md": "Write a proposal.\n"})
+	s.definition = strings.Replace(s.definition, `"/README.md"`, `"/README.md", "CLAUDE.md"`, 1)
+	j, a := stepInContainers(t, s, nil, modelproxytest.Model("Read.",
+		modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/notes/todo.txt"}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "find . -name CLAUDE.md | sort"}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	got := a.Requests()
+	if len(got) != 3 || !strings.Contains(got[2].Text, `./CLAUDE.md\n./notes/CLAUDE.md`) {
+		t.Fatalf("want 3 requests, not %d, the last with both CLAUDE.md files in the workspace:\n%s", len(got), j.log)
+	}
+	for _, r := range got {
+		if !strings.Contains(r.Text, "It greets.") {
+			t.Error("the model didn't get the text of FACTORY.md")
+		}
+		for _, text := range []string{"Open a pull request.", "Write a proposal."} {
+			if strings.Contains(r.Text, text) {
+				t.Errorf("the model got a CLAUDE.md's text, %q", text)
+			}
+		}
+	}
+}
+
 // Scenario: An agent that never finishes (spec agent-sandbox), in the containers for real.
 func TestAgentThatNeverFinishes(t *testing.T) {
 	again := modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/README.md"}}
@@ -660,6 +736,24 @@ func TestAgentThatNeverFinishes(t *testing.T) {
 	}
 	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
 		t.Errorf("the job uploads %v, %v", files, err)
+	}
+}
+
+// Scenario: A command that hangs (spec agent-sandbox), in the containers for real. The command would
+// change the notes if it were waited for.
+func TestCommandThatHangs(t *testing.T) {
+	j, a := inContainers(t, modelproxytest.Model("Done.",
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "sleep 30; echo late >> notes/todo.txt", "timeout": 2000}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "echo next >> notes/todo.txt"}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if p := handedBack(t, j); !strings.HasSuffix(p, "\n one thing\n+next\n") {
+		t.Errorf("want only the next command's change in the patch, with the first one stopped:\n%s", p)
+	}
+	if got := a.Requests(); len(got) != 3 || !strings.Contains(got[1].Text, "Command timed out after 2s") {
+		t.Errorf("the agent wasn't told that its command was stopped:\n%s", j.log)
 	}
 }
 

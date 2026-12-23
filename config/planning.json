@@ -29,8 +29,8 @@
     "title": "Weave",
     "_repositories_topic": "Repos on the project: every org repo with this topic. Setup · Repo settings adds it to each repo it sets up. Add \"repositories\": [\"name\"] to include others by name.",
     "repositories_topic": "loom",
-    "_repositories": "Repos on the project by name, beside the topic: tackler uses the Weave board but not Setup · Repo settings, which would apply loom's rulesets over its own (#155).",
-    "repositories": ["tackler"],
+    "_repositories": "Repos on the project by name, beside the topic: tackler uses the Weave board but not Setup · Repo settings, which would apply loom's rulesets over its own (#155); weave holds the issues that belong to no single repo, and is set up by Tackler.",
+    "repositories": ["tackler", "weave"],
     "_workflows": {
       "Item closed": "on: a closed issue or PR shows as Done",
       "Pull request merged": "on: a merged PR shows as Done",

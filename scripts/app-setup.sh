@@ -10,8 +10,8 @@
 #                                   and it's installed
 #   scripts/app-setup.sh show       show the install link (other flows) and the device code
 #   scripts/app-setup.sh signin     HOLD until the operator signs in
-#   scripts/app-setup.sh store      environment + APP_PRIVATE_KEY/APP_CLIENT_ID (or, for app-setup
-#                                   itself, the repo variable APP_SETUP_CLIENT_ID)
+#   scripts/app-setup.sh store      environment + APP_PRIVATE_KEY/APP_CLIENT_ID (for app-setup itself
+#                                   nothing: say where its client ID goes)
 #   scripts/app-setup.sh install    (other flows) HOLD until the new App is installed (the link
 #                                   was shown with the sign-in, so this usually passes at once)
 #   scripts/app-setup.sh cleanup    delete the state (key, token)
@@ -22,7 +22,7 @@
 # $RUNNER_TEMP/app-setup (same job, never uploaded). Nothing secret is printed.
 #
 # Env: ACTOR (github.actor), REPO (owner/name of loom), CODE (or GITHUB_EVENT_PATH with
-# inputs.code), APP_SETUP_CLIENT_ID (repo variable; falls back to apps/app-setup.client-id).
+# inputs.code), APP_SETUP_CLIENT_ID (settings.env on the branch environment).
 set -euo pipefail
 
 PHASE="${1:?phase}"
@@ -142,8 +142,7 @@ convert)
     SIGNIN_CLIENT="$CLIENT_ID"
   else
     SIGNIN_CLIENT="${APP_SETUP_CLIENT_ID:-}"
-    [ -n "$SIGNIN_CLIENT" ] || SIGNIN_CLIENT=$(tr -d '[:space:]' < "$APPS/app-setup.client-id" 2>/dev/null || true)
-    [ -n "$SIGNIN_CLIENT" ] || { echo "::error::No app-setup App known (variable APP_SETUP_CLIENT_ID and apps/app-setup.client-id are empty): create tunnel49-loom-app-setup first. The new App $SLUG exists but its key is lost with this run, so delete it at $SETTINGS/advanced and create it again afterwards."; exit 1; }
+    [ -n "$SIGNIN_CLIENT" ] || { echo "::error::APP_SETUP_CLIENT_ID is missing: it belongs in settings.env on the branch environment. Without an app-setup App, create tunnel49-loom-app-setup first. The new App $SLUG exists but its key is lost with this run, so delete it at $SETTINGS/advanced and create it again afterwards."; exit 1; }
   fi
   {
     printf 'SLUG=%q\nCLIENT_ID=%q\nAPP_ID=%q\nFLOW=%q\nSIGNIN_CLIENT=%q\n' "$SLUG" "$CLIENT_ID" "$APP_ID" "$FLOW" "$SIGNIN_CLIENT"
@@ -226,10 +225,9 @@ store)
   GH_TOKEN=$(cat "$STATE/user.token"); export GH_TOKEN
   echo "::add-mask::$GH_TOKEN"
   if [ "$FLOW" = app-setup ]; then
-    say "Repo variable APP_SETUP_CLIENT_ID"
-    gh variable set APP_SETUP_CLIENT_ID --repo "$REPO" --body "$CLIENT_ID"
-    [ "$(tr -d '[:space:]' < "$APPS/app-setup.client-id" 2>/dev/null)" = "$CLIENT_ID" ] ||
-      echo "::notice::The variable now overrides apps/app-setup.client-id; update that file to $CLIENT_ID in a PR."
+    say "The App's client ID"
+    echo "::notice title=Do this now::Put APP_SETUP_CLIENT_ID=$CLIENT_ID in settings.env on the branch environment, in a pull request to that branch."
+    [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '## Do this now\nPut `APP_SETUP_CLIENT_ID=%s` in `settings.env` on the branch `environment`, in a pull request to that branch.\n' "$CLIENT_ID" >> "$GITHUB_STEP_SUMMARY"
     say "Done. app-setup is keyless; its key is discarded. Create the other Apps from the bootstrap page."
     exit 0
   fi

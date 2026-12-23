@@ -5,11 +5,10 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -26,18 +25,14 @@ type CloudKMS struct {
 	Client *http.Client
 }
 
-// LoomKey is the key that loom, a checkout of loom's main, names in config/sandbox/artifact-key,
-// used with the job's GOOGLE_TOKEN, at CLOUDKMS_API_URL when that is set.
-func LoomKey(loom string, getenv func(string) string) (CloudKMS, error) {
-	name, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "artifact-key"))
-	if err != nil {
-		return CloudKMS{}, err
+// FromSettings is the key that the job's ARTIFACT_KEY names, one of the organization's settings
+// (.github/actions/settings), used with its GOOGLE_TOKEN, at CLOUDKMS_API_URL when that is set.
+func FromSettings(getenv func(string) string) (CloudKMS, error) {
+	key := getenv("ARTIFACT_KEY")
+	if key == "" {
+		return CloudKMS{}, errors.New("ARTIFACT_KEY is missing: it belongs in settings.env on the branch environment")
 	}
-	return CloudKMS{
-		Key:   strings.TrimSpace(string(name)),
-		Token: getenv("GOOGLE_TOKEN"),
-		URL:   getenv("CLOUDKMS_API_URL"),
-	}, nil
+	return CloudKMS{Key: key, Token: getenv("GOOGLE_TOKEN"), URL: getenv("CLOUDKMS_API_URL")}, nil
 }
 
 // Wrap encrypts key with Cloud KMS.

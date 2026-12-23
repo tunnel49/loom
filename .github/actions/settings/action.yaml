@@ -1,0 +1,20 @@
+# settings — hands the later steps the values that belong to this organization (project, key, client
+# IDs), as environment variables, from settings.env on the branch `environment`. That branch holds only
+# settings and has main's protection; it is public, so it holds no secret. Use it after the checkout of
+# loom, before the first step that needs a setting.
+name: settings
+description: Read this organization's settings from the branch environment
+
+runs:
+  using: composite
+  steps:
+    - name: Get the branch environment
+      uses: actions/checkout@v6
+      with:
+        ref: refs/heads/environment
+        path: environment
+        persist-credentials: false
+
+    - name: Hand on its settings
+      shell: bash
+      run: cat "environment/settings.env" >> "$GITHUB_ENV"

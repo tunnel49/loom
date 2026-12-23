@@ -23,19 +23,25 @@ func implement(t *testing.T) step {
 	}
 	return step{string(d), map[string]string{
 		".github/workflows/ci.yaml":    "name: ci\n",
-		"CLAUDE.md":                    "Run the tests with `go test ./...`.\n",
+		"CLAUDE.md":                    "@FACTORY.md\n\nEvery change needs a proposal.\n",
+		"FACTORY.md":                   "Run the tests with `go test ./...`.\n",
 		"docs/notes.md":                "notes\n",
 		"go.mod":                       "module example.com/greet\n\ngo 1.27\n",
 		"cmd/greet/main.go":            "package main\n\nimport \"example.com/greet/internal/greet\"\n\nfunc main() { println(greet.Greeting()) }\n",
 		"internal/greet/greet.go":      "package greet\n\nfunc Greeting() string { return \"hello\" }\n",
 		"openspec/config.yaml":         "schema: spec-driven\n",
 		"openspec/specs/greet/spec.md": "# greet\n",
+
+		"openspec/changes/greet-twice/proposal.md": "## Why\n",
 	}}
 }
 
 // greetIssue is an issue in loom-e2e that holds one scenario.
 var greetIssue = githubtest.Issue{Title: "Greet by name", Author: "ada",
 	Body: "#### Scenario: A name is given\n- **WHEN** `greet` runs with `weft`\n- **THEN** it prints `hello weft`"}
+
+// toldGreetIssue is what an agent is told of greetIssue.
+var toldGreetIssue = "The issue to work on, tunnel49/loom-e2e#7:\n\n# Greet by name\n\n" + greetIssue.Body + "\n"
 
 // onGreetIssue gives the environment of the prepare job for greetIssue.
 func onGreetIssue(t *testing.T) map[string]string {
@@ -59,7 +65,7 @@ func TestWhatTheImplementAgentFinds(t *testing.T) {
 			found = append(found, strings.TrimSpace(name))
 		}
 	}
-	want := []string{"CLAUDE.md", "cmd/greet/main.go", "go.mod", "internal/greet/greet.go", "openspec/config.yaml", "openspec/specs/greet/spec.md"}
+	want := []string{"FACTORY.md", "cmd/greet/main.go", "go.mod", "internal/greet/greet.go", "openspec/specs/greet/spec.md"}
 	if slices.Sort(found); !slices.Equal(found, want) {
 		t.Errorf("the agent found %q, want %q", found, want)
 	}
@@ -114,6 +120,20 @@ func TestNameIsGiven(t *testing.T) {
 	}
 	if got, want := changed(handedBack(t, j)), []string{"internal/greet/greet.go", "internal/greet/greet_test.go"}; !slices.Equal(got, want) {
 		t.Errorf("the patch changes %q, want %q", got, want)
+	}
+}
+
+// Scenario: A new folder (spec agent-sandbox), for a scenario that needs a new package and command, in the containers for real.
+func TestImplementANewPackage(t *testing.T) {
+	j, _ := stepInContainers(t, implement(t), onGreetIssue(t), modelproxytest.Model("It has a package for names.",
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/name/name.go", "content": "package name\n"}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "mkdir cmd/name && printf 'package main\\n\\nfunc main() {}\\n' > cmd/name/main.go"}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if got, want := changed(handedBack(t, j)), []string{"cmd/name/main.go", "internal/name/name.go"}; !slices.Equal(got, want) {
+		t.Errorf("the patch changes %q, want %q:\n%s", got, want, j.log)
 	}
 }
 

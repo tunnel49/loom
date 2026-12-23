@@ -148,7 +148,7 @@ jobs:
       issues: read
 ```
 
-The workflow names follow CLAUDE.md (`Group · What it does`); fix and merge listen for the
+The workflow names follow [conventions.md](conventions.md#workflow-names) (`Group · What it does`); fix and merge listen for the
 workflow named `ci`, so keep that one as is.
 
 Optional inputs: fix `max_attempts` (default 3); merge `merge_method` (default `squash`) and

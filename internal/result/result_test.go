@@ -274,7 +274,7 @@ func TestPushFastForward(t *testing.T) {
 		t.Fatalf("Check = %+v, want a pass", r)
 	}
 
-	if err := result.Push(checkout, remote, "implement/1-a", "test: change a"); err != nil {
+	if err := result.Push(checkout, result.Remote{URL: remote}, "implement/1-a", result.Commit{Name: "t", Email: "t@t", Message: "test: change a"}); err != nil {
 		t.Fatalf("Push: %v", err)
 	}
 	if parent := gitOut(t, remote, "rev-parse", "implement/1-a^"); parent != start {
@@ -299,7 +299,7 @@ func TestPushBranchMoved(t *testing.T) {
 		t.Fatalf("Check = %+v, want a pass", r)
 	}
 
-	err := result.Push(checkout, remote, "implement/1-a", "test: change a")
+	err := result.Push(checkout, result.Remote{URL: remote}, "implement/1-a", result.Commit{Name: "t", Email: "t@t", Message: "test: change a"})
 	if err == nil || !strings.Contains(err.Error(), "rejected") {
 		t.Errorf("Push = %v, want git's refusal", err)
 	}
@@ -355,5 +355,22 @@ func TestPatchThatChangesNothing(t *testing.T) {
 	r := check(t, "policy:\n  allow: [\"/internal/\"]\n", commit(t, map[string]string{"internal/a.go": "a\n"}), nil)
 	if r.Passed() || len(r.Changed) > 0 || r.Refused != "" {
 		t.Errorf("Check = %+v, want a failure with no change and no refusal", r)
+	}
+}
+
+// Scenario: A patch within the policy (spec step-result), case: the repository names its objects by
+// SHA-256, as loom's does.
+func TestSHA256Repository(t *testing.T) {
+	t.Setenv("GIT_DEFAULT_HASH", "sha256")
+	files := map[string]string{"internal/a_test.go": "a\n"}
+	checkout := commit(t, files)
+	if got := gitOut(t, checkout, "rev-parse", "--show-object-format"); got != "sha256" {
+		t.Fatalf("the checkout's object format is %s", got)
+	}
+	p := agentPatch(t, files, func(ws string) { write(t, ws, map[string]string{"internal/a_test.go": "b\n"}) })
+
+	r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, p)
+	if want := []string{"internal/a_test.go"}; !r.Passed() || !reflect.DeepEqual(r.Changed, want) {
+		t.Errorf("Check = %+v, want a pass that changes %q", r, want)
 	}
 }

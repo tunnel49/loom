@@ -81,6 +81,12 @@ func run(t *testing.T, changes map[string]string, refusal string) job {
 // refusal, Cloud KMS decrypts nothing.
 func runPatch(t *testing.T, patch []byte, refusal string) job {
 	t.Helper()
+	return runPatchOn(t, func(string) {}, patch, refusal)
+}
+
+// runPatchOn is runPatch once change has changed the job's checkout of the step's commit.
+func runPatchOn(t *testing.T, change func(checkout string), patch []byte, refusal string) job {
+	t.Helper()
 	kms := envelopetest.CloudKMS(t, refusal, 1) // the one call that encrypts
 	sealed, err := envelope.Seal(context.Background(), kms, patch)
 	if err != nil {
@@ -88,13 +94,14 @@ func runPatch(t *testing.T, patch []byte, refusal string) job {
 	}
 	loom, artifact := t.TempDir(), t.TempDir()
 	write(t, loom, map[string]string{
-		"config/sandbox/s.yaml":       onlyTests,
-		"config/sandbox/artifact-key": envelopetest.Key + "\n",
+		"config/sandbox/s.yaml": onlyTests,
 	})
 	write(t, artifact, map[string]string{"patch.sealed": string(sealed)})
+	commit := checkout(t)
+	change(commit)
 	env := map[string]string{
-		"STEP": "s", "COMMIT_DIR": checkout(t), "ARTIFACT_DIR": artifact,
-		"GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
+		"STEP": "s", "COMMIT_DIR": commit, "ARTIFACT_DIR": artifact,
+		"ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}
 	var log bytes.Buffer
 	code := finalize.Main(loom, func(name string) string { return env[name] }, &log)
@@ -150,6 +157,26 @@ func TestRefusedPatch(t *testing.T) {
 	}
 }
 
+// Scenario: A checkout git can't read (spec step-result).
+func TestCheckoutGitCannotRead(t *testing.T) {
+	for name, file := range map[string]string{"no repository": ".git", "a broken index": ".git/index"} {
+		t.Run(name, func(t *testing.T) {
+			patch := []byte("diff --git a/internal/run/new_test.go b/internal/run/new_test.go\nnew file mode 100644\n" +
+				"--- /dev/null\n+++ b/internal/run/new_test.go\n@@ -0,0 +1 @@\n+mine\n")
+			j := runPatchOn(t, func(checkout string) {
+				if err := os.RemoveAll(filepath.Join(checkout, file)); err != nil {
+					t.Fatal(err)
+				}
+				write(t, checkout, map[string]string{file: "not git's"})
+			}, patch, "")
+			got := j.onRunPage(t, "error")
+			if j.code == 0 || !strings.Contains(got, "fatal: ") || strings.Contains(got, "the patch is rejected") {
+				t.Errorf("exit code %d, run page %q; want a failure with git's own message that doesn't reject the patch", j.code, got)
+			}
+		})
+	}
+}
+
 // Scenario: A patch that changes nothing (spec step-result).
 func TestPatchThatChangesNothing(t *testing.T) {
 	j := run(t, nil, "")
@@ -164,6 +191,18 @@ func TestFileNamedLikeWorkflowCommand(t *testing.T) {
 	j := run(t, map[string]string{"internal/run/x\n::error::%0A::notice::hi\r_test.go": "x\n"}, "")
 	if got, want := j.onRunPage(t, "notice"), `"internal/run/x\n::error::%0A::notice::hi\r_test.go"`; !strings.HasSuffix(got, "changes:\n"+want) {
 		t.Errorf("run page = %q, want the file's name as %q", got, want)
+	}
+}
+
+// Scenario: No key in the settings (spec organization-settings).
+func TestNoKeyInTheSettings(t *testing.T) {
+	loom := t.TempDir()
+	write(t, loom, map[string]string{"config/sandbox/s.yaml": onlyTests})
+	env := map[string]string{"STEP": "s", "COMMIT_DIR": checkout(t), "ARTIFACT_DIR": t.TempDir()}
+	var log bytes.Buffer
+	code := finalize.Main(loom, func(name string) string { return env[name] }, &log)
+	if code == 0 || !strings.Contains(log.String(), "ARTIFACT_KEY") {
+		t.Errorf("exit code %d; want a failure that names ARTIFACT_KEY:\n%s", code, log.String())
 	}
 }
 
