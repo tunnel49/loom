@@ -108,7 +108,7 @@ the review's run and counts the `block` and `soon` findings. It fails when it is
 changes aren't reviewed (today only loom-e2e), or when the review fails, takes over 30 minutes or can't be read. The review
 sees what the commit changed from its parent. To start it, give the form the flow `review`, the repository, the issue and the
 commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
-[commit-review](../openspec/changes/review-a-commit/specs/commit-review/spec.md)). The same commit can be reviewed again.
+[commit-review](../openspec/specs/commit-review/spec.md)). The same commit can be reviewed again.
 
 To follow a build, open it in Temporal's UI under the repo's name: its timeline names each step, and while it runs, its
 current details say where it is, with links.
