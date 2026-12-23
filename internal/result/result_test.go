@@ -357,3 +357,20 @@ func TestPatchThatChangesNothing(t *testing.T) {
 		t.Errorf("Check = %+v, want a failure with no change and no refusal", r)
 	}
 }
+
+// Scenario: A patch within the policy (spec step-result), case: the repository names its objects by
+// SHA-256, as loom's does.
+func TestSHA256Repository(t *testing.T) {
+	t.Setenv("GIT_DEFAULT_HASH", "sha256")
+	files := map[string]string{"internal/a_test.go": "a\n"}
+	checkout := commit(t, files)
+	if got := gitOut(t, checkout, "rev-parse", "--show-object-format"); got != "sha256" {
+		t.Fatalf("the checkout's object format is %s", got)
+	}
+	p := agentPatch(t, files, func(ws string) { write(t, ws, map[string]string{"internal/a_test.go": "b\n"}) })
+
+	r := check(t, "policy:\n  allow: [\"/internal/**/*_test.go\"]\n", checkout, p)
+	if want := []string{"internal/a_test.go"}; !r.Passed() || !reflect.DeepEqual(r.Changed, want) {
+		t.Errorf("Check = %+v, want a pass that changes %q", r, want)
+	}
+}
