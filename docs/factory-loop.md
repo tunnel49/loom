@@ -73,7 +73,7 @@ The behaviour test step, and Tasks with several scenarios, come after that.
 
 | Decision | Where |
 |---|---|
-| Temporal Cloud, with the workflow in Go, and where its Worker runs | [ADR 0022](decisions/0022-temporal-runs-the-factory.md), proposed |
+| Temporal Cloud, with the workflow in Go, and where its Worker runs | [ADR 0022](decisions/0022-temporal-runs-the-factory.md) |
 | Agents run on our own prompt, in Claude Code | [ADR 0016](decisions/0016-own-prompt-in-claude-code.md) |
 | Agent instructions start from a specification and principles | [ADR 0017](decisions/0017-instructions-from-a-specification.md) |
 | Prompts and ways to split the work are compared on real work, and no person picks | [ADR 0018](decisions/0018-compare-on-real-work.md) |

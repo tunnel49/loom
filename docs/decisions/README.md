@@ -22,7 +22,7 @@ need this folder: what matters to them is written in the change
 - **Adding a YAML file:** it ends in `.yaml`. [0014](0014-yaml-extension.md)
 
 ## How the factory works
-- **Choosing what starts and connects the factory's steps:** GitHub alone so far. The move to Temporal is on [#145](https://github.com/tunnel49/loom/issues/145) and has no record yet. [0001](0001-github-as-orchestrator.md)
+- **Choosing what starts and connects the factory's steps, or waiting for something:** Temporal keeps track of a change, and GitHub stays the record. The agents that run today still go through GitHub alone. [0022](0022-temporal-runs-the-factory.md)
 - **Giving product repos an agent workflow:** they call loom's, and don't copy it. [0004](0004-reusable-workflows.md)
 - **Splitting a run into steps, writing its tests, or running several at once:** one run is one Task, built in one implement step as a start, with tests by a separate agent, and one run at a time per repo. [0021](0021-one-step-per-task.md)
 - **Running a container in the sandbox:** gVisor with DirectFS off. [0015](0015-gvisor-directfs-off.md)
