@@ -81,3 +81,76 @@ func TestFailureFailsTheTest(t *testing.T) {
 		})
 	}
 }
+
+// runIt runs spec with the one step "it runs" defined, and gives its results and whether the step ran.
+func runIt(spec string) ([]specrun.Result, bool) {
+	ran := false
+	results := specrun.Run(spec, func() specrun.Steps {
+		return specrun.Steps{
+			"it runs":  func(specrun.Step) error { ran = true; return nil },
+			"a result": func(specrun.Step) error { return nil },
+		}
+	})
+	return results, ran
+}
+
+// failsWith checks that spec has one scenario that failed with want in its failure, and ran no step.
+func failsWith(t *testing.T, spec, want string) {
+	t.Helper()
+	results, ran := runIt(spec)
+	if len(results) != 1 || results[0].Err == nil || !strings.Contains(results[0].Err.Error(), want) {
+		t.Errorf("results = %+v, want one failure with %q", results, want)
+	}
+	if ran {
+		t.Error("the step ran, want none")
+	}
+}
+
+// Scenario: A line that isn't written as a step (spec spec-runner).
+func TestLineNotAStepFails(t *testing.T) {
+	for name, line := range map[string]string{
+		"star":   "* **THEN** a result",
+		"colon":  "- **THEN**: a result",
+		"colon2": "- **THEN:** a result",
+		"indent": "  - **THEN** a result",
+		"plain":  "- THEN a result",
+		"text":   "THEN a result",
+	} {
+		t.Run(name, func(t *testing.T) {
+			failsWith(t, "#### Scenario: Star\n- **WHEN** it runs\n"+line+"\n",
+				`the line "`+strings.ReplaceAll(line, `"`, `\"`)+`" isn't written as a step`)
+		})
+	}
+}
+
+// Scenario: A step that goes on on the next line (spec spec-runner).
+func TestWrappedStepFails(t *testing.T) {
+	failsWith(t, "#### Scenario: Wrapped\n- **WHEN** it runs\n- **THEN** a result\n  that goes on\n",
+		`the line "  that goes on" isn't written as a step`)
+}
+
+// Scenario: A block that is no step's (spec spec-runner).
+func TestStrayBlockFails(t *testing.T) {
+	failsWith(t, "#### Scenario: Two blocks\n- **WHEN** it runs\n  ```text\n  one\n  ```\n  ```text\n  two\n  ```\n", "isn't a step's")
+	failsWith(t, "#### Scenario: Early\n  ```text\n  one\n  ```\n- **WHEN** it runs\n", "isn't a step's")
+}
+
+// Scenario: A block that isn't closed (spec spec-runner).
+func TestUnclosedBlockFails(t *testing.T) {
+	failsWith(t, "#### Scenario: Open block\n- **WHEN** it runs\n  ```text\n  one\n- **THEN** a result\n", "isn't closed")
+}
+
+// Scenario: A scenario with no steps (spec spec-runner).
+func TestNoStepsFails(t *testing.T) {
+	failsWith(t, "#### Scenario: Empty\n", "the scenario has no steps")
+}
+
+// Case (spec spec-runner, "Every line of a scenario is read"): empty lines between steps, a block under a
+// step, and text under the next higher heading don't fail the scenario.
+func TestReadableScenarioPasses(t *testing.T) {
+	spec := "#### Scenario: Fine\n\n- **WHEN** it runs\n  ```text\n  one\n  ```\n\n- **THEN** a result\n\n### Requirement: Next\nSome text that goes on.\n* a list\n"
+	results, ran := runIt(spec)
+	if len(results) != 1 || results[0].Err != nil || !ran {
+		t.Errorf("results = %+v, ran = %v, want the scenario passed", results, ran)
+	}
+}
