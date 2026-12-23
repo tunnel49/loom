@@ -57,7 +57,7 @@ Every agent step runs the same way, as separate GitHub Actions jobs on fresh mac
 
 ### What the agent is told
 The step's instructions, the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
-change ([ADR 0025](decisions/0025-provisional-the-issue-names-its-change/adr.md)):
+change ([ADR 0029](decisions/0029-provisional-the-agent-can-run-its-scenarios/adr.md)):
 
 ```markdown
 ## Change
@@ -114,7 +114,7 @@ The behaviour test step, and Tasks with several scenarios, come after that.
 | One run is one change, built in one implement step: a starting point to test | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 | A separate agent writes the behaviour tests, and agents aren't told to work test-first | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 | The first run may do without Temporal, which comes in right after it, minimally scoped | This page, 2026-12-22 |
-| The issue names the OpenSpec change, and the agent is told that change | [ADR 0025](decisions/0025-provisional-the-issue-names-its-change/adr.md) |
+| The issue names the OpenSpec change, and the agent is told that change | [ADR 0029](decisions/0029-provisional-the-agent-can-run-its-scenarios/adr.md) |
 | One run at a time per repo: running several adds more pain than value for now | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 
 ## Not decided yet
