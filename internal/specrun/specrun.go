@@ -5,7 +5,6 @@ package specrun
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 )
@@ -195,15 +194,18 @@ func args(text string) []string {
 	return values
 }
 
-// Test runs every scenario of the spec at path as a subtest of t, named by the scenario. A spec
-// that can't be read, or has no scenario, fails t.
-func Test(t *testing.T, path string, newSteps func() Steps) {
+// Test runs every scenario of the spec at path as a subtest of t, named by the scenario. The scenarios of
+// the named changes run with it (see Load). A spec that can't be read, or has no scenario, fails t.
+func Test(t *testing.T, path string, newSteps func() Steps, changes ...string) {
 	t.Helper()
-	spec, err := os.ReadFile(path)
+	spec, notes, err := Load(path, changes...)
 	if err != nil {
-		t.Fatalf("reading the spec: %v", err)
+		t.Fatal(err)
 	}
-	results := Run(string(spec), newSteps)
+	for _, n := range notes {
+		t.Log(n)
+	}
+	results := Run(spec, newSteps)
 	if len(results) == 0 {
 		t.Fatalf("the spec %s has no scenario", path)
 	}
