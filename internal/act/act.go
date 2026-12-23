@@ -61,6 +61,21 @@ func handedBack(output []byte) ([]byte, error) {
 	return last.Output, nil
 }
 
+// report gives the agent's report in output, what Claude Code printed: the result in its last line, if it
+// ended well and left one.
+func report(output []byte) []byte {
+	lines := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
+	var last struct {
+		Type    string
+		IsError bool `json:"is_error"`
+		Result  string
+	}
+	if json.Unmarshal(lines[len(lines)-1], &last) != nil || last.Type != "result" || last.IsError || strings.TrimSpace(last.Result) == "" {
+		return nil
+	}
+	return []byte(last.Result)
+}
+
 // prompt is what the step's agent is told: its instructions, then what the repository's FACTORY.md
 // says and the issue it works on, if any.
 func prompt(instructions, factory, issue string) string {
@@ -75,7 +90,7 @@ func prompt(instructions, factory, issue string) string {
 }
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It leaves the
-// patch of what the agent changed, or its findings, encrypted, in UPLOAD_DIR. Its messages and those of the
+// patch of what the agent changed, with its report if it left one, or its findings, encrypted, in UPLOAD_DIR. Its messages and those of the
 // programs it runs go to out, some at the same time.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	if err := run(loom, getenv, out); err != nil {
@@ -179,6 +194,18 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	sealed, err := envelope.Seal(context.Background(), kms, handOn)
 	if err != nil {
 		return fmt.Errorf("act: encrypting the %s: %w", resultName, err)
+	}
+	// Both are encrypted before either is written: when one can't be, nothing is uploaded.
+	var sealedReport []byte
+	if said := report(output.Bytes()); said != nil && d.Result != definition.Findings {
+		if sealedReport, err = envelope.Seal(context.Background(), kms, said); err != nil {
+			return fmt.Errorf("act: encrypting the report: %w", err)
+		}
+	}
+	if sealedReport != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "report.sealed"), sealedReport, 0o644); err != nil {
+			return err
+		}
 	}
 	return os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), resultName+".sealed"), sealed, 0o644)
 }

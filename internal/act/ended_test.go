@@ -1,9 +1,13 @@
 package act_test
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 )
 
 const (
@@ -120,5 +124,58 @@ func TestClaudesOutputStaysInTheLog(t *testing.T) {
 		if !strings.Contains(j.log, want) {
 			t.Errorf("the log lacks %q:\n%s", want, j.log)
 		}
+	}
+}
+
+// Scenario: The agent's report is handed on (spec step-artifacts).
+func TestReportIsHandedOn(t *testing.T) {
+	t.Setenv("LAST_LINE", finished)
+	j := run(t, nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	files, err := os.ReadDir(j.upload)
+	if err != nil || len(files) != 2 {
+		t.Fatalf("the job uploads %v, %v; want the patch and the report", files, err)
+	}
+	if got := handedBackFile(t, j, "report.sealed"); got != "the agent's report" {
+		t.Errorf("report = %q", got)
+	}
+	if p := handedBackFile(t, j, "patch.sealed"); !strings.Contains(p, "+++ b/notes/todo.txt") {
+		t.Errorf("patch = %q", p)
+	}
+}
+
+// Scenario: The agent's report is handed on (spec step-artifacts), case: the agent left none, or failed.
+func TestNoReportToHandOn(t *testing.T) {
+	for name, line := range map[string]string{
+		"no last line":  "",
+		"empty result":  `{"type":"result","is_error":false,"result":"  \n"}`,
+		"not a result":  `{"type":"assistant","result":"x"}`,
+		"an error":      `{"type":"result","is_error":true,"result":"x"}`,
+		"not even JSON": "x",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("LAST_LINE", line)
+			j := run(t, nil)
+			if j.code != 0 {
+				t.Fatalf("exit code %d:\n%s", j.code, j.log)
+			}
+			handedBack(t, j)
+			if _, err := os.Stat(filepath.Join(j.upload, "report.sealed")); !os.IsNotExist(err) {
+				t.Errorf("the job uploads a report: %v", err)
+			}
+		})
+	}
+}
+
+// Scenario: Cloud KMS refuses to encrypt the patch (spec step-artifacts), case: the report's turn.
+func TestCloudKMSRefusesToEncryptTheReport(t *testing.T) {
+	const refusal = "Permission denied on the key"
+	t.Setenv("LAST_LINE", finished)
+	// Three decryptions, then the patch.
+	j := run(t, map[string]string{"CLOUDKMS_API_URL": envelopetest.CloudKMS(t, refusal, 4).URL})
+	if files, err := os.ReadDir(j.upload); j.code == 0 || err != nil || len(files) > 0 || !strings.Contains(j.log, refusal) {
+		t.Errorf("exit code %d, uploads %v, %v; want a failure, Cloud KMS's message and nothing uploaded:\n%s", j.code, files, err, j.log)
 	}
 }

@@ -96,6 +96,21 @@ func TestAgentRunsGoProgramTwice(t *testing.T) {
 	}
 }
 
+// Scenario: A large build cache (spec agent-sandbox).
+func TestAgentHomeHoldsLargeBuildCache(t *testing.T) {
+	a := agent(t, map[string]string{"go.mod": "module example.com/x\n\ngo 1.27\n"}, "permissions:\n  readable: [\"/*\"]\n")
+	a.Image = containertest.AgentImage(t)
+	var out bytes.Buffer
+	err := a.Run(&out, &out, "sh", "-c",
+		`mkdir -p "$HOME/cache" && for i in 1 2 3; do dd if=/dev/zero of="$HOME/cache/f$i" bs=1M count=500 2>&1 || exit 1; done && du -sm "$HOME/cache" | cut -f1`)
+	if err != nil {
+		t.Fatalf("writing 1,500 MB to the home folder failed: %v\n%s", err, out.String())
+	}
+	if lines := strings.Fields(out.String()); len(lines) == 0 || lines[len(lines)-1] != "1500" {
+		t.Errorf("the files don't hold 1,500 MB:\n%s", out.String())
+	}
+}
+
 // Scenario: A test that runs git (spec agent-sandbox).
 func TestAgentRunsATestThatRunsGit(t *testing.T) {
 	a := agent(t, map[string]string{

@@ -2,6 +2,8 @@ package specrun_test
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -9,21 +11,63 @@ import (
 	"github.com/tunnel49/loom/internal/specrun"
 )
 
-// TestSpec runs the spec runner's own spec, spec-runner, with the runner itself.
+// TestSpec runs the spec runner's own spec, spec-runner, with the runner itself, and the scenarios of the
+// change that adds the running of changes' scenarios.
 func TestSpec(t *testing.T) {
-	specrun.Test(t, "../../openspec/specs/spec-runner/spec.md", runnerSteps)
+	specrun.Test(t, "../../openspec/specs/spec-runner/spec.md", func() specrun.Steps { return runnerSteps(t) },
+		"run-the-changes-scenarios")
 }
 
 // runnerSteps are the step definitions of spec spec-runner: a spec under test, run in-process
 // with step definitions that record what they got.
-func runnerSteps() specrun.Steps {
+func runnerSteps(t *testing.T) specrun.Steps {
 	var (
 		spec    string
 		defined = specrun.Steps{}
 		ran     []string
 		got     = map[string]specrun.Step{}
 		results []specrun.Result
+		changes = map[string]string{} // the open changes' parts for the spec
+		done    []string              // the archived changes
+		runErr  error                 // why the spec couldn't be loaded
 	)
+	// run writes the spec, the changes and the archive to a folder as a repository has them, and runs the
+	// spec from there with the named changes.
+	run := func(named ...string) error {
+		root := t.TempDir()
+		write := func(path, text string) error {
+			path = filepath.Join(root, "openspec", path)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				return err
+			}
+			return os.WriteFile(path, []byte(text), 0o644)
+		}
+		if spec != "" {
+			if err := write("specs/words/spec.md", spec); err != nil {
+				return err
+			}
+		}
+		for name, part := range changes {
+			if err := write("changes/"+name+"/specs/words/spec.md", part); err != nil {
+				return err
+			}
+		}
+		if len(done) > 0 {
+			if err := os.MkdirAll(filepath.Join(root, "openspec", "changes", "archive"), 0o755); err != nil {
+				return err
+			}
+		}
+		for _, name := range done {
+			if err := os.MkdirAll(filepath.Join(root, "openspec", "changes", "archive", "2025-01-02-"+name), 0o755); err != nil {
+				return err
+			}
+		}
+		loaded, _, err := specrun.Load(filepath.Join(root, "openspec", "specs", "words", "spec.md"), named...)
+		if runErr = err; err == nil {
+			results = specrun.Run(loaded, func() specrun.Steps { return defined })
+		}
+		return nil
+	}
 	result := func(name string) (specrun.Result, error) {
 		for _, r := range results {
 			if r.Name == name {
@@ -50,8 +94,31 @@ func runnerSteps() specrun.Steps {
 			define(s.Args[0], fmt.Errorf("%s", s.Args[1]))
 			return nil
 		},
-		"the spec is run": func(specrun.Step) error {
-			results = specrun.Run(spec, func() specrun.Steps { return defined })
+		"the spec is run": func(specrun.Step) error { return run() },
+		"the change {} for the spec:": func(s specrun.Step) error {
+			changes[s.Args[0]] = s.Block
+			return nil
+		},
+		"the change {} is archived": func(s specrun.Step) error {
+			done = append(done, s.Args[0])
+			return nil
+		},
+		"the spec is run with the change {}": func(s specrun.Step) error { return run(s.Args[0]) },
+		"the run passed": func(specrun.Step) error {
+			if runErr != nil {
+				return runErr
+			}
+			for _, r := range results {
+				if r.Err != nil {
+					return fmt.Errorf("scenario %q failed: %v", r.Name, r.Err)
+				}
+			}
+			return nil
+		},
+		"the run failed and says {}": func(s specrun.Step) error {
+			if runErr == nil || !strings.Contains(runErr.Error(), s.Args[0]) {
+				return fmt.Errorf("the run's failure is %v, want one that says %q", runErr, s.Args[0])
+			}
 			return nil
 		},
 		"the scenario {} passed": func(s specrun.Step) error {

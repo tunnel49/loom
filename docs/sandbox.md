@@ -249,9 +249,14 @@ It trusts the identity token of a job in one workflow file, `finalize.yaml`, in 
 being the App
 ([setup.md](setup.md#the-app-of-finalize)).
 
-**What crosses as text.** The act job sets no job output derived from the agent. Finalize
-passes on no text from the agent yet: its report is in the act job's log. When it does (and in the
-Activity's result, which a later step may get as context), that text travels in the encrypted artifacts with a size limit, and
+**What crosses as text.** The act job sets no job output derived from the agent. The agent's report, the `result` of Claude Code's last line,
+travels in the encrypted artifact as `report.sealed`, beside the patch; the act job uploads nothing if it can't
+encrypt either. Finalize's first run, which has the key, decrypts it to `agent-report.md` in `RUNNER_TEMP`; the second,
+which opens the pull request and has GitHub's token but no key, reads it from there and puts it in one comment on the
+pull request, in a code fence the report can't close and cut at 16 KiB. It is a comment because the description
+becomes the commit message on `main`, where a `Closes #1` in the report would count. When GitHub refuses the comment
+the job still succeeds, with a warning on the run page. Any other text from the agent (and the
+Activity's result, which a later step may get as context) travels in the encrypted artifacts with a size limit, and
 reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line.
 
 ## Inside the act job
@@ -302,7 +307,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   --cap-drop ALL --security-opt no-new-privileges \
   --read-only \
   --tmpfs /tmp:rw,nosuid,size=1g \
-  --tmpfs /home/agent:rw,nosuid,size=500m \
+  --tmpfs /home/agent:rw,nosuid,size=2g \
   --mount type=bind,src="$SCRATCH",dst=/scratch \
   --network none --runtime-flag network=none \
   --memory 4g --cpus 2 --pids-limit 600 \
@@ -399,7 +404,7 @@ the projection has one of two states:
 |---|---|---|
 | hidden (the default) | left out of the projection | doesn't see it exists |
 | `readable` | owned by `builder`, mode `644`, or `755` for an executable | reads it, can't change its content |
-| `writable` | owned by `builder`, mode `664`, or `775` for an executable, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `1775`, unless the definition opens the file by its name | reads and changes it, and can add files beside it, but not beside one opened by its name |
+| `writable` | owned by `builder`, mode `664`, or `775` for an executable, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `775` where the definition opens it whole, and `1775` (sticky) where it opens only some files in it, but not writable for a file opened by its name | reads and changes it, and can add files beside it, but not beside one opened by its name |
 
 The agent learns about builds only from what a step makes readable, from its own builds of that and
 from `run-tests`' output.
@@ -407,11 +412,14 @@ from `run-tests`' output.
 A file that the definition opens by its name, such as `/README.md`, is opened alone. Its folder would be the
 repository's root, and a program built there or a `git init` would get the whole patch rejected.
 
-Nothing is handed over with `chown`, so building the workspace needs no root. A folder the agent can write
-in is sticky, so the agent can delete or rename only the files it added there: it
-changes a writable file in place. A folder that a `writable` pattern matches, such as `internal/` for
-`/internal/`, is mode `1775` too even when it holds only folders, so the agent can add folders there. A tool that saves by writing a new file and renaming it over the
-old one fails on a writable file; Claude Code's Edit and Write don't. The act
+Nothing is handed over with `chown`, so building the workspace needs no root. A folder in which the definition
+opens only some files, such as `docs/` for `/docs/*.md`, is sticky (`1775`), so the agent can delete or rename
+only the files it added there, and none of the commit's. A folder that a `writable` pattern matches whole, such as
+`internal/` for `/internal/`, at any depth, is mode `775`, not sticky, even when it holds only folders: the agent can
+add, delete and rename files and folders there, and move them to another such folder. Claude Code's Edit and Write
+save a file by renaming a new one over it where they can, so in such a folder the file they leave is a new one, owned
+by the agent; elsewhere they write into the old one. finalize holds a deleted path to the policy as it does a changed
+one. The act
 job applies the states before the agent starts. A new file under the name of a hidden one arrives in the patch as a new file, which
 applying refuses because the path exists; the step fails with a message that says so.
 
@@ -487,7 +495,8 @@ permission bit, whether it is executable (`100644` or `100755`). Finalize applie
 own checkout, so the pushed files get their modes from git, never from the sandbox.
 
 `/tmp` and the agent's home folder are `tmpfs` for the CLI's own state and for what the agent builds
-(`go test`'s programs, Go's build cache); they are thrown away and never handed back. Both allow
+(`go test`'s programs, Go's build cache); they are thrown away and never handed back. `/tmp` holds 1 GB and the home folder 2 GB (room for the
+build cache of a large module's tests); both stay in memory. Both allow
 exec, since Go runs programs from both. `noexec` there would stop nothing: the agent can run what it
 puts in `/workspace`.
 

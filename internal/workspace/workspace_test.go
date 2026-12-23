@@ -119,8 +119,8 @@ func TestWritingReadableFile(t *testing.T) {
 
 // Scenario: Writing a writable file (spec agent-sandbox), the workspace's side: a writable file
 // and its folder are writable by the builder's group, which the agent is given, so it can change
-// the file and add one beside it; the folder is sticky, so it can't remove the readable file next
-// to it; and writable wins where both lists match.
+// the file and add one beside it; the folder is sticky (the definition opens only some of its files), so it can't remove the
+// readable file next to it; and writable wins where both lists match.
 func TestWritingWritableFile(t *testing.T) {
 	src := tree(t, map[string]string{"internal/run.go": "package run\n", "internal/run_test.go": "package run\n"})
 	dst := t.TempDir()
@@ -154,9 +154,9 @@ func TestWritableFolderThatHoldsOnlyFolders(t *testing.T) {
 	if err := workspace.Build(src, dst, parse(t, "permissions:\n  writable: [\"/internal/\", \"/notes/old/*.txt\"]\n")); err != nil {
 		t.Fatal(err)
 	}
-	const writable = 0o775 | fs.ModeSticky
+	const whole, part = 0o775, 0o775 | fs.ModeSticky
 	for name, want := range map[string]fs.FileMode{
-		".": 0o755, "internal": writable, "internal/run": writable, "notes": 0o755, "notes/old": writable,
+		".": 0o755, "internal": whole, "internal/run": whole, "notes": 0o755, "notes/old": part,
 	} {
 		if got, _ := perm(t, filepath.Join(dst, name)); got != want {
 			t.Errorf("folder %s has mode %v, want %v", name, got, want)
@@ -176,9 +176,9 @@ func TestFileOpenedByItsName(t *testing.T) {
 	if err := workspace.Build(src, dst, parse(t, def)); err != nil {
 		t.Fatal(err)
 	}
-	const folder = 0o775 | fs.ModeSticky
+	const part = 0o775 | fs.ModeSticky
 	for name, want := range map[string]fs.FileMode{
-		"README.md": 0o664, ".": 0o755, "docs/a.md": 0o664, "docs": folder, "internal/run.go": 0o664, "internal": folder,
+		"README.md": 0o664, ".": 0o755, "docs/a.md": 0o664, "docs": part, "internal/run.go": 0o664, "internal": 0o775,
 	} {
 		if got, _ := perm(t, filepath.Join(dst, name)); got != want {
 			t.Errorf("%s has mode %v, want %v", name, got, want)
@@ -308,5 +308,41 @@ func TestUnpackGivesThePackedFiles(t *testing.T) {
 		if got, _ := perm(t, filepath.Join(dst, name)); string(content) != want.content || got != want.perm {
 			t.Errorf("%s = %q, mode %o; want %q, mode %o", name, content, got, want.content, want.perm)
 		}
+	}
+}
+
+// Scenario: Files deleted, renamed and moved (spec agent-sandbox), the workspace's side, also for a
+// folder inside one that is opened whole: every folder the definition opens whole, at any depth, is
+// writable by the group and not sticky, so the agent can delete and rename what is in it and move a
+// folder out of it into another; the executable bit of a script there stays.
+func TestFoldersOpenedWholeAreNotSticky(t *testing.T) {
+	src := tree(t, map[string]string{"internal/a.go": "a\n", "internal/pkg/deep/b.go": "b\n", "internal/pkg/run.sh": "echo\n", "cmd/main.go": "m\n"})
+	if err := os.Chmod(filepath.Join(src, "internal/pkg/run.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dst := t.TempDir()
+	if err := workspace.Build(src, dst, parse(t, "permissions:\n  writable: [\"/cmd/\", \"/internal/\"]\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"cmd", "internal", "internal/pkg", "internal/pkg/deep"} {
+		if got, _ := perm(t, filepath.Join(dst, name)); got != 0o775 {
+			t.Errorf("folder %s has mode %v, want 775 with no sticky bit", name, got)
+		}
+	}
+	if got, _ := perm(t, filepath.Join(dst, "internal/pkg/run.sh")); got != 0o775 {
+		t.Errorf("run.sh has mode %v, want 775", got)
+	}
+}
+
+// Scenario: A folder opened in part (spec agent-sandbox), the workspace's side: the folder of
+// `/docs/*.md` is sticky, so the agent can't delete or rename the pages or the readable file in it.
+func TestFolderOpenedInPartStaysSticky(t *testing.T) {
+	src := tree(t, map[string]string{"docs/a.md": "a\n", "docs/list.txt": "l\n"})
+	dst := t.TempDir()
+	if err := workspace.Build(src, dst, parse(t, "permissions:\n  writable: [\"/docs/*.md\"]\n  readable: [\"/docs/list.txt\"]\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := perm(t, filepath.Join(dst, "docs")); got != 0o775|fs.ModeSticky {
+		t.Errorf("docs has mode %v, want 775 and sticky", got)
 	}
 }
