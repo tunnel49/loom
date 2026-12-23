@@ -157,7 +157,7 @@ can't be read, the run SHALL stop before the agent starts.
 
 #### Scenario: A step without an issue
 - **WHEN** a step runs with no issue given
-- **THEN** the model gets the step's instructions alone
+- **THEN** the model gets the step's instructions and no issue
 
 #### Scenario: An issue that can't be read
 - **WHEN** GitHub refuses the issue, or has none of that number
@@ -212,3 +212,24 @@ SHALL keep the title GitHub gives it, the commit's.
 #### Scenario: A run of a push
 - **WHEN** a push to `main` starts a run
 - **THEN** the run's title is the commit's title
+
+### Requirement: The agent is told about the repository by its FACTORY.md alone
+When a step's definition opens the repository's `FACTORY.md`, its agent SHALL get that file's text beside
+the step's instructions. A repository without one SHALL NOT stop the step. No `CLAUDE.md` in the
+repository SHALL be given to the agent, whatever the step's definition opens.
+
+#### Scenario: A repository with a FACTORY.md
+- **WHEN** a step whose definition opens `FACTORY.md` runs for an issue in a repository that has one
+- **THEN** the model gets the step's instructions, after them the text of `FACTORY.md`, and last the issue
+
+#### Scenario: A repository without a FACTORY.md
+- **WHEN** a step whose definition opens `FACTORY.md` runs for an issue in a repository that has none
+- **THEN** the model gets the step's instructions and the issue alone, and the job's log says that the repository has no `FACTORY.md`
+
+#### Scenario: A step that doesn't open FACTORY.md
+- **WHEN** a step whose definition doesn't open `FACTORY.md` runs for a repository that has one
+- **THEN** the model doesn't get its text
+
+#### Scenario: A repository with CLAUDE.md files
+- **WHEN** a step's definition opens a `CLAUDE.md` at the root of the repository and another in a folder, and the agent reads a file in that folder
+- **THEN** the model gets the text of neither
