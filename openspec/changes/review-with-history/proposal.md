@@ -44,6 +44,8 @@ None.
   change.
 - The prepare job's token has `contents: read` and `issues: read`. GraphQL gives a comment's last editor, as it does an
   issue's, and REST doesn't. It gives at most 100 comments at a time.
+- `fix-own-pull-request` ([loom#459](https://github.com/tunnel49/loom/issues/459)) is built before this one. It reads comments
+  with their last writer and that person's role too, so this uses the same code.
 - `internal/prepare` already reads a user's role in loom. Asked for an App's user, GitHub answers with the role `none`.
 - The build reads `block` and `soon` from `review.json` and passes over names it doesn't know.
 - That a build runs this step is another change ([loom#488](https://github.com/tunnel49/loom/issues/488)). Until then a
