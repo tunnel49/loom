@@ -17,17 +17,7 @@ func Call(getenv func(string) string, method, path string, in, out any) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest(method, getenv("GITHUB_API_URL")+path, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+getenv("GH_TOKEN"))
-	resp, err := (&http.Client{Timeout: time.Minute}).Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
+	status, data, err := send(getenv, method, path, body)
 	if err != nil {
 		return err
 	}
@@ -38,12 +28,12 @@ func Call(getenv func(string) string, method, path string, in, out any) error {
 		Errors  []struct{ Message string }
 	}
 	err = json.Unmarshal(data, &refusal)
-	if resp.StatusCode/100 != 2 {
+	if status[0] != '2' {
 		text := refusal.Message
 		for _, e := range refusal.Errors {
 			text += ": " + e.Message
 		}
-		return fmt.Errorf("GitHub answered %s: %s", resp.Status, text)
+		return fmt.Errorf("GitHub answered %s: %s", status, text)
 	}
 	if err != nil {
 		return fmt.Errorf("unreadable answer from GitHub: %w", err)
@@ -52,4 +42,29 @@ func Call(getenv func(string) string, method, path string, in, out any) error {
 		return fmt.Errorf("GitHub answered: %s", refusal.Errors[0].Message)
 	}
 	return json.Unmarshal(data, out)
+}
+
+// Download gives a file that GitHub's API has at path, such as an artifact, with the job's GH_TOKEN.
+func Download(getenv func(string) string, path string) ([]byte, error) {
+	status, data, err := send(getenv, http.MethodGet, path, nil)
+	if err == nil && status[0] != '2' {
+		err = fmt.Errorf("GitHub answered %s: %s", status, data)
+	}
+	return data, err
+}
+
+// send sends a request to GitHub's API and gives the answer's status, such as "200 OK", and body.
+func send(getenv func(string) string, method, path string, body []byte) (status string, data []byte, err error) {
+	req, err := http.NewRequest(method, getenv("GITHUB_API_URL")+path, bytes.NewReader(body))
+	if err != nil {
+		return "", nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+getenv("GH_TOKEN"))
+	resp, err := (&http.Client{Timeout: time.Minute}).Do(req)
+	if err != nil {
+		return "", nil, err
+	}
+	defer resp.Body.Close()
+	data, err = io.ReadAll(resp.Body)
+	return resp.Status, data, err
 }

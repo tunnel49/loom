@@ -5,7 +5,7 @@ holds.
 
 ## 1. Merge (spec factory-merge)
 
-- [ ] 1.1 Scenario "Every condition holds"
+- [x] 1.1 Scenario "Every condition holds"
 - [ ] 1.2 Scenario "An edited description"
 - [ ] 1.3 Scenario "Someone pushes during the check": the merge names the commit
 - [ ] 1.4 Scenario "GitHub refuses the merge"
