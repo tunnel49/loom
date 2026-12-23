@@ -4,9 +4,12 @@ package github
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 )
 
@@ -62,6 +65,11 @@ func send(getenv func(string) string, method, path string, body []byte) (status 
 	req.Header.Set("Authorization", "Bearer "+getenv("GH_TOKEN"))
 	resp, err := (&http.Client{Timeout: time.Minute}).Do(req)
 	if err != nil {
+		// GitHub sends a download on to an address that is a credential itself, and the logs are public.
+		var at *url.Error
+		if errors.As(err, &at) {
+			at.URL, _, _ = strings.Cut(at.URL, "?")
+		}
 		return "", nil, err
 	}
 	defer resp.Body.Close()

@@ -7,13 +7,19 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
+	"go.yaml.in/yaml/v3"
+
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/finalize"
 	"github.com/tunnel49/loom/internal/github"
 )
@@ -34,6 +40,10 @@ type merge struct {
 // repository, the name of the one the App is to sign in to. When one doesn't, out says which.
 func Check(loom string, getenv func(string) string, out io.Writer) int {
 	m, err := check(loom, getenv)
+	if errors.Is(err, errMerged) {
+		annotate(out, "notice", m.URL+" is merged")
+		return 0
+	}
 	if err == nil {
 		err = handOn(m, getenv)
 	}
@@ -83,20 +93,79 @@ func handOn(m merge, getenv func(string) string) error {
 	return os.WriteFile(getenv("GITHUB_OUTPUT"), []byte("repository="+name+"\n"), 0o644)
 }
 
+// check gives what to merge, or the condition that doesn't hold.
 func check(loom string, getenv func(string) string) (merge, error) {
-	run, handedOn, err := sandboxRun(getenv)
+	run, h, err := sandboxRun(getenv)
 	if err != nil {
 		return merge{}, err
 	}
-	repo := "/repos/" + handedOn.Repository
-	var pull struct {
-		HTMLURL string `json:"html_url"`
+	var list struct{ Repositories []string }
+	if err := readConfig(loom, "factory-repositories.yaml", &list); err != nil {
+		return merge{}, err
 	}
-	if err := github.Call(getenv, http.MethodGet, fmt.Sprintf("%s/pulls/%d", repo, handedOn.Number), nil, &pull); err != nil {
+	if !slices.Contains(list.Repositories, h.Repository) {
+		return merge{}, fmt.Errorf("%s isn't on the list of factory repositories, config/factory-repositories.yaml", h.Repository)
+	}
+	repo := "/repos/" + h.Repository
+	var pull struct {
+		HTMLURL      string `json:"html_url"`
+		State        string
+		Merged       bool
+		ChangedFiles int `json:"changed_files"`
+		User         struct{ Login string }
+		Base         struct{ Ref string }
+		Head         struct{ SHA string }
+	}
+	if err := github.Call(getenv, http.MethodGet, fmt.Sprintf("%s/pulls/%d", repo, h.Number), nil, &pull); err != nil {
 		return merge{}, fmt.Errorf("reading the pull request: %w", err)
 	}
-	return merge{Repository: handedOn.Repository, Number: handedOn.Number, URL: pull.HTMLURL, Commit: handedOn.Commit,
-		Text: "An agent made the change in " + run}, nil
+	m := merge{Repository: h.Repository, Number: h.Number, URL: pull.HTMLURL, Commit: h.Commit}
+	switch {
+	case pull.Head.SHA != h.Commit:
+		return m, fmt.Errorf("the latest commit of %s is %s, and the run pushed %s", pull.HTMLURL, pull.Head.SHA, h.Commit)
+	case pull.Merged:
+		return m, errMerged
+	case pull.State != "open":
+		return m, fmt.Errorf("%s is %s", pull.HTMLURL, pull.State)
+	case pull.User.Login != finalizeApp:
+		return m, fmt.Errorf("%s was opened by %s, not by %s", pull.HTMLURL, pull.User.Login, finalizeApp)
+	case pull.Base.Ref != "main":
+		return m, fmt.Errorf("%s goes to %s, not to main", pull.HTMLURL, pull.Base.Ref)
+	}
+	message, files, err := onLatestMain(getenv, repo, h.Commit)
+	if err != nil {
+		return m, err
+	}
+	if len(files) < pull.ChangedFiles {
+		return m, fmt.Errorf("GitHub lists %d of the %d files that %s changes: it is too large to check", len(files), pull.ChangedFiles, pull.HTMLURL)
+	}
+	if err := allowed(loom, h.Step, files); err != nil {
+		return m, err
+	}
+	if err := ciPassed(getenv, repo, h.Commit); err != nil {
+		return m, err
+	}
+	m.Title = fmt.Sprintf("%s (#%d)", message, h.Number)
+	m.Text = fmt.Sprintf("An agent made this change: %s\n\nCloses %s#%s\n", run, h.Repository, h.Issue)
+	return m, nil
+}
+
+// finalizeApp is the author of the pull requests that finalize opens.
+const finalizeApp = "tunnel49-loom-finalize[bot]"
+
+// errMerged says that there is nothing left to do.
+var errMerged = errors.New("the pull request is merged already")
+
+// readConfig reads a file under config/ of loom's main.
+func readConfig(loom, name string, into any) error {
+	data, err := os.ReadFile(filepath.Join(loom, "config", name))
+	if err != nil {
+		return err
+	}
+	if err := yaml.Unmarshal(data, into); err != nil {
+		return fmt.Errorf("config/%s: %w", name, err)
+	}
+	return nil
 }
 
 // sandboxRun gives the link of run SANDBOX_RUN and what it handed on.
@@ -105,23 +174,150 @@ func sandboxRun(getenv func(string) string) (link string, h finalize.HandedOn, e
 	if err != nil {
 		return "", h, fmt.Errorf("the ID of the sandbox run isn't a number: %w", err)
 	}
-	actions := "/repos/" + getenv("GITHUB_REPOSITORY") + "/actions"
+	loom := "/repos/" + getenv("GITHUB_REPOSITORY")
 	var run struct {
-		HTMLURL string `json:"html_url"`
+		HTMLURL                         string `json:"html_url"`
+		HeadSHA                         string `json:"head_sha"`
+		Path, Event, Status, Conclusion string
 	}
-	if err := github.Call(getenv, http.MethodGet, fmt.Sprintf("%s/runs/%d", actions, id), nil, &run); err != nil {
+	if err := github.Call(getenv, http.MethodGet, fmt.Sprintf("%s/actions/runs/%d", loom, id), nil, &run); err != nil {
 		return "", h, fmt.Errorf("reading run %d: %w", id, err)
 	}
-	var answer struct{ Artifacts []struct{ ID int64 } }
-	if err := github.Call(getenv, http.MethodGet, fmt.Sprintf("%s/runs/%d/artifacts?name=pull-request", actions, id), nil, &answer); err != nil {
+	// Not the name of its branch: a tag can be called main too, and hold another sandbox.yaml.
+	var main struct{ Status string }
+	if err := github.Call(getenv, http.MethodGet, loom+"/compare/"+run.HeadSHA+"...main", nil, &main); err != nil {
+		return "", h, fmt.Errorf("comparing the commit of %s with main: %w", run.HTMLURL, err)
+	}
+	switch {
+	case run.Path != ".github/workflows/sandbox.yaml" || main.Status != "ahead" && main.Status != "identical":
+		return "", h, fmt.Errorf("%s isn't a sandbox run on loom's main: it ran %s at %s", run.HTMLURL, run.Path, run.HeadSHA)
+	case run.Event != "workflow_dispatch":
+		return "", h, fmt.Errorf("%s wasn't started on request, but by a %s", run.HTMLURL, run.Event)
+	case run.Status != "completed" || run.Conclusion != "success":
+		return "", h, fmt.Errorf("%s didn't end in success: %s", run.HTMLURL, state(run.Status, run.Conclusion))
+	}
+	var answer struct {
+		Artifacts []struct {
+			ID      int64
+			Expired bool
+		}
+	}
+	if err := github.Call(getenv, http.MethodGet, fmt.Sprintf("%s/actions/runs/%d/artifacts?name=pull-request", loom, id), nil, &answer); err != nil {
 		return "", h, fmt.Errorf("reading the artifacts of %s: %w", run.HTMLURL, err)
 	}
-	data, err := github.Download(getenv, fmt.Sprintf("%s/artifacts/%d/zip", actions, answer.Artifacts[0].ID))
+	if len(answer.Artifacts) == 0 {
+		return "", h, fmt.Errorf("%s handed on no pull request: it opened none", run.HTMLURL)
+	}
+	if answer.Artifacts[0].Expired {
+		return "", h, fmt.Errorf("what %s handed on is no longer kept", run.HTMLURL)
+	}
+	data, err := github.Download(getenv, fmt.Sprintf("%s/actions/artifacts/%d/zip", loom, answer.Artifacts[0].ID))
+	if err == nil {
+		err = unpack(data, &h)
+	}
 	if err != nil {
 		return "", h, fmt.Errorf("reading what %s handed on: %w", run.HTMLURL, err)
 	}
-	err = unpack(data, &h)
-	return run.HTMLURL, h, err
+	return run.HTMLURL, h, nil
+}
+
+// state is how a run stands: its conclusion once it has ended, and its status until then.
+func state(status, conclusion string) string {
+	if status == "completed" {
+		return conclusion
+	}
+	return status
+}
+
+// file is one that a commit changes.
+type file struct {
+	Filename         string
+	PreviousFilename string `json:"previous_filename"` // when the commit renames it
+}
+
+// onLatestMain gives the message of the commit and the files it changes, as far as GitHub lists them. Its
+// only parent has to be the latest commit on main, so these are all that the pull request changes there.
+func onLatestMain(getenv func(string) string, repo, sha string) (message string, files []file, err error) {
+	var parents []string
+	const size, pages = 100, 30 // GitHub lists 3,000 files at most
+	for page := 1; page <= pages && len(files) == (page-1)*size; page++ {
+		var commit struct {
+			Commit  struct{ Message string }
+			Parents []struct{ SHA string }
+			Files   []file
+		}
+		if err := github.Call(getenv, http.MethodGet, fmt.Sprintf("%s/commits/%s?per_page=%d&page=%d", repo, sha, size, page), nil, &commit); err != nil {
+			return "", nil, fmt.Errorf("reading the commit %s: %w", sha, err)
+		}
+		message, files, parents = commit.Commit.Message, append(files, commit.Files...), nil
+		for _, p := range commit.Parents {
+			parents = append(parents, p.SHA)
+		}
+	}
+	if len(parents) != 1 {
+		return "", nil, fmt.Errorf("the commit %s has %d parents, not one", sha, len(parents))
+	}
+	var main struct{ Object struct{ SHA string } }
+	if err := github.Call(getenv, http.MethodGet, repo+"/git/ref/heads/main", nil, &main); err != nil {
+		return "", nil, fmt.Errorf("reading main: %w", err)
+	}
+	if parents[0] != main.Object.SHA {
+		return "", nil, fmt.Errorf("the commit sits on %s, and the latest on main is %s: main has moved, or the pull request brings in other commits too",
+			parents[0], main.Object.SHA)
+	}
+	return message, files, nil
+}
+
+// allowed checks that the step may change every one of the files, and that none is under .github/.
+func allowed(loom, step string, files []file) error {
+	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", step+".yaml"))
+	if err != nil {
+		return err
+	}
+	d, err := definition.Parse(data)
+	if err != nil {
+		return err
+	}
+	var outside, github []string
+	for _, f := range files {
+		for _, path := range []string{f.Filename, f.PreviousFilename} {
+			switch {
+			case path == "":
+			case strings.HasPrefix(path, ".github/"):
+				github = append(github, strconv.Quote(path))
+			case !d.Allowed(path):
+				outside = append(outside, strconv.Quote(path))
+			}
+		}
+	}
+	if len(github) > 0 {
+		return fmt.Errorf("a person has to approve a change under .github/:\n%s", strings.Join(github, "\n"))
+	}
+	if len(outside) > 0 {
+		return fmt.Errorf("the policy of step %s doesn't allow a change to:\n%s", step, strings.Join(outside, "\n"))
+	}
+	return nil
+}
+
+// ciPassed checks the latest run of the repository's own ci.yaml on the commit. A check of that name says
+// less: any workflow can post one.
+func ciPassed(getenv func(string) string, repo, sha string) error {
+	var answer struct {
+		Runs []struct {
+			HTMLURL            string `json:"html_url"`
+			Status, Conclusion string
+		} `json:"workflow_runs"` // the newest first
+	}
+	if err := github.Call(getenv, http.MethodGet, repo+"/actions/workflows/ci.yaml/runs?event=pull_request&head_sha="+sha, nil, &answer); err != nil {
+		return fmt.Errorf("reading the runs of ci.yaml: %w", err)
+	}
+	if len(answer.Runs) == 0 {
+		return fmt.Errorf("ci.yaml hasn't run for a pull request on %s", sha)
+	}
+	if latest := answer.Runs[0]; state(latest.Status, latest.Conclusion) != "success" {
+		return fmt.Errorf("ci hasn't passed: %s is %s", latest.HTMLURL, state(latest.Status, latest.Conclusion))
+	}
+	return nil
 }
 
 // unpack reads the one file of the artifact pull-request.
@@ -144,4 +340,3 @@ var annotation = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
 func annotate(out io.Writer, level, text string) {
 	fmt.Fprintf(out, "::%s::%s\n", level, annotation.Replace(text))
 }
-

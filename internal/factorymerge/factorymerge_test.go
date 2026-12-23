@@ -194,3 +194,145 @@ func TestEveryConditionHolds(t *testing.T) {
 		t.Errorf("run page = %q, want a link to the pull request", o.log)
 	}
 }
+
+// Scenario: An edited description (spec factory-merge).
+func TestEditedDescription(t *testing.T) {
+	g := newGitHub(t)
+	g.pull["title"], g.pull["body"] = "feat: something else", "Closes "+repo+"#99"
+	if o := g.start(t, listed, definition); o.code != 0 {
+		t.Fatalf("exit code %d:\n%s", o.code, o.log)
+	}
+	if got := g.merged[0]["commit_title"]; got != "feat: count words (#8)" {
+		t.Errorf("title on main = %q", got)
+	}
+	want := "An agent made this change: https://github.com/tunnel49/loom/actions/runs/123\n\nCloses tunnel49/loom-e2e#7\n"
+	if got := g.merged[0]["commit_message"]; got != want {
+		t.Errorf("text on main = %q, want %q", got, want)
+	}
+}
+
+// Scenario: Started twice for the same run (spec factory-merge).
+func TestStartedTwice(t *testing.T) {
+	g := newGitHub(t)
+	g.start(t, listed, definition)
+	g.mainNow = "5ca1e" // the merge moved it
+	o := g.start(t, listed, definition)
+	if o.code != 0 || o.signedIn != "" || len(g.merged) != 1 || !strings.Contains(o.log, "is merged") {
+		t.Errorf("exit code %d, signed in to %q, %d merges; want a pass that merges nothing more:\n%s", o.code, o.signedIn, len(g.merged), o.log)
+	}
+}
+
+// Scenarios: Someone pushes during the check, GitHub refuses the merge (spec factory-merge).
+func TestGitHubRefusesTheMerge(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(g *gitHub)
+		says   string
+	}{
+		"someone pushes during the check": {func(g *gitHub) {
+			g.beforePut = func() { g.pull["head"] = object{"sha": "f00d"} }
+		}, "Head branch was modified"},
+		"another required check is red": {func(g *gitHub) {
+			g.refusal = `Required status check "pr-title / pr-title" is failing.`
+		}, `Required status check "pr-title / pr-title" is failing.`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGitHub(t)
+			c.change(g)
+			o := g.start(t, listed, definition)
+			if o.code == 0 || len(g.merged) > 0 || !strings.HasPrefix(o.log, "::error::") || !strings.Contains(o.log, c.says) {
+				t.Errorf("exit code %d, %d merges; want a failure that says %q:\n%s", o.code, len(g.merged), c.says, o.log)
+			}
+		})
+	}
+}
+
+// The scenarios of the spec factory-merge in which one condition doesn't hold, by name, some with more
+// than one case. Each also shows "A refused merge": the App isn't signed in to.
+func TestOneConditionDoesNotHold(t *testing.T) {
+	const ciRun = "https://github.com/" + repo + "/actions/runs/5"
+	red := object{"status": "completed", "conclusion": "failure", "html_url": ciRun}
+	green := object{"status": "completed", "conclusion": "success", "html_url": "https://github.com/" + repo + "/actions/runs/4"}
+	for name, c := range map[string]struct {
+		change     func(g *gitHub)
+		list       string // when it isn't listed
+		definition string // when it isn't definition
+		says       []string
+	}{
+		"A repository that isn't on the list": {list: "repositories: [tunnel49/other]\n", says: []string{repo, "isn't on the list"}},
+		"A repository that isn't on the list, which is empty": {list: "repositories: []\n",
+			says: []string{repo, "isn't on the list"}},
+
+		"A run of another workflow": {change: func(g *gitHub) { g.run["path"] = ".github/workflows/ci.yaml" },
+			says: []string{"isn't a sandbox run on loom's main"}},
+		"A run of another workflow: sandbox.yaml of another branch": {change: func(g *gitHub) { g.onMain = false },
+			says: []string{"isn't a sandbox run on loom's main"}},
+		"A run of another workflow: a run that a push started": {change: func(g *gitHub) { g.run["event"] = "push" },
+			says: []string{"wasn't started on request"}},
+		"A run that failed or hasn't ended: failed": {change: func(g *gitHub) { g.run["conclusion"] = "failure" },
+			says: []string{"runs/123", "failure"}},
+		"A run that failed or hasn't ended: still going": {change: func(g *gitHub) { g.run["status"], g.run["conclusion"] = "in_progress", nil },
+			says: []string{"runs/123", "in_progress"}},
+		"A run that opened no pull request": {change: func(g *gitHub) { g.handedOn = nil }, says: []string{"handed on no pull request"}},
+
+		"Someone pushed to the branch": {change: func(g *gitHub) { g.pull["head"] = object{"sha": "f00d"} }, says: []string{"f00d", pushed}},
+		"Opened by someone else": {change: func(g *gitHub) { g.pull["user"] = object{"login": "t49-wren"} },
+			says: []string{"opened by t49-wren"}},
+		"Another branch than main": {change: func(g *gitHub) { g.pull["base"] = object{"ref": "backup/old"} }, says: []string{"backup/old"}},
+		"A closed pull request":    {change: func(g *gitHub) { g.pull["state"] = "closed" }, says: []string{"is closed"}},
+
+		"Main has moved": {change: func(g *gitHub) { g.mainNow = "5ca1e" }, says: []string{"main has moved", mainNow, "5ca1e"}},
+		"A commit on top of one that isn't on main": {change: func(g *gitHub) { g.commit["parents"] = []object{{"sha": "bad"}} },
+			says: []string{"sits on bad", mainNow}},
+		"A commit with two parents": {change: func(g *gitHub) { g.commit["parents"] = []object{{"sha": mainNow}, {"sha": "bad"}} },
+			says: []string{"2 parents"}},
+
+		"A file outside the step's policy": {change: func(g *gitHub) { g.files[1] = object{"filename": "go.mod"} },
+			says: []string{`"go.mod"`, "step implement"}},
+		"A file outside the step's policy: renamed from there": {change: func(g *gitHub) {
+			g.files[1] = object{"filename": "internal/go.mod", "previous_filename": "go.mod"}
+		}, says: []string{`"go.mod"`}},
+		"A file outside the step's policy: far down the list": {change: func(g *gitHub) {
+			for len(g.files) < 249 {
+				g.files = append(g.files, object{"filename": "internal/x" + strconv.Itoa(len(g.files))})
+			}
+			g.files = append(g.files, object{"filename": "go.mod"})
+			g.pull["changed_files"] = 250
+		}, says: []string{`"go.mod"`}},
+		"A file under .github": {change: func(g *gitHub) { g.files[1] = object{"filename": ".github/CODEOWNERS"} },
+			definition: "instructions: Build it.\npolicy:\n  allow: [\"/cmd/\", \"/.github/\"]\n",
+			says:       []string{`".github/CODEOWNERS"`, "a person has to approve"}},
+		"More files than GitHub lists": {change: func(g *gitHub) { g.pull["changed_files"] = 3001 },
+			says: []string{"2 of the 3001 files", "too large to check"}},
+
+		"A red ci":                    {change: func(g *gitHub) { g.ci = []object{red} }, says: []string{"failure", ciRun}},
+		"A red ci: after a green one": {change: func(g *gitHub) { g.ci = []object{red, green} }, says: []string{"failure", ciRun}},
+		"ci hasn't ended": {change: func(g *gitHub) {
+			g.ci = []object{{"status": "in_progress", "conclusion": nil, "html_url": ciRun}}
+		}, says: []string{"in_progress", ciRun}},
+		// Another workflow's check named ci is no run of ci.yaml, so it isn't here at all.
+		"ci hasn't ended: it never ran": {change: func(g *gitHub) { g.ci = nil }, says: []string{"ci.yaml hasn't run"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGitHub(t)
+			if c.change != nil {
+				c.change(g)
+			}
+			list, def := listed, definition
+			if c.list != "" {
+				list = c.list
+			}
+			if c.definition != "" {
+				def = c.definition
+			}
+			o := g.start(t, list, def)
+			if o.code == 0 || o.signedIn != "" || len(g.merged) > 0 {
+				t.Fatalf("exit code %d, App signed in to %q, %d merges; want a refusal:\n%s", o.code, o.signedIn, len(g.merged), o.log)
+			}
+			for _, says := range c.says {
+				if !strings.HasPrefix(o.log, "::error::Not merged: ") || !strings.Contains(o.log, says) {
+					t.Errorf("the run page doesn't say %q:\n%s", says, o.log)
+				}
+			}
+		})
+	}
+}
