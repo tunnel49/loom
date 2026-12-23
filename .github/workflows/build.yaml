@@ -1,0 +1,107 @@
+# build — builds one change: an operator names a repo and an issue in the form, and the job starts a
+# build in Temporal and runs its Worker until the build has ended (build/, docs/factory-loop.md). The
+# build runs the step `implement` on that issue in the sandbox (sandbox.yaml) and follows it. The run
+# page then shows what Temporal billed.
+#
+# A job that is lost leaves its build open in Temporal: run it again, or start another for the same
+# repo, and it goes on where it was. Cancelling this run doesn't stop the step; cancel the step's own
+# run for that.
+#
+# Runs on main only: Google gives Temporal's key only to a run on main in the environment `build`
+# (tunnel49/tackler, config/gcp/project-factory/folders/weave/loom.yaml). The job's own token starts
+# and stops the sandbox runs.
+name: "Agent · Build a change"
+run-name: "${{ inputs.repository }}#${{ inputs.issue }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: The repo to change, by its name in tunnel49
+        required: true
+      issue:
+        description: The number of the issue there, last written by someone with Write in loom
+        required: true
+
+permissions: {}
+
+# One build at a time per repo. Every waiting run keeps its place (queue: max); without it, a third run
+# would replace the second.
+concurrency:
+  group: build-${{ inputs.repository }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # The longest GitHub allows: a step may take 2 hours, and a build that was left goes first.
+    timeout-minutes: 360
+    environment:
+      name: build
+      deployment: false
+    permissions:
+      contents: read
+      actions: write # start, read and cancel sandbox runs
+      issues: write # warn of Temporal's cost
+      id-token: write # sign in to Google Cloud
+    env:
+      REPOSITORY: ${{ inputs.repository }}
+      ISSUE: ${{ inputs.issue }}
+    steps:
+      - name: Operator check (ADR 0007)
+        uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ github.triggering_actor }}
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: build/go.mod
+          cache-dependency-path: build/go.sum
+
+      - name: This organization's settings
+        uses: ./.github/actions/settings
+
+      - name: Sign in to Google Cloud
+        id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          project_id: ${{ env.GOOGLE_PROJECT }}
+          create_credentials_file: false
+          export_environment_variables: false
+
+      # A plain call to Secret Manager, no action (tunnel49/weave, decision 0012).
+      - name: Get Temporal's key
+        id: temporal
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.auth_token }}
+        shell: bash # so that a pipe fails when any part of it does
+        run: |
+          answer=$(curl -sS --fail-with-body -H @- <<<"Authorization: Bearer $GOOGLE_TOKEN" \
+            "https://secretmanager.googleapis.com/v1/$TEMPORAL_API_KEY_SECRET/versions/latest:access") ||
+            { echo "$answer"; exit 1; }
+          key=$(jq -r .payload.data <<<"$answer" | base64 -d)
+          echo "::add-mask::$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Build the change
+        working-directory: build
+        env: &temporal
+          GH_TOKEN: ${{ github.token }}
+          TEMPORAL_ADDRESS: ${{ env.TEMPORAL_NAMESPACE }}.tmprl.cloud:7233
+          TEMPORAL_API_KEY: ${{ steps.temporal.outputs.key }}
+        run: go run ./cmd/build
+
+      # After a build that failed too: that is when something may have repeated itself.
+      - name: Show what Temporal billed
+        if: always() && steps.temporal.outcome == 'success'
+        working-directory: build
+        env: *temporal
+        shell: bash
+        run: go run ./cmd/use | tee -a "$GITHUB_STEP_SUMMARY"
