@@ -14,7 +14,7 @@ index, and nothing calls it yet. Google Cloud and GitHub both know the job by it
 1. **No stored key: GitHub's workload federation.** The App trusts the identity token of a job
    in one file, `finalize.yaml`, which `sandbox.yaml` calls, on `main` and started by hand. The file of its
    own matters, because the act job can ask for an identity token too. The job's environment would have told
-   them apart without it, but GitHub's form refused that claim. The alternative, a private
+   them apart without it, but GitHub's form refuses the claim `environment` (loom#387). The alternative, a private
    key in the environment as loom's other Apps have, is a secret to keep and rotate. Federation is in
    public preview; going back means generating a key and giving it to the same action.
 2. **The token comes after the check,** so the job holds nothing that can write while it reads the

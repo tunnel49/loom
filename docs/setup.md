@@ -137,7 +137,7 @@ the organization:
    `.github/workflows/sandbox.yaml`, branch `main`, selected events: `workflow_dispatch` only. Add the
    claim `job_workflow_ref`, equal to
    `tunnel49/loom/.github/workflows/finalize.yaml@refs/heads/main`: without it, the job the agent runs in
-   could sign in as the App too. (On 2026-12-23 the form refused the claim `environment`.) **Create policy**.
+   could sign in as the App too. (The form refuses the claim `environment`: loom#387.) **Create policy**.
 3. **Install it:** **Install App** → `tunnel49` → only the repos whose issues the sandbox works on.
 4. **Name it here:** its client ID, on the App's page, goes in `apps/finalize.client-id` (public, not a
    secret).
