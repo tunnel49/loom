@@ -6,3 +6,5 @@ instructions: |
 permissions:
   readable: ["/docs/"]
   writable: ["/README.md"]
+policy:
+  allow: ["/README.md"]

@@ -5,7 +5,8 @@
 # the definition opens, checks and pulls the agent's image pinned in config/sandbox/agent-image,
 # runs Claude Code on the step's instructions and the issue in its container, with the model proxy beside it, makes
 # the patch of its changes in another one and uploads it, encrypted, as the run's artifact `patch`.
-# Nothing uses the patch yet.
+# finalize decrypts the patch, checks it against the step's definition on a checkout of its own and
+# lists the files it changes on the run page. Nothing uses the patch after that yet.
 #
 # Runs on main only: by hand for a step, a repo of the organization and an issue there, or, when the
 # code that runs it changes, for the step `trial` and that push's commit of loom. prepare stops at an
@@ -24,14 +25,17 @@ on:
     paths:
       - config/sandbox/**
       - cmd/act/**
+      - cmd/finalize/**
       - cmd/prepare/**
       - internal/act/**
       - internal/container/**
       - internal/definition/**
       - internal/envelope/**
+      - internal/finalize/**
       - internal/modelproxy/**
       - internal/patch/**
       - internal/prepare/**
+      - internal/result/**
       - internal/workspace/**
       - .github/actions/sandbox-setup/**
       - .github/workflows/sandbox.yaml
@@ -71,6 +75,7 @@ jobs:
       issues: read # the step's issue, when it is one of loom's
       id-token: write # Google Cloud's sign-in
     outputs:
+      commit: ${{ steps.commit.outputs.commit }}
       workspace-sha256: ${{ steps.seal.outputs.workspace-sha256 }}
     steps:
       - name: loom's main
@@ -80,6 +85,7 @@ jobs:
           persist-credentials: false
 
       - name: The commit the step works on
+        id: commit
         uses: actions/checkout@v6
         with:
           repository: tunnel49/${{ inputs.repository || 'loom' }}
@@ -198,3 +204,58 @@ jobs:
           path: ${{ runner.temp }}/upload/
           if-no-files-found: error
           retention-days: 1
+
+  finalize:
+    needs: [prepare, act]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: finalize
+      deployment: false
+    permissions:
+      contents: read
+      id-token: write # Google Cloud's sign-in
+    steps:
+      - name: loom's main
+        uses: actions/checkout@v6
+        with:
+          path: loom
+          persist-credentials: false
+
+      # From GitHub, not from another job: what the patch is checked against.
+      - name: The commit the step worked on
+        uses: actions/checkout@v6
+        with:
+          repository: tunnel49/${{ inputs.repository || 'loom' }}
+          ref: ${{ needs.prepare.outputs.commit }}
+          path: commit
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: loom/go.mod
+          cache-dependency-path: loom/go.sum
+
+      - name: Download the encrypted patch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: patch
+          path: ${{ runner.temp }}/artifact
+
+      - name: Sign in to Google Cloud
+        id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: projects/725999809326/locations/global/workloadIdentityPools/github/providers/loom
+          project_id: t49-ja2hvq
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Check the patch against the step's definition
+        working-directory: loom
+        env:
+          STEP: ${{ inputs.step || 'trial' }}
+          COMMIT_DIR: ${{ github.workspace }}/commit
+          ARTIFACT_DIR: ${{ runner.temp }}/artifact
+          GOOGLE_TOKEN: ${{ steps.google.outputs.auth_token }}
+        run: go run ./cmd/finalize
