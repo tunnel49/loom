@@ -29,6 +29,7 @@ type pullRequest struct{ Title, Head, Base, Body string }
 type gitHub struct {
 	url, repo string
 	refusal   string // why it opens no pull request; empty: it does
+	opening   func() // what happens just before it opens one; nil: nothing
 	opened    []pullRequest
 }
 
@@ -51,6 +52,9 @@ func newGitHub(t *testing.T, checkout string) *gitHub {
 		w.Write([]byte(`{"id": 49}`))
 	})
 	mux.HandleFunc("POST /repos/tunnel49/loom-e2e/pulls", func(w http.ResponseWriter, r *http.Request) {
+		if g.opening != nil {
+			g.opening()
+		}
 		if g.refusal != "" {
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			json.NewEncoder(w).Encode(map[string]any{"message": "Validation Failed", "errors": []any{map[string]string{"message": g.refusal}}})
@@ -62,7 +66,7 @@ func newGitHub(t *testing.T, checkout string) *gitHub {
 		}
 		g.opened = append(g.opened, p)
 		w.WriteHeader(http.StatusCreated)
-		w.Write([]byte(`{"html_url": "https://github.com/tunnel49/loom-e2e/pull/8"}`))
+		w.Write([]byte(`{"html_url": "https://github.com/tunnel49/loom-e2e/pull/8", "number": 8}`))
 	})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, password, _ := r.BasicAuth()
@@ -89,6 +93,7 @@ func (g *gitHub) open(t *testing.T, checkout string, more map[string]string) job
 		"STEP": "implement", "REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "ISSUE_TITLE": "Count words",
 		"COMMIT_DIR": checkout, "GH_TOKEN": appToken, "APP_SLUG": "loom-finalize",
 		"GITHUB_API_URL": g.url, "GITHUB_SERVER_URL": g.url, "GITHUB_REPOSITORY": "tunnel49/loom", "GITHUB_RUN_ID": "123",
+		"UPLOAD_DIR": t.TempDir(),
 	}
 	maps.Copy(env, more)
 	var log bytes.Buffer
@@ -147,7 +152,65 @@ func TestMainMovedMeanwhile(t *testing.T) {
 	}
 }
 
-// Scenario: The branch moved (spec step-result): what the job says of it.
+// handedOn gives the files that a job has left in upload, by name.
+func handedOn(t *testing.T, upload string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(upload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join(upload, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[e.Name()] = string(data)
+	}
+	return files
+}
+
+// Scenarios: A run that opens a pull request (spec step-result), Downloading a run's artifacts (spec
+// step-artifacts): nothing but this is in the artifact.
+func TestHandsOnPullRequest(t *testing.T) {
+	c, upload := checkout(t), t.TempDir()
+	g := newGitHub(t, c)
+	if j := g.open(t, c, map[string]string{"UPLOAD_DIR": upload}); j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	pushed := strings.TrimSpace(string(git(t, g.repo, "rev-parse", "implement/7-count-words")))
+	want := map[string]string{
+		"pull-request.json": `{"repository":"tunnel49/loom-e2e","number":8,"commit":"` + pushed + `","step":"implement","issue":7}` + "\n",
+	}
+	if got := handedOn(t, upload); !maps.Equal(got, want) {
+		t.Errorf("handed on %q, want %q", got, want)
+	}
+}
+
+// Scenario: Someone else pushes right after (spec step-result).
+func TestSomeoneElsePushesRightAfter(t *testing.T) {
+	c, upload := checkout(t), t.TempDir()
+	g := newGitHub(t, c)
+	const branch = "implement/7-count-words"
+	var pushed, newer string
+	g.opening = func() {
+		pushed = strings.TrimSpace(string(git(t, g.repo, "rev-parse", branch)))
+		other := filepath.Join(t.TempDir(), "other")
+		git(t, c, "clone", "--quiet", "--branch="+branch, g.repo, other)
+		git(t, other, "commit", "--quiet", "--allow-empty", "-m", "someone else's")
+		git(t, other, "push", "--quiet", "origin", "HEAD")
+		newer = strings.TrimSpace(string(git(t, g.repo, "rev-parse", branch)))
+	}
+	if j := g.open(t, c, map[string]string{"UPLOAD_DIR": upload}); j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if got := handedOn(t, upload)["pull-request.json"]; pushed == newer || !strings.Contains(got, `"commit":"`+pushed+`"`) {
+		t.Errorf("handed on %s, want the run's commit %s, not the newer %s", got, pushed, newer)
+	}
+}
+
+// Scenarios: The branch moved, what the job says of it; A run that opens none, case: the push is refused
+// (spec step-result).
 func TestBranchMoved(t *testing.T) {
 	c := checkout(t)
 	g := newGitHub(t, c)
@@ -159,7 +222,11 @@ func TestBranchMoved(t *testing.T) {
 	git(t, c, "clone", "--quiet", "--branch=main", g.repo, again)
 	write(t, again, map[string]string{"internal/run/b_test.go": "another\n"})
 
-	j := g.open(t, again, nil)
+	upload := t.TempDir()
+	j := g.open(t, again, map[string]string{"UPLOAD_DIR": upload})
+	if got := handedOn(t, upload); len(got) > 0 {
+		t.Errorf("handed on %q, want nothing", got)
+	}
 	if got := j.onRunPage(t, "error"); j.code == 0 || !strings.Contains(got, "implement/7-count-words") || !strings.Contains(got, "rejected") {
 		t.Errorf("exit code %d, run page %q; want a failure with git's reason and the branch", j.code, got)
 	}
@@ -168,12 +235,16 @@ func TestBranchMoved(t *testing.T) {
 	}
 }
 
-// Scenario: GitHub refuses the pull request (spec step-result).
+// Scenarios: GitHub refuses the pull request; A run that opens none, case: that refusal (spec step-result).
 func TestGitHubRefusesPullRequest(t *testing.T) {
 	c := checkout(t)
 	g := newGitHub(t, c)
 	g.refusal = "No commits between main and implement/7-count-words"
-	j := g.open(t, c, nil)
+	upload := t.TempDir()
+	j := g.open(t, c, map[string]string{"UPLOAD_DIR": upload})
+	if got := handedOn(t, upload); len(got) > 0 {
+		t.Errorf("handed on %q, want nothing", got)
+	}
 	if got := j.onRunPage(t, "error"); j.code == 0 || !strings.Contains(got, "Validation Failed: "+g.refusal) ||
 		!strings.Contains(got, "The branch implement/7-count-words was pushed") {
 		t.Errorf("exit code %d, run page %q; want a failure with GitHub's message and the branch", j.code, got)
