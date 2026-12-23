@@ -37,7 +37,7 @@ func implement(t *testing.T) step {
 }
 
 // greetPackage is a work package that holds one scenario, and greetIssue the issue in loom-e2e that has it.
-const greetPackage = "# Work package\n\n## Goal\nGreet people by name.\n\n## Scenarios\n\n#### Scenario: A name is given\n- **WHEN** `greet` runs with `weft`\n- **THEN** it prints `hello weft`\n\n## Limits"
+const greetPackage = "# Work package\n\n## Goal\nGreet people by name.\n\n## Scenarios\n\n#### Scenario: A name is given\n- **WHEN** `greet` runs with `weft`\n- **THEN** it prints `hello weft`\n\n## Tasks\n- [ ] A name is given\n\n## Limits"
 
 var greetIssue = githubtest.Issue{Title: "Greet by name", Artifacts: []githubtest.Artifact{
 	githubtest.WorkPackage(githubtest.Version{Body: greetPackage, By: "ada"})}}

@@ -10,7 +10,7 @@ import (
 )
 
 // wordCount is a work package.
-const wordCount = "# Work package\n\n## Goal\nCount words, as wc does.\n\n## Scenarios\n\n#### Scenario: Two words\n- **WHEN** it runs with `-w`\n- **THEN** it prints `2`\n\n## Limits\nStandard library only."
+const wordCount = "# Work package\n\n## Goal\nCount words, as wc does.\n\n## Scenarios\n\n#### Scenario: Two words\n- **WHEN** it runs with `-w`\n- **THEN** it prints `2`\n\n## Tasks\n- [ ] `-w` counts words\n\n## Limits\nStandard library only."
 
 // issueWith gives an issue with these artifacts, and text that no agent is to get.
 func issueWith(artifacts ...githubtest.Artifact) githubtest.Issue {
@@ -55,7 +55,7 @@ func TestWorkPackageAlone(t *testing.T) {
 // Scenarios: A package with outcomes instead of scenarios, A package without limits (spec agent-sandbox), as
 // GitHub keeps a text written in its web form.
 func TestWorkPackageWithOutcomes(t *testing.T) {
-	const outcomes = "# Work package\r\n\r\n## Goal\r\nCount words.\r\n\r\n## Done when\r\n- `-w` counts words.\r\n\r\n## Limits"
+	const outcomes = "# Work package\r\n\r\n## Goal\r\nCount words.\r\n\r\n## Done when\r\n- `-w` counts words.\r\n\r\n## Tasks\r\n- [ ] Count words\r\n\r\n## Limits"
 	j, kms := onIssue(t, "7", issueWith(githubtest.WorkPackage(githubtest.Version{Body: outcomes, By: "ada"})))
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
@@ -85,22 +85,23 @@ func TestIssueWithoutOneWorkPackage(t *testing.T) {
 
 // Scenario: A package with other headings (spec agent-sandbox).
 func TestWorkPackageWithOtherHeadings(t *testing.T) {
-	const goal, scenarios, limits = "## Goal\nCount words.\n", "## Scenarios\nIt counts.\n", "## Limits\nNone.\n"
+	const goal, scenarios, limits = "## Goal\nCount words.\n", "## Scenarios\nIt counts.\n", "## Tasks\n- [ ] Count\n## Limits\nNone.\n"
 	for name, c := range map[string]struct{ text, has string }{
-		"no title":                 {goal + scenarios + limits, "## Goal, ## Scenarios, ## Limits"},
-		"no goal":                  {"# Work package\n" + scenarios + limits, "# Work package, ## Scenarios, ## Limits"},
-		"nothing that must hold":   {"# Work package\n" + goal + limits, "# Work package, ## Goal, ## Limits"},
-		"no limits":                {"# Work package\n" + goal + scenarios, "# Work package, ## Goal, ## Scenarios"},
-		"an unknown one":           {"# Work package\n" + goal + scenarios + limits + "## Links\n#3", "# Work package, ## Goal, ## Scenarios, ## Limits, ## Links"},
-		"scenarios and outcomes":   {"# Work package\n" + goal + scenarios + "## Done when\nIt counts.\n" + limits, "# Work package, ## Goal, ## Scenarios, ## Done when, ## Limits"},
-		"another order":            {"# Work package\n" + scenarios + goal + limits, "# Work package, ## Scenarios, ## Goal, ## Limits"},
-		"the goal in a code block": {"# Work package\n```\n" + goal + "```\n" + scenarios + limits, "# Work package, ## Scenarios, ## Limits"},
+		"no title":                 {goal + scenarios + limits, "## Goal, ## Scenarios, ## Tasks, ## Limits"},
+		"no goal":                  {"# Work package\n" + scenarios + limits, "# Work package, ## Scenarios, ## Tasks, ## Limits"},
+		"nothing that must hold":   {"# Work package\n" + goal + limits, "# Work package, ## Goal, ## Tasks, ## Limits"},
+		"no limits":                {"# Work package\n" + goal + scenarios + "## Tasks\n- [ ] Count", "# Work package, ## Goal, ## Scenarios, ## Tasks"},
+		"no tasks":                 {"# Work package\n" + goal + scenarios + "## Limits\n", "# Work package, ## Goal, ## Scenarios, ## Limits"},
+		"an unknown one":           {"# Work package\n" + goal + scenarios + limits + "## Links\n#3", "# Work package, ## Goal, ## Scenarios, ## Tasks, ## Limits, ## Links"},
+		"scenarios and outcomes":   {"# Work package\n" + goal + scenarios + "## Done when\nIt counts.\n" + limits, "# Work package, ## Goal, ## Scenarios, ## Done when, ## Tasks, ## Limits"},
+		"another order":            {"# Work package\n" + scenarios + goal + limits, "# Work package, ## Scenarios, ## Goal, ## Tasks, ## Limits"},
+		"the goal in a code block": {"# Work package\n```\n" + goal + "```\n" + scenarios + limits, "# Work package, ## Scenarios, ## Tasks, ## Limits"},
 		"none":                     {"Count words.", "none"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, _ := onIssue(t, "7", issueWith(githubtest.WorkPackage(githubtest.Version{Body: c.text, By: "ada"})))
 			wantRefused(t, j, "the work package of tunnel49/loom-e2e#7 must have the headings # Work package, ## Goal, ## Scenarios or ## Done when, "+
-				"and ## Limits, in that order and no other; it has: "+c.has+"\n")
+				"## Tasks and ## Limits, in that order and no other; it has: "+c.has+"\n")
 		})
 	}
 }
@@ -108,13 +109,29 @@ func TestWorkPackageWithOtherHeadings(t *testing.T) {
 // Scenario: A section with nothing in it (spec agent-sandbox).
 func TestWorkPackageWithAnEmptySection(t *testing.T) {
 	for want, text := range map[string]string{
-		"## Goal":      "# Work package\n## Goal\n\n## Scenarios\nIt counts.\n## Limits\n",
-		"## Scenarios": "# Work package\n## Goal\nCount words.\n## Scenarios\n\n## Limits\nNone.",
-		"## Done when": "# Work package\n## Goal\nCount words.\n## Done when\n## Limits\nNone.",
+		"## Goal":      "# Work package\n## Goal\n\n## Scenarios\nIt counts.\n## Tasks\n- [ ] Count\n## Limits\n",
+		"## Scenarios": "# Work package\n## Goal\nCount words.\n## Scenarios\n\n## Tasks\n- [ ] Count\n## Limits\nNone.",
+		"## Done when": "# Work package\n## Goal\nCount words.\n## Done when\n## Tasks\n- [ ] Count\n## Limits\nNone.",
 	} {
 		t.Run(want, func(t *testing.T) {
 			j, _ := onIssue(t, "7", issueWith(githubtest.WorkPackage(githubtest.Version{Body: text, By: "ada"})))
 			wantRefused(t, j, "the work package of tunnel49/loom-e2e#7 has nothing under "+want)
+		})
+	}
+}
+
+// Scenario: A task list that can't be worked on (spec agent-sandbox).
+func TestWorkPackageWithoutOpenTasks(t *testing.T) {
+	for name, c := range map[string]struct{ tasks, want string }{
+		"nothing":           {"", "has no open item, - [ ], under ## Tasks"},
+		"no items":          {"Count words.", "has no open item, - [ ], under ## Tasks"},
+		"an item ticked":    {"- [ ] 1.1 Count words\n- [x] 1.2 Count lines", "has an item under ## Tasks that is done already: - [x] 1.2 Count lines"},
+		"an item within it": {"- [ ] 1.1 Count\n  - [X] words", "has an item under ## Tasks that is done already: - [X] words"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			text := "# Work package\n## Goal\nCount words.\n## Scenarios\nIt counts.\n## Tasks\n" + c.tasks + "\n## Limits\nNone."
+			j, _ := onIssue(t, "7", issueWith(githubtest.WorkPackage(githubtest.Version{Body: text, By: "ada"})))
+			wantRefused(t, j, "the work package of tunnel49/loom-e2e#7 "+c.want)
 		})
 	}
 }
@@ -127,7 +144,7 @@ func TestWorkPackageWithACodeBlock(t *testing.T) {
 		"nested":   "````markdown\n```\n## Words\n```\n## More\n````",
 	} {
 		t.Run(name, func(t *testing.T) {
-			text := "# Work package\n## Goal\nCount words.\n## Scenarios\n" + block + "\n## Limits\nNone."
+			text := "# Work package\n## Goal\nCount words.\n## Scenarios\n" + block + "\n## Tasks\n- [ ] Count\n## Limits\nNone."
 			j, kms := onIssue(t, "7", issueWith(githubtest.WorkPackage(githubtest.Version{Body: text, By: "ada"})))
 			if j.code != 0 {
 				t.Fatalf("exit code %d:\n%s", j.code, j.log)

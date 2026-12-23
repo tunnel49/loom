@@ -267,8 +267,9 @@ stop before the agent starts.
 
 ### Requirement: A work package has a fixed structure
 A step SHALL work on an issue only when it has exactly one work package, and the package's headings of the
-first two levels are `# Work package`, `## Goal`, `## Scenarios` or `## Done when`, and `## Limits`, in that
-order and no others. Only `## Limits` MAY have nothing under it. Otherwise the run SHALL stop before the agent
+first two levels are `# Work package`, `## Goal`, `## Scenarios` or `## Done when`, `## Tasks` and `## Limits`, in
+that order and no others. Only `## Limits` MAY have nothing under it, and `## Tasks` SHALL hold a list of
+items to do, `- [ ]`, with none ticked. Otherwise the run SHALL stop before the agent
 starts. A line in a code block is no heading.
 
 #### Scenario: An issue without one work package
@@ -282,6 +283,10 @@ starts. A line in a code block is no heading.
 #### Scenario: A section with nothing in it
 - **WHEN** a step runs for an issue whose work package has nothing under its goal, its scenarios or its `## Done when`
 - **THEN** the prepare job fails, its log names that heading, and nothing is uploaded
+
+#### Scenario: A task list that can't be worked on
+- **WHEN** a step runs for an issue whose work package has no open item under `## Tasks`, or an item that is ticked
+- **THEN** the prepare job fails, its log says which it is, and nothing is uploaded
 
 #### Scenario: A package with outcomes instead of scenarios
 - **WHEN** a step runs for an issue whose work package has `## Done when` in place of `## Scenarios`

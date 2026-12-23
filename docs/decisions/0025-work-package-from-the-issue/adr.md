@@ -2,14 +2,15 @@
 
 **Decided:** a factory agent is told what the issue and the action say, and nothing else. The issue's part is
 one document attached to it, the artifact named `Work package`, given word for word. It has a
-fixed structure: goal, scenarios (or "done when") and limits. The action's part is the
+fixed structure: goal, scenarios (or "done when"), tasks and limits. The action's part is the
 step's definition. The repository is only the file system the agent works in.
 
 **For your change**
 - What the agent must know about its change goes in the artifact, also what follows from a decision. What holds
   for every run of a step goes in its definition.
-- The scenarios stand in the artifact. Automation is to copy them there from the approved OpenSpec change, and
-  a run is to stop when the two differ. Nobody edits the copy.
+- The scenarios and the task list stand in the artifact. Automation is to copy them there from the approved
+  OpenSpec change, and a run is to stop when they differ. Nobody edits the copy.
+- Every task is one the agent can do in its sandbox, since it gets the list and does all of it in one run.
 - A step may open `openspec/specs/`, how things work today. It never opens `openspec/changes/`.
 - `FACTORY.md` stays beside the package ([0024](../0024-factory-agents-get-factory-md/adr.md)).
 

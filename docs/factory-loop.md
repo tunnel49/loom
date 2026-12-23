@@ -70,6 +70,9 @@ What should be different afterwards, and why.
 ## Scenarios
 The approved scenarios of the change.
 
+## Tasks
+- [ ] The change's task list, from its `tasks.md`
+
 ## Limits
 What the change leaves out, and what is already decided, written out in full.
 ```
@@ -77,9 +80,11 @@ What the change leaves out, and what is already decided, written out in full.
 - **A change without new behaviour,** such as a move, has `## Done when` instead of `## Scenarios`: outcomes
   that can be checked in the patch.
 - **The structure is fixed:** these headings, in this order, and no others of the first two levels. Only the
-  limits may be empty. prepare checks it, and the run stops before the agent starts when something is wrong.
+  limits may be empty, and no task may be ticked. prepare checks it, and the run stops before the agent starts when something is wrong.
 - **The run stops too** when the issue has no work package or several, or when someone without Write in loom
   wrote the newest version. The prepare job's log says which version the run works from.
+- **The task list orders the work, and one run does all of it.** It holds only what the agent can do in its
+  sandbox, and says what should be there, not how to go about it (`openspec/config.yaml`, the rules for tasks).
 - **It is written with the API:** `gh api repos/<owner>/<repo>/issues/<number>/artifacts -f name='Work package'
   -F body=@package.md`, and changed with `-X PATCH` on `…/artifacts/<artifact number>`.
 - **`FACTORY.md` is added beside the package,** because every run in the repo needs it.

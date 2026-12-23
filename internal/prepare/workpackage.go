@@ -88,12 +88,12 @@ func latestPackage(getenv func(string) string, path string) (number int, latest 
 // fence is a line that opens a code block in Markdown, or closes it.
 var fence = regexp.MustCompile("^(`{3,}|~{3,})")
 
-// checkPackage checks that a work package has the headings of one and nothing else at their levels, and
-// text under all but the last. A line in a code block is no heading.
+// checkPackage checks that a work package has the headings of one and nothing else at their levels, text
+// under all but the last, and a task list with nothing done yet. A line in a code block is no heading.
 func checkPackage(text string) error {
 	var headings []string
-	filled := map[string]bool{} // the headings with text under them
-	block := ""                 // what opened the code block the line is in
+	under := map[string][]string{} // the lines under each heading, but the empty ones
+	block := ""                    // what opened the code block the line is in
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
 		mark := fence.FindString(line)
@@ -107,18 +107,30 @@ func checkPackage(text string) error {
 			block = ""
 		}
 		if line != "" && len(headings) > 0 {
-			filled[headings[len(headings)-1]] = true
+			last := headings[len(headings)-1]
+			under[last] = append(under[last], line)
 		}
 	}
-	has := strings.Join(headings, ", ")
-	if has != "# Work package, ## Goal, ## Scenarios, ## Limits" && has != "# Work package, ## Goal, ## Done when, ## Limits" {
-		return fmt.Errorf("must have the headings # Work package, ## Goal, ## Scenarios or ## Done when, and ## Limits, "+
+	switch has := strings.Join(headings, ", "); has {
+	case "# Work package, ## Goal, ## Scenarios, ## Tasks, ## Limits", "# Work package, ## Goal, ## Done when, ## Tasks, ## Limits":
+	default:
+		return fmt.Errorf("must have the headings # Work package, ## Goal, ## Scenarios or ## Done when, ## Tasks and ## Limits, "+
 			"in that order and no other; it has: %s", cmp.Or(has, "none"))
 	}
 	for _, heading := range headings[1:3] {
-		if !filled[heading] {
+		if len(under[heading]) == 0 {
 			return fmt.Errorf("has nothing under %s", heading)
 		}
+	}
+	open := false
+	for _, line := range under["## Tasks"] {
+		if strings.HasPrefix(strings.ToLower(line), "- [x] ") {
+			return fmt.Errorf("has an item under ## Tasks that is done already: %s", line)
+		}
+		open = open || strings.HasPrefix(line, "- [ ] ")
+	}
+	if !open {
+		return errors.New("has no open item, - [ ], under ## Tasks")
 	}
 	return nil
 }
