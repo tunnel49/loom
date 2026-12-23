@@ -1,70 +1,47 @@
-# build — builds one change: an operator names a repo and an issue in the form, and the job starts a
-# build in Temporal and runs its Worker until the build has ended (build/, docs/factory-loop.md). The
-# build runs the step `implement` on that issue in the sandbox (sandbox.yaml) and follows it.
-#
-# A job that is lost leaves its build open in Temporal: run it again, or start another for the same
-# repo, and it goes on where it was. Cancelling this run doesn't stop the step; cancel the step's own
-# run for that.
-#
-# Runs on main only: the environment `build` holds the Temporal key and no other branch may use it
-# (docs/setup.md). The job's own token starts and stops the sandbox runs.
+# A throwaway trial of build.yaml's job on this branch: the real program, GitHub and token, with
+# Temporal's local server inside the job and a stand-in for the step (sandbox.yaml here).
 name: "Agent · Build a change"
-run-name: "${{ inputs.repository }}#${{ inputs.issue }}"
-
 on:
-  workflow_dispatch:
-    inputs:
-      repository:
-        description: The repo to change, by its name in tunnel49
-        required: true
-      issue:
-        description: The number of the issue there, last written by someone with Write in loom
-        required: true
-
+  push:
+    branches: [try-build-on-actions]
 permissions: {}
-
-# One build at a time per repo. Every waiting run keeps its place (queue: max); without it, a third run
-# would replace the second.
-concurrency:
-  group: build-${{ inputs.repository }}
-  cancel-in-progress: false
-  queue: max
-
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # The longest GitHub allows: a step may take 2 hours, and a build that was left goes first.
-    timeout-minutes: 360
-    environment:
-      name: build
-      deployment: false
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [plain, killed, lost-answer, cancelled]
     permissions:
       contents: read
-      actions: write # start, read and cancel sandbox runs
+      actions: write
     steps:
-      - name: Operator check (ADR 0007)
-        uses: tunnel49/loom/.github/actions/operator@main
-        with:
-          user: ${{ github.triggering_actor }}
-
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: build/go.mod
           cache-dependency-path: build/go.sum
-
-      - name: Build the change
+      - name: Temporal's local server
+        env:
+          TEMPORAL_VERSION: 1.11.0
+          TEMPORAL_SHA256: aa4f18975ef08c367052549568e06f94038a6c3755c4581fa1556f5eb62fa24f
+        run: |
+          tgz="temporal_cli_${TEMPORAL_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$tgz" "https://github.com/temporalio/cli/releases/download/v${TEMPORAL_VERSION}/$tgz"
+          echo "$TEMPORAL_SHA256  $RUNNER_TEMP/$tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tgz" -C "$RUNNER_TEMP" temporal
+          "$RUNNER_TEMP/temporal" server start-dev --headless --port 7233 --log-level error > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 30); do "$RUNNER_TEMP/temporal" operator cluster health 2>/dev/null && break; sleep 1; done
+      - name: Build
         working-directory: build
         env:
-          REPOSITORY: ${{ inputs.repository }}
-          ISSUE: ${{ inputs.issue }}
+          CASE: ${{ matrix.case }}
+          REPOSITORY: ${{ matrix.case }}
+          ISSUE: ${{ github.run_number }}
           GH_TOKEN: ${{ github.token }}
-          # TODO: the namespace in Temporal Cloud, <name>.<account ID>, and its address.
-          TEMPORAL_NAMESPACE: loom.ACCOUNT
-          TEMPORAL_ADDRESS: loom.ACCOUNT.tmprl.cloud:7233
-          TEMPORAL_API_KEY: ${{ secrets.TEMPORAL_API_KEY }}
-        run: go run ./cmd/build
+          TEMPORAL_NAMESPACE: default
+          TEMPORAL_ADDRESS: 127.0.0.1:7233
+        run: ./try.sh
