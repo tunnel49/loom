@@ -1,0 +1,8 @@
+{
+  "name": "tunnel49-loom-finalize",
+  "url": "https://github.com/tunnel49/loom",
+  "description": "Loom finalize: pushes a sandboxed step's checked patch to a branch and opens its pull request (loom#358)",
+  "public": false,
+  "default_permissions": { "contents": "write", "metadata": "read", "pull_requests": "write" },
+  "default_events": []
+}
