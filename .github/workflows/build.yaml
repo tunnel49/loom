@@ -1,7 +1,8 @@
 # build — builds one change: someone with Write in loom names a repo and an issue in the form, and the
 # job starts a build in Temporal and runs its Worker until the build has ended (build/,
-# docs/factory-loop.md). The build runs the step `implement` on that issue in the sandbox (sandbox.yaml)
-# and follows it. The run page then shows what Temporal billed.
+# docs/factory-loop.md). The build runs the step `implement` on that issue in the sandbox (sandbox.yaml),
+# then in loom-e2e the step `review` on the commit that came of it, and follows both. The run page then links the
+# pull request and the review, and shows what Temporal billed.
 #
 # No step checks who started it: GitHub lets only Write start a workflow, and that is enough for a step
 # in the sandbox (ADR 0007).
@@ -39,14 +40,14 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # The longest GitHub allows: a step may take 2 hours, and a build that was left goes first.
+    # The longest GitHub allows: the steps may take 2.5 hours, and a build that was left goes first.
     timeout-minutes: 360
     environment:
       name: build
       deployment: false
     permissions:
       contents: read
-      actions: write # start, read and cancel sandbox runs
+      actions: write # start, read and cancel sandbox runs, and read their artifacts
       issues: write # warn of Temporal's cost
       id-token: write # sign in to Google Cloud
     env:

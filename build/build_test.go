@@ -1,9 +1,11 @@
 package build_test
 
 import (
+	"archive/zip"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -22,13 +24,15 @@ import (
 // asked, not on the time, which Temporal's test environment skips.
 type fakeGitHub struct {
 	refuse      string // refuses to start a run, with this message
-	loseAnswer  bool   // starts the run, then answers 502
+	loseAnswer  bool   // starts the first run, then answers 502
 	listedAfter int    // how many times the list of runs lacks the new run
 	endsAfter   int    // how many reads find a run still going
 	neverEnds   bool   // unless it is cancelled
 	conclusion  string // how the run ends; success if empty
 	failedReads int    // how many reads are answered with 502 first
 	endedFirst  bool   // refuses to cancel the run, since it has ended
+	noArtifact  bool   // implement's run has no artifact
+	review      *fakeReview
 	onStart     func() // called while a run is being started
 	onRead      func() // called when a run is read
 
@@ -38,6 +42,14 @@ type fakeGitHub struct {
 	cancels int
 
 	together bool // a run was started while another was going
+}
+
+// fakeReview is how the review's run goes: as a success that found nothing, if nil.
+type fakeReview struct {
+	refuse     string // refuses to start it, with this message
+	conclusion string // how it ends; success if empty
+	neverEnds  bool   // unless it is cancelled
+	counts     string // its review.json
 }
 
 const runs = "/repos/tunnel49/loom/actions/runs/"
@@ -61,6 +73,13 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(w, 422, map[string]any{"message": f.refuse})
 			return
 		}
+		if body.Inputs["step"] == "review" && f.review != nil {
+			if f.review.refuse != "" {
+				answer(w, 422, map[string]any{"message": f.review.refuse})
+				return
+			}
+			f.neverEnds, f.conclusion = f.review.neverEnds, f.review.conclusion
+		}
 		if len(f.starts) > 0 && f.runs[0]["status"] != "completed" {
 			f.together = true
 		}
@@ -71,6 +90,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.onStart()
 		}
 		if f.loseAnswer {
+			f.loseAnswer = false
 			answer(w, 502, map[string]any{"message": "Server Error"})
 			return
 		}
@@ -101,7 +121,30 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		answer(w, 200, run)
-	case r.Method == "POST" && path == runs+"101/cancel":
+	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/artifacts", f.runs[0]["id"]):
+		// The artifact's ID is the run's.
+		list := []any{map[string]any{"id": f.runs[0]["id"]}}
+		wanted := map[string]string{"implement": "pull-request", "review": "review"}[f.starts[len(f.starts)-1]["step"]]
+		if r.URL.Query().Get("name") != wanted || f.noArtifact {
+			list = []any{}
+		}
+		answer(w, 200, map[string]any{"artifacts": list})
+	case r.Method == "GET" && len(f.runs) > 0 && path == fmt.Sprintf("/repos/tunnel49/loom/actions/artifacts/%d/zip", f.runs[0]["id"]):
+		http.Redirect(w, r, "/stored", http.StatusFound)
+	case r.Method == "GET" && path == "/stored":
+		last := f.starts[len(f.starts)-1]
+		name, content := "pull-request.json", fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"c0ff33","step":"implement","issue":41}`, last["repository"])
+		if last["step"] == "review" {
+			name, content = "review.json", `{"commit":"c0ff33","block":0,"soon":0,"note":0}`
+			if f.review != nil && f.review.counts != "" {
+				content = f.review.counts
+			}
+		}
+		z := zip.NewWriter(w)
+		file, _ := z.Create(name)
+		_, _ = file.Write([]byte(content))
+		_ = z.Close()
+	case r.Method == "POST" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/cancel", f.runs[0]["id"]):
 		f.cancels++
 		f.neverEnds, f.endsAfter, f.conclusion = false, 1, "cancelled" // it takes a moment
 		if f.endedFirst {
@@ -134,7 +177,13 @@ func activities(server *httptest.Server) *build.Activities {
 }
 
 // run builds issue 41 of loom-e2e in Temporal's test environment and gives the build's result.
-func run(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnvironment)) (string, error) {
+func run(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnvironment)) (build.Built, error) {
+	t.Helper()
+	return runIn(t, "loom-e2e", f, prepare...)
+}
+
+// runIn is run for another repository.
+func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnvironment)) (build.Built, error) {
 	t.Helper()
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
@@ -143,30 +192,36 @@ func run(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnv
 	for _, p := range prepare {
 		p(env)
 	}
-	env.ExecuteWorkflow(build.BuildChange, build.Change{Repository: "loom-e2e", Issue: 41})
+	env.ExecuteWorkflow(build.BuildChange, build.Change{Repository: repository, Issue: 41})
 	if err := env.GetWorkflowError(); err != nil {
-		return "", err
+		return build.Built{}, err
 	}
-	var url string
-	if err := env.GetWorkflowResult(&url); err != nil {
+	var built build.Built
+	if err := env.GetWorkflowResult(&built); err != nil {
 		t.Fatal(err)
 	}
-	return url, nil
+	return built, nil
 }
 
+// startedOnce checks that the step implement was started once, and before any other.
 func startedOnce(t *testing.T, f *fakeGitHub) {
 	t.Helper()
 	want := map[string]string{"step": "implement", "repository": "loom-e2e", "issue": "41"}
-	if len(f.starts) != 1 || fmt.Sprint(f.starts[0]) != fmt.Sprint(want) {
+	if len(f.starts) == 0 || !maps.Equal(f.starts[0], want) || len(f.startsOf("implement")) != 1 {
 		t.Errorf("started %v, want once %v", f.starts, want)
 	}
 }
 
+// startsOf gives what each run of a step was started with.
+func (f *fakeGitHub) startsOf(step string) []map[string]string {
+	return slices.DeleteFunc(slices.Clone(f.starts), func(s map[string]string) bool { return s["step"] != step })
+}
+
 func succeeds(t *testing.T, f *fakeGitHub) {
 	t.Helper()
-	url, err := run(t, f)
-	if err != nil || url != runURL(101) {
-		t.Errorf("got %q, %v; want a link to run 101", url, err)
+	built, err := run(t, f)
+	if err != nil || built.Run != runURL(101) || built.NoReview != "" {
+		t.Errorf("got %+v, %v; want a link to run 101", built, err)
 	}
 }
 

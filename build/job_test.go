@@ -100,8 +100,8 @@ func TestTheNextJobIsForAnotherIssue(t *testing.T) {
 	temporal, github := servers(t, f)
 	lose(t, f, temporal, github, "41")
 	code, out := job(t.Context(), temporal, github, "42")
-	ends(t, code, 0, out, "#41", runURL(101), "Built: "+runURL(102))
-	if len(f.starts) != 2 || f.starts[1]["issue"] != "42" {
+	ends(t, code, 0, out, "#41", runURL(101), "The step's run: "+runURL(103))
+	if built := f.startsOf("implement"); len(built) != 2 || built[1]["issue"] != "42" {
 		t.Errorf("started %v, want 41 and then 42", f.starts)
 	}
 }
@@ -119,7 +119,7 @@ func TestAnotherIssuesBuildIsOpen(t *testing.T) {
 	}()
 	<-reading
 	code, out := job(t.Context(), temporal, github, "42")
-	ends(t, code, 0, out, "Built: "+runURL(102))
+	ends(t, code, 0, out, "The step's run: "+runURL(103))
 	if code := <-first; code != 0 {
 		t.Errorf("the first build's job ended with %d", code)
 	}

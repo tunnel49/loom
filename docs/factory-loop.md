@@ -90,6 +90,14 @@ The first version is the smallest loop that runs: one implement step for one sce
    with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
    what Temporal billed. Nothing else is added, and it comes before any second step.
 
+3. **A review after it.** In loom-e2e, the build then runs the step `review` on the commit that finalize
+   pushed ([sandbox.md](sandbox.md#a-step-that-reviews)). The build's page links the pull request and the review, and
+   counts its `block` and `soon` findings. The review stops nothing, and doesn't wait for the pull request's ci. Other
+   repos' changes aren't reviewed yet, since the findings are public.
+
+To follow a build, open it in Temporal's UI under the repo's name: its timeline names each step, and while it runs, its
+current details say where it is, with links.
+
 The behaviour test step, and Tasks with several scenarios, come after that.
 
 ## Decisions behind it
@@ -121,6 +129,4 @@ The behaviour test step, and Tasks with several scenarios, come after that.
   `loom:stuck`.
 - **How big a Task should be,** now that it alone bounds the implement step. To be learned from the runs
   ([ADR 0021](decisions/0021-one-step-per-task/adr.md)).
-- **Which steps follow the implement step.** The first is a review
-  ([sandbox.md](sandbox.md#a-step-that-reviews)), started by hand until the build runs it
-  ([#449](https://github.com/tunnel49/loom/issues/449)). Others, such as a refactor, are open.
+- **Which steps follow the implement step.** The first is the review. Others, such as a refactor, are open.

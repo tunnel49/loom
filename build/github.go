@@ -1,6 +1,7 @@
 package build
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -57,6 +58,36 @@ func (g GitHub) cancel(ctx context.Context, id int64) error {
 	return g.call(ctx, "POST", g.actions()+fmt.Sprintf("runs/%d/cancel", id), nil, nil)
 }
 
+// artifact gives one file of the artifact that a run uploaded under name.
+func (g GitHub) artifact(ctx context.Context, id int64, name, file string) ([]byte, error) {
+	var answer struct {
+		Artifacts []struct {
+			ID int64 `json:"id"`
+		} `json:"artifacts"`
+	}
+	if err := g.call(ctx, "GET", g.actions()+fmt.Sprintf("runs/%d/artifacts?name=%s", id, name), nil, &answer); err != nil {
+		return nil, err
+	}
+	if len(answer.Artifacts) == 0 {
+		return nil, fmt.Errorf("run %d has no artifact %s", id, name)
+	}
+	// GitHub sends on to where the file is, and Go leaves the token out there.
+	packed, err := g.send(ctx, "GET", g.actions()+fmt.Sprintf("artifacts/%d/zip", answer.Artifacts[0].ID), nil)
+	if err != nil {
+		return nil, err
+	}
+	files, err := zip.NewReader(bytes.NewReader(packed), int64(len(packed)))
+	if err != nil {
+		return nil, fmt.Errorf("artifact %s of run %d: %w", name, id, err)
+	}
+	f, err := files.Open(file)
+	if err != nil {
+		return nil, fmt.Errorf("artifact %s of run %d: %w", name, id, err)
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
 // badAnswer is an answer other than 2xx, with GitHub's own message.
 type badAnswer struct {
 	status  int
@@ -70,29 +101,35 @@ func (g GitHub) actions() string { return "/repos/" + g.Repository + "/actions/"
 
 // call asks GitHub's API. An answer other than 2xx is a badAnswer.
 func (g GitHub) call(ctx context.Context, method, path string, body, answer any) error {
+	data, err := g.send(ctx, method, path, body)
+	if err != nil || answer == nil {
+		return err
+	}
+	return json.Unmarshal(data, answer)
+}
+
+// send is call for an answer that isn't JSON, which it gives as it is.
+func (g GitHub) send(ctx context.Context, method, path string, body any) ([]byte, error) {
 	data, err := json.Marshal(body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, method, g.URL+path, bytes.NewReader(data))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("Authorization", "Bearer "+g.Token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if data, err = io.ReadAll(resp.Body); err != nil {
-		return err
+		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
-		return &badAnswer{resp.StatusCode, string(data)}
+		return nil, &badAnswer{resp.StatusCode, string(data)}
 	}
-	if answer == nil {
-		return nil
-	}
-	return json.Unmarshal(data, answer)
+	return data, nil
 }

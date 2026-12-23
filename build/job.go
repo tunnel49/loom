@@ -20,23 +20,38 @@ import (
 // until the build has ended. The result goes to out as an annotation, which GitHub shows on the run
 // page.
 func Main(ctx context.Context, getenv func(string) string, out io.Writer) int {
-	url, err := job(ctx, getenv, out)
+	built, err := job(ctx, getenv, out)
 	if err != nil {
 		annotate(out, "error", Reason(err))
 		return 1
 	}
-	annotate(out, "notice", "Built: "+url)
+	built.show(out, "Built")
 	return 0
 }
 
-func job(ctx context.Context, getenv func(string) string, out io.Writer) (string, error) {
+// show says what came of a build, which what names.
+func (b Built) show(out io.Writer, what string) {
+	text := what + ": " + b.Run
+	if b.PullRequest != "" {
+		text = what + ": " + b.PullRequest + "\nThe step's run: " + b.Run
+	}
+	annotate(out, "notice", text)
+	switch {
+	case b.NoReview != "":
+		annotate(out, "warning", b.NoReview)
+	case b.Review != "":
+		annotate(out, "notice", fmt.Sprintf("The review found %d block and %d soon: %s", b.Findings.Block, b.Findings.Soon, b.Review))
+	}
+}
+
+func job(ctx context.Context, getenv func(string) string, out io.Writer) (Built, error) {
 	issue, err := strconv.Atoi(getenv("ISSUE"))
 	if err != nil {
-		return "", fmt.Errorf("the issue is not a number: %w", err)
+		return Built{}, fmt.Errorf("the issue is not a number: %w", err)
 	}
 	temporal, err := dial(ctx, getenv, out)
 	if err != nil {
-		return "", err
+		return Built{}, err
 	}
 	defer temporal.Close()
 
@@ -48,50 +63,53 @@ func job(ctx context.Context, getenv func(string) string, out io.Writer) (string
 	w.RegisterActivity(&Activities{GitHub: GitHub{URL: getenv("GITHUB_API_URL"),
 		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")}})
 	if err := w.Start(); err != nil {
-		return "", err
+		return Built{}, err
 	}
 	defer w.Stop()
 	return build(ctx, temporal, change, out)
 }
 
-// build builds the change and gives the link to its step's run. The repository is the Workflow ID, so
+// build builds the change and gives what came of it. The repository is the Workflow ID, so
 // Temporal has only one build of it open. One that is open already was left by a lost job: it is
 // finished first, and is the build asked for when it is for the same issue.
-func build(ctx context.Context, temporal client.Client, change Change, out io.Writer) (string, error) {
-	var url string
+func build(ctx context.Context, temporal client.Client, change Change, out io.Writer) (Built, error) {
 	for {
+		var built Built
 		started, err := temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 			ID: change.Repository, TaskQueue: change.Repository,
 			WorkflowExecutionTimeout:                 6 * time.Hour, // as long as its job may last
 			WorkflowExecutionErrorWhenAlreadyStarted: true,
 			WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
 			Memo:                                     map[string]any{"issue": change.Issue},
+			StaticSummary:                            change.String(),
+			StaticDetails: fmt.Sprintf("Builds [%s](https://github.com/tunnel49/%s/issues/%d).",
+				change, change.Repository, change.Issue),
 		}, BuildChange, change)
 		if err == nil {
-			err = started.Get(ctx, &url)
-			return url, err
+			err = started.Get(ctx, &built)
+			return built, err
 		}
 		var open *serviceerror.WorkflowExecutionAlreadyStarted
 		if !errors.As(err, &open) {
-			return "", err
+			return Built{}, err
 		}
 		left, err := temporal.DescribeWorkflowExecution(ctx, change.Repository, open.RunId)
 		if err != nil {
-			return "", err
+			return Built{}, err
 		}
 		var issue int
 		memo := left.GetWorkflowExecutionInfo().GetMemo().GetFields()["issue"]
 		if err := converter.GetDefaultDataConverter().FromPayload(memo, &issue); err != nil {
-			return "", err
+			return Built{}, err
 		}
-		err = temporal.GetWorkflow(ctx, change.Repository, open.RunId).Get(ctx, &url)
+		err = temporal.GetWorkflow(ctx, change.Repository, open.RunId).Get(ctx, &built)
 		if issue == change.Issue || ctx.Err() != nil {
-			return url, err
+			return built, err
 		}
 		if err != nil {
 			annotate(out, "warning", fmt.Sprintf("The build of #%d, which an earlier job left, failed: %s", issue, Reason(err)))
 		} else {
-			annotate(out, "notice", fmt.Sprintf("Finished #%d first, which an earlier job left: %s", issue, url))
+			built.show(out, fmt.Sprintf("Finished #%d first, which an earlier job left", issue))
 		}
 	}
 }
