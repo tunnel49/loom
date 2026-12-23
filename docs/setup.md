@@ -135,8 +135,9 @@ the organization:
 2. **Trust the job:** on the App's page, **Credentials** → **Workload federation** → **New policy**, name
    `finalize`, the issuer as it is. Repository `tunnel49/loom`, workflow file
    `.github/workflows/sandbox.yaml`, branch `main`, selected events: `workflow_dispatch` only. Add the
-   claim `environment` with the value `finalize`: without it, the job the agent runs in could sign in as
-   the App too. **Create policy**.
+   claim `job_workflow_ref`, equal to
+   `tunnel49/loom/.github/workflows/finalize.yaml@refs/heads/main`: without it, the job the agent runs in
+   could sign in as the App too. (On 2026-12-23 the form refused the claim `environment`.) **Create policy**.
 3. **Install it:** **Install App** → `tunnel49` → only the repos whose issues the sandbox works on.
 4. **Name it here:** its client ID, on the App's page, goes in `apps/finalize.client-id` (public, not a
    secret).

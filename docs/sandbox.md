@@ -172,8 +172,9 @@ When the step works on an issue and its patch has passed, the job signs in as th
 commits the checked index on top of the step's commit, pushes it to `<step>/<issue>-<slug>` and opens a
 pull request to `main` that closes the issue and follows [the conventions](conventions.md). A step can't
 run again on an issue while that branch exists: its push would be refused. The App has no private key.
-It trusts the identity token of one job: this workflow on `main`, started by hand, in the environment
-`finalize`. The act job is in the same workflow, so the environment is what keeps it from being the App
+It trusts the identity token of a job in one workflow file, `finalize.yaml`, in a run of `sandbox.yaml` on
+`main` that was started by hand. The act job is in `sandbox.yaml` itself, which is what keeps it from
+being the App
 ([setup.md](setup.md#the-app-of-finalize)).
 
 **What crosses as text.** The act job sets no job output derived from the agent. Finalize

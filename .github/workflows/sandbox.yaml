@@ -5,10 +5,7 @@
 # the definition opens, checks and pulls the agent's image pinned in config/sandbox/agent-image,
 # runs Claude Code on the step's instructions and the issue in its container, with the model proxy beside it, makes
 # the patch of its changes in another one and uploads it, encrypted, as the run's artifact `patch`.
-# finalize decrypts the patch, checks it against the step's definition on a checkout of its own and
-# lists the files it changes on the run page. When the step works on an issue, it then pushes the patch
-# to a branch of the step's own and opens a pull request that closes the issue, as the App
-# tunnel49-loom-finalize (apps/finalize.json; no private key: docs/setup.md, "The App of finalize").
+# finalize, in finalize.yaml, checks the patch and, when the step works on an issue, opens a pull request with it.
 #
 # Runs on main only: by hand for a step, a repo of the organization and an issue there, or, when the
 # code that runs it changes, for the step `trial` and that push's commit of loom. prepare stops at an
@@ -41,6 +38,7 @@ on:
       - internal/result/**
       - internal/workspace/**
       - .github/actions/sandbox-setup/**
+      - .github/workflows/finalize.yaml
       - .github/workflows/sandbox.yaml
   workflow_dispatch:
     inputs:
@@ -209,89 +207,16 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # In a workflow file of its own, by which GitHub tells it from the job the agent runs in.
   finalize:
     needs: [prepare, act]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment:
-      name: finalize
-      deployment: false
     permissions:
       contents: read
-      id-token: write # Google Cloud's sign-in
-    steps:
-      - name: loom's main
-        uses: actions/checkout@v6
-        with:
-          path: loom
-          persist-credentials: false
-
-      # From GitHub, not from another job: what the patch is checked against.
-      - name: The commit the step worked on
-        uses: actions/checkout@v6
-        with:
-          repository: tunnel49/${{ inputs.repository || 'loom' }}
-          ref: ${{ needs.prepare.outputs.commit }}
-          path: commit
-          persist-credentials: false
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: loom/go.mod
-          cache-dependency-path: loom/go.sum
-
-      - name: Download the encrypted patch
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: patch
-          path: ${{ runner.temp }}/artifact
-
-      - name: Sign in to Google Cloud
-        id: google
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
-        with:
-          workload_identity_provider: projects/725999809326/locations/global/workloadIdentityPools/github/providers/loom
-          project_id: t49-ja2hvq
-          create_credentials_file: false
-          export_environment_variables: false
-
-      - name: Check the patch against the step's definition
-        working-directory: loom
-        env:
-          STEP: ${{ inputs.step || 'trial' }}
-          COMMIT_DIR: ${{ github.workspace }}/commit
-          ARTIFACT_DIR: ${{ runner.temp }}/artifact
-          GOOGLE_TOKEN: ${{ steps.google.outputs.auth_token }}
-        run: go run ./cmd/finalize
-
-      # Only now that the patch has passed: a token that can write, to this one repo.
-      - name: The App's client ID
-        id: app
-        if: inputs.issue
-        run: |
-          id=$(cat loom/apps/finalize.client-id)
-          echo "client-id=$id" >> "$GITHUB_OUTPUT"
-
-      - name: Sign in to GitHub as the App
-        id: token
-        if: inputs.issue
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ steps.app.outputs.client-id }}
-          owner: tunnel49
-          repositories: ${{ inputs.repository }}
-          permission-contents: write
-          permission-pull-requests: write
-
-      - name: Push the patch and open the pull request
-        if: inputs.issue
-        working-directory: loom
-        env:
-          STEP: ${{ inputs.step }}
-          REPOSITORY: tunnel49/${{ inputs.repository }}
-          ISSUE: ${{ inputs.issue }}
-          ISSUE_TITLE: ${{ needs.prepare.outputs.issue-title }}
-          COMMIT_DIR: ${{ github.workspace }}/commit
-          APP_SLUG: ${{ steps.token.outputs.app-slug }}
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-        run: go run ./cmd/finalize open-pull-request
+      id-token: write # Google Cloud's sign-in, and GitHub's as the App
+    uses: ./.github/workflows/finalize.yaml
+    with:
+      step: ${{ inputs.step || 'trial' }}
+      repository: ${{ inputs.repository || 'loom' }}
+      commit: ${{ needs.prepare.outputs.commit }}
+      issue: ${{ inputs.issue }}
+      issue-title: ${{ needs.prepare.outputs.issue-title }}
