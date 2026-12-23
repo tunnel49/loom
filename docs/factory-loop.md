@@ -51,7 +51,7 @@ Every agent step runs the same way, as separate GitHub Actions jobs on fresh mac
 | prepare | Packs the commit's files and the step's definition for the next job |
 | act | Runs the agent in a sandbox that opens only what the definition names, and hands back a patch |
 | verify | Only when a check needs code run: applies the patch, runs the tests and reports facts |
-| finalize | Checks the patch and the facts against the definition, then pushes and reports the step done to Temporal |
+| finalize | Checks the patch and the facts against the definition, then pushes; the build reads the run's end from GitHub |
 
 The agent has no GitHub access and no credential. A patch that breaks a rule is rejected whole.
 [sandbox.md](sandbox.md) has the design.
@@ -64,8 +64,10 @@ The first version is the smallest loop that runs: one implement step for one sce
 1. **One step, without Temporal.** A plain GitHub Actions run takes a queued issue holding one
    scenario through prepare, act and finalize, which opens the pull request. The agent writes its
    own tests, and there is no verify job.
-2. **Temporal in front of that same step.** The queued issue starts a Workflow Execution whose only
-   Activity is the implement step. Nothing else is added, and it comes before any second step.
+2. **Temporal in front of that same step.** A build, a Workflow Execution, runs the implement step on
+   one issue: it starts the step's run, follows it through GitHub and stops it when it takes too long
+   (`build/`, spec [change-build](../openspec/specs/change-build/spec.md)). Nothing else is added, and
+   it comes before any second step.
 
 The behaviour test step, and one implement step per scenario, come after that.
 
