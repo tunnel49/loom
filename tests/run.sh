@@ -516,12 +516,13 @@ test_planning_round_trip() {
   plan planning.sh tunnel49
   expect_in "$T/plan.md" "project \`Weave\`: create"
   expect_in "$T/plan.md" "issue type \`Theme\`: create"
-  expect_in "$T/plan.md" "project items: add 2 open issue(s): loom#1, tackler#2"
+  expect_in "$T/plan.md" "project items: add 3 open issue(s): loom#1, tackler#2, weave#3"
   apply planning.sh tunnel49
   expect_rc 0 "Apply"
-  # tackler is on the project by name and Repo settings never runs on it, so its missing link
-  # is no warning; loom's (topic) still is.
+  # tackler and weave are on the project by name and Repo settings never runs on them, so their
+  # missing links are no warning; loom's (topic) still is.
   expect_not_in "$T/out" "tackler isn't linked"
+  expect_not_in "$T/out" "weave isn't linked"
   expect_in "$T/out" "loom isn't linked to the project yet"
   # The run says which number to put in the config; the next runs find the project by it.
   expect_in "$T/out" 'Set "number": 1 under project in config/planning.json'
@@ -530,7 +531,7 @@ test_planning_round_trip() {
   expect_no_changes "the second plan"
   # The project's workflows can't be switched by the API, and the readonly token can't see them.
   expect_in "$T/plan.md" "built-in workflows not compared"
-  jq -e '.orgs.tunnel49.projects[0].items == ["I_loom_1", "I_tackler_2"]' \
+  jq -e '.orgs.tunnel49.projects[0].items == ["I_loom_1", "I_tackler_2", "I_weave_3"]' \
     "$FAKE_GH_STATE" >/dev/null || fail "the project doesn't have the open issues"
   expect_readonly_wrote_nothing
 }
@@ -611,8 +612,8 @@ test_planning_leaves_the_projects_settings_to_tackler() {
     | (.fields[] | select(.name == "Status") | .options) = [{id: "opt1", name: "Waiting", color: "PINK", description: "Not loom'"'"'s"}]
     | .views = [{id: "PVTV_1", name: "By type", layout: "BOARD_LAYOUT", filter: "is:closed"},
                 {id: "PVTV_2", name: "Made elsewhere", layout: "TABLE_LAYOUT", filter: null}])'
-  # An issue has one of those options, so intake has no Status to give.
-  edit '.orgs.tunnel49.projects[0].statuses = {I_tackler_2: "Waiting"}'
+  # The issues have one of those options, so intake has no Status to give.
+  edit '.orgs.tunnel49.projects[0].statuses = {I_tackler_2: "Waiting", I_weave_3: "Waiting"}'
   local before
   before=$(jq -cS '.orgs.tunnel49.projects' "$FAKE_GH_STATE")
   intake tunnel49
@@ -729,7 +730,7 @@ test_intake_adds_new_issues() {
   expect_not_in "$T/out" "added loom#"
   intake tunnel49
   expect_in "$T/out" "already on the project: every open issue"
-  jq -e '.orgs.tunnel49.projects[0].items | sort == ["I_e2e_5", "I_loom_1", "I_loom_4", "I_tackler_2"]' "$FAKE_GH_STATE" >/dev/null ||
+  jq -e '.orgs.tunnel49.projects[0].items | sort == ["I_e2e_5", "I_loom_1", "I_loom_4", "I_tackler_2", "I_weave_3"]' "$FAKE_GH_STATE" >/dev/null ||
     fail "the project doesn't have exactly the open issues"
 }
 

@@ -14,6 +14,11 @@ whose kind is Idea also carries, because REST search can't filter on issue field
 issues of one type apart is an issue field, such as Capture kind. The Signal and Idea types
 were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)).
 
+**An issue lives in the repo its pull request will land in.** One that concerns several repos, or
+none yet, lives in [weave](https://github.com/tunnel49/weave/issues): Goals, Themes, ideas,
+investigations and rules that every repo follows
+([#111](https://github.com/tunnel49/loom/issues/111)).
+
 | Type | What it is |
 |---|---|
 | Goal | What must be reached for a release: the Themes it needs, listed by reference, with text and links |
