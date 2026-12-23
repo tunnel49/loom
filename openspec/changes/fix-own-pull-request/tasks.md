@@ -22,5 +22,5 @@
 
 ## 3. Documentation
 
-- [ ] 3.1 `docs/sandbox.md` has a section on the step, with what to fill in to start it, and `docs/factory-loop.md` says how
+- [ ] 3.1 `docs/sandbox.md` has a section on the step, with the inputs it gets, and `docs/factory-loop.md` says how
   a pull request of the factory's gets fixed

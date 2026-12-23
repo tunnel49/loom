@@ -1,7 +1,9 @@
 ## Why
 
 When something is wrong with a pull request that the factory opened, nothing in the factory can go on with it. Somebody
-finishes the code by hand, or closes it and starts over.
+finishes the code by hand, or closes it and starts over. In
+[loom PR 499](https://github.com/tunnel49/loom/pull/499), a test that the agent wrote failed in ci, where the agent
+couldn't see it, and it was put right by hand.
 
 Task: [loom#459](https://github.com/tunnel49/loom/issues/459), part of
 [loom#453](https://github.com/tunnel49/loom/issues/453).
@@ -34,9 +36,10 @@ instructions are, word for word:
   its step works on a pull request. A definition with a name it doesn't know is refused.
 - It is built after `propose-changes` and `report-on-the-pull-request`. The first requirement modified here is written
   as `propose-changes` leaves it.
-- No workflow file changes. A person starts `sandbox.yaml` with the step, the repository, the issue, and
-  `refs/pull/<number>/head` or a commit's ID as the commit. The prepare job checks that out in `COMMIT_DIR`, where git gives
-  the commit's ID, and finalize gets the same ID.
+- No workflow file changes. `sandbox.yaml` takes the step, the repository, the issue, and `refs/pull/<number>/head` or a
+  commit's ID as the commit. The step is used only once a Temporal flow starts it, which is
+  [loom#536](https://github.com/tunnel49/loom/issues/536) and not part of this change.
+- The prepare job checks that commit out in `COMMIT_DIR`, where git gives its ID, and finalize gets the same ID.
 - The pull request is the open one whose head is that commit. Finalize opens its pull requests as
   `tunnel49-loom-finalize[bot]`, from a branch `<step>/<issue>-<slug>`.
 - The prepare job's token has only `contents: read` and `issues: read`. Tried on loom, loom-e2e and tackler, which are
