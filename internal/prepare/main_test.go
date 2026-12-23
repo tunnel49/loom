@@ -167,25 +167,6 @@ func onIssue(t *testing.T, number string, issue githubtest.Issue) (job, envelope
 	}), kms
 }
 
-// Scenario: A step on an issue in another repo (spec agent-sandbox): what the job hands on.
-func TestIssueInAnotherRepo(t *testing.T) {
-	j, kms := onIssue(t, "7", githubtest.Issue{Title: "Count words", Body: "With `-w`.\n\nAs wc does.", Author: "ada"})
-	if j.code != 0 {
-		t.Fatalf("exit code %d:\n%s", j.code, j.log)
-	}
-	got := string(open(t, kms, j, "issue.md.sealed"))
-	if want := "The issue to work on, tunnel49/loom-e2e#7:\n\n# Count words\n\nWith `-w`.\n\nAs wc does.\n"; got != want {
-		t.Errorf("issue = %q, want %q", got, want)
-	}
-	if bytes.Contains(j.upload["issue.md.sealed"], []byte("Count words")) {
-		t.Error("the uploaded issue is plaintext")
-	}
-	// For the pull request's title (spec step-result, "An issue becomes a pull request").
-	if want := "issue-title=Count words\n"; !strings.Contains(j.outputs, want) {
-		t.Errorf("job outputs = %q, want one that is %q", j.outputs, want)
-	}
-}
-
 // wantRefused checks that the job failed with an error that holds want, and handed nothing on.
 func wantRefused(t *testing.T, j job, want string) {
 	t.Helper()
@@ -201,85 +182,6 @@ func wantRefused(t *testing.T, j job, want string) {
 	if len(j.upload) > 0 || j.outputs != "" {
 		t.Errorf("%d files to upload, job outputs %q; want none", len(j.upload), j.outputs)
 	}
-}
-
-// Scenario: An issue that can't be read (spec agent-sandbox).
-func TestIssueThatCantBeRead(t *testing.T) {
-	t.Run("GitHub has none", func(t *testing.T) {
-		j, _ := onIssue(t, "8", githubtest.Issue{Author: "ada"})
-		wantRefused(t, j, githubtest.NoSuchIssue)
-	})
-	t.Run("GitHub refuses", func(t *testing.T) {
-		j := run(t, envelopetest.CloudKMS(t, "", 0), stepsFile, map[string]string{
-			"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": "an-old-token",
-			"GITHUB_API_URL": githubtest.GitHub(t, githubtest.Issue{Author: "ada"}, map[string]string{"ada": "admin"}),
-		})
-		wantRefused(t, j, githubtest.BadToken)
-	})
-	t.Run("not a number", func(t *testing.T) {
-		j, _ := onIssue(t, "seven", githubtest.Issue{Author: "ada"})
-		wantRefused(t, j, `"seven"`)
-	})
-}
-
-// Scenario: An issue from someone with Write (spec agent-sandbox).
-func TestIssueFromSomeoneWithWrite(t *testing.T) {
-	for _, author := range []string{"wren", "mai", "ada"} {
-		t.Run(author, func(t *testing.T) {
-			j, _ := onIssue(t, "7", githubtest.Issue{Title: "Count words", Author: author})
-			if j.code != 0 || len(j.upload) != 3 {
-				t.Errorf("exit code %d, %d files to upload; want the issue handed on:\n%s", j.code, len(j.upload), j.log)
-			}
-		})
-	}
-}
-
-// Scenario: An issue someone else wrote (spec agent-sandbox).
-func TestIssueSomeoneElseWrote(t *testing.T) {
-	for author, role := range map[string]string{"tim": "triage", "eve": "read"} {
-		t.Run(role, func(t *testing.T) {
-			j, _ := onIssue(t, "7", githubtest.Issue{Title: "Count words", Author: author})
-			wantRefused(t, j, "tunnel49/loom-e2e#7 was last written by "+author+", who lacks Write in tunnel49/loom (role: "+role+")")
-		})
-	}
-}
-
-// Scenarios: Someone with Write edits someone else's issue, Someone else changes the issue (spec
-// agent-sandbox).
-func TestWhoLastWroteTheIssue(t *testing.T) {
-	for name, c := range map[string]struct {
-		issue   githubtest.Issue
-		refused string // who the log says wrote it last; empty: the step works on it
-	}{
-		"someone with Write edits its text": {issue: githubtest.Issue{Author: "eve", Editor: "wren", EditedOn: "2026-12-02"}},
-		"someone with Write renames it":     {issue: githubtest.Issue{Author: "eve", Renamer: "wren", RenamedOn: "2026-12-02"}},
-		"someone with Write edits its text after a rename": {issue: githubtest.Issue{
-			Author: "eve", Renamer: "eve", RenamedOn: "2026-12-02", Editor: "wren", EditedOn: "2026-12-03"}},
-		"someone else edits its text": {
-			issue: githubtest.Issue{Author: "wren", Editor: "eve", EditedOn: "2026-12-02"}, refused: "eve, who lacks Write"},
-		"someone else renames it": {
-			issue: githubtest.Issue{Author: "wren", Renamer: "eve", RenamedOn: "2026-12-02"}, refused: "eve, who lacks Write"},
-		"someone else renames it after an edit by someone with Write": {
-			issue:   githubtest.Issue{Author: "wren", Editor: "wren", EditedOn: "2026-12-02", Renamer: "eve", RenamedOn: "2026-12-03"},
-			refused: "eve, who lacks Write"},
-		"someone GitHub no longer knows edits its text": {
-			issue: githubtest.Issue{Author: "wren", EditedOn: "2026-12-02"}, refused: "a user GitHub no longer knows"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			j, _ := onIssue(t, "7", c.issue)
-			if c.refused != "" {
-				wantRefused(t, j, "tunnel49/loom-e2e#7 was last written by "+c.refused)
-			} else if j.code != 0 || len(j.upload) != 3 {
-				t.Errorf("exit code %d, %d files to upload; want the issue handed on:\n%s", j.code, len(j.upload), j.log)
-			}
-		})
-	}
-}
-
-// Scenario: A role that can't be read (spec agent-sandbox).
-func TestRoleThatCantBeRead(t *testing.T) {
-	j, _ := onIssue(t, "7", githubtest.Issue{Author: "nobody"})
-	wantRefused(t, j, "nobody is not a user")
 }
 
 // Scenario: No key in the settings (spec organization-settings).

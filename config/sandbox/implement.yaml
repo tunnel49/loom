@@ -1,7 +1,7 @@
-# The factory's implement step: an agent builds the one scenario its issue holds, in a Go repository
-# laid out as loom-e2e is (loom#356). It has the specs to read and can't change them.
+# The factory's implement step: an agent builds what its issue's work package describes, in a Go
+# repository laid out as loom-e2e is (loom#356). It has the specs to read and can't change them.
 instructions: |
-  Build the scenario in the issue below, and write the tests that show it.
+  Build what the work package below describes, and write tests that show its scenarios.
 permissions:
   readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/openspec/specs/"]
   writable: ["/cmd/", "/internal/"]

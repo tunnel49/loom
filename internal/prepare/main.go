@@ -13,10 +13,10 @@ import (
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It packs the
 // commit in COMMIT_DIR for step STEP and leaves the files to upload, encrypted, in UPLOAD_DIR: beside
-// Run's, issue.md, the issue the step works on, empty when it works on none.
+// Run's, issue.md, the work package of the issue the step works on, empty when it works on none.
 // Its messages go to out.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
-	if err := seal(loom, getenv); err != nil {
+	if err := seal(loom, getenv, out); err != nil {
 		fmt.Fprintf(out, "::error::%v\n", err)
 		return 1
 	}
@@ -25,7 +25,7 @@ func Main(loom string, getenv func(string) string, out io.Writer) int {
 
 // seal packs the files in a temporary folder, so that the upload folder never holds plaintext, and
 // writes there only once every file is encrypted.
-func seal(loom string, getenv func(string) string) error {
+func seal(loom string, getenv func(string) string, out io.Writer) error {
 	kms, err := envelope.FromSettings(getenv)
 	if err != nil {
 		return err
@@ -39,7 +39,7 @@ func seal(loom string, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	title, issue, err := readIssue(getenv)
+	title, issue, err := readIssue(getenv, out)
 	if err != nil {
 		return err
 	}

@@ -53,6 +53,38 @@ Every agent step runs the same way, as separate GitHub Actions jobs on fresh mac
 | verify | Only when a check needs code run: applies the patch, runs the tests and reports facts |
 | finalize | Checks the patch and the facts against the definition, then pushes. The workflow reads from GitHub that the run has ended |
 
+### The work package
+What an agent is told comes from the issue and the action, and nothing else
+([ADR 0025](decisions/0025-work-package-from-the-issue/adr.md)). The action is the step's definition: its
+instruction, and the paths it opens, read from loom's `main` when the run starts. The issue's part is one
+document attached to it, which the agent gets word for word: the
+[issue artifact](https://docs.github.com/en/rest/issues/artifacts) of type `generic` named `Work package`.
+It can be read on the issue's page before the run.
+
+```markdown
+# Work package
+
+## Goal
+What should be different afterwards, and why.
+
+## Scenarios
+The approved scenarios of the change.
+
+## Limits
+What the change leaves out, and what is already decided, written out in full.
+```
+
+- **A change without new behaviour,** such as a move, has `## Done when` instead of `## Scenarios`: outcomes
+  that can be checked in the patch.
+- **The structure is fixed:** these headings, in this order, and no others of the first two levels. Only the
+  limits may be empty. prepare checks it, and the run stops before the agent starts when something is wrong.
+- **The run stops too** when the issue has no work package or several, or when someone without Write in loom
+  wrote the newest version. The prepare job's log says which version the run works from.
+- **It is written with the API:** `gh api repos/<owner>/<repo>/issues/<number>/artifacts -f name='Work package'
+  -F body=@package.md`, and changed with `-X PATCH` on `…/artifacts/<artifact number>`.
+- **`FACTORY.md` is added beside the package,** because every run in the repo needs it.
+
+### What comes out
 The agent has no GitHub access and no credential. A patch that breaks a rule is rejected whole.
 [sandbox.md](sandbox.md) has the design.
 
@@ -84,6 +116,7 @@ The behaviour test step, and Tasks with several scenarios, come after that.
 | One run is one change, built in one implement step: a starting point to test | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 | A separate agent writes the behaviour tests, and agents aren't told to work test-first | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 | The first run may do without Temporal, which comes in right after it, minimally scoped | This page, 2026-12-22 |
+| What an agent is told comes from the issue's work package and the action | [ADR 0025](decisions/0025-work-package-from-the-issue/adr.md) |
 | One run at a time per repo: running several adds more pain than value for now | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 
 ## Not decided yet

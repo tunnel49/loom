@@ -34,6 +34,8 @@ investigations and rules that every repo follows
   closes it, and work that needs several changes is several Tasks. Where the repo uses
   OpenSpec, the change is one OpenSpec change. The PR to `main` is the unit that ships, so an
   OpenSpec change is shipped, and archived, by its one PR.
+- **A Task for the factory has a work package,** a document attached to the issue and all that its agent
+  gets of it ([factory-loop.md](factory-loop.md#the-work-package)).
 - **Keep changes small** ([OpenSpec: right-size the
   change](https://openspec.dev/docs/writing-specs)). A change has one intent you can say in a
   sentence; needing "and also" to describe it means split it. It is too big when its scope

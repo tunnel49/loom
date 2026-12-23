@@ -36,12 +36,14 @@ func implement(t *testing.T) step {
 	}}
 }
 
-// greetIssue is an issue in loom-e2e that holds one scenario.
-var greetIssue = githubtest.Issue{Title: "Greet by name", Author: "ada",
-	Body: "#### Scenario: A name is given\n- **WHEN** `greet` runs with `weft`\n- **THEN** it prints `hello weft`"}
+// greetPackage is a work package that holds one scenario, and greetIssue the issue in loom-e2e that has it.
+const greetPackage = "# Work package\n\n## Goal\nGreet people by name.\n\n## Scenarios\n\n#### Scenario: A name is given\n- **WHEN** `greet` runs with `weft`\n- **THEN** it prints `hello weft`\n\n## Limits"
+
+var greetIssue = githubtest.Issue{Title: "Greet by name", Artifacts: []githubtest.Artifact{
+	githubtest.WorkPackage(githubtest.Version{Body: greetPackage, By: "ada"})}}
 
 // toldGreetIssue is what an agent is told of greetIssue.
-var toldGreetIssue = "The issue to work on, tunnel49/loom-e2e#7:\n\n# Greet by name\n\n" + greetIssue.Body + "\n"
+const toldGreetIssue = greetPackage + "\n"
 
 // onGreetIssue gives the environment of the prepare job for greetIssue.
 func onGreetIssue(t *testing.T) map[string]string {
@@ -72,8 +74,8 @@ func TestWhatTheImplementAgentFinds(t *testing.T) {
 	if got, want := changed(handedBack(t, j)), []string{"cmd/greet/main.go", "internal/greet/greet.go"}; !slices.Equal(got, want) {
 		t.Errorf("the agent could change %q, want %q", got, want)
 	}
-	if !strings.Contains(j.log, greetIssue.Body) {
-		t.Errorf("the agent wasn't told the issue's scenario:\n%s", j.log)
+	if !strings.Contains(j.log, greetPackage) {
+		t.Errorf("the agent wasn't told the work package:\n%s", j.log)
 	}
 }
 

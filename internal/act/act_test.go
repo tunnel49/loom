@@ -459,12 +459,13 @@ func TestAgentGetsLoomsPrompt(t *testing.T) {
 
 // Scenario: A step on an issue in another repo (spec agent-sandbox).
 func TestAgentIsToldItsIssue(t *testing.T) {
-	issue := githubtest.Issue{Title: "Count words", Body: "With `-w`.", Author: "ada"}
+	issue := githubtest.Issue{Title: "Count words", Body: "Seen in #3.", Artifacts: []githubtest.Artifact{
+		githubtest.WorkPackage(githubtest.Version{Body: "# Work package\n\n## Goal\nCount words.\n\n## Done when\n- `-w` counts words.\n\n## Limits", By: "ada"})}}
 	j := runStep(t, trial, map[string]string{
 		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
 		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin"}),
 	}, nil)
-	wantTold(t, j, instructions+"\n\nThe issue to work on, tunnel49/loom-e2e#7:\n\n# Count words\n\nWith `-w`.\n")
+	wantTold(t, j, instructions+"\n\n# Work package\n\n## Goal\nCount words.\n\n## Done when\n- `-w` counts words.\n\n## Limits\n")
 }
 
 // factoryStep is trial, whose definition also opens FACTORY.md, for a commit that holds files too.

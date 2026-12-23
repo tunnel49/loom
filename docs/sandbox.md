@@ -10,8 +10,8 @@ in another one and uploads it encrypted, and last the finalize job, which checks
 the files it changes on the run page. Started by hand, a step works on any public repo of the
 organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
-whose agent builds the one scenario an issue holds, in a Go repository laid out as loom-e2e is: it can
-change `cmd/` and `internal/`, and read `FACTORY.md`, the Go module files and `openspec/specs/`.
+whose agent builds what an issue's work package describes, in a Go repository laid out as loom-e2e is: it
+can change `cmd/` and `internal/`, and read `FACTORY.md`, the Go module files and `openspec/specs/`.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -78,12 +78,14 @@ pattern matches files.
 
 ## The issue a step works on
 
-A step is started for a repo and, if it needs one, an issue there. prepare reads the issue's title and
-text and hands them on beside the definition, and the agent is told them after the step's
-instructions. An issue's comments are left out.
+A step is started for a repo and, if it needs one, an issue there. prepare takes the issue's
+[work package](factory-loop.md#the-work-package), a document attached to it, and hands it on beside the
+definition. The agent is told it word for word after the step's instructions, and nothing else of the
+issue. The run stops there when the package is missing or hasn't its fixed structure.
 
-The issue is used only when someone with at least the role Write in loom was the last to write it: to
-open it, change its text or rename it. A later change by anyone else stops the next run. The role that
+The package is used only when someone with at least the role Write in loom wrote its newest version, by
+making it, changing its text or renaming it. A later version by anyone else stops the next run. Who wrote
+the issue itself doesn't matter: from it, only the title is used, for the pull request. The role that
 counts is the one in loom, whichever repo the issue is in: the job's token can't read roles elsewhere.
 Write in loom is only given to those trusted with its code, the account loom's own Claude sessions use
 among them, so an issue one of them files can be worked on as it is.
@@ -719,8 +721,8 @@ care:
 - **The workflows that react to the PR** (fix, chat, merge, audit, pr-title) treat it as untrusted.
   The fix and chat agents read CI logs and PR text that an agent may have written, so they run
   through the same sandbox, instead of with a write token today.
-- **Prompt sources:** the agent's task comes only from an issue that someone with Write in loom was
-  the last to write: its title and text, not its comments. Beyond that, a proxy's allow-list decides
+- **Prompt sources:** the agent's task comes only from its issue's work package, in a version
+  that someone with Write in loom wrote. Beyond that, a proxy's allow-list decides
   who else can speak to the agent: a definition that opens third-party content (a package's README, public issue comments) says so
   by name, and a GitHub proxy is limited to operators' content where it can be.
 

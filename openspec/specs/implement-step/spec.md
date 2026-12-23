@@ -7,13 +7,13 @@ hands back.
 
 ## Requirements
 
-### Requirement: The implement step builds one scenario
-The implement step's agent SHALL be asked to build the scenario in the issue it works on, and
-nothing beyond it, with the tests that show it. It SHALL NOT be told to work test-first. The step
-SHALL hand back a patch with the code and its tests.
+### Requirement: The implement step builds the work package
+The implement step's agent SHALL be asked to build what the work package of its issue describes, and
+nothing beyond it, with tests that show the package's scenarios. It SHALL NOT be told to work test-first.
+The step SHALL hand back a patch with the code and its tests.
 
 #### Scenario: An issue with one scenario
-- **WHEN** the implement step runs for an issue in a Go repository that holds one scenario, and its agent writes the code and a test and runs the repository's tests
+- **WHEN** the implement step runs for an issue in a Go repository whose work package holds one scenario, and its agent writes the code and a test and runs the repository's tests
 - **THEN** the tests run in the agent's container, and the patch handed back holds the code and the test and no other change
 
 ### Requirement: The implement step opens the code and nothing else for change

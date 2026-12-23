@@ -4,6 +4,7 @@ package github
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -37,7 +38,10 @@ func Call(getenv func(string) string, method, path string, in, out any) error {
 		Message string
 		Errors  []struct{ Message string }
 	}
-	err = json.Unmarshal(data, &refusal)
+	// An answer that is a list holds no refusal.
+	if err = json.Unmarshal(data, &refusal); errors.As(err, new(*json.UnmarshalTypeError)) {
+		err = nil
+	}
 	if resp.StatusCode/100 != 2 {
 		text := refusal.Message
 		for _, e := range refusal.Errors {

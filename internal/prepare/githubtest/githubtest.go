@@ -5,21 +5,33 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"slices"
+	"strconv"
 	"testing"
 )
 
 // Token is the job token the stand-in takes.
 const Token = "a-job-token"
 
-// Issue is the one issue the stand-in has, tunnel49/loom-e2e#7. Nobody has written it since Author
-// opened it, on the first day, unless an Editor changed its text or a Renamer its title, on the day
-// given with them.
+// Issue is the one issue the stand-in has, tunnel49/loom-e2e#7. Its artifacts are numbered from 1.
 type Issue struct {
-	Title, Body         string
-	Author              string
-	Editor, Renamer     string
-	EditedOn, RenamedOn string // as 2026-12-02; empty: never
+	Title, Body string
+	Artifacts   []Artifact
+}
+
+// Artifact is a document attached to an issue, with its versions from the oldest to the newest.
+type Artifact struct {
+	Name     string
+	Type     string // empty: generic
+	Versions []Version
+}
+
+// Version is an artifact's text as By wrote it; By is empty for a user GitHub no longer knows.
+type Version struct{ Body, By string }
+
+// WorkPackage gives the artifact that a step works on, with these versions.
+func WorkPackage(versions ...Version) Artifact {
+	return Artifact{Name: "Work package", Versions: versions}
 }
 
 // GitHub serves issue, and the role in tunnel49/loom of each user in roles; it doesn't know another.
@@ -27,6 +39,7 @@ type Issue struct {
 // address.
 func GitHub(t *testing.T, issue Issue, roles map[string]string) string {
 	t.Helper()
+	const path = "GET /repos/tunnel49/loom-e2e/issues/7"
 	mux := http.NewServeMux()
 	answer := func(w http.ResponseWriter, status int, v any) {
 		w.WriteHeader(status)
@@ -40,45 +53,45 @@ func GitHub(t *testing.T, issue Issue, roles map[string]string) string {
 		}
 		answer(w, http.StatusOK, map[string]string{"role_name": role, "permission": "write"})
 	})
-	mux.HandleFunc("POST /graphql", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Query     string
-			Variables struct {
-				Owner, Name string
-				Number      int
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, http.StatusNotFound, map[string]string{"message": NotFound})
+	})
+	mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+		answer(w, http.StatusOK, map[string]any{"number": 7, "title": issue.Title, "body": issue.Body})
+	})
+	artifact := func(i int) map[string]any {
+		a := issue.Artifacts[i]
+		kind := a.Type
+		if kind == "" {
+			kind = "generic"
+		}
+		return map[string]any{"number": i + 1, "type": kind, "name": a.Name, "body": a.Versions[len(a.Versions)-1].Body}
+	}
+	mux.HandleFunc(path+"/artifacts", func(w http.ResponseWriter, r *http.Request) {
+		list := []any{}
+		for i := range issue.Artifacts {
+			if a, kind := artifact(i), r.URL.Query().Get("type"); kind == "" || a["type"] == kind {
+				list = append(list, a)
 			}
 		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || !strings.HasPrefix(in.Query, "query") {
-			answer(w, http.StatusBadRequest, map[string]string{"message": "Problems parsing JSON"})
+		answer(w, http.StatusOK, list)
+	})
+	mux.HandleFunc(path+"/artifacts/{number}", func(w http.ResponseWriter, r *http.Request) {
+		n, err := strconv.Atoi(r.PathValue("number"))
+		if err != nil || n < 1 || n > len(issue.Artifacts) {
+			answer(w, http.StatusNotFound, map[string]string{"message": NotFound})
 			return
 		}
-		if v := in.Variables; v.Owner != "tunnel49" || v.Name != "loom-e2e" || v.Number != 7 {
-			answer(w, http.StatusOK, map[string]any{
-				"data":   map[string]any{"repository": map[string]any{"issue": nil}},
-				"errors": []any{map[string]string{"type": "NOT_FOUND", "message": NoSuchIssue}}})
-			return
-		}
-		// A user GitHub no longer knows is null.
-		user := func(login string) any {
-			if login == "" {
-				return nil
+		versions := []any{}
+		for i, v := range issue.Artifacts[n-1].Versions {
+			var actor any // null for a user GitHub no longer knows
+			if v.By != "" {
+				actor = map[string]string{"login": v.By}
 			}
-			return map[string]string{"login": login}
+			versions = append(versions, map[string]any{"version": i + 1, "name": issue.Artifacts[n-1].Name, "body": v.Body, "actor": actor})
 		}
-		renames := []any{}
-		if issue.RenamedOn != "" {
-			renames = append(renames, map[string]any{"createdAt": issue.RenamedOn + "T12:00:00Z", "actor": user(issue.Renamer)})
-		}
-		var edited any
-		if issue.EditedOn != "" {
-			edited = issue.EditedOn + "T12:00:00Z"
-		}
-		answer(w, http.StatusOK, map[string]any{"data": map[string]any{"repository": map[string]any{"issue": map[string]any{
-			"title": issue.Title, "body": issue.Body,
-			"createdAt": "2026-12-01T12:00:00Z", "author": user(issue.Author),
-			"lastEditedAt": edited, "editor": user(issue.Editor),
-			"timelineItems": map[string]any{"nodes": renames},
-		}}}})
+		slices.Reverse(versions)
+		answer(w, http.StatusOK, map[string]any{"artifact": artifact(n - 1), "versions": versions, "has_next_page": false, "total_count": len(versions)})
 	})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+Token {
@@ -93,6 +106,6 @@ func GitHub(t *testing.T, issue Issue, roles map[string]string) string {
 
 // GitHub's own messages.
 const (
-	NoSuchIssue = "Could not resolve to an Issue with that number."
-	BadToken    = "Bad credentials"
+	NotFound = "Not Found"
+	BadToken = "Bad credentials"
 )

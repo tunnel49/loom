@@ -30,6 +30,7 @@ need this folder: what matters to them is written in the change
 ## What agents are told, and how we choose
 - **Changing an agent's system prompt or harness:** our own prompt, in Claude Code. [0016](0016-own-prompt-in-claude-code/adr.md)
 - **Telling the factory's agents something about a repository:** in its `FACTORY.md`; they never get `CLAUDE.md`. [0024](0024-factory-agents-get-factory-md/adr.md)
+- **Giving an agent its task, or something more to know about it:** from the issue's work package and the step's definition, and nothing else. [0025](0025-work-package-from-the-issue/adr.md)
 - **Writing instructions for an agent:** start from a specification of the outcome, and write as little as does the job. [0017](0017-instructions-from-a-specification/adr.md)
 - **Comparing prompts, models or ways of working:** on real Tasks, blind, and no person picks. [0018](0018-compare-on-real-work/adr.md)
 - **Depending on a tool, vendor or method:** use established practices, and expect to replace the product. [0020](0020-established-practices-not-vendors/adr.md)
