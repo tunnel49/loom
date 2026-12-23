@@ -137,11 +137,20 @@ func (a *Activities) FindStep(ctx context.Context, c Change, since time.Time) (i
 // StepResult gives the step's run once it has ended, and fails until then.
 func (a *Activities) StepResult(ctx context.Context, id int64) (run, error) {
 	r, err := a.GitHub.read(ctx, id)
-	if err == nil && r.Status != "completed" {
-		err = temporal.NewApplicationErrorWithOptions(fmt.Sprintf("the step hasn't ended: %s", r.URL), "NotEnded",
-			temporal.ApplicationErrorOptions{Category: temporal.ApplicationErrorCategoryBenign})
+	var answer *badAnswer
+	switch {
+	case errors.As(err, &answer) && answer.status == 404: // for a moment after GitHub has started it
+		return r, notEnded(err.Error())
+	case err == nil && r.Status != "completed":
+		return r, notEnded("the step hasn't ended: " + r.URL)
 	}
 	return r, err
+}
+
+// notEnded is an error that the SDK doesn't log as a failure.
+func notEnded(why string) error {
+	return temporal.NewApplicationErrorWithOptions(why, "NotEnded",
+		temporal.ApplicationErrorOptions{Category: temporal.ApplicationErrorCategoryBenign})
 }
 
 // StopStep asks GitHub to cancel the step's run.
@@ -159,6 +168,9 @@ func Reason(err error) string {
 	var app *temporal.ApplicationError
 	if errors.As(err, &app) {
 		return app.Message()
+	}
+	if temporal.IsCanceledError(err) {
+		return "the build was cancelled"
 	}
 	return err.Error()
 }

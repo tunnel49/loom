@@ -2,6 +2,7 @@ package build_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -116,14 +117,18 @@ func answer(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+func activities(server *httptest.Server) *build.Activities {
+	return &build.Activities{GitHub: build.GitHub{
+		URL: server.URL, Repository: "tunnel49/loom", Ref: "main", Token: "a-token"}}
+}
+
 // run builds issue 41 of loom-e2e in Temporal's test environment and gives the build's result.
 func run(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnvironment)) (string, error) {
 	t.Helper()
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
-	env.RegisterActivity(&build.Activities{GitHub: build.GitHub{
-		URL: server.URL, Repository: "tunnel49/loom", Ref: "main", Token: "a-token"}})
+	env.RegisterActivity(activities(server))
 	for _, p := range prepare {
 		p(env)
 	}
@@ -193,6 +198,20 @@ func TestAFailedReadIsTriedAgain(t *testing.T) {
 	succeeds(t, &fakeGitHub{failedReads: 2})
 }
 
+// Case: GitHub doesn't know a run yet right after it was started, which is no error to report
+func TestARunThatGitHubDoesntKnowYet(t *testing.T) {
+	server := httptest.NewServer(&fakeGitHub{})
+	t.Cleanup(server.Close)
+	a := activities(server)
+	env := new(testsuite.WorkflowTestSuite).NewTestActivityEnvironment()
+	env.RegisterActivity(a)
+	_, err := env.ExecuteActivity(a.StepResult, 101)
+	var app *temporal.ApplicationError
+	if !errors.As(err, &app) || app.Category() != temporal.ApplicationErrorCategoryBenign || app.NonRetryable() {
+		t.Errorf("got %v, want a benign error that is tried again", err)
+	}
+}
+
 // Scenario: GitHub's answer is lost
 func TestAnswerLost(t *testing.T) {
 	f := &fakeGitHub{loseAnswer: true}
@@ -238,7 +257,7 @@ func TestTheBuildIsCancelled(t *testing.T) {
 	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
 		env.RegisterDelayedCallback(env.CancelWorkflow, time.Hour)
 	})
-	if !temporal.IsCanceledError(err) {
+	if !temporal.IsCanceledError(err) || build.Reason(err) != "the build was cancelled" {
 		t.Errorf("got %v, want cancelled", err)
 	}
 	stopped(t, f)
