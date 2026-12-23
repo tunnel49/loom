@@ -19,6 +19,14 @@ speak against the scenario as the unit:
 A Task does have a boundary: it is one change with one intent, in one pull request
 ([conventions.md](../conventions.md#issues)). We also decide how big it is.
 
+One study points the same way on cost. [What Do Additional Agents
+Buy?](https://arxiv.org/abs/2612.28759) (University of Cambridge and Google Cloud AI Research, December
+2026) compares one agent with teams of agents on tasks solved, cost and time. With the newest models it
+tested, one well-tuned agent matched or beat the teams, usually cheaper and faster. With two
+weaker models a team could do better, which the authors put down to fresh contexts helping on long runs.
+The study didn't test steps in sequence that each build one scenario, and it doesn't cover how easy a
+change is to review.
+
 In four small local trials an agent built 2 to 6 scenarios in one step, correctly each time. Nothing was
 compared, and the trials didn't measure how easy the changes were to review. The details are on
 [#305](https://github.com/tunnel49/loom/issues/305#issuecomment-7982815282).
@@ -26,8 +34,9 @@ compared, and the trials didn't measure how easy the changes were to review. The
 ## Decision
 - **One implement step per Task.** The step's scope is the whole change: all the frozen scenarios of one
   small OpenSpec change.
-- **Tasks have to be kept small,** because the Task is now what bounds the step and what a person
-  reviews. A Task too big to review in one go is split into several Tasks, not into more steps.
+- **This increases the need to keep each Task tightly bounded.** With no smaller steps inside a run, the
+  Task alone sets how much the agent takes on and how much a person reviews. A Task too big to review
+  in one go is split into several Tasks, not into more steps.
 - **This is a starting point to test, not a settled answer.** One step per scenario and one step per
   item in the task list are the variants to compare it with
   ([ADR 0018](0018-compare-on-real-work.md)).
@@ -45,6 +54,8 @@ This is about the factory's agents. Loom's own development stays spec-first and 
 
 ## Consequences
 - How well this works depends on how Tasks are written. No check stops one that is too big.
+- **It may also change how Tasks are sized.** What size works, for the agent and for the reviewer, is
+  open, and something to learn from the runs. This record sets no limit.
 - A run no longer needs several implement steps to build on each other. The behaviour test step still has
   to hand its tests to the implement step.
 - A run leaves one patch for the whole Task, so a fault can be traced to the Task but not to a scenario.

@@ -28,10 +28,10 @@ flowchart TD
    code is written, and no later step can edit them.
 3. **Behaviour tests.** An agent writes the behaviour tests from the frozen scenarios. It can read
    the specs and the existing tests, but not the implementation.
-4. **Implement, in one step.** The step's scope is the whole change, so the Task has to be small
-   enough to review in one go. The agent builds against the behaviour tests and may add unit tests
-   of its own. It is not told to work test-first. This is a starting point to test against other
-   ways of splitting ([ADR 0021](decisions/0021-one-step-per-task.md)).
+4. **Implement, in one step.** The step's scope is the whole change, so each Task has to be
+   tightly bounded and small enough to review in one go. The agent builds against the behaviour
+   tests and may add unit tests of its own. It is not told to work test-first. This is a starting
+   point to test against other ways of splitting ([ADR 0021](decisions/0021-one-step-per-task.md)).
 5. **Pull request.** The run ends in one pull request for the whole change. ci runs on it.
 6. **Merge.** Nothing merges without the operator's approval
    ([ADR 0005](decisions/0005-merge-approved-prs.md)).
@@ -95,5 +95,7 @@ The behaviour test step, and Tasks with several scenarios, come after that.
   design each step pushes its own branch, which fits the proof of concept's single step.
 - **What happens when a step fails:** how often it is retried, and when the issue becomes
   `loom:stuck`.
+- **How big a Task should be,** now that it alone bounds the implement step. To be learned from the runs
+  ([ADR 0021](decisions/0021-one-step-per-task.md)).
 - **Which steps follow the implement step,** such as a refactor or an agent review
   ([#169](https://github.com/tunnel49/loom/issues/169)).
