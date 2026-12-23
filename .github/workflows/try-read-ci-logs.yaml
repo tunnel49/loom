@@ -1,0 +1,33 @@
+# A throwaway trial, never to be merged: what a job's own token can read of a pull request and its checks (loom#459).
+name: "Check · Trial: what a job's token can read"
+on:
+  push:
+    branches: [try-read-ci-logs]
+permissions: {}
+jobs:
+  as-prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    steps: &steps
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          try() { printf '%s ' "$1"; curl -sSL -o body -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/$1"; echo " $(head -c 90 body | tr '\n' ' ')"; }
+          for x in loom/pulls/451 loom/pulls/451/reviews loom/pulls/451/comments loom/issues/451/comments loom/commits/3a9008832b86f9a1fa8db6ca21634858d78e37a4f9f1e3710232110acbfb434b/check-runs loom/actions/jobs/158882883260/logs                    loom-e2e/pulls/52 loom-e2e/pulls/52/reviews loom-e2e/commits/bb608bb2585e41b5efd08e5fdf69438c904d9342/check-runs loom-e2e/actions/jobs/158834893192/logs tackler/commits/62cf871d6d350c447842a7d8bb03a029c437260daf1679a055e0884a5658a2ad/check-runs                    "loom/pulls?head=tunnel49:implement/441-the-run-page-says-how-the-agent-s-run-went"; do try "repos/tunnel49/$x"; done
+          try "repos/tunnel49/loom/collaborators/tunnel49-loom-finalize%5Bbot%5D/permission"
+          for r in "loom 451" "loom-e2e 52"; do set -- $r
+            curl -sS -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/graphql -d "{\"query\":\"{repository(owner:\\\"tunnel49\\\",name:\\\"$1\\\"){pullRequest(number:$2){headRefOid author{login __typename} comments(last:5){nodes{author{login __typename} editor{login} body createdAt}} reviews(last:5){nodes{author{login} state body submittedAt comments(first:5){nodes{path line body}}}}}}}\"}" | head -c 900; echo
+          done
+  with-reads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+      checks: read
+    steps: *steps
