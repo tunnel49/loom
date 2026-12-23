@@ -102,6 +102,14 @@ The first version is the smallest loop that runs: one implement step for one sce
 Every step runs in a flow like this one. The form takes the flow's name, `build` unless it says otherwise, and a new flow
 is Go code in `build/` alone.
 
+**The flow `review`** has a commit that already exists reviewed, for the issue it is told, by the same review that a
+build runs. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page links
+the review's run and counts the `block` and `soon` findings. It fails when it is given no commit, for a repository whose
+changes aren't reviewed (today only loom-e2e), or when the review fails, takes over 30 minutes or can't be read. The review
+sees what the commit changed from its parent. To start it, give the form the flow `review`, the repository, the issue and the
+commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
+[commit-review](../openspec/changes/review-a-commit/specs/commit-review/spec.md)). The same commit can be reviewed again.
+
 To follow a build, open it in Temporal's UI under the repo's name: its timeline names each step, and while it runs, its
 current details say where it is, with links.
 
