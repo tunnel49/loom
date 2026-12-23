@@ -4,7 +4,9 @@ Date: 2026-12-09 · Status: accepted (operator chose the role, not a team, 2026-
 2026-12-22 ([#365](https://github.com/tunnel49/loom/issues/365)): for the sandbox's steps, Write in
 loom is enough, both to start a step and for the text of the issue it works on. Only those trusted
 with loom's code get Write there, the account Loom's own Claude sessions use among them. implement,
-fix, chat and merge still ask for Admin or Maintain
+fix, chat and merge still ask for Admin or Maintain. Amended 2026-12-21
+([tackler#118](https://github.com/tunnel49/tackler/issues/118)): the organization's ruleset for `main`
+has no bypass list, so point 5 is about `loom-main` alone, which now only adds the required checks
 
 ## Context
 Authority in Loom is one person: the org variable `LOOM_OPERATOR` holds a GitHub login, every

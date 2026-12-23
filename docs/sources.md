@@ -87,8 +87,9 @@ A source here is what we use today, not a commitment to who wrote it
 - **Read:** page.
 - **Took:** what a context file mentions gets acted on. Agents used the tool `uv` 1.6 times per task when
   the file named it, and almost never otherwise. The authors advise describing only minimal requirements.
-- **Speaks against us, a little:** files written by developers helped somewhat, about 4% on average, at up
-  to 19% higher cost. Files written by a model made results slightly worse.
+- **Speaks against us, hardly:** in the paper's current version, files written by developers helped by
+  2.4% on average, which isn't statistically significant, and not at all with Claude Code, at up to 19%
+  higher cost. (An earlier version said about 4%.) Files written by a model made results slightly worse.
 - **Limits:** Python only, one run per agent and task.
 
 ### Where the seven principles come from

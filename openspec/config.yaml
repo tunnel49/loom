@@ -8,8 +8,7 @@ context: |
   its control repo (reusable workflows, setup scripts, decision records); product repos call
   its workflows. Setup scripts are bash, tested by tests/run.sh against a fake GitHub. The
   factory on Temporal (#204, #206) is new code in Go, tested with go test.
-  Work is spec-first: no behaviour without a spec scenario, and no code without a failing test
-  first. Every test names the spec scenario it covers.
+  No behaviour without a spec scenario. Every test names the spec scenario it covers.
   Agents never call GitHub, Google Cloud, Temporal or the model for real in tests: tests use
   fakes. Everything in loom is public, Actions logs included: no secrets or private data.
 
@@ -29,13 +28,15 @@ rules:
       design emerges through TDD. Write design.md only for a real choice the specs leave open (an
       approach picked over another, a risk, a migration); never fix file names, functions, flags
       or call shapes in advance
+    - A guard names what gets past the step's definition, the sandbox and the review of the pull
+      request without it. If nothing does, leave it out
   tasks:
     - tasks.md is the test list, taken from the spec scenarios and their cases - one line per
       behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
     - Add no tasks for code structure or for writing tests ahead; the loop adds and removes items
       as it learns
-    - End with a task to update the documentation (README.md, CLAUDE.md, docs/) so it reflects
-      the change
+    - End with a task to correct the documentation the change makes wrong (README.md, docs/).
+      CLAUDE.md changes only when an agent would get something wrong without the new text
 
 operations:
   apply:

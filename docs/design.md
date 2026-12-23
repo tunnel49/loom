@@ -86,8 +86,8 @@ the workflow from Loom. The next two diagrams show which event starts which agen
 | planning | `workflow_dispatch` workflow running `scripts/planning.sh` | no | the operator, after changing `config/planning.json` (ADR 0008) |
 | pr-title | check, reusable by product repos | no | every PR: title, description headings and footers, and linked issue (ADR 0011) |
 | app-setup | `workflow_dispatch` workflow running `scripts/app-setup.sh` | no | the operator, after creating an App on the bootstrap page (ADR 0009) |
-| intake | workflow in loom running `scripts/intake.sh` | no | an issue opened or reopened in loom, and every 15 minutes for every Loom repo: adds open issues to the Weave Project, and gives those there without a Status Backlog (ADR 0013) |
-| audit-dispatch | workflow in loom running `scripts/audit-dispatch.sh` | no | every 5 minutes: starts Temple's audit for each open PR to main in a Loom repo that has no `audit` check yet (Proposal #110) |
+| intake | workflow in loom running `scripts/intake.sh` | no | an issue opened or reopened in loom, and a sweep of every Loom repo, set to every 15 minutes but started by GitHub a few times a day: adds open issues to the Weave Project, and gives those there without a Status Backlog (ADR 0013) |
+| audit-dispatch | workflow in loom running `scripts/audit-dispatch.sh` | no | set to every 5 minutes, started by GitHub a few times a day: starts Temple's audit for each open PR to main in a Loom repo that has no `audit` check yet (Proposal #110) |
 | audit | reusable workflow, run in `tunnel49/temple` | no | started by audit-dispatch: posts the `audit` check on the PR's head commit as `tunnel49-temple-audit`; required by the `loom-main` ruleset. v0 is a stub with no rules (Proposal #110) |
 | app-drift | step of ops.yaml running `scripts/app-drift.sh --self` | no | every privileged run: warns when the flow's App or its installation differs from `apps/<flow>.json` (ADR 0009; the weekly sweep was retired, #102) |
 
@@ -243,6 +243,6 @@ start them.
 | chat can't run tests or package managers on implement PRs | claude-code-action treats bot-authored PRs as untrusted (`restrict_untrusted_prs`) | ci tests chat's push; loosening it is forbidden by CLAUDE.md |
 | chat on an issue only pushes a `chat/*` branch | chat never opens PRs; merge only lands `implement/*` | open the PR from the link, review and merge by hand |
 | fix gives up after 3 attempts per PR | attempt limit | fix by hand or with `@claude`, then approve (see usage.md) |
-| A broken change on Loom `main` breaks every repo | callers use `@main` | test on `tunnel49/loom-e2e` first; pin to `@v1` later (roadmap) |
+| A broken change on Loom `main` breaks every repo | callers use `@main` | test on `tunnel49/loom-e2e` first |
 | Factory runs share the operator's Max limits | one OAuth token (ADR 0003) | pause the factory during heavy interactive use |
 | Everything is public, including Actions logs | free minutes need public repos (ADR 0002) | no secrets or private data in factory repos |
