@@ -20,15 +20,16 @@ The spec `spec-runner` has sentences of its own, about specs that are run. They 
   it names none.
 - `the commit holds only the files:`: the commit has these files, one path on each line. Without this sentence it has a
   few files that the scenario doesn't depend on.
+- `the agent will try to write the files:`: the agent tries to change each of these files, or to add it if it isn't
+  there. One that it isn't allowed to write stays as it was, and it goes on.
 
 ### The run
-- `the step {} runs for the issue`: that step runs from its start until its result is handed back, and it succeeds.
-- `the step {} runs for the issue, and its agent tries to write the files:`: the same, and the agent tries to change each
-  of these files, or to add it if it isn't there. A file that it isn't allowed to write stays as it was, and it goes on.
+- `the step {} runs for the issue`: that step runs from its start until it has handed back its result or has failed.
 
 ### After the run
 - `the agent is told {}`: those words are in the message that the agent starts from.
 - `the agent is told the issue's title and text`: both are in that message, word for word.
 - `the agent runs on the model {}`: the model with that ID is asked for.
 - `the agent finds these files and no others:`: the workspace holds exactly these files when the agent starts.
-- `the patch changes these files and no others:`: the patch changes, adds or deletes exactly these files.
+- `the patch changes these files and no others:`: the step succeeded, and its patch changes, adds or deletes exactly
+  these files.

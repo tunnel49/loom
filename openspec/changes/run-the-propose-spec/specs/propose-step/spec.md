@@ -18,12 +18,13 @@ can build it from the change's proposal, specs and task list alone. It SHALL run
   ```text
   openspec/changes/greet-twice/proposal.md
   ```
-- **WHEN** the step `propose` runs for the issue, and its agent tries to write the files:
+- **AND** the agent will try to write the files:
   ```text
   openspec/changes/count-words/proposal.md
   openspec/changes/count-words/specs/words/spec.md
   openspec/changes/count-words/tasks.md
   ```
+- **WHEN** the step `propose` runs for the issue
 - **THEN** the patch changes these files and no others:
   ```text
   openspec/changes/count-words/proposal.md
@@ -55,13 +56,14 @@ allow no other change.
   openspec/changes/archive/2026-12-01-greet/tasks.md
   openspec/specs/greet/spec.md
   ```
-- **WHEN** the step `propose` runs for the issue, and its agent tries to write the files:
+- **AND** the agent will try to write the files:
   ```text
   docs/decisions/0001-greet/adr.md
   internal/greet/greet.go
   openspec/changes/count-words/proposal.md
   openspec/specs/greet/spec.md
   ```
+- **WHEN** the step `propose` runs for the issue
 - **THEN** the agent finds these files and no others:
   ```text
   docs/decisions/0001-greet/adr.md
