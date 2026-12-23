@@ -31,10 +31,10 @@ flowchart TD
 4. **Implement, in one step.** The step's scope is the whole change, so each Task has to be
    tightly bounded and small enough to review in one go. The agent builds against the behaviour
    tests and may add unit tests of its own. It is not told to work test-first. This is a starting
-   point to test against other ways of splitting ([ADR 0021](decisions/0021-one-step-per-task.md)).
+   point to test against other ways of splitting ([ADR 0021](decisions/0021-one-step-per-task/adr.md)).
 5. **Pull request.** The run ends in one pull request for the whole change. ci runs on it.
 6. **Merge.** Nothing merges without the operator's approval
-   ([ADR 0005](decisions/0005-merge-approved-prs.md)).
+   ([ADR 0005](decisions/0005-merge-approved-prs/adr.md)).
 
 **One run is one change:** one Task, one small OpenSpec change, one pull request
 ([conventions.md](conventions.md#issues)).
@@ -64,8 +64,10 @@ The first version is the smallest loop that runs: one implement step for one sce
 1. **One step, without Temporal.** A plain GitHub Actions run takes a queued issue holding one
    scenario through prepare, act and finalize, which opens the pull request. The agent writes its
    own tests, and there is no verify job.
-2. **Temporal in front of that same step.** The queued issue starts a Workflow Execution whose only
-   step is the implement step. Nothing else is added, and it comes before any second step.
+2. **Temporal in front of that same step.** A build, one Workflow Execution, runs the implement step on
+   one issue: it starts the step's run, follows it through GitHub and stops it when it takes too long
+   (`build/`, spec [change-build](../openspec/specs/change-build/spec.md)). Nothing else is added, and
+   it comes before any second step.
 
 The behaviour test step, and Tasks with several scenarios, come after that.
 
@@ -73,15 +75,15 @@ The behaviour test step, and Tasks with several scenarios, come after that.
 
 | Decision | Where |
 |---|---|
-| Temporal Cloud, with the workflow in Go, and where its Worker runs | [ADR 0022](decisions/0022-temporal-runs-the-factory.md) |
-| Agents run on our own prompt, in Claude Code | [ADR 0016](decisions/0016-own-prompt-in-claude-code.md) |
-| Agent instructions start from a specification and principles | [ADR 0017](decisions/0017-instructions-from-a-specification.md) |
-| Prompts and ways to split the work are compared on real work, and no person picks | [ADR 0018](decisions/0018-compare-on-real-work.md) |
-| Established practices rather than a vendor, and code is cheap to rewrite | [ADR 0020](decisions/0020-established-practices-not-vendors.md) |
-| One run is one change, built in one implement step: a starting point to test | [ADR 0021](decisions/0021-one-step-per-task.md) |
-| A separate agent writes the behaviour tests, and agents aren't told to work test-first | [ADR 0021](decisions/0021-one-step-per-task.md) |
+| Temporal Cloud, with the workflow in Go, and where its Worker runs | [ADR 0022](decisions/0022-temporal-runs-the-factory/adr.md) |
+| Agents run on our own prompt, in Claude Code | [ADR 0016](decisions/0016-own-prompt-in-claude-code/adr.md) |
+| Agent instructions start from a specification and principles | [ADR 0017](decisions/0017-instructions-from-a-specification/adr.md) |
+| Prompts and ways to split the work are compared on real work, and no person picks | [ADR 0018](decisions/0018-compare-on-real-work/adr.md) |
+| Established practices rather than a vendor, and code is cheap to rewrite | [ADR 0020](decisions/0020-established-practices-not-vendors/adr.md) |
+| One run is one change, built in one implement step: a starting point to test | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
+| A separate agent writes the behaviour tests, and agents aren't told to work test-first | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 | The first run may do without Temporal, which comes in right after it, minimally scoped | This page, 2026-12-22 |
-| One run at a time per repo: running several adds more pain than value for now | [ADR 0021](decisions/0021-one-step-per-task.md) |
+| One run at a time per repo: running several adds more pain than value for now | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 
 ## Not decided yet
 
@@ -96,6 +98,6 @@ The behaviour test step, and Tasks with several scenarios, come after that.
 - **What happens when a step fails:** how often it is retried, and when the issue becomes
   `loom:stuck`.
 - **How big a Task should be,** now that it alone bounds the implement step. To be learned from the runs
-  ([ADR 0021](decisions/0021-one-step-per-task.md)).
+  ([ADR 0021](decisions/0021-one-step-per-task/adr.md)).
 - **Which steps follow the implement step,** such as a refactor or an agent review
   ([#169](https://github.com/tunnel49/loom/issues/169)).
