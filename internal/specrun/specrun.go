@@ -3,6 +3,7 @@
 package specrun
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -26,8 +27,16 @@ type Result struct {
 }
 
 type scenario struct {
-	name  string
-	steps []Step
+	name    string
+	steps   []Step
+	err     error // the first line that can't be read
+	blocked bool  // whether the last step has its block
+}
+
+func (sc *scenario) fail(err error) {
+	if sc.err == nil {
+		sc.err = err
+	}
 }
 
 // Run runs every scenario of spec. newSteps gives each scenario its own definitions.
@@ -35,7 +44,11 @@ func Run(spec string, newSteps func() Steps) []Result {
 	var results []Result
 	for _, sc := range parse(spec) {
 		defs := newSteps()
-		var err error
+		if sc.err != nil {
+			results = append(results, Result{Name: sc.name, Err: sc.err})
+			continue
+		}
+		err := sc.err
 		for _, st := range sc.steps {
 			def, ok := defs[key(st.Text)]
 			if !ok {
@@ -54,34 +67,75 @@ func Run(spec string, newSteps func() Steps) []Result {
 
 func parse(spec string) []scenario {
 	var scenarios []scenario
+	in := false // whether the line is inside a scenario
 	lines := strings.Split(spec, "\n")
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
 		if indent, fence, ok := fenceOpen(line); ok {
-			block, next := fenceBody(lines, i+1, indent, fence)
+			block, next, closed := fenceBody(lines, i+1, indent, fence)
 			i = next
-			if n := len(scenarios); n > 0 && len(scenarios[n-1].steps) > 0 {
-				sc := &scenarios[n-1]
+			if !in {
+				continue
+			}
+			sc := &scenarios[len(scenarios)-1]
+			switch {
+			case len(sc.steps) == 0 || sc.steps[len(sc.steps)-1].Block != "" || sc.blocked:
+				sc.fail(fmt.Errorf("the block opened by %q isn't a step's", line))
+			case !closed:
+				sc.fail(fmt.Errorf("the block opened by %q isn't closed", line))
+			default:
 				sc.steps[len(sc.steps)-1].Block = block
+				sc.blocked = true
 			}
 			continue
 		}
 		if name, ok := strings.CutPrefix(line, "#### Scenario: "); ok {
 			scenarios = append(scenarios, scenario{name: strings.TrimSpace(name)})
+			in = true
 			continue
 		}
-		if len(scenarios) == 0 {
+		if higherHeading(line) {
+			in = false
 			continue
 		}
-		if rest, ok := strings.CutPrefix(line, "- **"); ok {
-			if _, text, ok := strings.Cut(rest, "** "); ok {
-				sc := &scenarios[len(scenarios)-1]
-				text = strings.TrimSpace(text)
-				sc.steps = append(sc.steps, Step{Text: text, Args: args(text)})
-			}
+		if !in || strings.TrimSpace(line) == "" {
+			continue
+		}
+		sc := &scenarios[len(scenarios)-1]
+		text, ok := stepText(line)
+		if !ok {
+			sc.fail(fmt.Errorf("the line %q isn't written as a step", line))
+			continue
+		}
+		sc.steps = append(sc.steps, Step{Text: text, Args: args(text)})
+		sc.blocked = false
+	}
+	for i := range scenarios {
+		if sc := &scenarios[i]; sc.err == nil && len(sc.steps) == 0 {
+			sc.err = errors.New("the scenario has no steps")
 		}
 	}
 	return scenarios
+}
+
+// higherHeading reports whether line is a heading of a higher level than a scenario's.
+func higherHeading(line string) bool {
+	n := len(line) - len(strings.TrimLeft(line, "#"))
+	return n >= 1 && n <= 3 && strings.HasPrefix(line[n:], " ")
+}
+
+// stepText is the text of a line written as a step, "- **WORD** text".
+func stepText(line string) (string, bool) {
+	rest, ok := strings.CutPrefix(line, "- **")
+	if !ok {
+		return "", false
+	}
+	word, text, ok := strings.Cut(rest, "** ")
+	text = strings.TrimSpace(text)
+	if !ok || word == "" || text == "" || strings.Trim(word, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != "" {
+		return "", false
+	}
+	return text, true
 }
 
 // fenceOpen reports whether line opens a fenced block, with its indentation and its fence (the
@@ -99,18 +153,18 @@ func fenceOpen(line string) (indent, fence string, ok bool) {
 }
 
 // fenceBody reads a fenced block's lines from lines[start] up to its closing fence, without the
-// fence's indentation, and returns them with the index of the closing fence.
-func fenceBody(lines []string, start int, indent, fence string) (string, int) {
+// fence's indentation, and returns them with the index of the closing fence and whether there is one.
+func fenceBody(lines []string, start int, indent, fence string) (string, int, bool) {
 	var b strings.Builder
 	for i := start; i < len(lines); i++ {
 		trimmed := strings.TrimLeft(lines[i], " ")
 		if strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, fence[:1]) == "" {
-			return b.String(), i
+			return b.String(), i, true
 		}
 		b.WriteString(strings.TrimPrefix(lines[i], indent))
 		b.WriteString("\n")
 	}
-	return b.String(), len(lines)
+	return b.String(), len(lines), false
 }
 
 // key is the text a step's definition is registered under: the step's text with each value in
