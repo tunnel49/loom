@@ -48,7 +48,7 @@ None.
   with their last writer and that person's role too, so this uses the same code.
 - `internal/prepare` already reads a user's role in loom. Asked for an App's user, GitHub answers with the role `none`.
 - The build reads `block` and `soon` from `review.json` and passes over names it doesn't know.
-- That a build runs this step is another change ([loom#488](https://github.com/tunnel49/loom/issues/488)). Until then a
-  person starts it, with the issue and the commit.
+- That a build runs this step is another change ([loom#488](https://github.com/tunnel49/loom/issues/488)). Until then
+  nothing starts it, since steps are started only by a Temporal flow.
 - Only the Task's own issue is read, not the one above it, nor any pull request.
 - `docs/sandbox.md` and `docs/factory-loop.md`.
