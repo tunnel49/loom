@@ -13,7 +13,7 @@ Temporal's own names; Loom's names come after them. Source for Temporal's terms:
 | Workflow Execution | One running instance of a workflow, with a Workflow ID chosen by the starter | One change, for example one issue |
 | Run | One attempt of a Workflow Execution; a retry, reset or continue-as-new starts a new run with the same Workflow ID | Rarely matters to Loom |
 | Activity | One unit of work that can fail and be retried. Calls to the outside world, agents included, happen here | Starting a **step**'s Actions run, reading it until it has ended, or stopping it |
-| Asynchronous Activity Completion | An Activity returns without a result, and something outside completes it later by its ID | Not used: the workflow reads the run from GitHub until it has ended ([ADR 0022](decisions/0022-temporal-runs-the-factory.md)) |
+| Asynchronous Activity Completion | An Activity returns without a result, and something outside completes it later by its ID | Not used: the workflow reads the run from GitHub until it has ended ([ADR 0022](decisions/0022-temporal-runs-the-factory/adr.md)) |
 | Worker | A process that polls a Task Queue and runs workflow and activity code | One GitHub Actions job that stays until the change is built |
 | Task Queue | The queue Workers poll for work | One queue for the factory |
 | Event History | The durable log of everything a Workflow Execution did, replayed to rebuild its state | Why a change survives a job ending at any point |

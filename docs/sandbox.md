@@ -282,7 +282,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
 - **About the repo:** the text of its `FACTORY.md`, which act puts in the prompt after the step's
   instructions when the definition opens that file. A repo without one doesn't stop the step; the log says so.
   No `CLAUDE.md` is loaded, at the root or in a folder (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`): it is for work
-  outside the factory ([ADR 0024](decisions/0024-factory-agents-get-factory-md.md)).
+  outside the factory ([ADR 0024](decisions/0024-factory-agents-get-factory-md/adr.md)).
 - **Tools:** Claude Code's Bash, Edit, Read and Write. Its others start other agents, plan later runs
   or need the web. The log gets each thing the agent does, as a line of JSON.
   A command that passes its time limit is stopped (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`); otherwise
