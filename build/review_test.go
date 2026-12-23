@@ -1,0 +1,177 @@
+package build_test
+
+import (
+	"maps"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/sdk/v1"
+	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/testsuite"
+
+	"github.com/tunnel49/loom/build"
+)
+
+const pullRequest = "https://github.com/tunnel49/loom-e2e/pull/8"
+
+// Scenario: A review with findings (spec change-build).
+func TestAReviewWithFindings(t *testing.T) {
+	f := &fakeGitHub{endsAfter: 2, review: &fakeReview{counts: `{"commit":"c0ff33","block":1,"soon":2,"note":3}`}}
+	got, err := run(t, f)
+	want := build.Built{Run: runURL(101), PullRequest: pullRequest, Review: runURL(102), Findings: build.Count{Block: 1, Soon: 2}}
+	if err != nil || got != want {
+		t.Errorf("got %+v, %v; want %+v", got, err, want)
+	}
+	started := map[string]string{"step": "review", "repository": "loom-e2e", "issue": "41", "commit": "c0ff33"}
+	if reviews := f.startsOf("review"); len(reviews) != 1 || !maps.Equal(reviews[0], started) || f.together {
+		t.Errorf("started %v, want one review, %v, after the step", f.starts, started)
+	}
+}
+
+// wantNoReview checks that the build succeeded with its pull request, and says why there is no review.
+func wantNoReview(t *testing.T, f *fakeGitHub, why ...string) {
+	t.Helper()
+	got, err := run(t, f)
+	if err != nil || got.PullRequest != pullRequest || got.Review != "" {
+		t.Errorf("got %+v, %v; want a build without a review", got, err)
+	}
+	for _, w := range why {
+		if !strings.Contains(got.NoReview, w) {
+			t.Errorf("it says %q, want %q", got.NoReview, w)
+		}
+	}
+}
+
+// Scenario: The review fails (spec change-build).
+func TestTheReviewFails(t *testing.T) {
+	wantNoReview(t, &fakeGitHub{review: &fakeReview{conclusion: "failure"}}, "ended as failure", runURL(102))
+	wantNoReview(t, &fakeGitHub{review: &fakeReview{refuse: "Unexpected inputs provided"}}, "Unexpected inputs provided")
+}
+
+// Scenario: The review takes too long (spec change-build).
+func TestTheReviewTakesTooLong(t *testing.T) {
+	f := &fakeGitHub{review: &fakeReview{neverEnds: true}}
+	wantNoReview(t, f, "took longer than 30m")
+	stopped(t, f)
+}
+
+// Scenario: The pull request can't be read (spec change-build).
+func TestThePullRequestCantBeRead(t *testing.T) {
+	f := &fakeGitHub{noArtifact: true}
+	got, err := run(t, f)
+	if err != nil || got.Run != runURL(101) || !strings.Contains(got.NoReview, "run 101 has no artifact pull-request") {
+		t.Errorf("got %+v, %v; want a build that says why there is no review", got, err)
+	}
+	if len(f.starts) != 1 {
+		t.Errorf("started %v, want no review", f.starts)
+	}
+}
+
+// Scenario: The build is cancelled during its review (spec change-build).
+func TestTheBuildIsCancelledDuringItsReview(t *testing.T) {
+	f := &fakeGitHub{review: &fakeReview{neverEnds: true}}
+	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
+		env.RegisterDelayedCallback(env.CancelWorkflow, 10*time.Minute)
+	})
+	if !temporal.IsCanceledError(err) || len(f.startsOf("review")) != 1 {
+		t.Errorf("got %v after %v, want cancelled during the review", err, f.starts)
+	}
+	stopped(t, f)
+}
+
+// Scenario: Another repository (spec change-build).
+func TestAnotherRepository(t *testing.T) {
+	f := &fakeGitHub{}
+	got, err := runIn(t, "loom", f)
+	want := build.Built{Run: runURL(101), PullRequest: "https://github.com/tunnel49/loom/pull/8"}
+	if err != nil || got != want || len(f.starts) != 1 {
+		t.Errorf("got %+v, %v after %v; want %+v and no review", got, err, f.starts, want)
+	}
+}
+
+// Scenarios: A review with findings, The review fails (spec change-build), on the run page.
+func TestTheRunPage(t *testing.T) {
+	built := "::notice::Built: " + pullRequest + "%0AThe step's run: " + runURL(101) + "\n"
+	for name, c := range map[string]struct {
+		review fakeReview
+		says   string
+	}{
+		"findings": {fakeReview{counts: `{"block":1,"soon":2}`}, "::notice::The review found 1 block and 2 soon: " + runURL(102) + "\n"},
+		"a failed review": {fakeReview{conclusion: "failure"},
+			"::warning::the change isn't reviewed: the step ended as failure: " + runURL(102) + "\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			temporal, github := servers(t, &fakeGitHub{review: &c.review})
+			code, out := job(t.Context(), temporal, github, "41")
+			if code != 0 || out != built+c.says {
+				t.Errorf("the job ended with %d and says %q, want %q", code, out, built+c.says)
+			}
+		})
+	}
+}
+
+// Scenario: A build that has ended (spec change-build).
+func TestTemporalsPageOfABuild(t *testing.T) {
+	server := temporalServer(t)
+	github := httptest.NewServer(&fakeGitHub{})
+	t.Cleanup(github.Close)
+	if code, out := job(t.Context(), server.FrontendHostPort(), github.URL, "41"); code != 0 {
+		t.Fatal(out)
+	}
+	read := converter.GetDefaultDataConverter().FromPayload
+	about, err := server.Client().DescribeWorkflow(t.Context(), "loom-e2e", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if label, err := about.GetStaticSummary(); err != nil || label != "loom-e2e#41" {
+		t.Errorf("label = %q, %v", label, err)
+	}
+	var named []string
+	events := server.Client().GetWorkflowHistory(t.Context(), "loom-e2e", "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+	for events.HasNext() {
+		event, err := events.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if event.GetEventType() != enums.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED {
+			continue
+		}
+		var name string
+		if err := read(event.GetUserMetadata().GetSummary(), &name); err != nil {
+			t.Fatal(err)
+		}
+		named = append(named, name)
+	}
+	want := "Start implement loom-e2e#41, Wait for implement loom-e2e#41, Read which pull request was opened, " +
+		"Start review loom-e2e#41, Wait for review loom-e2e#41, Read what the review found"
+	if got := strings.Join(named, ", "); got != want {
+		t.Errorf("the timeline names %s, want %s", got, want)
+	}
+}
+
+// Scenario: A build that runs its review (spec change-build).
+func TestTemporalsPageDuringAReview(t *testing.T) {
+	f := &fakeGitHub{review: &fakeReview{neverEnds: true}}
+	var details string
+	_, _ = run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
+		env.RegisterDelayedCallback(func() {
+			answer, err := env.QueryWorkflow("__temporal_workflow_metadata")
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			var metadata sdk.WorkflowMetadata
+			if err := answer.Get(&metadata); err != nil {
+				t.Error(err)
+			}
+			details = metadata.CurrentDetails
+		}, 10*time.Minute)
+	})
+	if want := "[Pull request 8](" + pullRequest + ") is open. The step review runs: [its run](" + runURL(102) + ")."; details != want {
+		t.Errorf("Temporal's page says %q, want %q", details, want)
+	}
+}

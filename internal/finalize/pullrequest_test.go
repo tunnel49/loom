@@ -31,6 +31,9 @@ type gitHub struct {
 	refusal   string // why it opens no pull request; empty: it does
 	opening   func() // what happens just before it opens one; nil: nothing
 	opened    []pullRequest
+	// comments are the bodies of the comments made on pull request 8; commentRefusal is why it takes none, if so.
+	comments       []string
+	commentRefusal string
 }
 
 // newGitHub gives a GitHub whose repo has main at the commit that checkout has checked out.
@@ -67,6 +70,20 @@ func newGitHub(t *testing.T, checkout string) *gitHub {
 		g.opened = append(g.opened, p)
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"html_url": "https://github.com/tunnel49/loom-e2e/pull/8", "number": 8}`))
+	})
+	mux.HandleFunc("POST /repos/tunnel49/loom-e2e/issues/8/comments", func(w http.ResponseWriter, r *http.Request) {
+		if g.commentRefusal != "" {
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]string{"message": g.commentRefusal})
+			return
+		}
+		var c struct{ Body string }
+		if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+			t.Error(err)
+		}
+		g.comments = append(g.comments, c.Body)
+		w.WriteHeader(http.StatusCreated)
+		w.Write([]byte(`{"id": 1}`))
 	})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, password, _ := r.BasicAuth()

@@ -1,12 +1,16 @@
-# build — builds one change: someone with Write in loom names a repo and an issue in the form, and the
-# job starts a build in Temporal and runs its Worker until the build has ended (build/,
-# docs/factory-loop.md). The build runs the step `implement` on that issue in the sandbox (sandbox.yaml)
-# and follows it. The run page then shows what Temporal billed.
+# build — runs one of the factory's flows, which builds a change unless the form names another: someone with Write in
+# loom names a repo and an issue in the form, and the job starts the flow in Temporal and runs its Worker until the
+# flow has ended (build/, docs/factory-loop.md). A build runs the step `implement` on that issue in the sandbox
+# (sandbox.yaml), then the step `review` on what came of it, and follows each. The run page then shows what
+# Temporal billed.
+#
+# The flows are in build/ (Flows, in job.go). A new one needs nothing here, unless it takes another right than those of
+# the job below, a secret or a start from an event.
 #
 # No step checks who started it: GitHub lets only Write start a workflow, and that is enough for a step
 # in the sandbox (ADR 0007).
 #
-# A job that is lost leaves its build open in Temporal: run it again, or start another for the same
+# A job that is lost leaves its flow open in Temporal: run it again, or start another for the same
 # repo, and it goes on where it was. Cancelling this run doesn't stop the step; cancel the step's own
 # run for that.
 #
@@ -14,11 +18,15 @@
 # (tunnel49/tackler, config/gcp/project-factory/folders/weave/loom.yaml). The job's own token starts
 # and stops the sandbox runs.
 name: "Agent · Build a change"
-run-name: "${{ inputs.repository }}#${{ inputs.issue }}"
+run-name: "${{ inputs.flow != 'build' && format('{0} ', inputs.flow) || '' }}${{ inputs.repository }}#${{ inputs.issue }}"
 
 on:
   workflow_dispatch:
     inputs:
+      flow:
+        description: The flow, by its name in build/ (build, from the issue to a pull request)
+        default: build
+        required: true
       repository:
         description: The repo to change, by its name in tunnel49
         required: true
@@ -28,7 +36,7 @@ on:
 
 permissions: {}
 
-# One build at a time per repo. Every waiting run keeps its place (queue: max); without it, a third run
+# One flow at a time per repo. Every waiting run keeps its place (queue: max); without it, a third run
 # would replace the second.
 concurrency:
   group: build-${{ inputs.repository }}
@@ -39,17 +47,18 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # The longest GitHub allows: a step may take 2 hours, and a build that was left goes first.
+    # The longest GitHub allows: the steps may take 2.5 hours, and a build that was left goes first.
     timeout-minutes: 360
     environment:
       name: build
       deployment: false
     permissions:
       contents: read
-      actions: write # start, read and cancel sandbox runs
+      actions: write # start, read and cancel sandbox runs, and read their artifacts
       issues: write # warn of Temporal's cost
       id-token: write # sign in to Google Cloud
     env:
+      FLOW: ${{ inputs.flow }}
       REPOSITORY: ${{ inputs.repository }}
       ISSUE: ${{ inputs.issue }}
     steps:
@@ -88,7 +97,7 @@ jobs:
           echo "::add-mask::$key"
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
-      - name: Build the change
+      - name: Run the flow
         working-directory: build
         env: &temporal
           GH_TOKEN: ${{ github.token }}

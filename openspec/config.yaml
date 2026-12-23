@@ -20,12 +20,15 @@ rules:
     - A choice that goes against a record, or that a later change would have to make again, gets a new
       record together with the proposal, never a task in tasks.md
     - Name the spec requirements the change adds, modifies or removes
+    - Give the whole reason in the Why, since the Task can change after the approval
     - Link the Task the change works on; one Task, one change, shipped and archived by one PR
       to main (docs/conventions.md)
     - For a change that the factory builds, the agent gets the proposal, the specs and the tasks, and neither
       the design nor the issue. Write every limit it must hold to into one of them
     - Keep the change small - one intent, said in a sentence. If it needs "and also", reads like
       a list of features, or part of its tasks could ship on their own, propose several changes
+    - Solve a problem we have, and say in the Why where it has shown. One that we only expect waits until
+      the ones we have are solved
   specs:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
     - Describe outcomes seen from outside (workflows, jobs, files, artifacts, requests, the pull

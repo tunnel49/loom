@@ -124,6 +124,7 @@ esac
 
 // claudeStandIn works without a model: it says what it was told and its system prompt, lists the workspace's files and adds
 // a line to each one it may change. Told a form for its answer, it ends as Claude Code does, with ANSWER in its last line.
+// Given LAST_LINE, it prints that as its last line, and ends with the status EXIT.
 const claudeStandIn = `#!/bin/sh
 [ "$1" != -p ] || echo "told: $2<end>"
 for arg; do [ "$last" != --system-prompt ] || echo "system prompt: $arg<end>"; last=$arg; done
@@ -137,6 +138,8 @@ for arg; do
 	last=$arg
 done
 [ -z "$form" ] || echo "{\"type\":\"result\",\"subtype\":\"success\"$ANSWER}"
+[ -z "$LAST_LINE" ] || printf '%s\n' "$LAST_LINE"
+exit ${EXIT:-0}
 `
 
 // TestMain makes this program the model proxy where podmanStandIn starts it as that: it accepts
@@ -254,6 +257,11 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		filepath.Join(bin, "docker"):                                   dockerStandIn,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if name := more["STEP"]; name != "" { // a step that isn't trial
+		if err := os.WriteFile(filepath.Join(loom, "config", "sandbox", name+".yaml"), []byte(s.definition), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -576,22 +584,31 @@ func TestNoRegistryToken(t *testing.T) {
 }
 
 // handedBack gives the patch that the job left to upload, as a later job of the run decrypts it, and
-// checks that it is the only file there and isn't plaintext.
+// checks that it isn't plaintext, and that nothing else is there but the agent's report, if it left one.
 func handedBack(t *testing.T, j job) string {
 	t.Helper()
 	return handedBackAs(t, j, "patch.sealed")
 }
 
-// handedBackAs is handedBack for a file called name.
+// handedBackAs is handedBack for a file called name, which only a patch's report may be beside.
 func handedBackAs(t *testing.T, j job, name string) string {
 	t.Helper()
 	files, err := os.ReadDir(j.upload)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if name == "patch.sealed" {
+		files = slices.DeleteFunc(files, func(f os.DirEntry) bool { return f.Name() == "report.sealed" })
+	}
 	if len(files) != 1 || files[0].Name() != name {
 		t.Fatalf("the job uploads %v, want %s alone", files, name)
 	}
+	return handedBackFile(t, j, name)
+}
+
+// handedBackFile decrypts the file called name of the job's upload and checks that it isn't plaintext.
+func handedBackFile(t *testing.T, j job, name string) string {
+	t.Helper()
 	sealed, err := os.ReadFile(filepath.Join(j.upload, name))
 	if err != nil {
 		t.Fatal(err)
@@ -690,7 +707,7 @@ func stepInContainers(t *testing.T, s step, more map[string]string, handler http
 }
 
 // Scenarios: The agent works on its instructions, Loom's prompt, A step that opens some files (spec
-// agent-sandbox), The step's changes (spec step-artifacts), The step's command asks the model (spec
+// agent-sandbox), The step's changes, The agent's report is handed on (spec step-artifacts), The step's command asks the model (spec
 // model-proxy), in the containers for real. What the agent could read of its environment is in the
 // log, where run looks for the token.
 func TestStepInItsContainer(t *testing.T) {
@@ -705,6 +722,9 @@ func TestStepInItsContainer(t *testing.T) {
 	}
 	if p := handedBack(t, j); strings.Count(p, "diff --git ") != 1 || !strings.Contains(p, "\n+++ b/notes/todo.txt\n") || !strings.HasSuffix(p, "\n one thing\n+another thing\n") {
 		t.Errorf("want the line added to notes/todo.txt as the patch's only change:\n%s", p)
+	}
+	if got := handedBackFile(t, j, "report.sealed"); got != "The notes have another line." {
+		t.Errorf("the agent's report = %q", got)
 	}
 	// Each is a line of JSON.
 	for what, text := range map[string]string{

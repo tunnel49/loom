@@ -3,9 +3,9 @@
 instructions: |
   Build what is asked for below, and write tests that show its scenarios.
 permissions:
-  # vendor/ is what prepare adds: the modules go.mod names. loom's own tests read .github/.
-  readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/openspec/specs/", "/.github/"]
+  # vendor/ and build/vendor/ are what prepare adds: the modules the go.mod files name. loom's own tests read .github/.
+  readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/build/go.mod", "/build/go.sum", "/build/vendor/", "/openspec/specs/", "/.github/"]
   # One list for every repository: a pattern that matches nothing in one opens nothing there.
-  writable: &open ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/README.md", "/docs/*.md"]
+  writable: &open ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/build/*.go", "/build/cmd/", "/README.md", "/docs/*.md"]
 policy:
   allow: *open

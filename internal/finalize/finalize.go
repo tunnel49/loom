@@ -53,6 +53,11 @@ func check(loom string, getenv func(string) string) (string, error) {
 		return "", err
 	}
 	var shown string
+	if d.Result != definition.Findings {
+		if err := keepReport(getenv); err != nil {
+			return "", err
+		}
+	}
 	if d.Result == definition.Findings {
 		shown, err = checkFindings(getenv, handed)
 	} else {
@@ -67,6 +72,29 @@ func check(loom string, getenv func(string) string) (string, error) {
 	}
 	_, err = outputs.WriteString("result=" + kind + "\n")
 	return shown, errors.Join(err, outputs.Close())
+}
+
+// ReportFile is where the first run leaves the agent's report, decrypted, in RUNNER_TEMP, for the second run
+// that opens the pull request: it has no key. The folder is emptied when the job ends.
+const ReportFile = "agent-report.md"
+
+// keepReport decrypts the agent's report, if the act job handed one on, into RUNNER_TEMP.
+func keepReport(getenv func(string) string) error {
+	path := filepath.Join(getenv("RUNNER_TEMP"), ReportFile)
+	if _, err := os.Stat(filepath.Join(getenv("ARTIFACT_DIR"), "report.sealed")); errors.Is(err, os.ErrNotExist) {
+		// No report from an earlier use of the folder is taken for this one.
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	} else if err != nil {
+		return err
+	}
+	report, err := open(getenv, "report")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, report, 0o600)
 }
 
 // open decrypts what the act job handed back, a patch or findings.
@@ -93,6 +121,11 @@ func checkPatch(d definition.Definition, getenv func(string) string, patch []byt
 		return "", err
 	}
 	switch {
+	case r.Passed() && getenv("STEP") == definition.Propose:
+		if err := result.OneChange(r.Changed); err != nil {
+			return "", fmt.Errorf("the patch is rejected: %w", err)
+		}
+		return fmt.Sprintf("The patch is within the policy of step %s. It changes:\n%s", getenv("STEP"), list(r.Changed)), nil
 	case r.Passed():
 		return fmt.Sprintf("The patch is within the policy of step %s. It changes:\n%s", getenv("STEP"), list(r.Changed)), nil
 	case r.Refused != "":
