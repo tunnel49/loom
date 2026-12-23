@@ -3,7 +3,8 @@
 The factory needs something that carries a change from step to step and survives the job it runs in
 being lost. A step already runs by itself (`sandbox.yaml`), but only by hand, and nothing follows it.
 
-Part of [loom#206](https://github.com/tunnel49/loom/issues/206).
+Task: [loom#407](https://github.com/tunnel49/loom/issues/407), part of
+[loom#206](https://github.com/tunnel49/loom/issues/206).
 
 ## What Changes
 

@@ -168,14 +168,14 @@ func failsWith(t *testing.T, err error, parts ...string) {
 	}
 }
 
-// Scenario: The step succeeds
+// Scenario: The step succeeds (spec change-build).
 func TestTheStepSucceeds(t *testing.T) {
 	f := &fakeGitHub{endsAfter: 3}
 	succeeds(t, f)
 	startedOnce(t, f)
 }
 
-// Scenario: The step doesn't succeed
+// Scenario: The step doesn't succeed (spec change-build).
 func TestTheStepDoesntSucceed(t *testing.T) {
 	for _, conclusion := range []string{"failure", "cancelled"} {
 		_, err := run(t, &fakeGitHub{endsAfter: 1, conclusion: conclusion})
@@ -183,7 +183,7 @@ func TestTheStepDoesntSucceed(t *testing.T) {
 	}
 }
 
-// Scenario: GitHub refuses to start the step
+// Scenario: GitHub refuses to start the step (spec change-build).
 func TestGitHubRefusesToStartTheStep(t *testing.T) {
 	f := &fakeGitHub{refuse: "Unexpected inputs provided"}
 	_, err := run(t, f)
@@ -212,21 +212,21 @@ func TestARunThatGitHubDoesntKnowYet(t *testing.T) {
 	}
 }
 
-// Scenario: GitHub's answer is lost
+// Scenario: GitHub's answer is lost (spec change-build).
 func TestAnswerLost(t *testing.T) {
 	f := &fakeGitHub{loseAnswer: true}
 	succeeds(t, f)
 	startedOnce(t, f)
 }
 
-// Scenario: GitHub's answer is lost and the run is listed late
+// Scenario: GitHub's answer is lost and the run is listed late (spec change-build).
 func TestAnswerLostAndRunListedLate(t *testing.T) {
 	f := &fakeGitHub{loseAnswer: true, listedAfter: 10}
 	succeeds(t, f)
 	startedOnce(t, f)
 }
 
-// Scenario: The run never shows up
+// Scenario: The run never shows up (spec change-build).
 func TestTheRunNeverShowsUp(t *testing.T) {
 	f := &fakeGitHub{loseAnswer: true, listedAfter: -1}
 	_, err := run(t, f)
@@ -234,7 +234,7 @@ func TestTheRunNeverShowsUp(t *testing.T) {
 	startedOnce(t, f)
 }
 
-// Scenario: An earlier run of the same issue
+// Scenario: An earlier run of the same issue (spec change-build).
 func TestAnEarlierRunOfTheSameIssue(t *testing.T) {
 	f := &fakeGitHub{loseAnswer: true, listedAfter: 3}
 	f.add(99, "implement loom-e2e#41", time.Now().Add(-time.Minute))
@@ -243,7 +243,7 @@ func TestAnEarlierRunOfTheSameIssue(t *testing.T) {
 	startedOnce(t, f)
 }
 
-// Scenario: The step takes too long
+// Scenario: The step takes too long (spec change-build).
 func TestTheStepTakesTooLong(t *testing.T) {
 	f := &fakeGitHub{endsAfter: -1}
 	_, err := run(t, f)
@@ -251,7 +251,7 @@ func TestTheStepTakesTooLong(t *testing.T) {
 	stopped(t, f)
 }
 
-// Scenario: The build is cancelled
+// Scenario: The build is cancelled (spec change-build).
 func TestTheBuildIsCancelled(t *testing.T) {
 	f := &fakeGitHub{endsAfter: -1}
 	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
@@ -263,7 +263,7 @@ func TestTheBuildIsCancelled(t *testing.T) {
 	stopped(t, f)
 }
 
-// Scenario: The build is cancelled while its step is being started
+// Scenario: The build is cancelled while its step is being started (spec change-build).
 func TestTheBuildIsCancelledWhileItsStepIsBeingStarted(t *testing.T) {
 	f := &fakeGitHub{endsAfter: -1}
 	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
@@ -275,7 +275,7 @@ func TestTheBuildIsCancelledWhileItsStepIsBeingStarted(t *testing.T) {
 	stopped(t, f)
 }
 
-// Scenario: The step ends just before it is stopped
+// Scenario: The step ends just before it is stopped (spec change-build).
 func TestTheStepEndsJustBeforeItIsStopped(t *testing.T) {
 	_, err := run(t, &fakeGitHub{endsAfter: -1, endedFirst: true})
 	failsWith(t, err, "took longer than 2h")

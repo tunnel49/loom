@@ -116,6 +116,15 @@ its own container, from a cold start and with no network.
 - **WHEN** the agent runs the module's program with `go run`, and then again
 - **THEN** the program runs both times
 
+### Requirement: The agent can add folders where the definition opens a folder
+When a step's definition makes a folder writable, the agent SHALL be able to add files and folders in it,
+whatever it holds. A folder of which the definition makes only some files writable SHALL NOT become
+writable through a folder above or below it.
+
+#### Scenario: A new folder
+- **WHEN** the definition makes `internal/` writable, it holds only folders, and the agent adds a folder there with a file in it
+- **THEN** the patch holds the new file
+
 ### Requirement: The act job runs the step in the agent's container
 The act job SHALL run Claude Code, unattended, on the step's instructions in the agent's container,
 started from the pinned image, on a workspace built from the commit and the definition that the
@@ -138,6 +147,14 @@ SHALL show what the agent did. When Claude Code fails or reaches the limit, the 
 - **WHEN** Claude Code exits with an error
 - **THEN** the job fails, its log holds Claude Code's own output, and no patch is handed back
 
+### Requirement: A command that hangs is stopped
+A command that the agent runs SHALL be stopped when it passes its time limit. The agent SHALL be told so
+and go on, and the step SHALL NOT wait for the command when the agent is done.
+
+#### Scenario: A command that hangs
+- **WHEN** a command that the agent runs doesn't end within its time limit
+- **THEN** it is stopped, the agent is told that it timed out and goes on, and the patch is made as soon as the agent is done, with nothing that the command would have changed later
+
 ### Requirement: A step's definition says what its agent does
 A step's definition on loom's `main` SHALL hold the instructions its agent gets. The prepare job
 SHALL fail for a step whose definition holds none, and hand nothing on.
@@ -157,7 +174,7 @@ can't be read, the run SHALL stop before the agent starts.
 
 #### Scenario: A step without an issue
 - **WHEN** a step runs with no issue given
-- **THEN** the model gets the step's instructions alone
+- **THEN** the model gets the step's instructions and no issue
 
 #### Scenario: An issue that can't be read
 - **WHEN** GitHub refuses the issue, or has none of that number
@@ -212,3 +229,24 @@ SHALL keep the title GitHub gives it, the commit's.
 #### Scenario: A run of a push
 - **WHEN** a push to `main` starts a run
 - **THEN** the run's title is the commit's title
+
+### Requirement: The agent is told about the repository by its FACTORY.md alone
+When a step's definition opens the repository's `FACTORY.md`, its agent SHALL get that file's text beside
+the step's instructions. A repository without one SHALL NOT stop the step. No `CLAUDE.md` in the
+repository SHALL be given to the agent, whatever the step's definition opens.
+
+#### Scenario: A repository with a FACTORY.md
+- **WHEN** a step whose definition opens `FACTORY.md` runs for an issue in a repository that has one
+- **THEN** the model gets the step's instructions, after them the text of `FACTORY.md`, and last the issue
+
+#### Scenario: A repository without a FACTORY.md
+- **WHEN** a step whose definition opens `FACTORY.md` runs for an issue in a repository that has none
+- **THEN** the model gets the step's instructions and the issue alone, and the job's log says that the repository has no `FACTORY.md`
+
+#### Scenario: A step that doesn't open FACTORY.md
+- **WHEN** a step whose definition doesn't open `FACTORY.md` runs for a repository that has one
+- **THEN** the model doesn't get its text
+
+#### Scenario: A repository with CLAUDE.md files
+- **WHEN** a step's definition opens a `CLAUDE.md` at the root of the repository and another in a folder, and the agent reads a file in that folder
+- **THEN** the model gets the text of neither

@@ -1,6 +1,7 @@
 # 0013 — intake puts new issues on the project
 
-Date: 2026-12-10 · Status: accepted (chosen 2026-12-10)
+Date: 2026-12-10 · Status: accepted (chosen 2026-12-10). Note 2026-12-23: GitHub starts the
+15-minute sweep only a few times a day, so an issue in another repo can wait for hours
 
 ## Context
 Only planning added issues to the Loom Project. It adds every open issue of the Loom repos that

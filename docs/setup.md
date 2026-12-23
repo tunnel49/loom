@@ -1,5 +1,12 @@
 # Setup: the tunnel49 org and Loom repos
 
+> **Partly out of date (2026-12-23).** Tackler is taking over the settings, labels and rulesets
+> ([tackler#221](https://github.com/tunnel49/tackler/issues/221)), so "Setup · Repo settings" isn't run on
+> existing repos any more. The approval, squash and history rules for `main` come from the organization's
+> ruleset `default-branch`, which has no bypass list, and release tags are kept by `release-tags`. Both were
+> made by hand ([tackler#118](https://github.com/tunnel49/tackler/issues/118)). `loom-main` adds the required
+> checks.
+
 How the `tunnel49` org and every Loom repo are configured, so a new product repo (or a rebuilt
 org) can be set up from this page alone, and agents know what to expect.
 
@@ -121,6 +128,27 @@ ADR 0009). The weekly check of every App was retired (#102); one is planned in T
 (tunnel49/tackler#156). To change an App's permissions: change `apps/<flow>.json` in a PR, then the
 App's settings → Permissions & events → Save, then accept on Org → Settings → GitHub Apps.
 
+### The App of finalize
+
+The sandbox's last job pushes and opens pull requests as `tunnel49-loom-finalize`
+(`apps/finalize.json`). No private key is stored for it: the App trusts the identity token of that one
+job ([workload federation](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/creating-a-workload-federation-policy-for-a-github-app),
+in public preview), so app-setup has no part in it. There is no API for the policy. Once, by an owner of
+the organization:
+
+1. **Create it:** open [this filled-in form](https://github.com/organizations/tunnel49/settings/apps/new?name=tunnel49-loom-finalize&url=https%3A%2F%2Fgithub.com%2Ftunnel49%2Floom&description=Loom%20finalize%3A%20pushes%20a%20sandboxed%20step%27s%20checked%20patch%20to%20a%20branch%20and%20opens%20its%20pull%20request%20%28loom%23358%29&public=false&webhook_active=false&contents=write&pull_requests=write).
+   Repository permissions: Contents and Pull requests, read and write; Metadata, read. Webhook off, only
+   on this account. **Create GitHub App**.
+2. **Trust the job:** on the App's page, **Credentials** → **Workload federation** → **New policy**, name
+   `finalize`, the issuer as it is. Repository `tunnel49/loom`, workflow file
+   `.github/workflows/sandbox.yaml`, branch `main`, selected events: `workflow_dispatch` only. Add the
+   claim `job_workflow_ref`, equal to
+   `tunnel49/loom/.github/workflows/finalize.yaml@refs/heads/main`: without it, the job the agent runs in
+   could sign in as the App too. (The form refuses `environment` and takes `environment_node_id` instead: loom#387.) **Create policy**.
+3. **Install it:** **Install App** → `tunnel49` → only the repos whose issues the sandbox works on.
+4. **Name it here:** its client ID, on the App's page, goes in `apps/finalize.client-id` (public, not a
+   secret).
+
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
 
@@ -152,6 +180,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Weave Project, with Status Backlog (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
 | App `tunnel49-loom-audit-dispatch` + environment `audit-dispatch`, no reviewer: starts audits in temple; installed on `temple` only (Proposal #110) | org + `loom` | `app-setup` from `apps/audit-dispatch.json` (ADR 0009) | any |
 | App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check and comments its findings (Checks, Pull requests: read and write); installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
+| App `tunnel49-loom-finalize`, no private key: pushes a sandboxed step's patch and opens its pull request; installed on `loom-e2e` ([loom#358](https://github.com/tunnel49/loom/issues/358)) | org | manual, once: [The App of finalize](#the-app-of-finalize) | any |
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | flow Apps checked on each privileged run by `app-drift --self`; the others not checked until tunnel49/tackler#156 | any |
@@ -338,10 +367,9 @@ add files, so its plan only notes a repo without a `LICENSE`; add loom's `LICENS
 `tunnel49/loom-template` (public; repo-setup with the **Template repository** box ticked turns on Settings → General → Template repository) contains:
 
 - Caller workflows `implement.yaml`, `fix.yaml`, `chat.yaml`, `merge.yaml` (ADR 0004) and
-  `pr-title.yaml` (ADR 0011; still to be added, see the roadmap), each calling
+  `pr-title.yaml` (ADR 0011; still to be added), each calling
   `tunnel49/loom/.github/workflows/<name>.yaml@main` with the `name:` and `permissions:` block
-  from that workflow's header ([usage.md](usage.md#caller-workflows)). Callers pin `@main` until
-  the roadmap's `@v1` item is done.
+  from that workflow's header ([usage.md](usage.md#caller-workflows)). Callers pin `@main`.
 - `ci.yaml`: Python 3.12 + `pytest -q`, job name `ci` (the ruleset's required check).
 - A smoke test (pytest fails when it collects no tests), `CLAUDE.md` stub, `.gitignore`, README.
 - `LICENSE`: MIT, copyright tunnel49, the same text as loom's.
