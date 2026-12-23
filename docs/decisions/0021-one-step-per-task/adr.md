@@ -1,4 +1,4 @@
-# One run builds one Task, in one implement step
+# Provisional: one run builds one Task, in one implement step
 
 **Decided:** a run takes one Task, which is one small OpenSpec change, and ends in one pull request. One
 implement step builds all of it. This is a starting point to test. It replaces
@@ -20,5 +20,6 @@ implement step builds all of it. This is a starting point to test. It replaces
 **Look again when** our own comparisons ([#305](https://github.com/tunnel49/loom/issues/305)) favour another
 split, or changes are hard to review.
 
-**Evidence:** 2026-12-23, [trials and studies](evidence.md), with
+**Evidence:** 2026-12-23. The ways to split weren't compared, because that takes runs of the factory first.
+[Small trials and studies](evidence.md), with
 [the sources](../../sources.md#splitting-the-work-and-testing-it-adrs-0018-and-0021).
