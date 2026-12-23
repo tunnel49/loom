@@ -11,6 +11,7 @@ import (
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/modelproxy/modelproxytest"
 	"github.com/tunnel49/loom/internal/prepare/githubtest"
+	"github.com/tunnel49/loom/internal/prepare/moduletest"
 )
 
 // implement gives the implement step as loom's main defines it, for the commit of a small Go
@@ -65,7 +66,7 @@ func TestWhatTheImplementAgentFinds(t *testing.T) {
 			found = append(found, strings.TrimSpace(name))
 		}
 	}
-	want := []string{"FACTORY.md", "cmd/greet/main.go", "go.mod", "internal/greet/greet.go", "openspec/specs/greet/spec.md"}
+	want := []string{".github/workflows/ci.yaml", "FACTORY.md", "cmd/greet/main.go", "go.mod", "internal/greet/greet.go", "openspec/specs/greet/spec.md"}
 	if slices.Sort(found); !slices.Equal(found, want) {
 		t.Errorf("the agent found %q, want %q", found, want)
 	}
@@ -119,6 +120,39 @@ func TestNameIsGiven(t *testing.T) {
 		t.Errorf("the agent didn't get the passing tests:\n%s", j.log)
 	}
 	if got, want := changed(handedBack(t, j)), []string{"internal/greet/greet.go", "internal/greet/greet_test.go"}; !slices.Equal(got, want) {
+		t.Errorf("the patch changes %q, want %q", got, want)
+	}
+}
+
+// Scenarios: A Go module that needs another module, git at the workspace's root (spec agent-sandbox), in the
+// containers for real.
+func TestImplementWithAnotherModule(t *testing.T) {
+	s := implement(t)
+	s.commit["go.mod"] = moduletest.GoMod
+	s.commit["go.sum"] = moduletest.GoSum
+	s.commit["cmd/greet/main.go"] = "package main\n\nfunc main() {}\n"
+	s.commit["internal/loomed/loomed_test.go"] = moduletest.Test
+	env := onGreetIssue(t)
+	env["GOPROXY"] = moduletest.Proxy(t)
+	j, a := stepInContainers(t, s, env, modelproxytest.Model("Done.",
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "go test ./internal/loomed"}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "git init"}},
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/name/name.go", "content": "package name\n"}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	got := a.Requests()
+	if len(got) != 4 {
+		t.Fatalf("the model got %d requests, want 4:\n%s", len(got), j.log)
+	}
+	if !strings.Contains(got[1].Text, `ok  \texample.com/loomed/internal/loomed`) {
+		t.Errorf("the agent didn't get the passing test:\n%s", j.log)
+	}
+	if !strings.Contains(got[2].Text, "/workspace/.git: Permission denied") {
+		t.Errorf("git init wasn't refused:\n%s", j.log)
+	}
+	if got, want := changed(handedBack(t, j)), []string{"internal/name/name.go"}; !slices.Equal(got, want) {
 		t.Errorf("the patch changes %q, want %q", got, want)
 	}
 }
