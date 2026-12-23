@@ -2,7 +2,7 @@
 
 - [ ] 1.1 Scenario "A build that has ended", with the names of the bars
 - [ ] 1.2 Scenario "A bar for anything else"
-- [ ] 1.3 Scenario "A step that runs"
+- [ ] 1.3 Scenarios "A step that runs" and "A review that runs"
 - [ ] 1.4 Scenario "A step that failed", also when the run was cancelled in GitHub and no job gives a reason
 - [ ] 1.5 Scenario "The step doesn't succeed", with the job and its message in the build's result
 - [ ] 1.6 Scenario "The reason can't be read"

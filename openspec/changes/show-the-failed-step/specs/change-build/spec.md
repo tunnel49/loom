@@ -24,6 +24,8 @@ that job's own message. When GitHub refuses to start the step, the build SHALL f
 ### Requirement: Temporal's page says what a build does
 In Temporal, a build SHALL be labelled with its repository and issue, and each thing it does with what that is in words.
 While it runs, it SHALL say which step it is at, with links to that step's run and to the pull request once there is one.
+The name of a bar in the timeline of a build, or of another flow, SHALL be in plain words: no function's name, and not
+the word "step".
 
 #### Scenario: A build that has ended
 - **WHEN** someone opens a build of issue 41 in loom-e2e on Temporal's page
@@ -40,13 +42,17 @@ While it runs, it SHALL say which step it is at, with links to that step's run a
 ## ADDED Requirements
 
 ### Requirement: A step's bar in Temporal shows how the step ended
-In the timeline of a build on Temporal's page, the bar that lasts as long as a step's run SHALL have the step's name,
-and the repository and issue as a link to that run. It SHALL be shown as failed when the step failed, and SHALL then
+In the timeline of a build on Temporal's page, the bar that lasts as long as a step's run SHALL have the step's name
+and a link to that run. The bar that starts the run SHALL link what the run works on. The first one SHALL be shown as failed when the step failed, and SHALL then
 hold the reason and the link.
 
 #### Scenario: A step that runs
 - **WHEN** someone opens a build of issue 41 in loom-e2e on Temporal's page while its step `implement` runs
-- **THEN** the bar `Implement` has the text `loom-e2e#41`, which links the step's run
+- **THEN** the bar `Implement` has the text `loom-e2e#41` and a link to the step's run, and the bar "Start the GitHub run" before it links issue 41
+
+#### Scenario: A review that runs
+- **WHEN** someone opens a build on Temporal's page while the review of its pull request 42 runs
+- **THEN** the bar `Review` links the review's run, and the bar "Start the GitHub run" before it links pull request 42
 
 #### Scenario: A step that failed
 - **WHEN** the step `implement` failed in its job `finalize` with "the patch changes nothing", and someone opens the build on Temporal's page
