@@ -90,7 +90,7 @@ func flakyKMS(t *testing.T, f *flaky) (envelope.CloudKMS, *virtualTime) {
 	return kms, v
 }
 
-// Scenario: Cloud KMS is unavailable for a moment (spec envelope).
+// Scenario: Cloud KMS is unavailable for a moment (spec step-artifacts).
 func TestCloudKMSUnavailableForAMoment(t *testing.T) {
 	ctx := context.Background()
 	// Sealing and opening each meet two 503s first.
@@ -117,7 +117,7 @@ func TestCloudKMSUnavailableForAMoment(t *testing.T) {
 	}
 }
 
-// Scenario: Cloud KMS stays unavailable (spec envelope).
+// Scenario: Cloud KMS stays unavailable (spec step-artifacts).
 func TestCloudKMSStaysUnavailable(t *testing.T) {
 	ctx := context.Background()
 	f := &flaky{fail: func(int) int { return http.StatusServiceUnavailable }}
@@ -151,7 +151,7 @@ func TestCloudKMSStaysUnavailable(t *testing.T) {
 	}
 }
 
-// Scenario: Cloud KMS refuses (spec envelope).
+// Scenario: Cloud KMS refuses a call (spec step-artifacts).
 func TestCloudKMSRefusalIsNotRetried(t *testing.T) {
 	ctx := context.Background()
 	f := &flaky{fail: func(int) int { return http.StatusForbidden }}
@@ -176,7 +176,7 @@ func TestCloudKMSRefusalIsNotRetried(t *testing.T) {
 	}
 }
 
-// Scenario: Cloud KMS never answers (spec envelope).
+// Scenario: Cloud KMS never answers (spec step-artifacts).
 func TestCloudKMSNeverAnswers(t *testing.T) {
 	ctx := context.Background()
 	var v *virtualTime
