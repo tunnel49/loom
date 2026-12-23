@@ -30,7 +30,10 @@ func Call(getenv func(string) string, method, path string, in, out any) error {
 		Message string
 		Errors  []struct{ Message string }
 	}
-	err = json.Unmarshal(data, &refusal)
+	// A list answer has no message to refuse with.
+	if trimmed := bytes.TrimSpace(data); len(trimmed) == 0 || trimmed[0] != '[' {
+		err = json.Unmarshal(data, &refusal)
+	}
 	if status[0] != '2' {
 		text := refusal.Message
 		for _, e := range refusal.Errors {
