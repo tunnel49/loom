@@ -79,7 +79,7 @@ func prompt(instructions, factory, issue string) string {
 // programs it runs go to out, some at the same time.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	if err := run(loom, getenv, out); err != nil {
-		fmt.Fprintf(out, "::error::%v\n", err)
+		fmt.Fprintf(out, "::error::%s\n", escapeData(err.Error()))
 		return 1
 	}
 	return 0
@@ -143,6 +143,8 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	dir := getenv("WORKSPACE_DIR")
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
 	var handOn []byte
+	var output bytes.Buffer
+	var agentErr error
 	// Anthropic's address and authority are only set in tests.
 	proxy := modelproxy.Proxy{Token: getenv("CLAUDE_CODE_OAUTH_TOKEN"), Address: getenv("ANTHROPIC_ADDRESS"), CA: getenv("ANTHROPIC_CA")}
 	// What the agent is told holds the issue's text. The proxy's log and the patch's container can name paths
@@ -150,8 +152,8 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	err = asText(out, func() (err error) {
 		told := prompt(d.Instructions, string(factory), string(issue))
 		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
-		var output bytes.Buffer
 		if err := runAgent(agent, claude(d, string(system), told), proxy, &output, out); err != nil {
+			agentErr = err
 			return err
 		}
 		if d.Result == definition.Findings {
@@ -161,6 +163,16 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		handOn, err = patch.Diff(agent.Runtime, view, dir, out)
 		return err
 	})
+	// Outside the text: the runner acts on these lines.
+	ended := parseEnd(output.Bytes())
+	if ended.figures != "" {
+		fmt.Fprintf(out, "::notice title=The agent's run::%s\n", escapeData(ended.figures))
+	} else {
+		fmt.Fprintln(out, "Claude Code gave no figures of the agent's run.")
+	}
+	if agentErr != nil && ended.reason != "" {
+		err = fmt.Errorf("%w: Claude Code says: %s", err, ended.reason)
+	}
 	if err != nil {
 		return err
 	}
@@ -302,4 +314,65 @@ func pullImage(loom, token string, out io.Writer) (image string, err error) {
 		return "", fmt.Errorf("logging in to %s: %w", registry, err)
 	}
 	return image, container.Agent{Image: image, RegistryLogin: login}.Pull(out)
+}
+
+// escapeData writes text as the data of a workflow command: a line break or a percent sign in it
+// can't end the command or start another.
+func escapeData(text string) string {
+	return strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A").Replace(text)
+}
+
+// end is how Claude Code says it ended, from the last line of its output.
+type end struct {
+	figures string // the turns, time, tokens and cost, in words; empty if it gave none
+	reason  string // why it failed, if it says
+}
+
+// parseEnd reads the last line of output, Claude Code's.
+func parseEnd(output []byte) end {
+	lines := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
+	var last struct {
+		Type    string
+		IsError bool     `json:"is_error"`
+		Turns   *int     `json:"num_turns"`
+		Millis  *float64 `json:"duration_ms"`
+		Cost    *float64 `json:"total_cost_usd"`
+		Result  string
+		Errors  []string
+	}
+	var raw struct {
+		Usage *struct {
+			Input   *int64 `json:"input_tokens"`
+			Created int64  `json:"cache_creation_input_tokens"`
+			Read    *int64 `json:"cache_read_input_tokens"`
+			Output  *int64 `json:"output_tokens"`
+		}
+	}
+	line := lines[len(lines)-1]
+	if json.Unmarshal(line, &last) != nil || last.Type != "result" || json.Unmarshal(line, &raw) != nil {
+		return end{}
+	}
+	var e end
+	if last.IsError {
+		e.reason = strings.TrimSpace(strings.Join(last.Errors, "\n"))
+		if e.reason == "" {
+			e.reason = strings.TrimSpace(last.Result)
+		}
+	}
+	u := raw.Usage
+	if last.Turns == nil || last.Millis == nil || last.Cost == nil || u == nil || u.Input == nil || u.Read == nil || u.Output == nil {
+		return e
+	}
+	e.figures = fmt.Sprintf("%d turns, %.0f seconds, %s input tokens and %s read from the cache, %s output tokens, $%.2f",
+		*last.Turns, *last.Millis/1000, thousands(*u.Input+u.Created), thousands(*u.Read), thousands(*u.Output), *last.Cost)
+	return e
+}
+
+// thousands writes n with a comma between each three digits.
+func thousands(n int64) string {
+	s := strconv.FormatInt(n, 10)
+	for i := len(s) - 3; i > 0 && s[i-1] != '-'; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }

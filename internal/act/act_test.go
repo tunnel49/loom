@@ -124,6 +124,7 @@ esac
 
 // claudeStandIn works without a model: it says what it was told and its system prompt, lists the workspace's files and adds
 // a line to each one it may change. Told a form for its answer, it ends as Claude Code does, with ANSWER in its last line.
+// Given LAST_LINE, it prints that as its last line, and ends with the status EXIT.
 const claudeStandIn = `#!/bin/sh
 [ "$1" != -p ] || echo "told: $2<end>"
 for arg; do [ "$last" != --system-prompt ] || echo "system prompt: $arg<end>"; last=$arg; done
@@ -137,6 +138,8 @@ for arg; do
 	last=$arg
 done
 [ -z "$form" ] || echo "{\"type\":\"result\",\"subtype\":\"success\"$ANSWER}"
+[ -z "$LAST_LINE" ] || printf '%s\n' "$LAST_LINE"
+exit ${EXIT:-0}
 `
 
 // TestMain makes this program the model proxy where podmanStandIn starts it as that: it accepts

@@ -1,0 +1,124 @@
+package act_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+const (
+	finished = `{"type":"result","subtype":"success","is_error":false,"num_turns":15,"duration_ms":245288,"total_cost_usd":0.2376139,` +
+		`"usage":{"input_tokens":26,"cache_creation_input_tokens":21787,"cache_read_input_tokens":206039,"output_tokens":12981},` +
+		`"result":"the agent's report"}`
+	figures = `"num_turns":61,"duration_ms":245288,"total_cost_usd":0.2376139,` +
+		`"usage":{"input_tokens":26,"cache_creation_input_tokens":21787,"cache_read_input_tokens":206039,"output_tokens":12981}`
+	maxTurns = `{"type":"result","subtype":"error_max_turns","is_error":true,` + figures + `,"errors":["Reached maximum number of turns (60)"]}`
+	refused  = `{"type":"result","subtype":"success","is_error":true,` + figures + `,"result":"Failed to authenticate. API Error: 401 Invalid bearer token"}`
+	wantFigs = "15 turns, 245 seconds, 21,813 input tokens and 206,039 read from the cache, 12,981 output tokens, $0.24"
+)
+
+// notices gives the lines of the log that are notices.
+func notices(log string) []string {
+	var got []string
+	for line := range strings.Lines(log) {
+		if strings.HasPrefix(line, "::notice") {
+			got = append(got, strings.TrimSuffix(line, "\n"))
+		}
+	}
+	return got
+}
+
+// Scenario: An agent that finished (spec agent-sandbox).
+func TestAgentThatFinished(t *testing.T) {
+	t.Setenv("LAST_LINE", finished)
+	j := run(t, nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	got := notices(j.log)
+	if len(got) != 1 || !strings.Contains(got[0], wantFigs) || strings.Contains(got[0], "report") {
+		t.Errorf("notices = %q, want one with %q and nothing of the report", got, wantFigs)
+	}
+	if !slices.Contains(acted(j.log), got[0]) {
+		t.Errorf("the runner doesn't act on the notice:\n%s", j.log)
+	}
+}
+
+// Scenario: An agent that failed (spec agent-sandbox).
+func TestAgentThatFailed(t *testing.T) {
+	for name, c := range map[string]struct{ line, reason string }{
+		"limit of turns": {maxTurns, "Reached maximum number of turns (60)"},
+		"refusal":        {refused, "Failed to authenticate. API Error: 401 Invalid bearer token"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("LAST_LINE", c.line)
+			t.Setenv("EXIT", "1")
+			j := run(t, nil)
+			if j.code == 0 {
+				t.Error("the job succeeded")
+			}
+			want := "::error::act: the step's command: exit status 1: Claude Code says: " + c.reason
+			if !slices.Contains(acted(j.log), want) {
+				t.Errorf("the runner doesn't act on %q:\n%s", want, j.log)
+			}
+			if got := notices(j.log); len(got) != 1 || !strings.Contains(got[0], "21,813 input tokens") {
+				t.Errorf("notices = %q, want one with the figures", got)
+			}
+		})
+	}
+}
+
+// Scenario: A reason of several lines (spec agent-sandbox).
+func TestReasonOfSeveralLines(t *testing.T) {
+	t.Setenv("LAST_LINE", `{"type":"result","is_error":true,"errors":["first 100%","::add-mask::secret","last"]}`)
+	t.Setenv("EXIT", "1")
+	j := run(t, nil)
+	want := "::error::act: the step's command: exit status 1: Claude Code says: first 100%25%0A::add-mask::secret%0Alast"
+	var errors []string
+	for _, line := range acted(j.log) {
+		if strings.HasPrefix(line, "::error::") {
+			errors = append(errors, line)
+		}
+		if strings.HasPrefix(line, "::add-mask") {
+			t.Errorf("the runner acts on %q", line)
+		}
+	}
+	if !slices.Equal(errors, []string{want}) {
+		t.Errorf("errors the runner acts on = %q, want %q", errors, want)
+	}
+}
+
+// Scenario: No figures (spec agent-sandbox).
+func TestNoFigures(t *testing.T) {
+	for name, c := range map[string]struct {
+		exit string
+		code int
+	}{"a command that succeeds": {"0", 0}, "one that fails": {"1", 1}} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("LAST_LINE", `{"type":"result","subtype":"success","is_error":false}`)
+			t.Setenv("EXIT", c.exit)
+			j := run(t, nil)
+			if (j.code != 0) != (c.code != 0) {
+				t.Errorf("exit code %d, want %d:\n%s", j.code, c.code, j.log)
+			}
+			if got := notices(j.log); len(got) != 0 {
+				t.Errorf("notices = %q, want none", got)
+			}
+			if !strings.Contains(j.log, "gave no figures") {
+				t.Errorf("the log doesn't say there are none:\n%s", j.log)
+			}
+		})
+	}
+}
+
+// Case: everything that Claude Code prints is still in the job's log, unchanged (spec agent-sandbox).
+func TestClaudesOutputStaysInTheLog(t *testing.T) {
+	t.Setenv("LAST_LINE", maxTurns)
+	t.Setenv("EXIT", "1")
+	j := run(t, nil)
+	for _, want := range []string{"told: " + instructions, "./README.md\n", maxTurns + "\n"} {
+		if !strings.Contains(j.log, want) {
+			t.Errorf("the log lacks %q:\n%s", want, j.log)
+		}
+	}
+}
