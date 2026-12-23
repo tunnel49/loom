@@ -1,7 +1,8 @@
 # ci — loom's own check on every PR (#91): checks that YAML files end in .yaml, lints the
 # workflows and scripts, runs the setup script tests against a fake GitHub (tests/run.sh, #79),
 # runs the Go tests (go test ./..., the sandbox's code, the agent's container under gVisor; and in
-# build/, the Temporal workflow) and validates the OpenSpec specs and changes (openspec/).
+# build/, the Temporal workflow), validates the OpenSpec specs and changes (openspec/) and tries to
+# archive the changes that a pull request edits.
 # Every product repo runs loom's workflows from `main`, so mistakes should stop here.
 #
 # The slow tests run as jobs of their own, side by side. A pull request that changes only text they
@@ -60,10 +61,13 @@ jobs:
       # actionlint's release, pinned with its checksum from the release's checksums file.
       ACTIONLINT_VERSION: 1.7.12
       ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      OPENSPEC_VERSION: "2.3.0"
+      OPENSPEC_TELEMETRY: "0"
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 2 # with the base, for the changes that a pull request edits
 
       - name: YAML file names (.yaml, not .yml; docs/conventions.md)
         uses: ./.github/actions/yaml-ext
@@ -103,9 +107,20 @@ jobs:
           node-version: "24"
 
       - name: OpenSpec specs and changes are valid
-        env:
-          OPENSPEC_VERSION: "2.3.0"
         run: npx -y "@fission-ai/openspec@$OPENSPEC_VERSION" validate --all --strict --no-interactive
+
+      # A change that can't be archived isn't valid either, and `validate` passes it. Each change that the pull
+      # request adds or edits is archived in a copy of its own.
+      - name: The pull request's changes can be archived
+        if: github.event_name == 'pull_request'
+        run: |
+          git diff --no-renames --name-only HEAD^1 HEAD -- openspec/changes > "$RUNNER_TEMP/files"
+          for change in $(cut -d/ -f3 "$RUNNER_TEMP/files" | sort -u); do
+            if [ "$change" = archive ] || [ ! -d "openspec/changes/$change" ]; then continue; fi
+            copy="$(mktemp -d)"
+            cp -r openspec "$copy"
+            (cd "$copy" && npx -y "@fission-ai/openspec@$OPENSPEC_VERSION" archive "$change" -y)
+          done
 
   setup-scripts:
     needs: changes
