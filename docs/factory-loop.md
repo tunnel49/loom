@@ -64,8 +64,10 @@ The first version is the smallest loop that runs: one implement step for one sce
 1. **One step, without Temporal.** A plain GitHub Actions run takes a queued issue holding one
    scenario through prepare, act and finalize, which opens the pull request. The agent writes its
    own tests, and there is no verify job.
-2. **Temporal in front of that same step.** The queued issue starts a Workflow Execution whose only
-   step is the implement step. Nothing else is added, and it comes before any second step.
+2. **Temporal in front of that same step.** A build, one Workflow Execution, runs the implement step on
+   one issue: it starts the step's run, follows it through GitHub and stops it when it takes too long
+   (`build/`, spec [change-build](../openspec/specs/change-build/spec.md)). Nothing else is added, and
+   it comes before any second step.
 
 The behaviour test step, and Tasks with several scenarios, come after that.
 

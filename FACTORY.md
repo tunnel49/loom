@@ -11,6 +11,8 @@ mistake here reaches all of them.
 - `internal/definition` reads a step's definition: the files the agent sees and may change. `internal/result`
   checks its patch against it.
 - `internal/specrun` runs an OpenSpec spec's scenarios as tests.
+- `build/` is the Temporal workflow that builds one change. It is a Go module of its own, so run the Go
+  commands below in there too when you change it.
 - `openspec/specs/` says what all of it does.
 
 ## Build and test

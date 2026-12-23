@@ -1,7 +1,7 @@
 # ci — loom's own check on every PR (#91): checks that YAML files end in .yaml, lints the
 # workflows and scripts, runs the setup script tests against a fake GitHub (tests/run.sh, #79),
-# runs the Go tests (go test ./..., the sandbox's code, the agent's container under gVisor) and
-# validates the OpenSpec specs and changes (openspec/).
+# runs the Go tests (go test ./..., the sandbox's code, the agent's container under gVisor; and in
+# build/, the Temporal workflow) and validates the OpenSpec specs and changes (openspec/).
 # Every product repo runs loom's workflows from `main`, so mistakes should stop here.
 #
 # The job is named `ci`, like a product repo's ci job: that is the check name the ruleset requires
@@ -81,6 +81,11 @@ jobs:
           sudo -u "$USER" --preserve-env=LOOM_RUNSC,LOOM_WORKSPACE_GID \
             env "PATH=$PATH" LOOM_CONTAINER_TESTS=1 \
             .github/actions/sandbox-setup/drop-root.sh go test ./...
+
+      # A Go module of its own, so that Temporal's SDK stays out of loom's.
+      - name: Go tests of the build workflow (build/)
+        working-directory: build
+        run: go test ./...
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
