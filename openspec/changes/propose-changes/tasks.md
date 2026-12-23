@@ -2,7 +2,7 @@
 
 ## 1. The step (spec propose-step)
 
-- [ ] 1.1 Scenario "What the propose agent is asked"
+- [ ] 1.1 Scenario "What the propose agent is asked" and "Told to leave decisions"
 - [ ] 1.2 Scenario "An issue that gets a change"
 - [ ] 1.3 Scenario "What the propose agent can change"
 

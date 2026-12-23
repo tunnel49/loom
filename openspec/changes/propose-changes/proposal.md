@@ -56,4 +56,6 @@ reading and `/openspec/changes/` for change, and its instructions are, word for 
   The agent's image has no OpenSpec, so the agent can't run it.
 - `docs/sandbox.md` and `docs/factory-loop.md`.
 - A decision record is a pull request of its own and not this step's to write.
+- The step reads the issue's title and text, as every step does. Its discussion comes with
+  [loom#478](https://github.com/tunnel49/loom/issues/478), and an answer on the issue with [loom#479](https://github.com/tunnel49/loom/issues/479).
 - Filing a Task for each merged change is [loom#473](https://github.com/tunnel49/loom/issues/473), not part of this.
