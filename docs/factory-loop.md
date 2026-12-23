@@ -99,6 +99,9 @@ The first version is the smallest loop that runs: one implement step for one sce
    counts its `block` and `soon` findings. The review stops nothing, and doesn't wait for the pull request's ci. Other
    repos' changes aren't reviewed yet, since the findings are public.
 
+Every step runs in a flow like this one. The form takes the flow's name, `build` unless it says otherwise, and a new flow
+is Go code in `build/` alone.
+
 To follow a build, open it in Temporal's UI under the repo's name: its timeline names each step, and while it runs, its
 current details say where it is, with links.
 
