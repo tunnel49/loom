@@ -1,3 +1,6 @@
+Replaced by [0022](0022-temporal-runs-the-factory.md), 2026-12-23. The agents that run today still work as
+described here.
+
 # 0001 — GitHub is the orchestrator (for now); Temporal later
 
 Date: 2026-12-09 · Status: accepted

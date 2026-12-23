@@ -1,6 +1,9 @@
 # 0010 — Role names: Loom is the product, its parts are named by role
 
-Date: 2026-12-09 · Status: accepted (approved in #39, 2026-12-09)
+Date: 2026-12-09 · Status: accepted (approved in #39, 2026-12-09). Amended 2026-12-13
+([#160](https://github.com/tunnel49/loom/issues/160)): Loom's Apps will be named `t49-loom-<role>`. Until
+`scripts/app-setup.sh` accepts that name, a new App is still called `tunnel49-loom-<role>`: the script
+refuses any other, after GitHub's one-time code is used
 
 ## Context
 Every component had a weaving pet name (shuttle, darner, needle, batten, reed, warp, heddle,

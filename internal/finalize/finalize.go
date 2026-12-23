@@ -1,5 +1,6 @@
 // Package finalize is the last job of a sandboxed step (docs/sandbox.md, "Three jobs, three VMs"):
-// it checks the act job's patch against the step's definition. Nothing uses the patch yet.
+// it checks the act job's patch against the step's definition, and opens a pull request with it when the
+// step works on an issue.
 package finalize
 
 import (
@@ -17,8 +18,8 @@ import (
 )
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It checks the
-// patch in ARTIFACT_DIR on COMMIT_DIR, a checkout of the commit that step STEP worked on. What it
-// found goes to out as one annotation, which GitHub shows on the run page.
+// patch in ARTIFACT_DIR on COMMIT_DIR, a checkout of the commit that step STEP worked on, and leaves its
+// changes in the index there. What it found goes to out as one annotation, which GitHub shows on the run page.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	files, err := check(loom, getenv)
 	if err != nil {

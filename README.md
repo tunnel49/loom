@@ -13,7 +13,8 @@ Docs:
 - [docs/agents.md](docs/agents.md): each agent's trigger, permissions, guardrails and limits
 - [docs/setup.md](docs/setup.md): org and repo settings, the Apps, rulesets, a new product repo
 - [docs/conventions.md](docs/conventions.md): PR titles, descriptions and squash merges
-- [CLAUDE.md](CLAUDE.md), [docs/decisions](docs/decisions), [docs/roadmap.md](docs/roadmap.md)
+- [FACTORY.md](FACTORY.md): what the factory's own agents need to know about the code here
+- [CLAUDE.md](CLAUDE.md), [docs/decisions](docs/decisions)
 
 ## License
 
