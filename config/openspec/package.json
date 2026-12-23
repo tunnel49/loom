@@ -1,0 +1,8 @@
+{
+  "name": "loom-openspec",
+  "description": "The OpenSpec that finalize archives a built change with. The version is the one ci validates with (OPENSPEC_VERSION in .github/workflows/ci.yaml).",
+  "private": true,
+  "dependencies": {
+    "@fission-ai/openspec": "2.3.0"
+  }
+}
