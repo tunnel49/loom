@@ -10,7 +10,7 @@ opens pull requests through Temporal, the agents run as 0001 describes.
 - The Worker runs in one GitHub Actions job that stays until the change is built.
 - The workflow reads from GitHub whether a step's run has ended. The finalize job doesn't report to it.
 - The Workflow ID is the repo's name, so a repo has one change at a time.
-- Temporal's key is in Google Secret Manager, as [weave's 0012](https://github.com/tunnel49/weave/blob/main/docs/decisions/0012-secrets-in-google-secret-manager.md)
+- Temporal's key is in Google Secret Manager, as [weave's 0012](https://github.com/tunnel49/weave/blob/main/docs/decisions/0012-secrets-in-google-secret-manager/adr.md)
   says. Only the job that runs the Worker reads it, on `main`. No agent and no job of a step gets it.
 - The namespace is on Google Cloud in `europe-west3`, bought through its Marketplace.
 
