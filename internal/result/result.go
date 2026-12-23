@@ -25,8 +25,8 @@ type Result struct {
 	Refused string
 }
 
-// Passed reports whether the patch may be pushed.
-func (r Result) Passed() bool { return len(r.Outside) == 0 && r.Refused == "" }
+// Passed reports whether the patch may be pushed: it changes something, all of it allowed.
+func (r Result) Passed() bool { return len(r.Changed) > 0 && len(r.Outside) == 0 && r.Refused == "" }
 
 // emptyTree is git's empty tree. Attributes are read from it, never from the checkout or the
 // patch, so no filter or other conversion runs.
@@ -53,6 +53,9 @@ func git(checkout string, stdin []byte, args ...string) ([]byte, error) {
 // Check applies the patch to the index of the checkout of the step's commit, never writing its
 // working tree, and checks the paths the result changed, never the patch's headers.
 func Check(d definition.Definition, checkout string, patch []byte) (Result, error) {
+	if len(patch) == 0 { // git would refuse it as no patch at all
+		return Result{}, nil
+	}
 	if _, err := git(checkout, patch, "apply", "--cached", "--binary", "-"); err != nil {
 		return Result{Refused: err.Error()}, nil
 	}

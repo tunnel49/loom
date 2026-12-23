@@ -134,7 +134,7 @@ func TestOneFileOutsidePolicy(t *testing.T) {
 	if j.code == 0 {
 		t.Error("the job passed a patch that changes internal/run/helper.go")
 	}
-	want := "The patch is rejected: the policy of step s doesn't allow a change to:\n" + `"internal/run/helper.go"`
+	want := "the patch is rejected: the policy of step s doesn't allow a change to:\n" + `"internal/run/helper.go"`
 	if got := j.onRunPage(t, "error"); got != want {
 		t.Errorf("run page = %q, want %q", got, want)
 	}
@@ -147,5 +147,13 @@ func TestRefusedPatch(t *testing.T) {
 		"--- /dev/null\n+++ b/internal/run/a_test.go\n@@ -0,0 +1 @@\n+mine\n"), "")
 	if got := j.onRunPage(t, "error"); j.code == 0 || !strings.Contains(got, "internal/run/a_test.go: already exists") {
 		t.Errorf("exit code %d, run page %q; want a failure with git's reason", j.code, got)
+	}
+}
+
+// Scenario: A patch that changes nothing (spec step-result).
+func TestPatchThatChangesNothing(t *testing.T) {
+	j := run(t, nil, "")
+	if got := j.onRunPage(t, "error"); j.code == 0 || !strings.Contains(got, "the patch changes nothing") {
+		t.Errorf("exit code %d, run page %q; want a failure saying that the patch changes nothing", j.code, got)
 	}
 }

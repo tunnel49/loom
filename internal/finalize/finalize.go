@@ -4,6 +4,7 @@ package finalize
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -55,12 +56,14 @@ func check(loom string, getenv func(string) string) ([]string, error) {
 		return nil, err
 	}
 	switch {
+	case r.Passed():
+		return r.Changed, nil
 	case r.Refused != "":
-		return nil, fmt.Errorf("The patch is rejected: it can't be applied to the step's commit: %s", r.Refused)
+		return nil, fmt.Errorf("the patch is rejected: it can't be applied to the step's commit: %s", r.Refused)
 	case len(r.Outside) > 0:
-		return nil, fmt.Errorf("The patch is rejected: the policy of step %s doesn't allow a change to:\n%s", getenv("STEP"), list(r.Outside))
+		return nil, fmt.Errorf("the patch is rejected: the policy of step %s doesn't allow a change to:\n%s", getenv("STEP"), list(r.Outside))
 	}
-	return r.Changed, nil
+	return nil, errors.New("the patch changes nothing: the agent's report, at the end of its output in the act job's log, may say why")
 }
 
 // list gives the paths, one per line and quoted: the agent chose them.
