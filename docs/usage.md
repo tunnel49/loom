@@ -225,3 +225,4 @@ intake also adds). Most also plan a second time and expect no changes.
   add it to `tests/fake-gh/gh`, the way GitHub answers it, and note where that was seen.
 - What the fake can't show: GitHub's own permission checks and validation beyond what it
   copies (see the top of `tests/fake-gh/gh`). A real run still has the last word.
+
