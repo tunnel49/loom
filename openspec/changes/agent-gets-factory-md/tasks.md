@@ -15,5 +15,5 @@ The test list, from the spec scenarios, in the order they will be taken.
 
 ## 3. Decision and documentation
 
-- [ ] 3.1 A decision record that replaces the point in ADR 0016 that `CLAUDE.md` stays loaded
-- [ ] 3.2 Update `docs/sandbox.md`
+- [x] 3.1 A decision record that replaces the point in ADR 0016 that `CLAUDE.md` stays loaded
+- [x] 3.2 Update `docs/sandbox.md`
