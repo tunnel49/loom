@@ -1,3 +1,5 @@
+**Replaced by [0029](../0029-provisional-the-agent-can-run-its-scenarios/adr.md)**, 2026-12-23.
+
 # Provisional: an agent builds the OpenSpec change its issue names
 
 **Decided:** the issue names the OpenSpec change to build, and nothing is copied into the issue. When the run

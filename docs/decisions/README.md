@@ -36,7 +36,7 @@ any other, but nobody has checked that it is the best one.
 ## What agents are told, and how we choose
 - **Changing an agent's system prompt or harness:** our own prompt, in Claude Code. [0016](0016-own-prompt-in-claude-code/adr.md)
 - **Telling the factory's agents something about a repository:** in its `FACTORY.md`; they never get `CLAUDE.md`. [0024](0024-factory-agents-get-factory-md/adr.md)
-- **Provisional: giving an agent its task, or something more to know about it:** its issue names the OpenSpec change, and the agent gets that change's text. [0025](0025-provisional-the-issue-names-its-change/adr.md)
+- **Provisional: giving an agent its task, or something more to know about it:** its issue names the OpenSpec change, and the agent gets that change's text, and its specs as files to run. [0029](0029-provisional-the-agent-can-run-its-scenarios/adr.md)
 - **Writing instructions for an agent:** start from a specification of the outcome, and write as little as does the job. [0017](0017-instructions-from-a-specification/adr.md)
 - **Comparing prompts, models or ways of working:** on real Tasks, blind, and no person picks. [0018](0018-compare-on-real-work/adr.md)
 - **Depending on a tool, vendor or method:** use established practices, and expect to replace the product. [0020](0020-established-practices-not-vendors/adr.md)
