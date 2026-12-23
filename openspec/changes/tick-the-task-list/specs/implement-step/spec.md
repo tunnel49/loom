@@ -26,8 +26,8 @@ under `openspec/changes/`. The step SHALL fail when its patch does anything to a
 
 #### Scenario: Another change to the task list
 - **WHEN** a patch reworded a task, added or removed one, or took away a tick in a change's `tasks.md`, beside a tick
-- **THEN** the step fails, nothing is pushed, and its log names the file and the line
+- **THEN** the step fails, nothing is pushed, and the run page says that only ticking a box is allowed in a task list
 
 #### Scenario: The task list itself goes or comes
 - **WHEN** a patch deletes a change's `tasks.md`, or adds one to a change
-- **THEN** the step fails, nothing is pushed, and its log names the file
+- **THEN** the step fails, nothing is pushed, and the run page says that only ticking a box is allowed in a task list
