@@ -16,7 +16,9 @@ import (
 
 // Result is what checking a patch found.
 type Result struct {
-	// Outside lists the added, changed or deleted paths the policy doesn't allow.
+	// Changed lists the added, changed or deleted paths.
+	Changed []string
+	// Outside lists those of them the policy doesn't allow.
 	Outside []string
 	// Refused is git's reason when it refuses to apply the patch, such as a write through a
 	// link; nothing else is checked then.
@@ -60,7 +62,11 @@ func Check(d definition.Definition, checkout string, patch []byte) (Result, erro
 	}
 	var r Result
 	for _, p := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
-		if p != "" && !d.Allowed(p) {
+		if p == "" {
+			continue
+		}
+		r.Changed = append(r.Changed, p)
+		if !d.Allowed(p) {
 			r.Outside = append(r.Outside, p)
 		}
 	}
