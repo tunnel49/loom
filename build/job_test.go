@@ -67,6 +67,9 @@ func TestABuildThatSucceeds(t *testing.T) {
 	temporal, github := servers(t, f)
 	code, out := job(t.Context(), temporal, github, "41")
 	ends(t, code, 0, out, "::notice::", runURL(101))
+	if strings.Contains(out, "level=") {
+		t.Errorf("a build without trouble logs %s", out)
+	}
 	startedOnce(t, f)
 }
 
