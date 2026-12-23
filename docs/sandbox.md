@@ -2,11 +2,12 @@
 
 Design for running one agent step in isolation ([#206](https://github.com/tunnel49/loom/issues/206),
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
-Status: being built, one Task of #206 at a time. An agent runs in it, but nothing uses its patch yet:
-`.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted workspace, and
-then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
+Status: being built, one Task of #206 at a time. An agent runs in it and its patch is checked, but nothing
+is pushed yet: `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted
+workspace, then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
 runs Claude Code on the step's instructions in the agent's container, makes the patch of its changes
-in another one and uploads it encrypted. Started by hand, a step works on any public repo of the
+in another one and uploads it encrypted, and last the finalize job, which checks that patch and lists
+the files it changes on the run page. Started by hand, a step works on any public repo of the
 organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
 whose agent builds the one scenario an issue holds, in a Go repository laid out as loom-e2e is: it can
@@ -135,7 +136,7 @@ checks the list against the definition:
   or executable only matters where something names its path, which the policy already limits.
 
 Reading the result instead of the patch's own headers means quoting, renames or a crafted patch
-can't make a path look like another. The pushed files get their modes from git (`100644` or
+can't make a path look like another. A patch that changes nothing is rejected too. The pushed files get their modes from git (`100644` or
 `100755`), never from the sandbox. Any check that fails rejects the whole patch and stops the step before the push; nothing is
 filtered out to push the rest.
 
@@ -160,6 +161,11 @@ the sandbox like any other agent step. Test: the uploaded files aren't plaintext
 
 The act job uploads `patch.sealed`, once the step's command has succeeded; when the command fails or
 Cloud KMS refuses, it uploads nothing.
+
+The finalize job (`internal/finalize`) checks out the commit whose SHA prepare gave as a job output,
+since `main` can move while the agent works, reads the definition from its own checkout of loom, and
+decrypts the patch. What it found is one annotation on the run page: the files the patch changes, or
+why it is rejected. It needs only `contents: read` and the KMS identity until it pushes.
 
 **What crosses as text.** The act job sets no job output derived from the agent. The agent's
 one piece of text that finalize passes on, its summary for the PR body (and the Activity's result,
