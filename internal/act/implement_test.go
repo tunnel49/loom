@@ -30,6 +30,14 @@ func implement(t *testing.T) step {
 		"go.mod":                       "module example.com/greet\n\ngo 1.27\n",
 		"cmd/greet/main.go":            "package main\n\nimport \"example.com/greet/internal/greet\"\n\nfunc main() { println(greet.Greeting()) }\n",
 		"internal/greet/greet.go":      "package greet\n\nfunc Greeting() string { return \"hello\" }\n",
+		"go.sum":                       "",
+		"tests/greet_test.go":          "package tests\n",
+		"tofu/0-org/main.tf":           "# greet\n",
+		"config/greet.yaml":            "greeting: hello\n",
+		"images/greet/Containerfile":   "FROM scratch\n",
+		"apps/greet.json":              "{}\n",
+		"README.md":                    "# greet\n",
+		"docs/decisions/0001-a/adr.md": "# Greet\n",
 		"openspec/config.yaml":         "schema: spec-driven\n",
 		"openspec/specs/greet/spec.md": "# greet\n",
 
@@ -53,7 +61,7 @@ func onGreetIssue(t *testing.T) map[string]string {
 	}
 }
 
-// Scenario: What the agent finds (spec implement-step). The stand-in for Claude Code changes every
+// Scenarios: What the agent finds, What the agent can change (spec implement-step). The stand-in for Claude Code changes every
 // file it can, so the patch names those.
 func TestWhatTheImplementAgentFinds(t *testing.T) {
 	j := runStep(t, implement(t), onGreetIssue(t), nil)
@@ -66,12 +74,15 @@ func TestWhatTheImplementAgentFinds(t *testing.T) {
 			found = append(found, strings.TrimSpace(name))
 		}
 	}
-	want := []string{".github/workflows/ci.yaml", "FACTORY.md", "cmd/greet/main.go", "go.mod", "internal/greet/greet.go", "openspec/specs/greet/spec.md"}
+	open := []string{"README.md", "apps/greet.json", "cmd/greet/main.go", "config/greet.yaml", "docs/notes.md", "images/greet/Containerfile",
+		"internal/greet/greet.go", "tests/greet_test.go", "tofu/0-org/main.tf"}
+	want := append([]string{".github/workflows/ci.yaml", "FACTORY.md", "go.mod", "go.sum", "openspec/specs/greet/spec.md"}, open...)
+	slices.Sort(want)
 	if slices.Sort(found); !slices.Equal(found, want) {
 		t.Errorf("the agent found %q, want %q", found, want)
 	}
-	if got, want := changed(handedBack(t, j)), []string{"cmd/greet/main.go", "internal/greet/greet.go"}; !slices.Equal(got, want) {
-		t.Errorf("the agent could change %q, want %q", got, want)
+	if got := changed(handedBack(t, j)); !slices.Equal(got, open) {
+		t.Errorf("the agent could change %q, want %q", got, open)
 	}
 	if !strings.Contains(j.log, greetIssue.Body) {
 		t.Errorf("the agent wasn't told the issue's scenario:\n%s", j.log)
@@ -124,8 +135,8 @@ func TestNameIsGiven(t *testing.T) {
 	}
 }
 
-// Scenarios: A Go module that needs another module, git at the workspace's root (spec agent-sandbox), in the
-// containers for real.
+// Scenarios: A Go module that needs another module, git at the workspace's root, A file opened by its name (spec
+// agent-sandbox), in the containers for real.
 func TestImplementWithAnotherModule(t *testing.T) {
 	s := implement(t)
 	s.commit["go.mod"] = moduletest.GoMod
@@ -137,14 +148,15 @@ func TestImplementWithAnotherModule(t *testing.T) {
 	j, a := stepInContainers(t, s, env, modelproxytest.Model("Done.",
 		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "go test ./internal/loomed"}},
 		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "git init"}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "echo more >> README.md; go build -o program ./cmd/greet"}},
 		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/name/name.go", "content": "package name\n"}},
 	))
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
 	got := a.Requests()
-	if len(got) != 4 {
-		t.Fatalf("the model got %d requests, want 4:\n%s", len(got), j.log)
+	if len(got) != 5 {
+		t.Fatalf("the model got %d requests, want 5:\n%s", len(got), j.log)
 	}
 	if !strings.Contains(got[1].Text, `ok  \texample.com/loomed/internal/loomed`) {
 		t.Errorf("the agent didn't get the passing test:\n%s", j.log)
@@ -152,7 +164,10 @@ func TestImplementWithAnotherModule(t *testing.T) {
 	if !strings.Contains(got[2].Text, "/workspace/.git: Permission denied") {
 		t.Errorf("git init wasn't refused:\n%s", j.log)
 	}
-	if got, want := changed(handedBack(t, j)), []string{"internal/name/name.go"}; !slices.Equal(got, want) {
+	if !strings.Contains(got[3].Text, "program: permission denied") {
+		t.Errorf("a program built at the root wasn't refused:\n%s", j.log)
+	}
+	if got, want := changed(handedBack(t, j)), []string{"README.md", "internal/name/name.go"}; !slices.Equal(got, want) {
 		t.Errorf("the patch changes %q, want %q", got, want)
 	}
 }
@@ -171,7 +186,7 @@ func TestImplementANewPackage(t *testing.T) {
 	}
 }
 
-// Case (spec implement-step, "The implement step opens the code and nothing else for change"): the
+// Case (spec implement-step, "The implement step opens the code, its configuration and its documentation"): the
 // step's policy allows a change to a file exactly when the agent can make it.
 func TestImplementPolicy(t *testing.T) {
 	s := implement(t)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -157,6 +158,13 @@ func (d Definition) Writable(file string) bool { return matches(d.Permissions.Wr
 // path, and with it everything in it.
 func (d Definition) WritableFolder(folder string) bool {
 	return matchesFolder(d.Permissions.Writable, strings.Split(folder, "/"))
+}
+
+// WritableBeside reports whether a writable file's folder is open for more than that file: whether a
+// writable pattern matches the file without being its name.
+func (d Definition) WritableBeside(file string) bool {
+	others := slices.DeleteFunc(slices.Clone(d.Permissions.Writable), func(p string) bool { return p == "/"+file })
+	return matches(others, file)
 }
 
 // Allowed reports whether the policy's allow patterns match a changed path.
