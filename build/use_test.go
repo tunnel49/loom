@@ -1,0 +1,283 @@
+package build_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
+
+	"github.com/tunnel49/loom/build"
+)
+
+// temporalServer starts Temporal's local server, the program that LOOM_TEMPORAL names. Without it the
+// test is skipped, but fails in ci.
+func temporalServer(t *testing.T) *testsuite.DevServer {
+	t.Helper()
+	program := os.Getenv("LOOM_TEMPORAL")
+	if program == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("LOOM_TEMPORAL is not set")
+		}
+		t.Skip("no Temporal server: LOOM_TEMPORAL is not set")
+	}
+	t.Parallel()
+	server, err := testsuite.StartDevServer(t.Context(), testsuite.DevServerOptions{ExistingPath: program, LogLevel: "error"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = server.Stop() })
+	return server
+}
+
+// aBuild runs a stand-in for a build of loom-e2e to its end: a workflow with one Activity that
+// succeeds at the given try, one second apart. onTry is told of each try.
+func aBuild(t *testing.T, server *testsuite.DevServer, succeedsAt int32, onTry func(client.WorkflowRun, int32)) {
+	t.Helper()
+	c := server.Client()
+	w := worker.New(c, "loom-e2e", worker.Options{})
+	started := make(chan client.WorkflowRun, 1)
+	w.RegisterWorkflowWithOptions(func(ctx workflow.Context) error {
+		return workflow.ExecuteActivity(workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+			StartToCloseTimeout: 10 * time.Second,
+			RetryPolicy:         &temporal.RetryPolicy{InitialInterval: time.Second, BackoffCoefficient: 1},
+		}), "try").Get(ctx, nil)
+	}, workflow.RegisterOptions{Name: "build"})
+	w.RegisterActivityWithOptions(func(ctx context.Context) error {
+		n := activity.GetInfo(ctx).Attempt
+		if onTry != nil {
+			run := <-started
+			started <- run
+			onTry(run, n)
+		}
+		if n < succeedsAt {
+			return errors.New("not yet")
+		}
+		return nil
+	}, activity.RegisterOptions{Name: "try"})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+	run, err := c.ExecuteWorkflow(t.Context(), client.StartWorkflowOptions{ID: "loom-e2e", TaskQueue: "loom-e2e"}, "build")
+	if err != nil {
+		t.Fatal(err)
+	}
+	started <- run
+	_ = run.Get(t.Context(), nil)
+}
+
+// fakeIssues is the part of GitHub that keeps loom's issues.
+type fakeIssues struct{ opened []issue }
+
+type issue struct {
+	Title, Body string
+	Assignees   []string
+}
+
+func (f *fakeIssues) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Header.Get("Authorization") != "Bearer a-token":
+		answer(w, 401, map[string]any{"message": "Bad credentials"})
+	case r.Method == "GET" && r.URL.Path == "/search/issues":
+		q := r.URL.Query().Get("q")
+		if !strings.Contains(q, "repo:tunnel49/loom ") || strings.Contains(q, "state:") {
+			answer(w, 422, map[string]any{"message": "searched for " + q})
+			return
+		}
+		// GitHub's search is loose, so it gives issues with other titles too.
+		items := []map[string]any{{"title": "Temporal passed something else"}}
+		for _, i := range f.opened {
+			items = append(items, map[string]any{"title": i.Title})
+		}
+		answer(w, 200, map[string]any{"items": items})
+	case r.Method == "POST" && r.URL.Path == "/repos/tunnel49/loom/issues":
+		var i issue
+		_ = json.NewDecoder(r.Body).Decode(&i)
+		f.opened = append(f.opened, i)
+		answer(w, 201, map[string]any{})
+	default:
+		answer(w, 404, map[string]any{"message": "no " + r.Method + " " + r.URL.Path})
+	}
+}
+
+// at is a point in the current month that is after every build of the test.
+func at() time.Time { return time.Now().UTC().Add(time.Second) }
+
+// report runs the report and gives its exit code, what it shows and what it says went wrong. settings
+// replace the usual ones, with which no limit is near.
+func report(t *testing.T, address string, f *fakeIssues, now time.Time, settings map[string]string) (int, string, string) {
+	t.Helper()
+	github := httptest.NewServer(f)
+	defer github.Close()
+	env := map[string]string{
+		"TEMPORAL_ADDRESS": address, "TEMPORAL_NAMESPACE": "default",
+		"TEMPORAL_PRICE": "55", "TEMPORAL_CREDIT": "150",
+		"TEMPORAL_CREDIT_ENDS": now.AddDate(0, 0, 60).Format(time.DateOnly),
+		"GITHUB_API_URL":       github.URL, "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": "a-token",
+		"GITHUB_TRIGGERING_ACTOR": "an-operator", "REPOSITORY": "loom-e2e",
+	}
+	for name, value := range settings {
+		env[name] = value
+	}
+	var out, problems bytes.Buffer
+	code := build.ReportUse(t.Context(), now, func(name string) string { return env[name] }, &out, &problems)
+	return code, out.String(), problems.String()
+}
+
+// row gives the Actions and the cost that the report shows in the row with this name.
+func row(t *testing.T, out, name string) (int, string) {
+	t.Helper()
+	m := regexp.MustCompile(`(?m)^\| ` + name + ` \| (\d+) \| (\$[\d.]+) \|$`).FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("no row %q in:\n%s", name, out)
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n, m[2]
+}
+
+func opened(t *testing.T, f *fakeIssues, title string, parts ...string) {
+	t.Helper()
+	if len(f.opened) != 1 || f.opened[0].Title != title {
+		t.Fatalf("opened %+v, want one issue %q", f.opened, title)
+	}
+	if a := f.opened[0].Assignees; len(a) != 1 || a[0] != "an-operator" {
+		t.Errorf("assigned to %v", a)
+	}
+	for _, p := range parts {
+		if !strings.Contains(f.opened[0].Body, p) {
+			t.Errorf("the issue says %q, want %q", f.opened[0].Body, p)
+		}
+	}
+}
+
+// Scenario: A build that tried several times (spec temporal-use).
+// Scenario: Below every limit (spec temporal-use).
+func TestABuildThatTriedSeveralTimes(t *testing.T) {
+	server := temporalServer(t)
+	aBuild(t, server, 1, nil)
+	aBuild(t, server, 3, nil)
+	f := &fakeIssues{}
+	code, out, problems := report(t, server.FrontendHostPort(), f, at(), nil)
+	if code != 0 || problems != "" {
+		t.Fatalf("ended with %d: %s", code, problems)
+	}
+	if n, cost := row(t, out, "The last build of loom-e2e"); n != 4 || cost != "$0.0002" {
+		t.Errorf("the last build has %d Actions for %s, want 4 for $0.0002", n, cost)
+	}
+	for _, name := range []string{"This month", "All builds kept"} {
+		if n, _ := row(t, out, name); n != 6 {
+			t.Errorf("%s has %d Actions, want 6", name, n)
+		}
+	}
+	if len(f.opened) != 0 {
+		t.Errorf("opened %+v", f.opened)
+	}
+}
+
+// Scenario: A build that was cancelled between two tries (spec temporal-use).
+func TestABuildThatWasCancelledBetweenTwoTries(t *testing.T) {
+	server := temporalServer(t)
+	aBuild(t, server, 100, func(run client.WorkflowRun, try int32) {
+		if try == 3 {
+			time.AfterFunc(500*time.Millisecond, func() {
+				_ = server.Client().CancelWorkflow(context.Background(), run.GetID(), run.GetRunID())
+			})
+		}
+	})
+	_, out, _ := report(t, server.FrontendHostPort(), &fakeIssues{}, at(), nil)
+	if n, _ := row(t, out, "The last build of loom-e2e"); n != 4 {
+		t.Errorf("%d Actions, want 4", n)
+	}
+}
+
+// Scenario: Builds of an earlier month (spec temporal-use).
+func TestBuildsOfAnEarlierMonth(t *testing.T) {
+	server := temporalServer(t)
+	aBuild(t, server, 1, nil)
+	_, out, _ := report(t, server.FrontendHostPort(), &fakeIssues{}, at().AddDate(0, 1, 5), nil)
+	if n, _ := row(t, out, "This month"); n != 0 {
+		t.Errorf("this month has %d Actions, want 0", n)
+	}
+	if n, _ := row(t, out, "All builds kept"); n != 2 {
+		t.Errorf("all builds have %d Actions, want 2", n)
+	}
+}
+
+// Scenario: The use can't be read (spec temporal-use).
+func TestTheUseCantBeRead(t *testing.T) {
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed.Close()
+	code, _, problems := report(t, closed.Addr().String(), &fakeIssues{}, at(), nil)
+	if code != 1 || !strings.Contains(problems, "connection refused") {
+		t.Errorf("ended with %d: %s", code, problems)
+	}
+}
+
+// Scenario: The month passes 1 dollar (spec temporal-use).
+// Scenario: The issue exists already (spec temporal-use).
+func TestTheMonthPassesOneDollar(t *testing.T) {
+	server := temporalServer(t)
+	aBuild(t, server, 1, nil)
+	f, now := &fakeIssues{}, at()
+	for range 2 { // two Actions at 0.60 dollars
+		if code, _, problems := report(t, server.FrontendHostPort(), f, now, map[string]string{"TEMPORAL_PRICE": "600000"}); code != 0 {
+			t.Fatal(problems)
+		}
+		opened(t, f, "Temporal passed $1 in "+now.Format("January 2006"), "2 Actions", "$1.20")
+	}
+}
+
+// Scenario: Half the credit is used (spec temporal-use).
+func TestHalfTheCreditIsUsed(t *testing.T) {
+	server := temporalServer(t)
+	aBuild(t, server, 1, nil)
+	settings := map[string]string{"TEMPORAL_PRICE": "400000", "TEMPORAL_CREDIT": "1"} // $0.80 of $1
+	f := &fakeIssues{}
+	if code, _, problems := report(t, server.FrontendHostPort(), f, at(), settings); code != 0 {
+		t.Fatal(problems)
+	}
+	opened(t, f, "Half of Temporal's credit is used", "$0.80", "$0.20")
+
+	settings["TEMPORAL_CREDIT_ENDS"] = at().AddDate(0, 0, -1).Format(time.DateOnly)
+	f = &fakeIssues{}
+	report(t, server.FrontendHostPort(), f, at(), settings)
+	if len(f.opened) != 0 {
+		t.Errorf("after the credit has ended, opened %+v", f.opened)
+	}
+}
+
+// Scenario: The credit ends soon (spec temporal-use).
+func TestTheCreditEndsSoon(t *testing.T) {
+	server := temporalServer(t)
+	aBuild(t, server, 1, nil)
+	for days, want := range map[int]int{14: 1, 15: 0} {
+		f, ends := &fakeIssues{}, at().AddDate(0, 0, days).Format(time.DateOnly)
+		if code, _, problems := report(t, server.FrontendHostPort(), f, at(), map[string]string{"TEMPORAL_CREDIT_ENDS": ends}); code != 0 {
+			t.Fatal(problems)
+		}
+		if want == 1 {
+			opened(t, f, "Temporal's credit ends on "+ends, "$0.0001")
+		} else if len(f.opened) != 0 {
+			t.Errorf("%d days before the end, opened %+v", days, f.opened)
+		}
+	}
+}
