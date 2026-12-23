@@ -49,7 +49,7 @@ func check(loom string, getenv func(string) string) ([]string, error) {
 	}
 	patch, err := envelope.Open(context.Background(), kms, sealed)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("finalize: decrypting the patch: %w", err)
 	}
 	r, err := result.Check(d, getenv("COMMIT_DIR"), patch)
 	if err != nil {
@@ -75,7 +75,11 @@ func list(paths []string) string {
 	return strings.Join(lines, "\n")
 }
 
+// annotation escapes text as GitHub reads it in a workflow command: all of it is on the run page,
+// and no line of it is a command of its own.
+var annotation = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
+
 // annotate prints text as a GitHub workflow command that puts it on the run page.
 func annotate(out io.Writer, command, text string) {
-	fmt.Fprintf(out, "::%s::%s\n", command, strings.ReplaceAll(text, "\n", "%0A"))
+	fmt.Fprintf(out, "::%s::%s\n", command, annotation.Replace(text))
 }

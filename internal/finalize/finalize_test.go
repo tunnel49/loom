@@ -157,3 +157,21 @@ func TestPatchThatChangesNothing(t *testing.T) {
 		t.Errorf("exit code %d, run page %q; want a failure saying that the patch changes nothing", j.code, got)
 	}
 }
+
+// Scenario: A file named like a workflow command (spec step-result): a line of the name is one, and
+// the name holds what GitHub reads as an escaped line break.
+func TestFileNamedLikeWorkflowCommand(t *testing.T) {
+	j := run(t, map[string]string{"internal/run/x\n::error::%0A::notice::hi\r_test.go": "x\n"}, "")
+	if got, want := j.onRunPage(t, "notice"), `"internal/run/x\n::error::%0A::notice::hi\r_test.go"`; !strings.HasSuffix(got, "changes:\n"+want) {
+		t.Errorf("run page = %q, want the file's name as %q", got, want)
+	}
+}
+
+// Scenario: Cloud KMS refuses to decrypt the patch (spec step-result).
+func TestCloudKMSRefuses(t *testing.T) {
+	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToDecrypt' denied"
+	j := run(t, map[string]string{"internal/run/a_test.go": "a2\n"}, refusal)
+	if got := j.onRunPage(t, "error"); j.code == 0 || !strings.Contains(got, "decrypting the patch") || !strings.Contains(got, refusal) {
+		t.Errorf("exit code %d, run page %q; want a failure with Cloud KMS's message", j.code, got)
+	}
+}
