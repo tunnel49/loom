@@ -1,0 +1,40 @@
+## MODIFIED Requirements
+
+### Requirement: A build runs the step on its issue
+A build SHALL run the step `implement` in the sandbox on its repository and issue, and SHALL end as
+the step did, with a link to the step's run. When the step failed, the build SHALL name the job that failed and give
+that job's own message. When GitHub refuses to start the step, the build SHALL fail with GitHub's own message.
+
+#### Scenario: The step succeeds
+- **WHEN** a build of issue 41 in loom-e2e runs and its step succeeds
+- **THEN** one sandbox run was started, for the step `implement`, the repository `loom-e2e` and the issue 41, and the build succeeds with a link to that run
+
+#### Scenario: The step doesn't succeed
+- **WHEN** the step's run ends as failed because its job `finalize` failed with "the patch changes nothing", or is cancelled in GitHub
+- **THEN** the build fails, and says how the run ended with a link to it, and for the failed one also the job and its message
+
+#### Scenario: The reason can't be read
+- **WHEN** the step's run ends as failed, and GitHub doesn't give the failed job's message
+- **THEN** the build fails, and says how the run ended with a link to it, and that the reason couldn't be read with GitHub's own message
+
+#### Scenario: GitHub refuses to start the step
+- **WHEN** GitHub refuses the request that starts the step
+- **THEN** the build fails with GitHub's own message, and starts nothing
+
+### Requirement: Temporal's page says what a build does
+In Temporal, a build SHALL be labelled with its repository and issue, and each thing it does with what that is in words.
+While it runs, it SHALL say which step it is at, with links to that step's run and to the pull request once there is one.
+In its timeline, the bar that lasts as long as a step's run SHALL have the step's name. That bar SHALL be shown as
+failed when the step failed, and SHALL then give the reason and link the run.
+
+#### Scenario: A build that has ended
+- **WHEN** someone opens a build of issue 41 in loom-e2e on Temporal's page
+- **THEN** it is labelled `loom-e2e#41`, and its timeline has the bars `Implement` and `Review`, both with `loom-e2e#41`, and names the pull request
+
+#### Scenario: A build that runs its review
+- **WHEN** someone opens a build on Temporal's page while its review runs
+- **THEN** it says that the review runs, and links the review's run and the pull request
+
+#### Scenario: A step that failed
+- **WHEN** the step `implement` failed in its job `finalize` with "the patch changes nothing", and someone opens the build on Temporal's page
+- **THEN** the bar `Implement` is shown as failed, and holds that job, that message and a link to the step's run
