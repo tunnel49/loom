@@ -119,8 +119,8 @@ func TestAStepsCommit(t *testing.T) {
 // the job packed.
 func TestDownloadingARunsArtifacts(t *testing.T) {
 	j := run(t, envelopetest.CloudKMS(t, "", 0), stepsFile, nil)
-	if len(j.upload) != 3 {
-		t.Errorf("%d files to upload, want 3", len(j.upload))
+	if len(j.upload) != 4 {
+		t.Errorf("%d files to upload, want 4", len(j.upload))
 	}
 	for name, data := range j.upload {
 		for _, plain := range []string{"package run", "internal/run.go", "permissions", "readable", "Write it"} {
@@ -244,7 +244,7 @@ func TestIssueFromSomeoneWithWrite(t *testing.T) {
 	for _, author := range []string{"wren", "mai", "ada"} {
 		t.Run(author, func(t *testing.T) {
 			j, _ := onIssue(t, "7", githubtest.Issue{Title: "Count words", Author: author})
-			if j.code != 0 || len(j.upload) != 3 {
+			if j.code != 0 || len(j.upload) != 4 {
 				t.Errorf("exit code %d, %d files to upload; want the issue handed on:\n%s", j.code, len(j.upload), j.log)
 			}
 		})
@@ -286,7 +286,7 @@ func TestWhoLastWroteTheIssue(t *testing.T) {
 			j, _ := onIssue(t, "7", c.issue)
 			if c.refused != "" {
 				wantRefused(t, j, "tunnel49/loom-e2e#7 was last written by "+c.refused)
-			} else if j.code != 0 || len(j.upload) != 3 {
+			} else if j.code != 0 || len(j.upload) != 4 {
 				t.Errorf("exit code %d, %d files to upload; want the issue handed on:\n%s", j.code, len(j.upload), j.log)
 			}
 		})
