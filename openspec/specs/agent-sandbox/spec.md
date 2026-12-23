@@ -92,6 +92,14 @@ afterwards, whether the pull succeeded or not.
 - **WHEN** the act job is given no token for the registry
 - **THEN** the job fails before it calls the registry, and its log names the missing secret
 
+### Requirement: Scripts in the commit stay executable
+A file that is executable in the step's commit SHALL be executable in the agent's workspace, whether the
+agent may change it or only read it.
+
+#### Scenario: A script in the commit
+- **WHEN** the step's definition opens a script that is executable in the commit
+- **THEN** the agent can run it, and can change it only if the definition makes it writable
+
 ### Requirement: Go tests run without a network
 The sandbox SHALL build and test a Go module that uses only the standard library with what the
 agent's image holds, from a cold start and with no network.
