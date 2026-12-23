@@ -54,8 +54,9 @@ gave.
 
 ### Requirement: The act job hands back the step's patch
 When the command of a step whose result is a patch has succeeded, the act job SHALL upload the changes it made to its
-workspace as a patch, encrypted, and nothing else of the workspace. When it can't encrypt the
-patch it SHALL upload nothing.
+workspace as a patch, and the agent's report, the last thing it said, if it left one. Both SHALL be encrypted, and
+nothing else of the workspace or the agent's output SHALL be uploaded. When it can't encrypt them it SHALL
+upload nothing.
 
 #### Scenario: The step's changes
 - **WHEN** the step's command has changed a writable file and stopped
@@ -64,6 +65,10 @@ patch it SHALL upload nothing.
 #### Scenario: Cloud KMS refuses to encrypt the patch
 - **WHEN** Cloud KMS refuses to encrypt for the act job
 - **THEN** the job fails, its log holds Cloud KMS's own message, and nothing is uploaded
+
+#### Scenario: The agent's report is handed on
+- **WHEN** the agent has changed a file and ended with a report
+- **THEN** a job that may use the key gets the patch and the report, word for word, from the act job's artifact, and neither is plaintext there
 
 ### Requirement: The patch is made in a container of its own
 The act job SHALL make the patch in a container other than the agent's, under gVisor, started
@@ -129,13 +134,21 @@ a minute. They SHALL NOT call it again when it refuses.
 - **THEN** it fails within a minute, and says that Cloud KMS didn't answer
 
 ### Requirement: The Go modules a commit needs come with it
-When the step's definition opens the commit's `go.mod`, the prepare job SHALL hand on, beside the commit's
-files, the Go modules that `go.mod` names and the commit's code needs, each checked against the commit's
-`go.sum`. When it can't, it SHALL upload nothing.
+For every `go.mod` in the commit that the step's definition opens, the prepare job SHALL hand on, beside the
+commit's files, the Go modules that it names and the code of its module needs, each checked against the `go.sum`
+beside it. When it can't, it SHALL upload nothing.
 
 #### Scenario: A commit that needs another module
 - **WHEN** the prepare job runs for a step that opens `go.mod`, and a commit whose code uses another module
 - **THEN** that module's code is among the files handed on, where Go finds it with no network
+
+#### Scenario: A commit with two Go modules
+- **WHEN** the prepare job runs for a step that opens `go.mod` and `build/go.mod`, and a commit where the code of each uses another module
+- **THEN** what each needs is among the files handed on, where Go finds it with no network from that module's folder
+
+#### Scenario: A step that opens one of two Go modules
+- **WHEN** the prepare job runs for a step that opens `go.mod` and not `build/go.mod`, and a commit that has both
+- **THEN** it hands on what the module in the root needs, and downloads nothing for the one in `build/`
 
 #### Scenario: A module that isn't the one in go.sum
 - **WHEN** a module that the commit needs isn't the one its `go.sum` names
