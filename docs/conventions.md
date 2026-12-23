@@ -161,7 +161,7 @@ outcome holds in use, with a comment saying how that was seen.
 
 The `pr-title` check enforces the title, the headings, the footers and the linked issue on every PR, and the `loom-main`
 ruleset requires it. Linking an issue under Development fires no PR event, so re-run the check
-after doing that.
+after doing that. In a merge queue the check passes as it is, since it had to pass on the PR first.
 
 ## Workflow runs
 
