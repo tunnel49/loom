@@ -10,9 +10,9 @@ in another one and uploads it encrypted, and last the finalize job, which checks
 the files it changes on the run page. Started by hand, a step works on any public repo of the
 organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
-whose agent builds the change an issue names, in a Go repository laid out as loom-e2e is: it can
-change `cmd/` and `internal/`, and read `FACTORY.md`, the Go module files, the modules they name,
-`openspec/specs/`, `.github/`, `config/` and `images/`.
+whose agent builds the change an issue names, in a Go repository: it can change `cmd/`, `internal/`,
+`tests/`, `tofu/`, `config/`, `images/`, `apps/`, `README.md` and the pages directly in `docs/`, and read
+`FACTORY.md`, the Go module files, the modules they name, `openspec/specs/` and `.github/`.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -334,13 +334,16 @@ the projection has one of two states:
 |---|---|---|
 | hidden (the default) | left out of the projection | doesn't see it exists |
 | `readable` | owned by `builder`, mode `644`, or `755` for an executable | reads it, can't change its content |
-| `writable` | owned by `builder`, mode `664`, or `775` for an executable, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `1775` | reads and changes it, and can add files beside it |
+| `writable` | owned by `builder`, mode `664`, or `775` for an executable, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `1775`, unless the definition opens the file by its name | reads and changes it, and can add files beside it, but not beside one opened by its name |
 
 The agent learns about builds only from what a step makes readable, from its own builds of that and
 from `run-tests`' output.
 
-Nothing is handed over with `chown`, so building the workspace needs no root. A folder holding a
-writable file is sticky, so the agent can delete or rename only the files it added there: it
+A file that the definition opens by its name, such as `/README.md`, is opened alone. Its folder would be the
+repository's root, and a program built there or a `git init` would get the whole patch rejected.
+
+Nothing is handed over with `chown`, so building the workspace needs no root. A folder the agent can write
+in is sticky, so the agent can delete or rename only the files it added there: it
 changes a writable file in place. A folder that a `writable` pattern matches, such as `internal/` for
 `/internal/`, is mode `1775` too even when it holds only folders, so the agent can add folders there. A tool that saves by writing a new file and renaming it over the
 old one fails on a writable file; Claude Code's Edit and Write don't. The act
@@ -400,6 +403,7 @@ without a slash matches at any depth, and a pattern that matches a folder covers
 | Entry | Means |
 |---|---|
 | `/README.md` | that one file at the root |
+| `/docs/*.md` | the Markdown files directly in `docs/`, not those in its subfolders |
 | `/internal/` | `internal/` and everything under it |
 | `/internal/*`, `!/internal/*/` | the files directly in `internal/`, not its subfolders |
 | `*_test.go` | Go tests anywhere |
