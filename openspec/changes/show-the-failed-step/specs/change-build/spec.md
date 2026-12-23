@@ -44,11 +44,15 @@ the word "step".
 ### Requirement: A step's bar in Temporal shows how the step ended
 In the timeline of a build on Temporal's page, the bar that starts a step's run SHALL link what the run works on. The bar
 that lasts as long as the run SHALL have the step's name and a link to the run. When the step failed, that bar SHALL be
-shown as failed, and SHALL hold the reason.
+shown as failed, and SHALL hold the reason. Waiting for the run SHALL not be shown as retries.
 
 #### Scenario: A step that runs
 - **WHEN** someone opens a build of issue 41 in loom-e2e on Temporal's page while its step `implement` runs
 - **THEN** the bar `Implement` has the text `loom-e2e#41` and a link to the step's run, and the bar "Start the GitHub run" before it links issue 41
+
+#### Scenario: A step that takes a while
+- **WHEN** the step's run ends after 10 minutes, and GitHub fails to answer once meanwhile
+- **THEN** the build ends as the step did, its page shows no retries, and Temporal got no more than one heartbeat every 30 seconds
 
 #### Scenario: A review that runs
 - **WHEN** someone opens a build on Temporal's page while the review of its pull request 42 runs
