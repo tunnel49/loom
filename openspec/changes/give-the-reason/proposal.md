@@ -33,6 +33,7 @@ None.
   its own link, so that paragraph is left out.
 - The lines of a proposal are broken at about 115 characters. GitHub shows each line break in a pull request's
   description, so the lines of a paragraph, or of an item in a list, are joined.
+- The reason never comes from the issue's text, which can be edited after the change was approved.
 - A person approved the proposal on `main`, so its text needs no check before it is used.
 - Finalize gets the issue's number and title, and not which change it names. Its App has no permission for issues. The
   workflow files stay as they are, and they already pass files on: act gets every file that prepare puts in its
