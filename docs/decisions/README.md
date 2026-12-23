@@ -15,6 +15,7 @@ need this folder: what matters to them is written in the change
 
 ## Issues, pull requests and names
 - **Merging a factory pull request:** the merge agent does it, once an operator approved the head commit and ci passed on it. [0005](0005-merge-approved-prs/adr.md)
+- **Merging a factory pull request without an approval, or adding a repo where that happens:** an App that only merges does it, in the repos on loom's list. [0026](0026-an-app-merges-in-factory-repos/adr.md)
 - **Writing a pull request, or changing how merges work:** squash merges, with a Conventional Commit title and description. [0011](0011-conventional-squash-merges/adr.md)
 - **Changing issue types or the GitHub Project:** issue types are declared in loom, the Project's settings in Tackler. [0008](0008-planning-as-code/adr.md)
 - **Getting issues onto the Project:** intake adds them without approval, and sets Backlog where there is no Status. [0013](0013-intake/adr.md)
