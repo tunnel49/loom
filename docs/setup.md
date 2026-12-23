@@ -153,6 +153,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-audit-dispatch` + environment `audit-dispatch`, no reviewer: starts audits in temple; installed on `temple` only (Proposal #110) | org + `loom` | `app-setup` from `apps/audit-dispatch.json` (ADR 0009) | any |
 | App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check and comments its findings (Checks, Pull requests: read and write); installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
+| Environment `build`, for `main` only, no reviewer, with the secret `TEMPORAL_API_KEY`: the key of a service account in Temporal Cloud with Write on loom's namespace (`build.yaml` names the namespace). Lasts at most 2 years; Temporal mails before it ends | `loom` | manual | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | flow Apps checked on each privileged run by `app-drift --self`; the others not checked until tunnel49/tackler#156 | any |
 | Issue types Goal, Theme, Capture, Proposal, Story, Bug, Task; Feature, Signal and Idea off (folded into Capture, #252), Change off (a Task is one change, #264) | org | `planning` (`config/planning.json`) | any |

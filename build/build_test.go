@@ -23,16 +23,20 @@ type fakeGitHub struct {
 	refuse      string // refuses to start a run, with this message
 	loseAnswer  bool   // starts the run, then answers 502
 	listedAfter int    // how many times the list of runs lacks the new run
-	endsAfter   int    // how many reads find the run still going; never ends if negative
+	endsAfter   int    // how many reads find a run still going
+	neverEnds   bool   // unless it is cancelled
 	conclusion  string // how the run ends; success if empty
 	failedReads int    // how many reads are answered with 502 first
 	endedFirst  bool   // refuses to cancel the run, since it has ended
 	onStart     func() // called while a run is being started
+	onRead      func() // called when a run is read
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
 	starts  []map[string]string
 	cancels int
+
+	together bool // a run was started while another was going
 }
 
 const runs = "/repos/tunnel49/loom/actions/runs/"
@@ -56,6 +60,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(w, 422, map[string]any{"message": f.refuse})
 			return
 		}
+		if len(f.starts) > 0 && f.runs[0]["status"] != "completed" {
+			f.together = true
+		}
 		f.starts = append(f.starts, body.Inputs)
 		id := 100 + len(f.starts)
 		f.add(id, fmt.Sprintf("%s %s#%s", body.Inputs["step"], body.Inputs["repository"], body.Inputs["issue"]), time.Now())
@@ -74,24 +81,28 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			list = slices.DeleteFunc(slices.Clone(list), func(r map[string]any) bool { return r["id"].(int) > 100 })
 		}
 		answer(w, 200, map[string]any{"workflow_runs": list})
-	case r.Method == "GET" && path == runs+"101":
+	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprint(f.runs[0]["id"]):
+		if f.onRead != nil {
+			f.onRead()
+		}
 		if f.failedReads > 0 {
 			f.failedReads--
 			answer(w, 502, map[string]any{"message": "Server Error"})
 			return
 		}
 		run := f.runs[0]
-		if f.endsAfter == 0 && run["status"] != "completed" {
+		if f.endsAfter > 0 {
+			f.endsAfter--
+		} else if !f.neverEnds && run["status"] != "completed" {
 			run["status"], run["conclusion"] = "completed", "success"
 			if f.conclusion != "" {
 				run["conclusion"] = f.conclusion
 			}
 		}
-		f.endsAfter--
 		answer(w, 200, run)
 	case r.Method == "POST" && path == runs+"101/cancel":
 		f.cancels++
-		f.endsAfter, f.conclusion = 1, "cancelled" // it takes a moment
+		f.neverEnds, f.endsAfter, f.conclusion = false, 1, "cancelled" // it takes a moment
 		if f.endedFirst {
 			answer(w, 409, map[string]any{"message": "Cannot cancel a workflow run that is completed."})
 			return
@@ -226,7 +237,7 @@ func TestAnEarlierRunOfTheSameIssue(t *testing.T) {
 
 // Scenario: The step takes too long
 func TestTheStepTakesTooLong(t *testing.T) {
-	f := &fakeGitHub{endsAfter: -1}
+	f := &fakeGitHub{neverEnds: true}
 	_, err := run(t, f)
 	failsWith(t, err, "took longer than 2h")
 	stopped(t, f)
@@ -234,7 +245,7 @@ func TestTheStepTakesTooLong(t *testing.T) {
 
 // Scenario: The build is cancelled
 func TestTheBuildIsCancelled(t *testing.T) {
-	f := &fakeGitHub{endsAfter: -1}
+	f := &fakeGitHub{neverEnds: true}
 	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
 		env.RegisterDelayedCallback(env.CancelWorkflow, time.Hour)
 	})
@@ -246,7 +257,7 @@ func TestTheBuildIsCancelled(t *testing.T) {
 
 // Scenario: The build is cancelled while its step is being started
 func TestTheBuildIsCancelledWhileItsStepIsBeingStarted(t *testing.T) {
-	f := &fakeGitHub{endsAfter: -1}
+	f := &fakeGitHub{neverEnds: true}
 	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
 		f.onStart = func() { env.CancelWorkflow(); time.Sleep(100 * time.Millisecond) }
 	})
@@ -258,7 +269,7 @@ func TestTheBuildIsCancelledWhileItsStepIsBeingStarted(t *testing.T) {
 
 // Scenario: The step ends just before it is stopped
 func TestTheStepEndsJustBeforeItIsStopped(t *testing.T) {
-	_, err := run(t, &fakeGitHub{endsAfter: -1, endedFirst: true})
+	_, err := run(t, &fakeGitHub{neverEnds: true, endedFirst: true})
 	failsWith(t, err, "took longer than 2h")
 	if strings.Contains(build.Reason(err), "Cannot cancel") {
 		t.Errorf("got %v", err)

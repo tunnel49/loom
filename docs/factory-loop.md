@@ -66,8 +66,10 @@ The first version is the smallest loop that runs: one implement step for one sce
    own tests, and there is no verify job.
 2. **Temporal in front of that same step.** A build, a Workflow Execution, runs the implement step on
    one issue: it starts the step's run, follows it through GitHub and stops it when it takes too long
-   (`build/`, spec [change-build](../openspec/specs/change-build/spec.md)). Nothing else is added, and
-   it comes before any second step.
+   (`build/`, spec [change-build](../openspec/specs/change-build/spec.md)). An operator starts it with
+   the form of `build.yaml`, whose one job also runs the Worker until the build has ended. The Worker
+   moves out of Actions when a build first waits longer than a job can (6 hours), such as for a review.
+   Nothing else is added, and it comes before any second step.
 
 The behaviour test step, and one implement step per scenario, come after that.
 

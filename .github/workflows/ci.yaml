@@ -51,7 +51,8 @@ jobs:
           echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$tgz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -version
-          "$RUNNER_TEMP/actionlint" -color
+          # This release doesn't know concurrency's `queue` yet (GitHub, May 2026).
+          "$RUNNER_TEMP/actionlint" -color -ignore 'unexpected key "queue" for "concurrency" section'
 
       - name: shellcheck (scripts and tests)
         run: |
@@ -83,9 +84,18 @@ jobs:
             .github/actions/sandbox-setup/drop-root.sh go test ./...
 
       # A Go module of its own, so that Temporal's SDK stays out of loom's.
+      # Temporal's local server, from its CLI's release, pinned with its checksum from there.
       - name: Go tests of the build workflow (build/)
         working-directory: build
-        run: go test ./...
+        env:
+          TEMPORAL_VERSION: 1.11.0
+          TEMPORAL_SHA256: aa4f18975ef08c367052549568e06f94038a6c3755c4581fa1556f5eb62fa24f
+        run: |
+          tgz="temporal_cli_${TEMPORAL_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$tgz" "https://github.com/temporalio/cli/releases/download/v${TEMPORAL_VERSION}/$tgz"
+          echo "$TEMPORAL_SHA256  $RUNNER_TEMP/$tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tgz" -C "$RUNNER_TEMP" temporal
+          LOOM_TEMPORAL="$RUNNER_TEMP/temporal" go test ./...
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
