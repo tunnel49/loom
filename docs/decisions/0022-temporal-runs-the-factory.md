@@ -1,4 +1,4 @@
-# 0021 — Temporal keeps track of a change; GitHub stays the record
+# 0022 — Temporal keeps track of a change; GitHub stays the record
 
 Date: 2026-12-23 · Status: proposed. Replaces [ADR 0001](0001-github-as-orchestrator.md) once the
 factory opens pull requests through it; until then the agents run as 0001 describes
