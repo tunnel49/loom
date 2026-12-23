@@ -397,7 +397,7 @@ the projection has one of two states:
 |---|---|---|
 | hidden (the default) | left out of the projection | doesn't see it exists |
 | `readable` | owned by `builder`, mode `644`, or `755` for an executable | reads it, can't change its content |
-| `writable` | owned by `builder`, mode `664`, or `775` for an executable, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `775`, or `1775` (sticky) unless the definition opens the folder whole, and none unless the definition opens the file by its name | reads and changes it, and can add files beside it, but not beside one opened by its name |
+| `writable` | owned by `builder`, mode `664`, or `775` for an executable, in the `workspace` group, which is mapped into the agent's container and given to it (`--gidmap`, `--group-add`); its folder `775` where the definition opens it whole, and `1775` (sticky) where it opens only some files in it, but not writable for a file opened by its name | reads and changes it, and can add files beside it, but not beside one opened by its name |
 
 The agent learns about builds only from what a step makes readable, from its own builds of that and
 from `run-tests`' output.

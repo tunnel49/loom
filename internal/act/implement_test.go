@@ -258,16 +258,25 @@ func TestImplementDefinitionOfBuild(t *testing.T) {
 }
 
 // Scenario: A new folder (spec agent-sandbox), for a scenario that needs a new package and command, in the containers for real.
+// Case (spec agent-sandbox, "Files deleted, renamed and moved"): a file that is executable in the commit, as all of them are
+// here, still is once Claude Code's Edit has changed it.
 func TestImplementANewPackage(t *testing.T) {
 	j, _ := stepInContainers(t, implement(t), onGreetIssue(t), modelproxytest.Model("It has a package for names.",
 		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/name/name.go", "content": "package name\n"}},
 		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "mkdir cmd/name && printf 'package main\\n\\nfunc main() {}\\n' > cmd/name/main.go"}},
+		modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/cmd/greet/main.go"}},
+		modelproxytest.ToolCall{Name: "Edit", Input: map[string]any{
+			"file_path": "/workspace/cmd/greet/main.go", "old_string": "func main()", "new_string": "// main greets.\nfunc main()"}},
 	))
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	if got, want := changed(handedBack(t, j)), []string{"cmd/name/main.go", "internal/name/name.go"}; !slices.Equal(got, want) {
+	patch := handedBack(t, j)
+	if got, want := changed(patch), []string{"cmd/greet/main.go", "cmd/name/main.go", "internal/name/name.go"}; !slices.Equal(got, want) {
 		t.Errorf("the patch changes %q, want %q:\n%s", got, want, j.log)
+	}
+	if strings.Contains(patch, "\nold mode ") {
+		t.Errorf("the edited file isn't executable any more:\n%s", patch)
 	}
 }
 
