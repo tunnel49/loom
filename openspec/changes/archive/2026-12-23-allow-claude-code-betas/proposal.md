@@ -5,6 +5,9 @@ two more in rarer ones: `fallback-credit-2026-06-01` when it asks again after an
 refused to give, and `token-counting-2024-11-01` when it counts the tokens of a large file. The proxy
 refuses both. The first ends the step; the second only leaves a refusal in the log.
 
+Task: [loom#420](https://github.com/tunnel49/loom/issues/420), part of
+[loom#206](https://github.com/tunnel49/loom/issues/206).
+
 ## What Changes
 
 - The proxy forwards these two values. Neither makes Anthropic reach out: the first
