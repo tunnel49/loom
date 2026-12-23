@@ -16,10 +16,12 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-// Change is what a build works on: an issue of a repository, by its name in tunnel49.
+// Change is what a flow works on: an issue of a repository, by its name in tunnel49, and for the flow
+// `review` the commit of that repository to review. The commit is empty for a build.
 type Change struct {
 	Repository string
 	Issue      int
+	Commit     string `json:",omitempty"`
 }
 
 func (c Change) String() string { return fmt.Sprintf("%s#%d", c.Repository, c.Issue) }
@@ -82,17 +84,53 @@ func BuildChange(ctx workflow.Context, c Change) (Built, error) {
 	if !slices.Contains(reviewed, c.Repository) {
 		return built, nil
 	}
-	review, err := runStep(ctx, Step{Name: "review", Change: c, Commit: pr.Commit}, 30*time.Minute,
+	review, err := runStep(ctx, Step{Name: "review", Change: c, Commit: pr.Commit}, reviewLimit,
 		fmt.Sprintf("[Pull request %d](%s) is open. ", pr.Number, pr.url()))
 	if err != nil {
 		return built.without(ctx, "the change isn't reviewed", err)
 	}
 	built.Review = review.URL
-	reading = labelled(every(ctx, 15*time.Second, 2*time.Minute), "Read what the review found")
-	if err := workflow.ExecuteActivity(reading, a.ReviewCount, review.ID).Get(ctx, &built.Findings); err != nil {
+	if built.Findings, err = findings(ctx, review.ID); err != nil {
 		return built.without(ctx, "what the review found can't be read", err)
 	}
 	return built, nil
+}
+
+// findings reads what the review of a run found.
+func findings(ctx workflow.Context, id int64) (Count, error) {
+	var a *Activities
+	var c Count
+	reading := labelled(every(ctx, 15*time.Second, 2*time.Minute), "Read what the review found")
+	err := workflow.ExecuteActivity(reading, a.ReviewCount, id).Get(ctx, &c)
+	return c, err
+}
+
+// reviewLimit is how long a review may take.
+const reviewLimit = 30 * time.Minute
+
+// ReviewCommit has a commit that exists reviewed for an issue, by the review that a build runs. It writes no code and
+// opens no pull request. What the review finds doesn't make it fail.
+func ReviewCommit(ctx workflow.Context, c Change) (Built, error) {
+	switch {
+	case c.Commit == "":
+		return Built{}, temporal.NewNonRetryableApplicationError("the flow review needs a commit, and none is given", "NoCommit", nil)
+	case !slices.Contains(reviewed, c.Repository):
+		return Built{}, temporal.NewNonRetryableApplicationError(
+			fmt.Sprintf("%s's changes aren't reviewed", c.Repository), "NotReviewed", nil)
+	}
+	review, err := runStep(ctx, Step{Name: "review", Change: c, Commit: c.Commit}, reviewLimit, "")
+	if err != nil {
+		return Built{}, err
+	}
+	count, err := findings(ctx, review.ID)
+	if err != nil {
+		if ctx.Err() != nil {
+			return Built{}, err
+		}
+		return Built{}, temporal.NewNonRetryableApplicationError(
+			fmt.Sprintf("what the review found can't be read: %s: %s", Reason(err), review.URL), "ReviewUnread", nil)
+	}
+	return Built{Run: review.URL, Review: review.URL, Findings: count}, nil
 }
 
 // without gives a build that goes without what failed, unless it failed because the build was cancelled.

@@ -1,3 +1,5 @@
+The first point below is replaced by [0030](../0030-every-step-runs-in-a-flow/adr.md), 2026-12-23. The rest holds.
+
 # Temporal keeps track of a change, and GitHub stays the record
 
 **Decided:** Temporal Cloud holds where each change is in the factory. Issues and pull requests still say

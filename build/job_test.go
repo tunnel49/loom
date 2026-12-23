@@ -22,10 +22,15 @@ func job(ctx context.Context, temporal, github, issue string) (int, string) {
 
 // jobOf is job when the form names a flow, one of flows.
 func jobOf(ctx context.Context, flows map[string]build.Flow, flow, temporal, github, issue string) (int, string) {
+	return jobAt(ctx, flows, flow, "", temporal, github, issue)
+}
+
+// jobAt is jobOf when the form gives a commit too.
+func jobAt(ctx context.Context, flows map[string]build.Flow, flow, commit, temporal, github, issue string) (int, string) {
 	env := map[string]string{
 		"TEMPORAL_ADDRESS": temporal, "TEMPORAL_NAMESPACE": "default",
 		"GITHUB_API_URL": github, "GITHUB_REPOSITORY": "tunnel49/loom", "GITHUB_REF_NAME": "main", "GH_TOKEN": "a-token",
-		"FLOW": flow, "REPOSITORY": "loom-e2e", "ISSUE": issue,
+		"FLOW": flow, "REPOSITORY": "loom-e2e", "ISSUE": issue, "COMMIT": commit,
 	}
 	var out bytes.Buffer
 	code := build.Main(ctx, flows, func(name string) string { return env[name] }, &out)
