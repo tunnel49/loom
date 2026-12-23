@@ -113,7 +113,7 @@ The behaviour test step, and Tasks with several scenarios, come after that.
 | Established practices rather than a vendor, and code is cheap to rewrite | [ADR 0020](decisions/0020-established-practices-not-vendors/adr.md) |
 | One run is one change, built in one implement step: a starting point to test | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 | A separate agent writes the behaviour tests, and agents aren't told to work test-first | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
-| The first run may do without Temporal, which comes in right after it, minimally scoped | This page, 2026-12-22 |
+| Every step runs in a Temporal flow | [ADR 0030](decisions/0030-every-step-runs-in-a-flow/adr.md) |
 | The issue names the OpenSpec change, and the agent is told that change | [ADR 0025](decisions/0025-provisional-the-issue-names-its-change/adr.md) |
 | One run at a time per repo: running several adds more pain than value for now | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 
