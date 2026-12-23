@@ -8,21 +8,25 @@ Task: [loom#472](https://github.com/tunnel49/loom/issues/472), part of
 
 ## What Changes
 
-- A step `propose` in the sandbox. Its agent reads an issue and the whole repository, and writes one to four OpenSpec
-  changes. It can change nothing else.
-- The step's pull request is a design for a person to approve. Its title is that of a `docs` change, merging it
-  leaves the issue open, and the factory never merges it by itself.
+- A step `propose` in the sandbox. Its agent reads an issue and the whole repository, and writes one OpenSpec
+  change, the first one towards the issue that isn't there yet. It can change nothing else.
+- The step's pull request holds that one change and nothing else, for a person to approve. It is named after the
+  change, merging it leaves the issue open, and the factory never merges it by itself. An issue that takes three
+  changes gives three pull requests, one run after the other.
+- A change that rests on a choice nobody has made isn't written. The agent's report says what has to be decided.
 
 The step's definition is `config/sandbox/propose.yaml`. Its model is `claude-opus-5-6`, it opens the whole repository for
 reading and `/openspec/changes/` for change, and its instructions are, word for word:
 
-> Break what is asked for below down into OpenSpec changes, and write each one in a folder of its own in `openspec/changes/`. A person decides on them before anything is built.
+> Work out which OpenSpec changes it takes to deliver what is asked for below, and write the first one that isn't in the repository yet, in a folder of its own in `openspec/changes/`. A person decides on it before it is built, and you are asked again for the next one.
 >
-> Each change is then built by itself, on top of those before it, by an agent that gets the change's proposal, specs and task list, and nothing else of what you read or wrote. That agent works without a network and does the whole task list in one run. Its result is one pull request, which should be small enough to review in one go and leave the repository working.
+> The change is then built by an agent that gets its proposal, specs and task list, and nothing else of what you read or wrote. That agent works without a network and does the whole task list in one run. Its result is one pull request, which should be small enough to review in one go and leave the repository working.
 >
-> `openspec/config.yaml` has the repository's rules for changes, and `openspec/changes/archive/` has earlier ones to go by. In each proposal, link the issue below as the one it comes from.
+> `openspec/config.yaml` has the repository's rules for changes, and `openspec/changes/archive/` has earlier ones to go by. In the proposal, link the issue below as the one the change comes from.
 >
-> Write at most four changes. If it takes more, write the first four. In your report, give the changes in the order to build them, what you chose where the request left something open, and what is left.
+> Some choices bind later changes too. Where one is needed and `docs/decisions/` doesn't settle it, a person makes it before the change is written. Write a change that doesn't rest on it, or none.
+>
+> In your report, give the whole list of changes you see in the order to build them, what you chose where the request left something open, and what a person has to decide.
 
 ## Capabilities
 
@@ -32,8 +36,8 @@ reading and `/openspec/changes/` for change, and its instructions are, word for 
 
 ### Modified Capabilities
 
-- `step-result`: modifies "A step on an issue ends in a pull request", and adds "A proposal's pull request leaves its
-  issue open".
+- `step-result`: modifies "A step on an issue ends in a pull request" and "The pull request follows the conventions",
+  and adds "A proposal's pull request holds one change" and "A proposal's pull request leaves its issue open".
 - `factory-merge`: adds "A proposal waits for a person".
 
 ## Impact
@@ -46,7 +50,10 @@ reading and `/openspec/changes/` for change, and its instructions are, word for 
   that issue at the merge. `Refs owner/name#7` in the last paragraph doesn't.
 - The check `pr-title` accepts a title that starts with `docs: ` without a linked issue. It wants the same headings as
   for every other pull request.
+- Changes that wait to be built are folders directly in `openspec/changes/`. Built ones are in `openspec/changes/archive/`.
+- `internal/prepare` already has a pattern for a change's name.
 - The step's files under `openspec/changes/` are checked by the repository's own ci, which runs OpenSpec's validation.
   The agent's image has no OpenSpec, so the agent can't run it.
 - `docs/sandbox.md` and `docs/factory-loop.md`.
+- A decision record is a pull request of its own and not this step's to write.
 - Filing a Task for each merged change is [loom#473](https://github.com/tunnel49/loom/issues/473), not part of this.
