@@ -40,8 +40,12 @@ func run(t *testing.T, kms envelope.CloudKMS, definition string, more map[string
 // runOn is run for a commit with commitFiles.
 func runOn(t *testing.T, kms envelope.CloudKMS, definition string, commitFiles, more map[string]string) job {
 	t.Helper()
+	step := "s"
+	if s := more["STEP"]; s != "" {
+		step = s
+	}
 	loom := tree(t, map[string]string{
-		"config/sandbox/s.yaml": definition,
+		"config/sandbox/" + step + ".yaml": definition,
 	})
 	commit := tree(t, commitFiles)
 	upload, temp := t.TempDir(), t.TempDir()

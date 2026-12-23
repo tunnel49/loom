@@ -13,7 +13,8 @@ organization and on [an issue there](#the-issue-a-step-works-on). When their cod
 whose agent builds the change an issue names, in a Go repository: it can change `cmd/`, `internal/`,
 `tests/`, `tofu/`, `config/`, `images/`, `apps/`, `README.md` and the pages directly in `docs/`, and read
 `FACTORY.md`, the Go module files, the modules they name, `openspec/specs/` and `.github/`. The step
-`review` changes nothing and [hands back findings](#a-step-that-reviews).
+`review` changes nothing and [hands back findings](#a-step-that-reviews). The step
+`propose` [writes the OpenSpec change](#a-step-that-proposes) that an issue names.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -84,7 +85,8 @@ A step is started for a repo and, if it needs one, an issue there. prepare reads
 text and hands them on beside the definition, and the agent is told them after the step's
 instructions. An issue's comments are left out.
 
-An issue that names an OpenSpec change under `## Change` stands for that change: the agent is told the
+An issue that names an OpenSpec change under `## Change` stands for that change (but see
+[the step that proposes](#a-step-that-proposes)): the agent is told the
 change's proposal, specs and task list from the step's commit, in place of the issue's title and text
 ([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The run stops there when the commit lacks the
 change. The act job's log shows all that the agent is told.
@@ -113,6 +115,28 @@ repo and the commit.
 
 The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom-e2e's
 changes until it is settled where other repos' findings go ([#169](https://github.com/tunnel49/loom/issues/169)).
+
+## A step that proposes
+
+`propose` writes the OpenSpec change that a Task names, so that a person can decide on it before the factory builds it.
+Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
+
+- **What the agent is told:** the Task's title and text, and the name of its change, whether or not the commit has that
+  change yet. It never gets the change's files in their place. The prepare job stops when the issue has no `## Change`
+  with a change's name.
+- **What the agent sees and can change:** the whole repository, decision records and archived changes included. It can
+  change what is under `openspec/changes/` and nothing else, and the step's policy allows the same.
+- **What finalize checks:** the patch must change only files in the folder of one change, directly under
+  `openspec/changes/`, so none in `archive/` and no second change.
+- **What it opens:** a pull request titled `docs: propose <the Task's title>`, from the branch `propose/<issue>-<title>`.
+  It refers to the Task with `Refs owner/name#7` in its last paragraph and doesn't close it: the pull request that
+  builds the change does. Its description says that merging it approves the change to be built.
+- **Merging:** `factory-merge.yaml` never merges it, in any repository. A person approves it.
+- **When the agent writes nothing:** if the Task takes more than one change, or rests on a choice that no decision record
+  settles, the agent leaves the files alone and its report, at the end of its output in the act job's log, says how to
+  split the Task or what a person has to decide. Finalize then fails on a patch that changes nothing.
+
+The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has no OpenSpec.
 
 ## Three jobs, three VMs
 
@@ -210,7 +234,7 @@ write access can push more to the branch. A run that opens no pull request has n
 ## Merging without an approval
 
 In the repositories on `config/factory-repositories.yaml`, none so far, `factory-merge.yaml` merges a step's
-pull request without a person. It is started with the ID of the sandbox run, takes the rest from what that run
+pull request without a person, except a proposal from the step `propose`, which a person always approves. It is started with the ID of the sandbox run, takes the rest from what that run
 handed on, and merges only when every condition of the spec
 [factory-merge](../openspec/specs/factory-merge/spec.md) holds: above all that the pull request is still the one
 commit finalize pushed, directly on the latest `main`, and that the repository's own ci passed on it. Otherwise
