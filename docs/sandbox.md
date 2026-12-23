@@ -307,7 +307,8 @@ from `run-tests`' output.
 
 Nothing is handed over with `chown`, so building the workspace needs no root. A folder holding a
 writable file is sticky, so the agent can delete or rename only the files it added there: it
-changes a writable file in place. A tool that saves by writing a new file and renaming it over the
+changes a writable file in place. A folder that a `writable` pattern matches, such as `internal/` for
+`/internal/`, is mode `1775` too even when it holds only folders, so the agent can add folders there. A tool that saves by writing a new file and renaming it over the
 old one fails on a writable file; Claude Code's Edit and Write don't. The act
 job applies the states before the agent starts. A new file under the name of a hidden one arrives in the patch as a new file, which
 applying refuses because the path exists; the step fails with a message that says so.
