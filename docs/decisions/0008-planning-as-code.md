@@ -43,7 +43,7 @@ reaches members, billing, Actions settings or repo settings. What the API can do
 
 ## Consequences
 - Setup: one more App and environment (docs/setup.md), until App creation is scripted with
-  manifests (roadmap).
+  manifests (ADR 0009).
 - Changing an existing view means renaming it in config (a new view is created) and deleting the
   old one in the UI; the next run reports the old one until then.
 - A leaked planning key reaches org issue types and every org Project, but no repo settings, code,

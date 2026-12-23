@@ -92,8 +92,8 @@ it waits in Backlog and turns into planned issues. Of kind Signal (something obs
 owed triage: refine it or close it. Of kind Idea (something wanted), it is owed nothing and may
 wait. Every piece of work hangs under a Task (bold arrows): the Task holds
 its one PR and its issue artifacts, and that PR closes it. A PR closes only its Task: the
-issue above the Task stays open until the operator decides it is done and closes it
-([#245](https://github.com/tunnel49/loom/issues/245)).
+issue above it is closed by hand, by an operator or by a Claude session working on Loom, once its
+outcome holds in use, with a comment saying how that was seen.
 
 ## Pull requests
 
@@ -102,8 +102,8 @@ issue above the Task stays open until the operator decides it is done and closes
 - **The title is a Conventional Commit header:** `type(scope): outcome`.
   - `type`: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`, `perf` or
     `revert`; add `!` after the type or scope for a breaking change.
-  - `scope`: optional. In loom, Loom's role name (`implement`, `repo-setup`, `app-setup`, …,
-    see CLAUDE.md); in a product repo, the area of the product. Lower-case kebab.
+  - `scope`: optional, lower-case kebab. In loom, the part that changes, named as its workflow or
+    script is (`implement`, `repo-setup`, …); in a product repo, the area of the product.
   - `outcome`: what is true after the merge, in plain words. No step names, ticket jargon or
     file paths. Lower-case start, no trailing period, whole title at most 60 characters.
   - No issue or PR numbers in the title. The squash merge adds ` (#PR)`. A push run on `main`
@@ -112,7 +112,10 @@ issue above the Task stays open until the operator decides it is done and closes
   - Examples: `feat(app-setup): derive the App from the manifest code`,
     `fix(merge): close the issue after merging`, `docs: setup steps for a new repo`.
 - **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes,
-  its one Task: write `Closes #12` in the description, or link it under Development.
+  its one Task: write `Closes #12` in the description, or link it under Development. An issue it
+  works on but doesn't finish is named with `Refs #12`.
+- **A PR is a draft until it has been verified** as far as it can be before the merge.
+- **No person is named** in PRs, issues or commits. Give the reason itself, not who asked for it.
 - **The description is the commit's body and footers** ([Conventional Commits
   1.0](https://www.conventionalcommits.org/en/v1.0.0/)), written under these headings, in this
   order, each on its own line:
@@ -189,6 +192,16 @@ run, so never put an input that holds a secret or a one-time code in it.
     Actions in subfolders, like Loom's, aren't listed on the Marketplace and use `action.yaml`.
 - **ci enforces it.** `tunnel49/loom/.github/actions/yaml-ext` fails on any other `.yml` file;
   its pattern is the list above, so change both together.
+
+## Workflow names
+
+- A workflow's display `name:` is `Group · What it does`, in the groups Agent, Setup, Check and Site, with
+  ` (reusable)` on one that only other repos call. The repo that calls it uses the same name without that.
+
+## New dependencies
+
+- A pin (an action, a module, an image, a tool) moves to a release that is at least 7 days old, unless
+  the new release fixes a security hole ([tackler#10](https://github.com/tunnel49/tackler/issues/10)).
 
 ## Branches
 

@@ -1,5 +1,12 @@
 # Setup: the tunnel49 org and Loom repos
 
+> **Partly out of date (2026-12-23).** Tackler is taking over the settings, labels and rulesets
+> ([tackler#221](https://github.com/tunnel49/tackler/issues/221)), so "Setup · Repo settings" isn't run on
+> existing repos any more. The approval, squash and history rules for `main` come from the organization's
+> ruleset `default-branch`, which has no bypass list, and release tags are kept by `release-tags`. Both were
+> made by hand ([tackler#118](https://github.com/tunnel49/tackler/issues/118)). `loom-main` adds the required
+> checks.
+
 How the `tunnel49` org and every Loom repo are configured, so a new product repo (or a rebuilt
 org) can be set up from this page alone, and agents know what to expect.
 
@@ -360,10 +367,9 @@ add files, so its plan only notes a repo without a `LICENSE`; add loom's `LICENS
 `tunnel49/loom-template` (public; repo-setup with the **Template repository** box ticked turns on Settings → General → Template repository) contains:
 
 - Caller workflows `implement.yaml`, `fix.yaml`, `chat.yaml`, `merge.yaml` (ADR 0004) and
-  `pr-title.yaml` (ADR 0011; still to be added, see the roadmap), each calling
+  `pr-title.yaml` (ADR 0011; still to be added), each calling
   `tunnel49/loom/.github/workflows/<name>.yaml@main` with the `name:` and `permissions:` block
-  from that workflow's header ([usage.md](usage.md#caller-workflows)). Callers pin `@main` until
-  the roadmap's `@v1` item is done.
+  from that workflow's header ([usage.md](usage.md#caller-workflows)). Callers pin `@main`.
 - `ci.yaml`: Python 3.12 + `pytest -q`, job name `ci` (the ruleset's required check).
 - A smoke test (pytest fails when it collects no tests), `CLAUDE.md` stub, `.gitignore`, README.
 - `LICENSE`: MIT, copyright tunnel49, the same text as loom's.
