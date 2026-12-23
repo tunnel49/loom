@@ -75,7 +75,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			list = slices.DeleteFunc(slices.Clone(list), func(r map[string]any) bool { return r["id"].(int) > 100 })
 		}
 		answer(w, 200, map[string]any{"workflow_runs": list})
-	case r.Method == "GET" && path == runs+"101":
+	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprint(f.runs[0]["id"]):
 		if f.failedReads > 0 {
 			f.failedReads--
 			answer(w, 502, map[string]any{"message": "Server Error"})
