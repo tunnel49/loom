@@ -42,9 +42,9 @@ the word "step".
 ## ADDED Requirements
 
 ### Requirement: A step's bar in Temporal shows how the step ended
-In the timeline of a build on Temporal's page, the bar that lasts as long as a step's run SHALL have the step's name
-and a link to that run. The bar that starts the run SHALL link what the run works on. The first one SHALL be shown as failed when the step failed, and SHALL then
-hold the reason and the link.
+In the timeline of a build on Temporal's page, the bar that starts a step's run SHALL link what the run works on. The bar
+that lasts as long as the run SHALL have the step's name and a link to the run. When the step failed, that bar SHALL be
+shown as failed, and SHALL hold the reason.
 
 #### Scenario: A step that runs
 - **WHEN** someone opens a build of issue 41 in loom-e2e on Temporal's page while its step `implement` runs
