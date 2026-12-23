@@ -1,6 +1,7 @@
 # 0019 — A factory run is one change, built one scenario at a time
 
-Date: 2026-12-20 · Status: accepted (chosen 2026-12-19 and 2026-12-20; written down 2026-12-22)
+Date: 2026-12-20 · Status: replaced by [ADR 0021](0021-one-step-per-task.md), 2026-12-23
+(chosen 2026-12-19 and 2026-12-20; written down 2026-12-22)
 
 ## Context
 The factory on Temporal ([docs/factory-loop.md](../factory-loop.md)) needs a rule for how much one
@@ -16,7 +17,7 @@ test-first, so the obvious choice was to tell the agents to work that way as wel
 - Not all of it points the same way: in that same study, an agent that wrote its own tests first still
   beat one that didn't.
 
-[docs/sources.md](../sources.md#splitting-the-work-and-testing-it-adrs-0018-and-0019) says how well we
+[docs/sources.md](../sources.md#splitting-the-work-and-testing-it-adrs-0018-and-0021) says how well we
 know each source, and which parts of this decision have none.
 
 ## Decision
