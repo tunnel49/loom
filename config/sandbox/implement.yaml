@@ -1,0 +1,9 @@
+# The factory's implement step: an agent builds the one scenario its issue holds, in a Go repository
+# laid out as loom-e2e is (loom#356). It has the specs to read and can't change them.
+instructions: |
+  Build the scenario in the issue below, and write the tests that show it.
+permissions:
+  readable: ["/CLAUDE.md", "/go.mod", "/go.sum", "/openspec/"]
+  writable: ["/cmd/", "/internal/"]
+policy:
+  allow: ["/cmd/", "/internal/"]

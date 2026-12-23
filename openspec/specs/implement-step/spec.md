@@ -1,0 +1,31 @@
+# implement-step Specification
+
+## Purpose
+
+Says what the agent of the implement step is asked for, what it can see and change, and what the step
+hands back.
+
+## Requirements
+
+### Requirement: The implement step builds one scenario
+The implement step's agent SHALL be asked to build the scenario in the issue it works on, and
+nothing beyond it, with the tests that show it. It SHALL NOT be told to work test-first. The step
+SHALL hand back a patch with the code and its tests.
+
+#### Scenario: An issue with one scenario
+- **WHEN** the implement step runs for an issue in a Go repository that holds one scenario, and its agent writes the code and a test and runs the repository's tests
+- **THEN** the tests run in the agent's container, and the patch handed back holds the code and the test and no other change
+
+### Requirement: The implement step opens the code and nothing else for change
+The implement step's agent SHALL be able to read the repository's `CLAUDE.md`, its Go module files
+and everything under `openspec/`, and to change what is under `cmd/` and `internal/`. It SHALL find
+no other file of the repository, and the step's policy SHALL allow changes only where the agent can
+make them.
+
+#### Scenario: What the agent finds
+- **WHEN** the implement step runs for a repository that also holds workflows and other documents
+- **THEN** its agent finds the repository's `CLAUDE.md`, `go.mod`, specs and code, and neither the workflows nor the other documents
+
+#### Scenario: The agent changes the spec
+- **WHEN** the implement step's agent tries to change a file under `openspec/`
+- **THEN** the change is refused, and the patch holds none of it

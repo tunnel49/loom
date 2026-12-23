@@ -1,0 +1,144 @@
+package act_test
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/loom/internal/definition"
+	"github.com/tunnel49/loom/internal/modelproxy/modelproxytest"
+	"github.com/tunnel49/loom/internal/prepare/githubtest"
+)
+
+// implement gives the implement step as loom's main defines it, for the commit of a small Go
+// repository laid out as loom-e2e is.
+func implement(t *testing.T) step {
+	t.Helper()
+	d, err := os.ReadFile(filepath.Join("..", "..", "config", "sandbox", "implement.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return step{string(d), map[string]string{
+		".github/workflows/ci.yaml":    "name: ci\n",
+		"CLAUDE.md":                    "Run the tests with `go test ./...`.\n",
+		"docs/notes.md":                "notes\n",
+		"go.mod":                       "module example.com/greet\n\ngo 1.27\n",
+		"cmd/greet/main.go":            "package main\n\nimport \"example.com/greet/internal/greet\"\n\nfunc main() { println(greet.Greeting()) }\n",
+		"internal/greet/greet.go":      "package greet\n\nfunc Greeting() string { return \"hello\" }\n",
+		"openspec/config.yaml":         "schema: spec-driven\n",
+		"openspec/specs/greet/spec.md": "# greet\n",
+	}}
+}
+
+// greetIssue is an issue in loom-e2e that holds one scenario.
+var greetIssue = githubtest.Issue{Title: "Greet by name", Author: "ada",
+	Body: "#### Scenario: A name is given\n- **WHEN** `greet` runs with `weft`\n- **THEN** it prints `hello weft`"}
+
+// onGreetIssue gives the environment of the prepare job for greetIssue.
+func onGreetIssue(t *testing.T) map[string]string {
+	t.Helper()
+	return map[string]string{
+		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
+		"GITHUB_API_URL": githubtest.GitHub(t, greetIssue, map[string]string{"ada": "admin"}),
+	}
+}
+
+// Scenario: What the agent finds (spec implement-step). The stand-in for Claude Code changes every
+// file it can, so the patch names those.
+func TestWhatTheImplementAgentFinds(t *testing.T) {
+	j := runStep(t, implement(t), onGreetIssue(t), nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	var found []string
+	for line := range strings.Lines(j.log) {
+		if name, ok := strings.CutPrefix(line, "./"); ok {
+			found = append(found, strings.TrimSpace(name))
+		}
+	}
+	want := []string{"CLAUDE.md", "cmd/greet/main.go", "go.mod", "internal/greet/greet.go", "openspec/config.yaml", "openspec/specs/greet/spec.md"}
+	if slices.Sort(found); !slices.Equal(found, want) {
+		t.Errorf("the agent found %q, want %q", found, want)
+	}
+	if got, want := changed(handedBack(t, j)), []string{"cmd/greet/main.go", "internal/greet/greet.go"}; !slices.Equal(got, want) {
+		t.Errorf("the agent could change %q, want %q", got, want)
+	}
+	if !strings.Contains(j.log, greetIssue.Body) {
+		t.Errorf("the agent wasn't told the issue's scenario:\n%s", j.log)
+	}
+}
+
+// Scenarios: An issue with one scenario, The agent changes the spec (spec implement-step), in the
+// containers for real.
+func TestImplementAScenario(t *testing.T) {
+	const code = `package greet
+
+func Greeting(name string) string { return "hello " + name }
+`
+	const test = `package greet_test
+
+import (
+	"testing"
+
+	"example.com/greet/internal/greet"
+)
+
+func TestNameIsGiven(t *testing.T) {
+	if got := greet.Greeting("weft"); got != "hello weft" {
+		t.Error(got)
+	}
+}
+`
+	j, a := stepInContainers(t, implement(t), onGreetIssue(t), modelproxytest.Model("It greets by name.",
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "echo changed >> openspec/specs/greet/spec.md"}},
+		modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/internal/greet/greet.go"}},
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/greet/greet.go", "content": code}},
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/greet/greet_test.go", "content": test}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "go test ./internal/..."}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	got := a.Requests()
+	if len(got) != 6 {
+		t.Fatalf("the model got %d requests, want 6:\n%s", len(got), j.log)
+	}
+	if !strings.Contains(got[1].Text, "Permission denied") {
+		t.Errorf("the change to the spec wasn't refused:\n%s", j.log)
+	}
+	if !strings.Contains(got[5].Text, `ok  \texample.com/greet/internal/greet`) {
+		t.Errorf("the agent didn't get the passing tests:\n%s", j.log)
+	}
+	if got, want := changed(handedBack(t, j)), []string{"internal/greet/greet.go", "internal/greet/greet_test.go"}; !slices.Equal(got, want) {
+		t.Errorf("the patch changes %q, want %q", got, want)
+	}
+}
+
+// Case (spec implement-step, "The implement step opens the code and nothing else for change"): the
+// step's policy allows a change to a file exactly when the agent can make it.
+func TestImplementPolicy(t *testing.T) {
+	s := implement(t)
+	d, err := definition.Parse([]byte(s.definition))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range s.commit {
+		if d.Allowed(name) != d.Writable(name) {
+			t.Errorf("%s: allowed %t, writable %t", name, d.Allowed(name), d.Writable(name))
+		}
+	}
+}
+
+// changed gives the paths a patch changes, sorted.
+func changed(patch string) []string {
+	paths := map[string]bool{}
+	for line := range strings.Lines(patch) {
+		if name, ok := strings.CutPrefix(line, "+++ b/"); ok {
+			paths[strings.TrimSpace(name)] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(paths))
+}

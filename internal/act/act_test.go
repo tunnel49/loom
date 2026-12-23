@@ -39,13 +39,22 @@ const (
 
 	prompt       = "You carry out one step."
 	instructions = "Add a line to the notes."
-	definition   = `
+	trialFile    = `
 instructions: ` + instructions + `
 permissions:
   readable: ["/README.md"]
   writable: ["/notes/todo.txt"]
 `
 )
+
+// step is what a run of the jobs works on: a step's definition and the files of its commit.
+type step struct {
+	definition string
+	commit     map[string]string
+}
+
+// trial makes README.md readable, notes/todo.txt writable and leaves scripts/run.sh hidden.
+var trial = step{trialFile, map[string]string{"README.md": readme, "notes/todo.txt": todo, "scripts/run.sh": script}}
 
 // podmanStandIn logs in with the token on standard input, as podman does, unless LOGIN_REFUSAL
 // makes the registry refuse it, and pulls the agent's image only with that login. It runs a command
@@ -184,22 +193,25 @@ type job struct {
 }
 
 // run runs the act job in a checkout of loom's main that pins pinned, with stand-ins for podman,
-// gh and Cloud KMS, after the prepare job packed a commit with three files, for a step that makes
-// README.md readable, notes/todo.txt writable and leaves scripts/run.sh hidden.
+// gh and Cloud KMS, after the prepare job packed trial's commit.
 // change changes the job's environment first. It checks that nothing is left on the machine
 // outside the job's folders: no login, no decrypted archive.
 func run(t *testing.T, change map[string]string) job {
 	t.Helper()
-	return runPrepared(t, nil, change)
+	return runStep(t, trial, nil, change)
 }
 
-// runPrepared is run with more in the environment of the prepare job before it.
-func runPrepared(t *testing.T, more, change map[string]string) job {
+// runStep is run for s, with more in the environment of the prepare job before it.
+func runStep(t *testing.T, s step, more, change map[string]string) job {
 	t.Helper()
 	kms := envelopetest.CloudKMS(t, "", 0)
 	commit := t.TempDir()
-	for _, name := range []string{"notes", "scripts"} {
-		if err := os.Mkdir(filepath.Join(commit, name), 0o755); err != nil {
+	for name, content := range s.commit {
+		path := filepath.Join(commit, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -214,13 +226,10 @@ func runPrepared(t *testing.T, more, change map[string]string) job {
 		t.Fatal(err)
 	}
 	for path, content := range map[string]string{
-		filepath.Join(commit, "README.md"):                       readme,
-		filepath.Join(commit, "notes", "todo.txt"):               todo,
-		filepath.Join(commit, "scripts", "run.sh"):               script,
 		filepath.Join(loom, "config", "sandbox", "agent-image"):  pinned + "\n",
 		filepath.Join(loom, "config", "sandbox", "artifact-key"): envelopetest.Key + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt.md"):    prompt + "\n",
-		filepath.Join(loom, "config", "sandbox", "trial.yaml"):   definition,
+		filepath.Join(loom, "config", "sandbox", "trial.yaml"):   s.definition,
 		filepath.Join(bin, "podman"):                             podmanStandIn,
 		filepath.Join(bin, "gh"):                                 ghStandIn,
 		filepath.Join(bin, "claude"):                             claudeStandIn,
@@ -443,7 +452,7 @@ func TestAgentGetsLoomsPrompt(t *testing.T) {
 // Scenario: A step on an issue in another repo (spec agent-sandbox).
 func TestAgentIsToldItsIssue(t *testing.T) {
 	issue := githubtest.Issue{Title: "Count words", Body: "With `-w`.", Author: "ada"}
-	j := runPrepared(t, map[string]string{
+	j := runStep(t, trial, map[string]string{
 		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
 		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin"}),
 	}, nil)
@@ -565,6 +574,12 @@ func TestPatchCantBeMade(t *testing.T) {
 // LOOM_CONTAINER_TESTS is set, as in ci, where it fails.
 func inContainers(t *testing.T, handler http.HandlerFunc) (job, *modelproxytest.Anthropic) {
 	t.Helper()
+	return stepInContainers(t, trial, nil, handler)
+}
+
+// stepInContainers is inContainers for s, with more in the environment of the prepare job before it.
+func stepInContainers(t *testing.T, s step, more map[string]string, handler http.HandlerFunc) (job, *modelproxytest.Anthropic) {
+	t.Helper()
 	runsc, gid := os.Getenv("LOOM_RUNSC"), os.Getenv("LOOM_WORKSPACE_GID")
 	if runsc == "" || gid == "" {
 		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
@@ -581,7 +596,7 @@ func inContainers(t *testing.T, handler http.HandlerFunc) (job, *modelproxytest.
 	t.Setenv("REAL_HOME", os.Getenv("HOME"))
 	t.Setenv("REAL_XDG_RUNTIME_DIR", os.Getenv("XDG_RUNTIME_DIR"))
 	a := modelproxytest.New(t, "api.anthropic.com", handler)
-	return run(t, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid, "ANTHROPIC_ADDRESS": a.Addr, "ANTHROPIC_CA": a.CA}), a
+	return runStep(t, s, more, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid, "ANTHROPIC_ADDRESS": a.Addr, "ANTHROPIC_CA": a.CA}), a
 }
 
 // Scenarios: The agent works on its instructions, Loom's prompt, A step that opens some files (spec
