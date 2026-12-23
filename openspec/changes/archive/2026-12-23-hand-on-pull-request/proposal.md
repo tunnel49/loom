@@ -8,8 +8,8 @@ Task: [loom#427](https://github.com/tunnel49/loom/issues/427).
 
 ## What Changes
 
-- A run of the sandbox that opens a pull request hands on which one it is, and the full ID of the commit it
-  pushed, as the run's artifact `pull-request`.
+- A run of the sandbox that opens a pull request hands on which one it is, the full ID of the commit it
+  pushed, and the step and issue it is for, as the run's artifact `pull-request`.
 - That artifact isn't encrypted. All it says is public on the pull request, and a workflow that reads it
   then needs no key. The rule that every artifact is encrypted gets this one exception.
 

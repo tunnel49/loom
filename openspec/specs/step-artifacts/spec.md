@@ -14,7 +14,7 @@ run's pull request and commit: it SHALL hold nothing that isn't public on that p
 
 #### Scenario: Downloading a run's artifacts
 - **WHEN** anyone signed in to GitHub downloads a step's artifacts
-- **THEN** none of them is plaintext but `pull-request`, which holds a repository, a number and a commit ID alone
+- **THEN** none of them is plaintext but `pull-request`, which says only what is public on the pull request
 
 ### Requirement: The prepare job hands on the step's commit
 The prepare job SHALL upload the files of the commit the step works on, the step's definition

@@ -180,7 +180,7 @@ func TestHandsOnPullRequest(t *testing.T) {
 	}
 	pushed := strings.TrimSpace(string(git(t, g.repo, "rev-parse", "implement/7-count-words")))
 	want := map[string]string{
-		"pull-request.json": `{"repository":"tunnel49/loom-e2e","number":8,"commit":"` + pushed + `"}` + "\n",
+		"pull-request.json": `{"repository":"tunnel49/loom-e2e","number":8,"commit":"` + pushed + `","step":"implement","issue":7}` + "\n",
 	}
 	if got := handedOn(t, upload); !maps.Equal(got, want) {
 		t.Errorf("handed on %q, want %q", got, want)

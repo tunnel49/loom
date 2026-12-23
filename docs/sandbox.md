@@ -177,8 +177,8 @@ run again on an issue while that branch exists: its push would be refused. The A
 
 The run then hands on the pull request for the workflow that is to merge it
 ([weave#38](https://github.com/tunnel49/weave/issues/38)): its artifact `pull-request` holds
-`pull-request.json`, with the `repository`, the `number` and the `commit`, the full ID of the commit the
-job pushed. The branch and the pull request's author don't say which commit that was, since anyone with
+`pull-request.json`, with the `repository`, the `number`, the `commit` (the full ID of the one the job
+pushed), the `step` and the `issue`. The branch and the pull request's author don't say which commit that was, since anyone with
 write access can push more to the branch. A run that opens no pull request has no such artifact.
 It trusts the identity token of a job in one workflow file, `finalize.yaml`, in a run of `sandbox.yaml` on
 `main` that was started by hand. The act job is in `sandbox.yaml` itself, which is what keeps it from

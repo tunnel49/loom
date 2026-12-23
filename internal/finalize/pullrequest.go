@@ -58,10 +58,12 @@ func openPullRequest(getenv func(string) string) (address string, err error) {
 		return "", fmt.Errorf("finalize: opening the pull request in %s: %w\nThe branch %s was pushed: delete it before you run the step again", repo, err, branch)
 	}
 	handOn, err := json.Marshal(struct {
-		Repository string `json:"repository"`
-		Number     int    `json:"number"`
-		Commit     string `json:"commit"`
-	}{repo, opened.Number, commit})
+		Repository string      `json:"repository"`
+		Number     int         `json:"number"`
+		Commit     string      `json:"commit"`
+		Step       string      `json:"step"`
+		Issue      json.Number `json:"issue"`
+	}{repo, opened.Number, commit, getenv("STEP"), json.Number(getenv("ISSUE"))})
 	if err != nil {
 		return "", err
 	}

@@ -122,8 +122,8 @@ jobs:
           mkdir "$UPLOAD_DIR"
           go run ./cmd/finalize open-pull-request
 
-      # For the workflow that merges it: the pull request's number and the commit pushed above. Not
-      # encrypted, since both are public on the pull request.
+      # For the workflow that merges it: which pull request it is, and the commit pushed above. Not
+      # encrypted, since all of it is public on the pull request.
       - name: Hand on the pull request and its commit
         if: inputs.issue
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
