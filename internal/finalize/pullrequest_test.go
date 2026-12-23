@@ -101,7 +101,7 @@ func (g *gitHub) open(t *testing.T, checkout string, more map[string]string) job
 	if strings.Contains(log.String(), appToken) {
 		t.Errorf("the App's token is in the log:\n%s", &log)
 	}
-	return job{code, log.String()}
+	return job{code: code, log: log.String()}
 }
 
 // Scenario: An issue becomes a pull request (spec step-result).

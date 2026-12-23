@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
+	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/modelproxy"
 	"github.com/tunnel49/loom/internal/patch"
 	"github.com/tunnel49/loom/internal/workspace"
@@ -29,10 +31,34 @@ import (
 // claude is the command that has Claude Code do what prompt says, with system in place of its built-in
 // system prompt and nobody there to ask: its container is what holds it, not its permissions. The four
 // tools are those that make sense there. It prints each thing it does, as a line of JSON.
-func claude(system, prompt string) []string {
-	return []string{"claude", "-p", prompt, "--system-prompt", system, "--model", "sonnet", "--max-turns", "60",
-		"--tools", "Bash,Edit,Read,Write", "--dangerously-skip-permissions",
-		"--output-format", "stream-json", "--verbose"}
+// For a step d whose result is findings, it has the model hand them back in their form, and leaves out the
+// tools that change files.
+func claude(d definition.Definition, system, prompt string) []string {
+	model, tools := d.Model, "Bash,Edit,Read,Write"
+	if model == "" {
+		model = "sonnet"
+	}
+	var form []string
+	if d.Result == definition.Findings {
+		tools, form = "Bash,Read", []string{"--json-schema", findings.Schema}
+	}
+	return append([]string{"claude", "-p", prompt, "--system-prompt", system, "--model", model, "--max-turns", "60",
+		"--tools", tools, "--dangerously-skip-permissions",
+		"--output-format", "stream-json", "--verbose"}, form...)
+}
+
+// handedBack gives the findings in output, what Claude Code printed: they are in its last line, which says how
+// it ended.
+func handedBack(output []byte) ([]byte, error) {
+	var last struct {
+		Type   string
+		Output json.RawMessage `json:"structured_output"`
+	}
+	lines := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
+	if err := json.Unmarshal(lines[len(lines)-1], &last); err != nil || last.Type != "result" || len(last.Output) == 0 {
+		return nil, errors.New("act: the agent stopped without handing back a list of findings: its output is above in the log")
+	}
+	return last.Output, nil
 }
 
 // prompt is what the step's agent is told: its instructions, then what the repository's FACTORY.md
@@ -49,7 +75,7 @@ func prompt(instructions, factory, issue string) string {
 }
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It leaves the
-// patch of what the agent changed, encrypted, in UPLOAD_DIR. Its messages and those of the
+// patch of what the agent changed, or its findings, encrypted, in UPLOAD_DIR. Its messages and those of the
 // programs it runs go to out, some at the same time.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	if err := run(loom, getenv, out); err != nil {
@@ -99,7 +125,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	} else if err != nil {
 		return err
 	}
-	system, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "prompt.md"))
+	resultName, promptName := "patch", "prompt.md"
+	if d.Result == definition.Findings {
+		resultName, promptName = "findings", "prompt-findings.md"
+	}
+	system, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", promptName))
 	if err != nil {
 		return err
 	}
@@ -112,7 +142,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	dir := getenv("WORKSPACE_DIR")
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
-	var changes []byte
+	var handOn []byte
 	// Anthropic's address and authority are only set in tests.
 	proxy := modelproxy.Proxy{Token: getenv("CLAUDE_CODE_OAUTH_TOKEN"), Address: getenv("ANTHROPIC_ADDRESS"), CA: getenv("ANTHROPIC_CA")}
 	// What the agent is told holds the issue's text. The proxy's log and the patch's container can name paths
@@ -120,24 +150,30 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	err = asText(out, func() (err error) {
 		told := prompt(d.Instructions, string(factory), string(issue))
 		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
-		if err := runAgent(agent, claude(string(system), told), proxy, out); err != nil {
+		var output bytes.Buffer
+		if err := runAgent(agent, claude(d, string(system), told), proxy, &output, out); err != nil {
 			return err
 		}
-		changes, err = patch.Diff(agent.Runtime, view, dir, out)
+		if d.Result == definition.Findings {
+			handOn, err = handedBack(output.Bytes())
+			return err
+		}
+		handOn, err = patch.Diff(agent.Runtime, view, dir, out)
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	sealed, err := envelope.Seal(context.Background(), kms, changes)
+	sealed, err := envelope.Seal(context.Background(), kms, handOn)
 	if err != nil {
-		return fmt.Errorf("act: encrypting the patch: %w", err)
+		return fmt.Errorf("act: encrypting the %s: %w", resultName, err)
 	}
-	return os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "patch.sealed"), sealed, 0o644)
+	return os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), resultName+".sealed"), sealed, 0o644)
 }
 
-// runAgent runs command in the agent's container, with proxy running only as long.
-func runAgent(agent container.Agent, command []string, proxy modelproxy.Proxy, out io.Writer) error {
+// runAgent runs command in the agent's container, with proxy running only as long. What the command prints
+// goes to out, and its standard output to output too.
+func runAgent(agent container.Agent, command []string, proxy modelproxy.Proxy, output, out io.Writer) error {
 	running, err := proxy.Start(out)
 	if err != nil {
 		return fmt.Errorf("act: %w", err)
@@ -151,7 +187,7 @@ func runAgent(agent container.Agent, command []string, proxy modelproxy.Proxy, o
 		// Otherwise a command that passes its time limit goes on in the background, and Claude Code
 		// waits for it, up to 10 minutes, before it exits. With this it is stopped.
 		"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1")
-	if err = agent.Run(out, out, command...); err != nil {
+	if err = agent.Run(io.MultiWriter(out, output), out, command...); err != nil {
 		err = fmt.Errorf("act: the step's command: %w", err)
 	}
 	if stop := running.Stop(); stop != nil {

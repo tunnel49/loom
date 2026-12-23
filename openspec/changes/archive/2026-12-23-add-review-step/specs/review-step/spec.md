@@ -1,0 +1,41 @@
+## ADDED Requirements
+
+### Requirement: The review step reads one commit and what it changed
+The review step's agent SHALL get the issue the change is for, every file of the commit that a sandbox hands on,
+and what the commit changed from its parent. It SHALL be able to change none of the repository's files.
+
+#### Scenario: What the review agent finds
+- **WHEN** the review step runs for an issue and a commit that changed one file of a repository
+- **THEN** its agent is told the issue, finds the repository's files as they are in that commit and the change to that one file, and can write to none of them
+
+#### Scenario: A commit with nothing before it
+- **WHEN** the review step is started for a commit that has no parent
+- **THEN** the prepare job fails with git's own message, and nothing is uploaded
+
+### Requirement: The review step asks what will fail for real
+The review step's agent SHALL be asked what will fail, or behave differently from what was intended, when the change
+first runs for real, and SHALL run on Opus 5.6. The other steps' agents SHALL stay on the model they had.
+
+#### Scenario: The review's model
+- **WHEN** the review step runs
+- **THEN** the model asked is `claude-opus-5-6`
+
+#### Scenario: Another step's model
+- **WHEN** a step runs whose definition names no model
+- **THEN** its agent runs on Sonnet
+
+### Requirement: A review hands back findings
+A step whose result is findings SHALL hand back a list of them, which may be empty, and no patch. Each finding SHALL have
+a weight, `block`, `soon` or `note`, a place in the code, and what goes wrong and when. There SHALL be no verdict.
+
+#### Scenario: A review that finds something
+- **WHEN** the review step's agent hands back a finding
+- **THEN** a job that may use the key gets that finding from the act job's artifact, the artifact isn't plaintext, and it holds no patch
+
+#### Scenario: The agent answers in another form
+- **WHEN** the agent hands back a finding with a weight that isn't one of the three
+- **THEN** it is refused and told why, and can hand back its findings again
+
+#### Scenario: No findings handed back
+- **WHEN** the agent stops without having handed back a list of findings
+- **THEN** the act job fails and says so, and nothing is uploaded

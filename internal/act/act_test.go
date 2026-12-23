@@ -29,6 +29,7 @@ import (
 	"github.com/tunnel49/loom/internal/modelproxy/modelproxytest"
 	"github.com/tunnel49/loom/internal/prepare"
 	"github.com/tunnel49/loom/internal/prepare/githubtest"
+	"github.com/tunnel49/loom/internal/prepare/gittest"
 )
 
 const (
@@ -39,9 +40,10 @@ const (
 	model  = "the-subscription-token"
 	pinned = "ghcr.io/tunnel49/loom/agent@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
-	prompt       = "You carry out one step."
-	instructions = "Add a line to the notes."
-	trialFile    = `
+	prompt         = "You carry out one step."
+	findingsPrompt = "You carry out a review."
+	instructions   = "Add a line to the notes."
+	trialFile      = `
 instructions: ` + instructions + `
 permissions:
   readable: ["/README.md"]
@@ -53,10 +55,11 @@ permissions:
 type step struct {
 	definition string
 	commit     map[string]string
+	parent     map[string]string // the files of the commit before it; nil: the checkout has no git
 }
 
 // trial makes README.md readable, notes/todo.txt writable and leaves scripts/run.sh hidden.
-var trial = step{trialFile, map[string]string{"README.md": readme, "notes/todo.txt": todo, "scripts/run.sh": script}}
+var trial = step{definition: trialFile, commit: map[string]string{"README.md": readme, "notes/todo.txt": todo, "scripts/run.sh": script}}
 
 // podmanStandIn logs in with the token on standard input, as podman does, unless LOGIN_REFUSAL
 // makes the registry refuse it, and pulls the agent's image only with that login. It runs a command
@@ -120,12 +123,20 @@ esac
 `
 
 // claudeStandIn works without a model: it says what it was told and its system prompt, lists the workspace's files and adds
-// a line to each one it may change.
+// a line to each one it may change. Told a form for its answer, it ends as Claude Code does, with ANSWER in its last line.
 const claudeStandIn = `#!/bin/sh
 [ "$1" != -p ] || echo "told: $2<end>"
 for arg; do [ "$last" != --system-prompt ] || echo "system prompt: $arg<end>"; last=$arg; done
 find . -type f | sort
 find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done
+last= form=
+for arg; do
+	[ "$last" != --model ] || echo "model: $arg"
+	[ "$last" != --tools ] || echo "tools: $arg"
+	[ "$last" != --json-schema ] || form=1
+	last=$arg
+done
+[ -z "$form" ] || echo "{\"type\":\"result\",\"subtype\":\"success\"$ANSWER}"
 `
 
 // TestMain makes this program the model proxy where podmanStandIn starts it as that: it accepts
@@ -208,6 +219,10 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	t.Helper()
 	kms := envelopetest.CloudKMS(t, "", 0)
 	commit := t.TempDir()
+	if s.parent != nil {
+		gittest.Commit(t, commit, s.parent)
+		gittest.Commit(t, commit, s.commit)
+	}
 	for name, content := range s.commit {
 		path := filepath.Join(commit, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -228,14 +243,15 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		t.Fatal(err)
 	}
 	for path, content := range map[string]string{
-		filepath.Join(loom, "config", "sandbox", "agent-image"): pinned + "\n",
-		filepath.Join(loom, "config", "sandbox", "prompt.md"):   prompt + "\n",
-		filepath.Join(loom, "config", "sandbox", "trial.yaml"):  s.definition,
-		filepath.Join(bin, "podman"):                            podmanStandIn,
-		filepath.Join(bin, "gh"):                                ghStandIn,
-		filepath.Join(bin, "claude"):                            claudeStandIn,
-		filepath.Join(bin, "sudo"):                              sudoStandIn,
-		filepath.Join(bin, "docker"):                            dockerStandIn,
+		filepath.Join(loom, "config", "sandbox", "agent-image"):        pinned + "\n",
+		filepath.Join(loom, "config", "sandbox", "prompt.md"):          prompt + "\n",
+		filepath.Join(loom, "config", "sandbox", "prompt-findings.md"): findingsPrompt + "\n",
+		filepath.Join(loom, "config", "sandbox", "trial.yaml"):         s.definition,
+		filepath.Join(bin, "podman"):                                   podmanStandIn,
+		filepath.Join(bin, "gh"):                                       ghStandIn,
+		filepath.Join(bin, "claude"):                                   claudeStandIn,
+		filepath.Join(bin, "sudo"):                                     sudoStandIn,
+		filepath.Join(bin, "docker"):                                   dockerStandIn,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
 			t.Fatal(err)
@@ -489,7 +505,7 @@ func TestLogShowsWhatTheAgentIsTold(t *testing.T) {
 func factoryStep(files map[string]string) step {
 	commit := maps.Clone(trial.commit)
 	maps.Copy(commit, files)
-	return step{strings.Replace(trialFile, `"/README.md"`, `"/README.md", "/FACTORY.md"`, 1), commit}
+	return step{definition: strings.Replace(trialFile, `"/README.md"`, `"/README.md", "/FACTORY.md"`, 1), commit: commit}
 }
 
 // Scenario: A repository with a FACTORY.md (spec agent-sandbox).
@@ -563,18 +579,24 @@ func TestNoRegistryToken(t *testing.T) {
 // checks that it is the only file there and isn't plaintext.
 func handedBack(t *testing.T, j job) string {
 	t.Helper()
+	return handedBackAs(t, j, "patch.sealed")
+}
+
+// handedBackAs is handedBack for a file called name.
+func handedBackAs(t *testing.T, j job, name string) string {
+	t.Helper()
 	files, err := os.ReadDir(j.upload)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 1 || files[0].Name() != "patch.sealed" {
-		t.Fatalf("the job uploads %v, want patch.sealed alone", files)
+	if len(files) != 1 || files[0].Name() != name {
+		t.Fatalf("the job uploads %v, want %s alone", files, name)
 	}
-	sealed, err := os.ReadFile(filepath.Join(j.upload, "patch.sealed"))
+	sealed, err := os.ReadFile(filepath.Join(j.upload, name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(sealed, []byte("todo.txt")) {
+	if bytes.Contains(sealed, []byte("todo.txt")) || bytes.Contains(sealed, []byte("weight")) {
 		t.Errorf("the upload is plaintext:\n%s", sealed)
 	}
 	p, err := envelope.Open(context.Background(), j.kms, sealed)
@@ -806,7 +828,7 @@ data: {"type":"message_stop"}
 
 `)
 	}
-	large := step{trialFile, map[string]string{"README.md": strings.Repeat("some words on a line of text\n", 6000), "notes/todo.txt": todo}}
+	large := step{definition: trialFile, commit: map[string]string{"README.md": strings.Repeat("some words on a line of text\n", 6000), "notes/todo.txt": todo}}
 	read := modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/README.md"}}
 	for name, c := range map[string]struct {
 		step    step

@@ -17,7 +17,11 @@ import (
 type Definition struct {
 	// Instructions tell the step's agent what to do.
 	Instructions string `yaml:"instructions"`
-	Permissions  struct {
+	// Model is the model the agent runs on, by its ID; empty: Sonnet.
+	Model string `yaml:"model"`
+	// Result is what the agent hands back: a patch of what it changed, when empty, or Findings.
+	Result      string `yaml:"result"`
+	Permissions struct {
 		Readable []string `yaml:"readable"`
 		Writable []string `yaml:"writable"`
 	} `yaml:"permissions"`
@@ -28,6 +32,9 @@ type Definition struct {
 	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
 	Scratch string `yaml:"scratch"`
 }
+
+// Findings is the Result of a step whose agent reviews: a list of what it found (internal/findings).
+const Findings = "findings"
 
 // ScratchBytes is the scratch volume's size in bytes, 0 when there is none.
 func (d Definition) ScratchBytes() int64 {
@@ -59,6 +66,9 @@ func Parse(data []byte) (Definition, error) {
 	}
 	if _, err := scratchBytes(d.Scratch); err != nil {
 		return Definition{}, err
+	}
+	if d.Result != "" && d.Result != Findings {
+		return Definition{}, fmt.Errorf("sandbox definition: result %q is not %s, the only one to name", d.Result, Findings)
 	}
 	lists := []struct {
 		name     string

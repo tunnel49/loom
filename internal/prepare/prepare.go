@@ -24,7 +24,7 @@ type Output struct {
 // Run reads step's definition from loom, a checkout of loom's main, never from commit, the
 // checkout of the commit the step works on, and writes it to out as definition.yaml, beside
 // workspace.tar, the commit packed by workspace.Pack with the Go modules it needs, which come from
-// proxy (modules). A malformed definition, or one with no instructions, or a module that can't be had
+// proxy (modules), and for a step that reviews, what the commit changed (changeDiff). A malformed definition, or one with no instructions, or a module that can't be had,
 // stops it before anything is written.
 func Run(loom, step, commit, out, proxy string) (Output, error) {
 	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", step+".yaml"))
@@ -37,6 +37,11 @@ func Run(loom, step, commit, out, proxy string) (Output, error) {
 	}
 	if strings.TrimSpace(d.Instructions) == "" {
 		return Output{}, fmt.Errorf("prepare: step %q: the definition has no instructions for the agent", step)
+	}
+	if d.Result == definition.Findings {
+		if err := changeDiff(commit); err != nil {
+			return Output{}, err
+		}
 	}
 	if err := modules(commit, d, proxy); err != nil {
 		return Output{}, err
