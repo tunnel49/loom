@@ -205,7 +205,7 @@ func TestARunThatGitHubDoesntKnowYet(t *testing.T) {
 	a := activities(server)
 	env := new(testsuite.WorkflowTestSuite).NewTestActivityEnvironment()
 	env.RegisterActivity(a)
-	_, err := env.ExecuteActivity(a.StepResult, 101)
+	_, err := env.ExecuteActivity(a.StepResult, int64(101))
 	var app *temporal.ApplicationError
 	if !errors.As(err, &app) || app.Category() != temporal.ApplicationErrorCategoryBenign || app.NonRetryable() {
 		t.Errorf("got %v, want a benign error that is tried again", err)
