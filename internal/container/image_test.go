@@ -96,6 +96,36 @@ func TestAgentRunsGoProgramTwice(t *testing.T) {
 	}
 }
 
+// Scenario: A test that runs git (spec agent-sandbox).
+func TestAgentRunsATestThatRunsGit(t *testing.T) {
+	a := agent(t, map[string]string{
+		"go.mod": "module example.com/hello\n\ngo 1.27\n",
+		"git_test.go": `package main
+
+import (
+	"os/exec"
+	"testing"
+)
+
+func TestCommit(t *testing.T) {
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"init"}, {"-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "--allow-empty", "-m", "one"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %q: %v: %s", args, err, out)
+		}
+	}
+}
+`,
+	}, "permissions:\n  readable: [\"/*\"]\n")
+	a.Image = containertest.AgentImage(t)
+	var out bytes.Buffer
+	if err := a.Run(&out, &out, "go", "test", "-v", "./..."); err != nil || !strings.Contains(out.String(), "--- PASS: TestCommit") {
+		t.Errorf("the test didn't pass: %v\n%s", err, out.String())
+	}
+}
+
 const helloMain = `package main
 
 import (

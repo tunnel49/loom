@@ -19,11 +19,9 @@ import (
 // (whose run-tests command runs the build and tests) until that is built.
 const image = "docker.io/library/alpine@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
 
-// ask serves t on a socket and asks for a run, as the agent's hook does: it connects, sends
-// nothing and reads the output until the service closes the connection. It needs rootless Podman
-// and gVisor's runsc (LOOM_RUNSC). Without them the test is skipped, unless LOOM_CONTAINER_TESTS
-// is set, as in ci, where it fails.
-func ask(t *testing.T, tr runtests.Trigger) string {
+// needRunsc gives gVisor's runsc, LOOM_RUNSC. Without it the test is skipped, unless
+// LOOM_CONTAINER_TESTS is set, as in ci, where it fails.
+func needRunsc(t *testing.T) string {
 	t.Helper()
 	runsc := os.Getenv("LOOM_RUNSC")
 	if runsc == "" {
@@ -32,7 +30,15 @@ func ask(t *testing.T, tr runtests.Trigger) string {
 		}
 		t.Skip("no gVisor set up: LOOM_RUNSC is not set")
 	}
-	tr.Runtime, tr.Image = runsc, image
+	return runsc
+}
+
+// ask serves t on a socket and asks for a run, as the agent's hook does: it connects, sends
+// nothing and reads the output until the service closes the connection. It needs rootless Podman
+// and gVisor (needRunsc).
+func ask(t *testing.T, tr runtests.Trigger) string {
+	t.Helper()
+	tr.Runtime, tr.Image = needRunsc(t), image
 	var pulled strings.Builder
 	if err := tr.Pull(&pulled); err != nil {
 		t.Fatalf("Pull: %v\n%s", err, pulled.String())
@@ -181,6 +187,7 @@ func hostServer(t *testing.T) (port, addr string, untouched func()) {
 // Scenarios: A server on the host's localhost, Another host (spec agent-sandbox): a test in the
 // tests' container reaches a server on the host neither on 127.0.0.1 nor on the host's address.
 func TestTestsReachNoHost(t *testing.T) {
+	needRunsc(t) // first: a sandbox without gVisor may have no address for the host's server either
 	port, addr, untouched := hostServer(t)
 	out := ask(t, runtests.Trigger{Checkout: t.TempDir(), Workspace: t.TempDir(), Command: []string{"sh", "-c",
 		"for ip in 127.0.0.1 " + addr + "; do nc -w 2 $ip " + port + " </dev/null && echo reached $ip; done; echo tried both"}})

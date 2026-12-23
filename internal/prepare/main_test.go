@@ -312,7 +312,7 @@ func TestDefinitionsOnMain(t *testing.T) {
 	}
 	for _, path := range steps {
 		step := strings.TrimSuffix(filepath.Base(path), ".yaml")
-		if _, err := prepare.Run(loom, step, t.TempDir(), t.TempDir()); err != nil {
+		if _, err := prepare.Run(loom, step, t.TempDir(), t.TempDir(), ""); err != nil {
 			t.Error(err)
 		}
 	}

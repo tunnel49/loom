@@ -11,7 +11,8 @@ the files it changes on the run page. Started by hand, a step works on any publi
 organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
 whose agent builds the change an issue names, in a Go repository laid out as loom-e2e is: it can
-change `cmd/` and `internal/`, and read `FACTORY.md`, the Go module files and `openspec/specs/`.
+change `cmd/` and `internal/`, and read `FACTORY.md`, the Go module files, the modules they name,
+`openspec/specs/`, `.github/`, `config/` and `images/`.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -101,7 +102,7 @@ artifacts pass between them.
 
 | Job | Trusted? | Holds | Does |
 |---|---|---|---|
-| prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, reads the issue, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it (regular files with git's modes, the same bytes for the same tree) and records the archive's SHA-256 as a job output |
+| prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, reads the issue, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it (regular files with git's modes, the same bytes for the same tree), with the Go modules it needs, and records the archive's SHA-256 as a job output |
 | act | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace, builds the agent's view (only the readable and writable paths) and the full view for `run-tests`, builds the agent's view a second time to compare with, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
 | verify (only when a check runs code) | the job yes, the tree's code no | `contents: read` and `id-token: write` for the KMS identity, nothing else | Checks out the commit itself, decrypts the patch (its job needs the run's artifacts) and applies it in a throwaway container, runs finalize's policy checks first (they run no code) and stops on the first failure, then runs the definition's collectors against the tree before and after in containers with no network, hands back only the facts (see [Checks](#checks-what-the-result-must-show)) |
 | finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity | Checks out the same commit itself (never trusting the act job for "what went in"), applies the patch, checks the result against the definition (the policy, then the checks' rules over the facts), commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR |
@@ -266,10 +267,15 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   a newly built image is used once a pull request changes that file. The package is private, so
   the act job (`internal/act`) logs in with the organization secret `PACKAGES_READ_TOKEN`, which
   can only read packages; the login is for the check and the pull only and is then removed.
-  It holds Claude Code and the Go toolchain (copied from the official `golang` image, pinned by
-  digest), so the agent and `run-tests` build and test a Go module that uses only the standard
-  library with no network. Go never downloads another toolchain there (`GOTOOLCHAIN=local`).
-  There is no C compiler, so no cgo and no `go test -race`, and no module cache, so no dependencies yet.
+  It holds Claude Code, the Go toolchain (copied from the official `golang` image, pinned by
+  digest) and git, for tests that run it: its base is the image that `internal/patch` uses. Go never
+  downloads another toolchain there (`GOTOOLCHAIN=local`). There is no C compiler, so no cgo and no
+  `go test -race`.
+- **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit when
+  the definition opens `/go.mod`, and packs the folder `vendor/` with the rest (`internal/prepare`). Go
+  checks each module against `go.sum` and uses that folder by itself. The definition opens `/vendor/`
+  for reading. The modules come from `proxy.golang.org`, never from a module's own server. Only the Go
+  module in the repo's root gets this, and an agent can't add a module.
 - **Scratch:** `/scratch` is mounted only when the definition names a scratch volume (see
   Files).
 - **Limits:** CPU, memory and process count on the container; the scratch volume, when there is
