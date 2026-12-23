@@ -9,7 +9,7 @@ change isn't given them.
   tells the building agent nothing.
 - A choice that goes against a record, or that a later change would have to make again, gets a new
   record together with the proposal. It is never an item in the task list.
-- A step that builds doesn't open `docs/decisions/`. `CLAUDE.md` states a rule, not where it was decided.
+- A step that builds doesn't open `docs/decisions/`. `FACTORY.md` states a rule, not where it was decided.
 
 **Turned down**
 - Every agent reads the records: whatever an agent is told becomes a requirement to it, and the reasons

@@ -24,11 +24,12 @@ need this folder: what matters to them is written in the change
 ## How the factory works
 - **Choosing what starts and connects the factory's steps:** GitHub alone so far. The move to Temporal is on [#145](https://github.com/tunnel49/loom/issues/145) and has no record yet. [0001](0001-github-as-orchestrator.md)
 - **Giving product repos an agent workflow:** they call loom's, and don't copy it. [0004](0004-reusable-workflows.md)
-- **Splitting a run into steps, writing its tests, or running several at once:** one run is one change, with one implement step per scenario, tests by a separate agent, and one run at a time per repo. [0019](0019-one-step-per-scenario.md)
+- **Splitting a run into steps, writing its tests, or running several at once:** one run is one Task, built in one implement step as a start, with tests by a separate agent, and one run at a time per repo. [0021](0021-one-step-per-task.md)
 - **Running a container in the sandbox:** gVisor with DirectFS off. [0015](0015-gvisor-directfs-off.md)
 
 ## What agents are told, and how we choose
 - **Changing an agent's system prompt or harness:** our own prompt, in Claude Code. [0016](0016-own-prompt-in-claude-code.md)
+- **Telling the factory's agents something about a repository:** in its `FACTORY.md`; they never get `CLAUDE.md`. [0024](0024-factory-agents-get-factory-md.md)
 - **Writing instructions for an agent:** start from a specification of the outcome, and write as little as does the job. [0017](0017-instructions-from-a-specification.md)
 - **Comparing prompts, models or ways of working:** on real Tasks, blind, and no person picks. [0018](0018-compare-on-real-work.md)
 - **Depending on a tool, vendor or method:** use established practices, and expect to replace the product. [0020](0020-established-practices-not-vendors.md)
@@ -62,4 +63,4 @@ It holds one decision, so that it can be replaced alone, in about 200 words at m
 - **A changed decision is a new record.** The old one gets a first line that links to the new one, and
   leaves the list.
 
-Records 0001 to 0020 have an older, longer shape.
+Records 0001 to 0021 have an older, longer shape.
