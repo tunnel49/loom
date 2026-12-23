@@ -6,15 +6,22 @@ every pull request on a temporary commit, together with the latest `main` and wh
 there for the required checks. It asks for them with the event `merge_group`, which none of loom's workflows
 listens to. So with a queue turned on today, nothing on loom could be merged.
 
-Task: [loom#561](https://github.com/tunnel49/loom/issues/561).
+The lines to change in `pr-title.yaml` have a fault already. A push and an edit of the description at the same time
+start the check twice on one commit, and the second run cancels the first. GitHub then shows a cancelled
+`pr-title` beside the green one, and the pull request looks red.
+
+Tasks: [loom#561](https://github.com/tunnel49/loom/issues/561), and
+[loom#467](https://github.com/tunnel49/loom/issues/467) for the fault in the same lines.
 
 ## What Changes
 
 - The checks `ci` and `pr-title` also run for the merge queue.
 - There, `pr-title` passes without checking anything. A queued commit has no title or description of its own,
   and a pull request can only join the queue once the check has passed on it.
+- No run of `pr-title` cancels another. They take a few seconds and run one after the other, so the latest title
+  and description are checked last.
 
-Nothing changes on a pull request, and nothing happens in the queue until it is turned on
+Nothing else changes on a pull request, and nothing happens in the queue until it is turned on
 ([tackler#392](https://github.com/tunnel49/tackler/issues/392)).
 
 ## Capabilities

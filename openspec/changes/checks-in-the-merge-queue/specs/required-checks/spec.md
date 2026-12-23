@@ -18,3 +18,11 @@ SHALL NOT cancel those of another.
 #### Scenario: A pull request outside the queue
 - **WHEN** a pull request's title doesn't follow the conventions
 - **THEN** `pr-title` fails on the pull request, as before
+
+### Requirement: No title check cancels another
+A run of `pr-title` SHALL NOT be cancelled because another one starts. Those of one pull request SHALL run one
+after the other, in the order they were started.
+
+#### Scenario: A push and an edit at the same time
+- **WHEN** a commit is pushed to a pull request and its description is edited in the same moment
+- **THEN** both runs of `pr-title` end, the later one last, and neither is cancelled
