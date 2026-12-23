@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
@@ -184,6 +185,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		fmt.Fprintf(out, "::notice title=The agent's run::%s\n", escapeData(ended.figures))
 	} else {
 		fmt.Fprintln(out, "Claude Code gave no figures of the agent's run.")
+	}
+	if limits := parseLimits(output.Bytes()); limits != "" {
+		fmt.Fprintf(out, "::notice title=Claude's limits::%s\n", escapeData(limits))
+	} else {
+		fmt.Fprintln(out, "Claude Code gave no limits.")
 	}
 	if agentErr != nil && ended.reason != "" {
 		err = fmt.Errorf("%w: Claude Code says: %s", err, ended.reason)
@@ -393,6 +399,45 @@ func parseEnd(output []byte) end {
 	e.figures = fmt.Sprintf("%d turns, %.0f seconds, %s input tokens and %s read from the cache, %s output tokens, $%.2f",
 		*last.Turns, *last.Millis/1000, thousands(*u.Input+u.Created), thousands(*u.Read), thousands(*u.Output), *last.Cost)
 	return e
+}
+
+// parseLimits says how much of the 5-hour and the weekly limit is used and when each resets, as the last
+// rate_limit_event line of output gives each of them. It is empty when there is none that can be read. The
+// events' "unifiedWindows" aren't documented by Anthropic, so whatever doesn't fit is left out.
+func parseLimits(output []byte) string {
+	type window struct{ used, resets float64 }
+	found := map[string]window{}
+	names := []struct{ key, label string }{{"five_hour", "5-hour limit"}, {"seven_day", "weekly limit"}}
+	for line := range bytes.SplitSeq(output, []byte("\n")) {
+		var event struct {
+			Type string
+			Info struct {
+				Windows map[string]json.RawMessage `json:"unifiedWindows"`
+			} `json:"rate_limit_info"`
+		}
+		if json.Unmarshal(line, &event) != nil || event.Type != "rate_limit_event" {
+			continue
+		}
+		for _, n := range names {
+			var w struct {
+				Used   *float64 `json:"utilization"`
+				Resets *float64 `json:"resetsAt"`
+			}
+			if json.Unmarshal(event.Info.Windows[n.key], &w) != nil || w.Used == nil || w.Resets == nil ||
+				*w.Used < 0 || *w.Used > 1e6 || *w.Resets < 0 || *w.Resets > 1e11 {
+				continue
+			}
+			found[n.key] = window{*w.Used, *w.Resets}
+		}
+	}
+	var parts []string
+	for _, n := range names {
+		if w, ok := found[n.key]; ok {
+			parts = append(parts, fmt.Sprintf("%s: %.0f%% used, resets %s UTC", n.label, w.used*100,
+				time.Unix(int64(w.resets), 0).UTC().Format("2006-01-02 15:04")))
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 // thousands writes n with a comma between each three digits.
