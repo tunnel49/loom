@@ -13,3 +13,7 @@ A change here starts no run. The next one uses it. Why:
 | `ARTIFACT_KEY` | the Cloud KMS key that the sandbox's artifacts are encrypted with |
 | `APP_SETUP_CLIENT_ID` | client ID of the App `tunnel49-loom-app-setup` |
 | `FINALIZE_CLIENT_ID` | client ID of the App `tunnel49-loom-finalize` |
+| `TEMPORAL_NAMESPACE` | the namespace in Temporal Cloud that builds run in |
+| `TEMPORAL_API_KEY_SECRET` | the secret in Google Secret Manager that holds the key to it; the key itself is never here |
+| `TEMPORAL_PRICE` | what a million Actions cost in dollars, support included: Temporal's list price, for the cost shown after a build |
+| `TEMPORAL_CREDIT`, `TEMPORAL_CREDIT_ENDS` | the free credit in dollars, and its last day |
