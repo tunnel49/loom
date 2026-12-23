@@ -249,6 +249,14 @@ It trusts the identity token of a job in one workflow file, `finalize.yaml`, in 
 being the App
 ([setup.md](setup.md#the-app-of-finalize)).
 
+**Where the pull request's Why comes from.** When the issue names an OpenSpec change that the step builds, the Why is the
+`## Why` of that change's `proposal.md` in the commit the step worked on, without its `Task:` paragraph, with the lines of
+a paragraph or list item joined, followed by a link to the issue. Prepare, which reads the issue and the commit, finds it
+and uploads it encrypted as `reason.md.sealed`; the act job passes the file on unchanged; finalize's first run decrypts it
+to `reason.md` in `RUNNER_TEMP`, as it does the report, for the second. It never comes from the issue's text or from the
+agent. Without a change that names one (and for the step `propose`), or when the proposal has no reason, the file isn't
+there and the Why only links the issue and says that it asks for it.
+
 **What crosses as text.** The act job sets no job output derived from the agent. The agent's report, the `result` of Claude Code's last line,
 travels in the encrypted artifact as `report.sealed`, beside the patch; the act job uploads nothing if it can't
 encrypt either. Finalize's first run, which has the key, decrypts it to `agent-report.md` in `RUNNER_TEMP`; the second,

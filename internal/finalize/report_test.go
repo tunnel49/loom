@@ -21,7 +21,13 @@ import (
 // GitHub and the second run.
 func bothRuns(t *testing.T, report string, refuseComment string) (*gitHub, job) {
 	t.Helper()
-	kms := envelopetest.CloudKMS(t, "", 2)
+	return bothRunsWithReason(t, report, "", refuseComment)
+}
+
+// bothRunsWithReason is bothRuns for an artifact that holds the reason that prepare found too, if it isn't empty.
+func bothRunsWithReason(t *testing.T, report, reason, refuseComment string) (*gitHub, job) {
+	t.Helper()
+	kms := envelopetest.CloudKMS(t, "", 3)
 	seal := func(data string) string {
 		sealed, err := envelope.Seal(context.Background(), kms, []byte(data))
 		if err != nil {
@@ -37,6 +43,9 @@ func bothRuns(t *testing.T, report string, refuseComment string) (*gitHub, job) 
 	files := map[string]string{"patch.sealed": seal(string(patch))}
 	if report != "" {
 		files["report.sealed"] = seal(report)
+	}
+	if reason != "" {
+		files["reason.md.sealed"] = seal(reason)
 	}
 	write(t, artifact, files)
 	write(t, loom, map[string]string{"config/sandbox/implement.yaml": onlyTests})

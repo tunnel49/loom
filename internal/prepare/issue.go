@@ -17,14 +17,14 @@ import (
 // title and text. For the step propose it is always the title and text, with the name of the change, and an issue
 // that names none is refused. Both are empty when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
 // one stands for all of it.
-func readIssue(getenv func(string) string) (title, text string, err error) {
+func readIssue(getenv func(string) string) (title, text, reason string, err error) {
 	if getenv("ISSUE") == "" {
-		return "", "", nil
+		return "", "", "", nil
 	}
 	repo := getenv("REPOSITORY")
 	number, err := strconv.Atoi(getenv("ISSUE"))
 	if err != nil {
-		return "", "", fmt.Errorf("prepare: ISSUE: %w", err)
+		return "", "", "", fmt.Errorf("prepare: ISSUE: %w", err)
 	}
 	owner, name, _ := strings.Cut(repo, "/")
 	var answer struct {
@@ -39,30 +39,34 @@ func readIssue(getenv func(string) string) (title, text string, err error) {
 		"variables": map[string]any{"owner": owner, "name": name, "number": number},
 	}, &answer)
 	if err != nil {
-		return "", "", fmt.Errorf("prepare: reading %s#%d: %w", repo, number, err)
+		return "", "", "", fmt.Errorf("prepare: reading %s#%d: %w", repo, number, err)
 	}
 	i := answer.Data.Repository.Issue
 	if err := checkWrite(getenv, i.lastWriter()); err != nil {
-		return "", "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
+		return "", "", "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
 	}
 	if getenv("STEP") == definition.Propose {
 		change, _ := changeNamed(i.Body)
 		if !definition.ChangeName.MatchString(change) || change == "archive" {
-			return "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name, so the step %s has no change to write", repo, number, change, definition.Propose)
+			return "", "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name, so the step %s has no change to write", repo, number, change, definition.Propose)
 		}
-		return i.Title, fmt.Sprintf("The Task to write the OpenSpec change %s for, %s#%d:\n\n# %s\n\n%s\n", change, repo, number, i.Title, i.Body), nil
+		return i.Title, fmt.Sprintf("The Task to write the OpenSpec change %s for, %s#%d:\n\n# %s\n\n%s\n", change, repo, number, i.Title, i.Body), "", nil
 	}
 	if change, ok := changeNamed(i.Body); ok {
 		if !definition.ChangeName.MatchString(change) {
-			return "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name", repo, number, change)
+			return "", "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name", repo, number, change)
 		}
 		told, err := readChange(getenv("COMMIT_DIR"), change)
 		if err != nil {
-			return "", "", fmt.Errorf("prepare: %s#%d names the change %s, which the commit lacks: %w", repo, number, change, err)
+			return "", "", "", fmt.Errorf("prepare: %s#%d names the change %s, which the commit lacks: %w", repo, number, change, err)
 		}
-		return i.Title, fmt.Sprintf("The OpenSpec change to build, %s, for %s#%d:\n%s", change, repo, number, told), nil
+		reason, err := readReason(getenv("COMMIT_DIR"), change)
+		if err != nil {
+			return "", "", "", fmt.Errorf("prepare: %s#%d names the change %s: %w", repo, number, change, err)
+		}
+		return i.Title, fmt.Sprintf("The OpenSpec change to build, %s, for %s#%d:\n%s", change, repo, number, told), reason, nil
 	}
-	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body), nil
+	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body), "", nil
 }
 
 // issueQuery asks for an issue's text and who wrote it at once, so that nobody can change the text in
