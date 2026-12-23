@@ -63,8 +63,9 @@ func checkout(t *testing.T) string {
 
 // job is what a run of the finalize job left behind.
 type job struct {
-	code int
-	log  string
+	code    int
+	log     string
+	outputs string // the job outputs it set
 }
 
 // run is runPatch with the act job's patch for changes, new content by path.
@@ -100,12 +101,16 @@ func runPatchOn(t *testing.T, change func(checkout string), patch []byte, refusa
 	commit := checkout(t)
 	change(commit)
 	env := map[string]string{
-		"STEP": "s", "COMMIT_DIR": commit, "ARTIFACT_DIR": artifact,
+		"STEP": "s", "COMMIT_DIR": commit, "ARTIFACT_DIR": artifact, "GITHUB_OUTPUT": filepath.Join(t.TempDir(), "outputs"),
 		"ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}
 	var log bytes.Buffer
 	code := finalize.Main(loom, func(name string) string { return env[name] }, &log)
-	return job{code, log.String()}
+	outputs, err := os.ReadFile(env["GITHUB_OUTPUT"])
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return job{code, log.String(), string(outputs)}
 }
 
 // onRunPage gives the one annotation in the job's log, by its command, as GitHub shows it on the
@@ -129,6 +134,10 @@ func TestPatchWithinPolicy(t *testing.T) {
 		`"internal/run/a_test.go"` + "\n" + `"internal/run/new_test.go"`
 	if got := j.onRunPage(t, "notice"); got != want {
 		t.Errorf("run page = %q, want %q", got, want)
+	}
+	// By which the workflow goes on to open the pull request.
+	if j.outputs != "result=patch\n" {
+		t.Errorf("job outputs = %q", j.outputs)
 	}
 }
 

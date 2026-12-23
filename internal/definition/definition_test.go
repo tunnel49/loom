@@ -225,3 +225,11 @@ func TestScratchSize(t *testing.T) {
 		}
 	}
 }
+
+// Case (spec review-step, "A review hands back findings"): a result other than findings is refused, so that a
+// misspelt one isn't taken for a patch.
+func TestUnknownResult(t *testing.T) {
+	if _, err := definition.Parse([]byte("result: finding\n")); err == nil || !strings.Contains(err.Error(), `"finding"`) {
+		t.Errorf("error = %v, want one that names the result", err)
+	}
+}

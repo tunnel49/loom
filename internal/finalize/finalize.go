@@ -1,10 +1,11 @@
 // Package finalize is the last job of a sandboxed step (docs/sandbox.md, "Three jobs, three VMs"):
-// it checks the act job's patch against the step's definition, and opens a pull request with it when the
-// step works on an issue.
+// it checks what the act job handed back, a patch against the step's definition or the form of findings, and
+// opens a pull request with a patch when the step works on an issue.
 package finalize
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,57 +15,123 @@ import (
 
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
+	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/result"
 )
 
-// Main runs the job from loom, a checkout of loom's main, and gives its exit code. It checks the
-// patch in ARTIFACT_DIR on COMMIT_DIR, a checkout of the commit that step STEP worked on, and leaves its
-// changes in the index there. What it found goes to out as one annotation, which GitHub shows on the run page.
+// Main runs the job from loom, a checkout of loom's main, and gives its exit code. For a step whose result is
+// a patch, it checks the one in ARTIFACT_DIR on COMMIT_DIR, a checkout of the commit that step STEP worked on,
+// and leaves its changes in the index there. For one whose result is findings, it checks their form and leaves
+// how many there are in UPLOAD_DIR as review.json, for a later workflow. The job output result says which it was.
+// What it found goes to out as one annotation, which GitHub shows on the run page.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
-	files, err := check(loom, getenv)
+	shown, err := check(loom, getenv)
 	if err != nil {
 		annotate(out, "error", err.Error())
 		return 1
 	}
-	annotate(out, "notice", fmt.Sprintf("The patch is within the policy of step %s. It changes:\n%s", getenv("STEP"), list(files)))
+	annotate(out, "notice", shown)
 	return 0
 }
 
-// check gives the files the patch changes, if the step may change them.
-func check(loom string, getenv func(string) string) ([]string, error) {
+// check gives what the run page shows of the step's result, if it passes.
+func check(loom string, getenv func(string) string) (string, error) {
 	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", getenv("STEP")+".yaml"))
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	d, err := definition.Parse(data)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
+	kind := "patch"
+	if d.Result == definition.Findings {
+		kind = "findings"
+	}
+	handed, err := open(getenv, kind)
+	if err != nil {
+		return "", err
+	}
+	var shown string
+	if d.Result == definition.Findings {
+		shown, err = checkFindings(getenv, handed)
+	} else {
+		shown, err = checkPatch(d, getenv, handed)
+	}
+	if err != nil {
+		return "", err
+	}
+	outputs, err := os.OpenFile(getenv("GITHUB_OUTPUT"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return "", err
+	}
+	_, err = outputs.WriteString("result=" + kind + "\n")
+	return shown, errors.Join(err, outputs.Close())
+}
+
+// open decrypts what the act job handed back, a patch or findings.
+func open(getenv func(string) string, kind string) ([]byte, error) {
 	kms, err := envelope.FromSettings(getenv)
 	if err != nil {
 		return nil, err
 	}
-	sealed, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "patch.sealed"))
+	sealed, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), kind+".sealed"))
 	if err != nil {
 		return nil, err
 	}
-	patch, err := envelope.Open(context.Background(), kms, sealed)
+	data, err := envelope.Open(context.Background(), kms, sealed)
 	if err != nil {
-		return nil, fmt.Errorf("finalize: decrypting the patch: %w", err)
+		return nil, fmt.Errorf("finalize: decrypting the %s: %w", kind, err)
 	}
+	return data, nil
+}
+
+// checkPatch gives the files the patch changes, if the step may change them.
+func checkPatch(d definition.Definition, getenv func(string) string, patch []byte) (string, error) {
 	r, err := result.Check(d, getenv("COMMIT_DIR"), patch)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	switch {
 	case r.Passed():
-		return r.Changed, nil
+		return fmt.Sprintf("The patch is within the policy of step %s. It changes:\n%s", getenv("STEP"), list(r.Changed)), nil
 	case r.Refused != "":
-		return nil, fmt.Errorf("the patch is rejected: it can't be applied to the step's commit: %s", r.Refused)
+		return "", fmt.Errorf("the patch is rejected: it can't be applied to the step's commit: %s", r.Refused)
 	case len(r.Outside) > 0:
-		return nil, fmt.Errorf("the patch is rejected: the policy of step %s doesn't allow a change to:\n%s", getenv("STEP"), list(r.Outside))
+		return "", fmt.Errorf("the patch is rejected: the policy of step %s doesn't allow a change to:\n%s", getenv("STEP"), list(r.Outside))
 	}
-	return nil, errors.New("the patch changes nothing: the agent's report, at the end of its output in the act job's log, may say why")
+	return "", errors.New("the patch changes nothing: the agent's report, at the end of its output in the act job's log, may say why")
+}
+
+// checkFindings gives the findings of a review of COMMIT that need a person, and leaves the count of all of them
+// for a later workflow.
+func checkFindings(getenv func(string) string, handed []byte) (string, error) {
+	found, err := findings.Parse(handed)
+	if err != nil {
+		return "", err
+	}
+	count := findings.CountOf(found)
+	handOn, err := json.Marshal(struct {
+		Repository string `json:"repository"`
+		Commit     string `json:"commit"`
+		findings.Count
+	}{getenv("REPOSITORY"), getenv("COMMIT"), count})
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "review.json"), append(handOn, '\n'), 0o644); err != nil {
+		return "", err
+	}
+	if len(found) == 0 {
+		return "The review found nothing.", nil
+	}
+	shown := fmt.Sprintf("The review found %d block, %d soon and %d note.", count.Block, count.Soon, count.Note)
+	for _, f := range found {
+		if f.Weight != "note" {
+			shown += fmt.Sprintf("\n\n%s: %s\n%s", f.Weight, f.Place, f.Problem)
+		}
+	}
+	return shown, nil
 }
 
 // list gives the paths, one per line and quoted: the agent chose them.
