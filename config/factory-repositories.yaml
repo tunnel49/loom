@@ -1,0 +1,3 @@
+# The repositories in which the workflow factory-merge may merge the factory's checked pull requests
+# without a person's approval (docs/decisions/0026-an-app-merges-in-factory-repos). Never loom or tackler.
+repositories: []

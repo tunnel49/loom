@@ -16,6 +16,18 @@ import (
 	"github.com/tunnel49/loom/internal/result"
 )
 
+// HandedOn is what a run hands on, in HandedOnFile, for the workflow that merges its pull request.
+type HandedOn struct {
+	Repository string      `json:"repository"` // owner/name
+	Number     int         `json:"number"`     // the pull request's
+	Commit     string      `json:"commit"`     // the full ID of the commit it pushed
+	Step       string      `json:"step"`
+	Issue      json.Number `json:"issue"`
+}
+
+// HandedOnFile is the only file of the run's artifact pull-request.
+const HandedOnFile = "pull-request.json"
+
 // OpenPullRequest is the job's second part, once Main has passed the patch, and gives the job's exit
 // code. It pushes the changes that Main left in the index of COMMIT_DIR to a branch of step STEP's own in
 // REPOSITORY, an owner/name, and opens a pull request that closes the step's issue there, ISSUE. It works
@@ -57,17 +69,11 @@ func openPullRequest(getenv func(string) string) (address string, err error) {
 	if err != nil {
 		return "", fmt.Errorf("finalize: opening the pull request in %s: %w\nThe branch %s was pushed: delete it before you run the step again", repo, err, branch)
 	}
-	handOn, err := json.Marshal(struct {
-		Repository string      `json:"repository"`
-		Number     int         `json:"number"`
-		Commit     string      `json:"commit"`
-		Step       string      `json:"step"`
-		Issue      json.Number `json:"issue"`
-	}{repo, opened.Number, commit, getenv("STEP"), json.Number(getenv("ISSUE"))})
+	handOn, err := json.Marshal(HandedOn{repo, opened.Number, commit, getenv("STEP"), json.Number(getenv("ISSUE"))})
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "pull-request.json"), append(handOn, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), HandedOnFile), append(handOn, '\n'), 0o644); err != nil {
 		return "", fmt.Errorf("finalize: %s is open, but the run can't hand it on: %w", opened.HTMLURL, err)
 	}
 	return opened.HTMLURL, nil

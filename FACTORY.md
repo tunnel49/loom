@@ -10,6 +10,8 @@ mistake here reaches all of them.
   `Main` in the package of the same name in `internal/`.
 - `internal/definition` reads a step's definition: the files the agent sees and may change. `internal/result`
   checks its patch against it.
+- `cmd/factory-merge` and `internal/factorymerge` merge a step's pull request without an approval, in the
+  repositories on `config/factory-repositories.yaml`.
 - `internal/specrun` runs an OpenSpec spec's scenarios as tests.
 - `build/` is the Temporal workflow that builds one change, and the report of what Temporal bills for it. It
   is a Go module of its own, so run the Go commands below in there too when you change it.
