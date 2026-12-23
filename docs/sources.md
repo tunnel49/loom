@@ -12,7 +12,8 @@ had the page, not by going through the text line by line. "Read" says how much w
 - **Abstract:** only the abstract.
 - **Second-hand:** known from our own earlier notes, not opened again for this list.
 
-All but the second-hand ones were opened on 2026-12-22, some as copies stored earlier.
+All but the second-hand ones were opened on 2026-12-22 (What Do Additional Agents Buy? on 2026-12-23),
+some as copies stored earlier.
 
 A source here is what we use today, not a commitment to who wrote it
 ([ADR 0020](decisions/0020-established-practices-not-vendors.md)).
@@ -138,6 +139,23 @@ They measure whether the code is correct, not whether it is well designed.
 - **Limits:** the step from breast screening to software is ours, and two agents on the same model may
   well share blind spots. The study was paid for by the company whose product it tests, and several of
   its authors work there.
+
+### [What Do Additional Agents Buy?](https://arxiv.org/abs/2612.28759) (Ruiz Luyten et al., University of Cambridge and Google Cloud AI Research, December 2026)
+- **Read:** page, except the appendix with the cost per model, which we didn't get to see.
+- **Took:** a warning about what splitting work costs. With the newest models tested, one
+  well-tuned agent matched or beat every team of agents, usually cheaper and faster. On the one coding
+  benchmark, SWE-bench Lite, it solved 74.3% against 72.7% (Sonnet 5) and 69.8% against 66.8% (Gemini
+  3.8 Flash); only the second gap is statistically clear.
+- **On how a run is split:** it speaks for one implement step for the whole change, and against one step
+  per scenario, each by a fresh agent. On cost only. It advises adding agents only when a controlled
+  comparison shows they help; the ways to split are to be compared on
+  [#305](https://github.com/tunnel49/loom/issues/305).
+- **What it doesn't cover:** whether a person can review or analyse the change, a main reason for
+  splitting work at all. We found nothing on that in it; it measures tasks solved, cost and time.
+- **Limits:** its coding team hands over from finding the fault to fixing it. It doesn't try steps that
+  each build one scenario, or a separate agent that writes the tests. The coding tasks are fixes
+  to existing Python projects. With the two older or weaker models a team could do better, on searching
+  documents rather than on code.
 
 ### Our own, with no source behind it
 - One implement step per scenario. #305 found practitioners who recommend small slices from end to end,
