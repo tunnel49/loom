@@ -63,7 +63,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err := checkMachine(); err != nil {
 		return err
 	}
-	kms, err := envelope.LoomKey(loom, getenv)
+	kms, err := envelope.FromSettings(getenv)
 	if err != nil {
 		return err
 	}

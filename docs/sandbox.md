@@ -147,7 +147,7 @@ the facts, and the output of a step that read anything non-public are all encryp
 AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
 key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). Each
 job fetches its own run's artifacts, so a file from another run would take a broken pipeline; files
-are not bound to their run. The key's name is in `config/sandbox/artifact-key`. The prepare job
+are not bound to their run. The key's name is in `settings.env` on the branch `environment` (`docs/setup.md`, "Settings"). The prepare job
 uploads `workspace.tar.sealed` and `definition.yaml.sealed` (`internal/prepare`,
 `internal/envelope`); when Cloud KMS refuses, it uploads nothing. The act job (`internal/act`)
 unpacks the workspace only once it is decrypted and its SHA-256 is the one prepare gave as its job

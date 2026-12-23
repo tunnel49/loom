@@ -42,6 +42,10 @@ jobs:
         with:
           persist-credentials: false
 
+      # APP_SETUP_CLIENT_ID, the App you sign in through. Before the code is used, which works once.
+      - name: This organization's settings
+        uses: ./.github/actions/settings
+
       # Each step is one phase of scripts/app-setup.sh. A short step works out the links and code
       # and lists them at the end of its log, where they can be tapped and copied: it has ended, so
       # its log shows. The step that waits for you says the same in its name, which the job's step
@@ -52,7 +56,6 @@ jobs:
         env: &env
           ACTOR: ${{ github.actor }}
           REPO: ${{ github.repository }}
-          APP_SETUP_CLIENT_ID: ${{ vars.APP_SETUP_CLIENT_ID }}
           GH_TOKEN: ""
         # The code is read from the event payload (not env), so it isn't echoed in this log.
         # The flow is taken from the App the code created.
