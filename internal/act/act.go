@@ -115,9 +115,12 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	var changes []byte
 	// Anthropic's address and authority are only set in tests.
 	proxy := modelproxy.Proxy{Token: getenv("CLAUDE_CODE_OAUTH_TOKEN"), Address: getenv("ANTHROPIC_ADDRESS"), CA: getenv("ANTHROPIC_CA")}
-	// The proxy's log and the patch's container too: they can name paths the agent chose.
+	// What the agent is told holds the issue's text. The proxy's log and the patch's container can name paths
+	// the agent chose.
 	err = asText(out, func() (err error) {
-		if err := runAgent(agent, claude(string(system), prompt(d.Instructions, string(factory), string(issue))), proxy, out); err != nil {
+		told := prompt(d.Instructions, string(factory), string(issue))
+		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
+		if err := runAgent(agent, claude(string(system), told), proxy, out); err != nil {
 			return err
 		}
 		changes, err = patch.Diff(agent.Runtime, view, dir, out)

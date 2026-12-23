@@ -10,7 +10,7 @@ in another one and uploads it encrypted, and last the finalize job, which checks
 the files it changes on the run page. Started by hand, a step works on any public repo of the
 organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
-whose agent builds the one scenario an issue holds, in a Go repository laid out as loom-e2e is: it can
+whose agent builds the change an issue names, in a Go repository laid out as loom-e2e is: it can
 change `cmd/` and `internal/`, and read `FACTORY.md`, the Go module files, the modules they name,
 `openspec/specs/`, `.github/`, `config/` and `images/`.
 
@@ -82,6 +82,11 @@ pattern matches files.
 A step is started for a repo and, if it needs one, an issue there. prepare reads the issue's title and
 text and hands them on beside the definition, and the agent is told them after the step's
 instructions. An issue's comments are left out.
+
+An issue that names an OpenSpec change under `## Change` stands for that change: the agent is told the
+change's proposal, specs and task list from the step's commit, in place of the issue's title and text
+([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The run stops there when the commit lacks the
+change. The act job's log shows all that the agent is told.
 
 The issue is used only when someone with at least the role Write in loom was the last to write it: to
 open it, change its text or rename it. A later change by anyone else stops the next run. The role that
@@ -726,7 +731,7 @@ care:
   The fix and chat agents read CI logs and PR text that an agent may have written, so they run
   through the same sandbox, instead of with a write token today.
 - **Prompt sources:** the agent's task comes only from an issue that someone with Write in loom was
-  the last to write: its title and text, not its comments. Beyond that, a proxy's allow-list decides
+  the last to write: its title and text, not its comments, or the change it names in the step's commit. Beyond that, a proxy's allow-list decides
   who else can speak to the agent: a definition that opens third-party content (a package's README, public issue comments) says so
   by name, and a GitHub proxy is limited to operators' content where it can be.
 
