@@ -120,12 +120,14 @@ esac
 `
 
 // claudeStandIn works without a model: it says what it was told and its system prompt, lists the workspace's files and adds
-// a line to each one it may change.
+// a line to each one it may change. It ends with CLAUDE_LAST as its last line, if that is set, and exits with CLAUDE_EXIT.
 const claudeStandIn = `#!/bin/sh
 [ "$1" != -p ] || echo "told: $2<end>"
 for arg; do [ "$last" != --system-prompt ] || echo "system prompt: $arg<end>"; last=$arg; done
 find . -type f | sort
 find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done
+[ -z "$CLAUDE_LAST" ] || printf '%s\n' "$CLAUDE_LAST"
+exit ${CLAUDE_EXIT:-0}
 `
 
 // TestMain makes this program the model proxy where podmanStandIn starts it as that: it accepts

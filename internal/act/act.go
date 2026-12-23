@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
@@ -53,7 +54,7 @@ func prompt(instructions, factory, issue string) string {
 // programs it runs go to out, some at the same time.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	if err := run(loom, getenv, out); err != nil {
-		fmt.Fprintf(out, "::error::%v\n", err)
+		fmt.Fprintf(out, "::error::%s\n", escapeCommand(err.Error()))
 		return 1
 	}
 	return 0
@@ -113,6 +114,8 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	dir := getenv("WORKSPACE_DIR")
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
 	var changes []byte
+	var ended outcome
+	var gave bool
 	// Anthropic's address and authority are only set in tests.
 	proxy := modelproxy.Proxy{Token: getenv("CLAUDE_CODE_OAUTH_TOKEN"), Address: getenv("ANTHROPIC_ADDRESS"), CA: getenv("ANTHROPIC_CA")}
 	// What the agent is told holds the issue's text. The proxy's log and the patch's container can name paths
@@ -120,12 +123,19 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	err = asText(out, func() (err error) {
 		told := prompt(d.Instructions, string(factory), string(issue))
 		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
-		if err := runAgent(agent, claude(string(system), told), proxy, out); err != nil {
+		ended, gave, err = runAgent(agent, claude(string(system), told), proxy, out)
+		if err != nil {
 			return err
 		}
 		changes, err = patch.Diff(agent.Runtime, view, dir, out)
 		return err
 	})
+	// Outside the text above, where the runner acts on these: they hold only figures and Claude Code's reason.
+	if gave {
+		fmt.Fprintf(out, "::notice::%s\n", escapeCommand(ended.notice()))
+	} else {
+		fmt.Fprintln(out, "Claude Code gave no figures for its run.")
+	}
 	if err != nil {
 		return err
 	}
@@ -136,12 +146,16 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	return os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "patch.sealed"), sealed, 0o644)
 }
 
-// runAgent runs command in the agent's container, with proxy running only as long.
-func runAgent(agent container.Agent, command []string, proxy modelproxy.Proxy, out io.Writer) error {
+// runAgent runs command in the agent's container, with proxy running only as long. It gives what
+// Claude Code says about its run in the last line of its output, if it does; if the command fails, the
+// error holds its reason.
+func runAgent(agent container.Agent, command []string, proxy modelproxy.Proxy, out io.Writer) (ended outcome, gave bool, err error) {
 	running, err := proxy.Start(out)
 	if err != nil {
-		return fmt.Errorf("act: %w", err)
+		return outcome{}, false, fmt.Errorf("act: %w", err)
 	}
+	var mu sync.Mutex
+	stdout := &lastLine{mu: &mu, out: out}
 	agent.Sockets = []container.Socket{{Host: running.Socket, Path: modelproxy.AgentSocket}}
 	agent.Env = append(slices.Clone(modelproxy.AgentEnv),
 		// Claude Code's rules for git and pull requests: the agent has neither.
@@ -151,13 +165,18 @@ func runAgent(agent container.Agent, command []string, proxy modelproxy.Proxy, o
 		// Otherwise a command that passes its time limit goes on in the background, and Claude Code
 		// waits for it, up to 10 minutes, before it exits. With this it is stopped.
 		"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1")
-	if err = agent.Run(out, out, command...); err != nil {
-		err = fmt.Errorf("act: the step's command: %w", err)
+	runErr := agent.Run(stdout, locked{&mu, out}, command...)
+	ended, gave = parseOutcome(stdout.final())
+	if runErr != nil {
+		err = fmt.Errorf("act: the step's command: %w", runErr)
+		if reason := ended.reason(); gave && reason != "" {
+			err = fmt.Errorf("%w: %s", err, reason)
+		}
 	}
 	if stop := running.Stop(); stop != nil {
 		err = errors.Join(err, fmt.Errorf("act: stopping the model proxy: %w", stop))
 	}
-	return err
+	return ended, gave, err
 }
 
 // checkMachine checks that this user can't become root, so that an agent that escapes its container
