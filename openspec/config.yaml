@@ -22,6 +22,8 @@ rules:
     - Name the spec requirements the change adds, modifies or removes
     - Link the Task the change works on; one Task, one change, shipped and archived by one PR
       to main (docs/conventions.md)
+    - For a change that the factory builds, the agent gets the proposal, the specs and the tasks, and neither
+      the design nor the issue. Write every limit it must hold to into one of them
     - Keep the change small - one intent, said in a sentence. If it needs "and also", reads like
       a list of features, or part of its tasks could ship on their own, propose several changes
   specs:
@@ -36,11 +38,16 @@ rules:
     - A guard names what gets past the step's definition, the sandbox and the review of the pull
       request without it. If nothing does, leave it out
   tasks:
+    - The factory's agent gets this list and does all of it in one run. For a change that the factory builds,
+      every item is therefore something the agent can do in its sandbox, under the paths its step can change
+      (config/sandbox/implement.yaml), and says what should be there, not how to go about it. Documentation,
+      archiving, pull requests, issues, releases and what a person does go in the proposal's Impact instead
+    - A list that gets long means the change is too big. Propose several changes
     - tasks.md is the test list, taken from the spec scenarios and their cases - one line per
       behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
     - Add no tasks for code structure or for writing tests ahead; the loop adds and removes items
       as it learns
-    - End with a task to correct the documentation the change makes wrong (README.md, docs/).
+    - Outside the factory, end with a task to correct the documentation the change makes wrong (README.md, docs/).
       CLAUDE.md changes only when an agent would get something wrong without the new text
 
 operations:

@@ -53,6 +53,26 @@ Every agent step runs the same way, as separate GitHub Actions jobs on fresh mac
 | verify | Only when a check needs code run: applies the patch, runs the tests and reports facts |
 | finalize | Checks the patch and the facts against the definition, then pushes. The workflow reads from GitHub that the run has ended |
 
+### What the agent is told
+The step's instructions, the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
+change ([ADR 0025](decisions/0025-the-issue-names-its-change/adr.md)):
+
+```markdown
+## Change
+count-words
+```
+
+prepare then takes the proposal, specs and task list of `openspec/changes/count-words/` from the commit the run
+works on, and the agent gets them word for word in place of the issue's text. The act job's log shows it all.
+
+- **The change is merged to `main` first,** in a pull request of its own. The run stops before the agent starts
+  when the commit lacks it.
+- **The agent does the whole task list in one run.** How to write one for it: `openspec/config.yaml`, the rules
+  for tasks.
+- **After the factory's pull request has merged,** the change is archived in another one.
+- **An issue without `## Change`** is given to the agent as it is, title and text.
+
+### What comes out
 The agent has no GitHub access and no credential. A patch that breaks a rule is rejected whole.
 [sandbox.md](sandbox.md) has the design.
 
@@ -84,6 +104,7 @@ The behaviour test step, and Tasks with several scenarios, come after that.
 | One run is one change, built in one implement step: a starting point to test | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 | A separate agent writes the behaviour tests, and agents aren't told to work test-first | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 | The first run may do without Temporal, which comes in right after it, minimally scoped | This page, 2026-12-22 |
+| The issue names the OpenSpec change, and the agent is told that change | [ADR 0025](decisions/0025-the-issue-names-its-change/adr.md) |
 | One run at a time per repo: running several adds more pain than value for now | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 
 ## Not decided yet

@@ -33,10 +33,16 @@ type job struct {
 // internal/run.go. more is added to the job's environment.
 func run(t *testing.T, kms envelope.CloudKMS, definition string, more map[string]string) job {
 	t.Helper()
+	return runOn(t, kms, definition, map[string]string{"internal/run.go": "package run\n"}, more)
+}
+
+// runOn is run for a commit with commitFiles.
+func runOn(t *testing.T, kms envelope.CloudKMS, definition string, commitFiles, more map[string]string) job {
+	t.Helper()
 	loom := tree(t, map[string]string{
 		"config/sandbox/s.yaml": definition,
 	})
-	commit := tree(t, map[string]string{"internal/run.go": "package run\n"})
+	commit := tree(t, commitFiles)
 	upload, temp := t.TempDir(), t.TempDir()
 	outputs := filepath.Join(t.TempDir(), "outputs")
 	t.Setenv("TMPDIR", temp)
@@ -160,8 +166,14 @@ func TestCloudKMSRefuses(t *testing.T) {
 // the world can read it.
 func onIssue(t *testing.T, number string, issue githubtest.Issue) (job, envelope.KMS) {
 	t.Helper()
+	return onIssueIn(t, map[string]string{"internal/run.go": "package run\n"}, number, issue)
+}
+
+// onIssueIn is onIssue for a commit with commitFiles.
+func onIssueIn(t *testing.T, commitFiles map[string]string, number string, issue githubtest.Issue) (job, envelope.KMS) {
+	t.Helper()
 	kms := envelopetest.CloudKMS(t, "", 0)
-	return run(t, kms, stepsFile, map[string]string{
+	return runOn(t, kms, stepsFile, commitFiles, map[string]string{
 		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": number, "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
 		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin", "mai": "maintain", "wren": "write", "tim": "triage", "eve": "read"}),
 	}), kms
