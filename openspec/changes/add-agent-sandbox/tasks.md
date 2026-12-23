@@ -38,8 +38,7 @@ changes as the design emerges.
 ## 3. The step's result (spec step-result)
 
 - [x] 3.1 to 3.8 The scenarios on checking the patch: moved to their own change, `finalize-checks-patch` (loom#357)
-- [x] 3.12a Case "the branch at the step's commit gets the result as a fast-forward"
-- [x] 3.12 Scenario "The branch moved"
+- [x] 3.12 Scenario "The branch moved": moved to its own change, `finalize-opens-pull-request` (loom#358)
 - [x] 3.14 Scenario "A summary that tries to close its fence"
 - [x] 3.14a Case "a summary over the size limit is cut at a whole character, and the body says so"
 

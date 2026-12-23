@@ -274,7 +274,7 @@ func TestPushFastForward(t *testing.T) {
 		t.Fatalf("Check = %+v, want a pass", r)
 	}
 
-	if err := result.Push(checkout, remote, "implement/1-a", "test: change a"); err != nil {
+	if err := result.Push(checkout, result.Remote{URL: remote}, "implement/1-a", result.Commit{Name: "t", Email: "t@t", Message: "test: change a"}); err != nil {
 		t.Fatalf("Push: %v", err)
 	}
 	if parent := gitOut(t, remote, "rev-parse", "implement/1-a^"); parent != start {
@@ -299,7 +299,7 @@ func TestPushBranchMoved(t *testing.T) {
 		t.Fatalf("Check = %+v, want a pass", r)
 	}
 
-	err := result.Push(checkout, remote, "implement/1-a", "test: change a")
+	err := result.Push(checkout, result.Remote{URL: remote}, "implement/1-a", result.Commit{Name: "t", Email: "t@t", Message: "test: change a"})
 	if err == nil || !strings.Contains(err.Error(), "rejected") {
 		t.Errorf("Push = %v, want git's refusal", err)
 	}

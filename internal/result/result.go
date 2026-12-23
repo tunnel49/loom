@@ -5,6 +5,7 @@ package result
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"os/exec"
@@ -32,12 +33,17 @@ func (r Result) Passed() bool { return len(r.Changed) > 0 && len(r.Outside) == 0
 // with no hook and no attribute. Attributes are read from git's empty tree, never from the checkout
 // or the patch, so no filter or other conversion runs.
 func git(checkout string, stdin []byte, args ...string) ([]byte, error) {
+	return gitWith(checkout, nil, stdin, args...)
+}
+
+// gitWith is git with more in its environment.
+func gitWith(checkout string, env []string, stdin []byte, args ...string) ([]byte, error) {
 	// Its name depends on the repository's object format, SHA-1 or SHA-256.
-	emptyTree, err := run(checkout, nil, "hash-object", "-t", "tree", "--stdin")
+	emptyTree, err := run(checkout, nil, nil, "hash-object", "-t", "tree", "--stdin")
 	if err != nil {
 		return nil, fmt.Errorf("git hash-object: %w", err)
 	}
-	out, err := run(checkout, stdin, append([]string{"--attr-source=" + strings.TrimSpace(string(emptyTree)),
+	out, err := run(checkout, env, stdin, append([]string{"--attr-source=" + strings.TrimSpace(string(emptyTree)),
 		"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("git %s: %w", args[0], err)
@@ -45,11 +51,12 @@ func git(checkout string, stdin []byte, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-// run runs git in the checkout, reading no configuration but the checkout's.
-func run(checkout string, stdin []byte, args ...string) ([]byte, error) {
+// run runs git in the checkout, reading no configuration but the checkout's, with env added to the
+// little that is in its environment.
+func run(checkout string, env []string, stdin []byte, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", append([]string{"-C", checkout}, args...)...)
-	cmd.Env = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "HOME=/nonexistent",
-		"PATH=" + os.Getenv("PATH")}
+	cmd.Env = append([]string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "HOME=/nonexistent",
+		"PATH=" + os.Getenv("PATH")}, env...)
 	cmd.Stdin = bytes.NewReader(stdin)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -86,25 +93,42 @@ func Check(d definition.Definition, checkout string, patch []byte) (Result, erro
 	return r, nil
 }
 
+// Remote is a repository to push to.
+type Remote struct {
+	URL string
+	// Token is the GitHub token to push with; empty for a repository that asks for none.
+	Token string
+}
+
+// Commit is what a commit says beside its changes. Its author is its committer too.
+type Commit struct{ Name, Email, Message string }
+
 // Push commits the checkout's index, as Check left it, on top of the step's commit and pushes
 // it to the step's branch on remote, never forced, so the branch only moves forward from the
 // step's commit. The commit's modes come from git's index, never from the sandbox.
-func Push(checkout, remote, branch, message string) error {
+func Push(checkout string, remote Remote, branch string, c Commit) error {
 	tree, err := git(checkout, nil, "write-tree")
 	if err != nil {
 		return err
 	}
-	commit, err := git(checkout, []byte(message), "-c", "user.name=Loom", "-c",
-		"user.email=loom@users.noreply.github.com", "commit-tree", strings.TrimSpace(string(tree)), "-p", "HEAD")
+	commit, err := git(checkout, []byte(c.Message), "-c", "user.name="+c.Name, "-c",
+		"user.email="+c.Email, "commit-tree", strings.TrimSpace(string(tree)), "-p", "HEAD")
 	if err != nil {
 		return err
 	}
-	_, err = git(checkout, nil, "push", "--quiet", remote,
-		strings.TrimSpace(string(commit))+":refs/heads/"+branch)
+	push := []string{"push", "--quiet", remote.URL, strings.TrimSpace(string(commit)) + ":refs/heads/" + branch}
+	if remote.Token == "" {
+		_, err = git(checkout, nil, push...)
+		return err
+	}
+	// In git's environment: a command line is there for every process to read.
+	login := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + remote.Token))
+	_, err = gitWith(checkout, []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader",
+		"GIT_CONFIG_VALUE_0=Authorization: Basic " + login}, nil, push...)
 	return err
 }
 
-// PullRequestBody writes the pull request's body from its fixed template. The agent's summary
+// PullRequestBody writes what shows the agent's summary to a reader; nothing uses it yet. The agent's summary
 // is the only text from the agent in it, inside a code fence longer than the longest run of
 // backticks in the summary, so the summary can't close the fence and add live links, images,
 // mentions or closing keywords.
