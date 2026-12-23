@@ -14,6 +14,9 @@
 # config/gcp/project-factory/folders/weave/loom.yaml). Each job's environment names it in that
 # token and holds no secret.
 name: "Agent · Run a step in the sandbox"
+# The step and its issue, `implement loom-e2e#41`, or its repo without one, `trial loom`. Empty on a
+# push, which GitHub then titles with the commit (docs/conventions.md, "Workflow runs").
+run-name: "${{ inputs.step && format('{0} {1}{2}', inputs.step, inputs.repository, inputs.issue && format('#{0}', inputs.issue)) }}"
 
 on:
   push:
