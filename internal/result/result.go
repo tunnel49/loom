@@ -163,9 +163,9 @@ func Push(checkout string, remote Remote, branch string, c Commit) (string, erro
 	return commit, err
 }
 
-// PullRequestBody writes what shows the agent's summary to a reader; nothing uses it yet. The agent's summary
+// PullRequestBody writes the comment that shows the agent's report to a reader. The agent's report
 // is the only text from the agent in it, inside a code fence longer than the longest run of
-// backticks in the summary, so the summary can't close the fence and add live links, images,
+// backticks in the report, so the report can't close the fence and add live links, images,
 // mentions or closing keywords.
 func PullRequestBody(summary string) string {
 	note := ""
@@ -175,14 +175,13 @@ func PullRequestBody(summary string) string {
 			cut--
 		}
 		summary = summary[:cut]
-		note = fmt.Sprintf("\n(The summary was cut at %d bytes.)\n", SummaryLimit)
+		note = fmt.Sprintf("\n(The report was cut at %d bytes.)\n", SummaryLimit)
 	}
 	fence := strings.Repeat("`", max(3, longestRun(summary, '`')+1))
-	return "Opened by Loom's sandbox from an agent step. Review the diff; the agent's summary " +
-		"below is its own text, shown as written.\n" + fence + "text\n" + summary + "\n" + fence + "\n" + note
+	return "The report of the agent that made this pull request, in its own words and shown as written:\n" + fence + "text\n" + summary + "\n" + fence + "\n" + note
 }
 
-// SummaryLimit is the most bytes of the agent's summary the body holds.
+// SummaryLimit is the most bytes of the agent's report the comment holds.
 const SummaryLimit = 16 << 10
 
 // longestRun is the length of the longest run of c in s.

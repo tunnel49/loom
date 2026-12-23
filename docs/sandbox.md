@@ -249,9 +249,14 @@ It trusts the identity token of a job in one workflow file, `finalize.yaml`, in 
 being the App
 ([setup.md](setup.md#the-app-of-finalize)).
 
-**What crosses as text.** The act job sets no job output derived from the agent. Finalize
-passes on no text from the agent yet: its report is in the act job's log. When it does (and in the
-Activity's result, which a later step may get as context), that text travels in the encrypted artifacts with a size limit, and
+**What crosses as text.** The act job sets no job output derived from the agent. The agent's report, the `result` of Claude Code's last line,
+travels in the encrypted artifact as `report.sealed`, beside the patch; the act job uploads nothing if it can't
+encrypt either. Finalize's first run, which has the key, decrypts it to `agent-report.md` in `RUNNER_TEMP`; the second,
+which opens the pull request and has GitHub's token but no key, reads it from there and puts it in one comment on the
+pull request, in a code fence the report can't close and cut at 16 KiB. It is a comment because the description
+becomes the commit message on `main`, where a `Closes #1` in the report would count. When GitHub refuses the comment
+the job still succeeds, with a warning on the run page. Any other text from the agent (and the
+Activity's result, which a later step may get as context) travels in the encrypted artifacts with a size limit, and
 reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line.
 
 ## Inside the act job

@@ -2,6 +2,7 @@ package finalize
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -35,20 +36,23 @@ const HandedOnFile = "pull-request.json"
 // with GH_TOKEN, a token of the App APP_SLUG. Which pull request it is and the commit it pushed go to
 // UPLOAD_DIR as pull-request.json, for the workflow that merges it. What came of it goes to out as one annotation.
 func OpenPullRequest(getenv func(string) string, out io.Writer) int {
-	address, err := openPullRequest(getenv)
+	address, warning, err := openPullRequest(getenv)
 	if err != nil {
 		annotate(out, "error", err.Error())
 		return 1
+	}
+	if warning != nil {
+		annotate(out, "warning", warning.Error())
 	}
 	annotate(out, "notice", "The pull request: "+address)
 	return 0
 }
 
-func openPullRequest(getenv func(string) string) (address string, err error) {
+func openPullRequest(getenv func(string) string) (address string, warning, err error) {
 	bot := getenv("APP_SLUG") + "[bot]"
 	var user struct{ ID int }
 	if err := github.Call(getenv, http.MethodGet, "/users/"+url.PathEscape(bot), nil, &user); err != nil {
-		return "", fmt.Errorf("finalize: reading the user %s: %w", bot, err)
+		return "", nil, fmt.Errorf("finalize: reading the user %s: %w", bot, err)
 	}
 	repo, title := getenv("REPOSITORY"), title(getenv("STEP"), getenv("ISSUE_TITLE"))
 	branch := fmt.Sprintf("%s/%s-%s", getenv("STEP"), getenv("ISSUE"), slug(getenv("ISSUE_TITLE")))
@@ -58,7 +62,7 @@ func openPullRequest(getenv func(string) string) (address string, err error) {
 			Name: bot, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", user.ID, bot), Message: title,
 		})
 	if err != nil {
-		return "", fmt.Errorf("finalize: pushing to %s in %s: %w", branch, repo, err)
+		return "", nil, fmt.Errorf("finalize: pushing to %s in %s: %w", branch, repo, err)
 	}
 	var opened struct {
 		HTMLURL string `json:"html_url"`
@@ -68,16 +72,34 @@ func openPullRequest(getenv func(string) string) (address string, err error) {
 		"title": title, "head": branch, "base": "main", "body": description(getenv),
 	}, &opened)
 	if err != nil {
-		return "", fmt.Errorf("finalize: opening the pull request in %s: %w\nThe branch %s was pushed: delete it before you run the step again", repo, err, branch)
+		return "", nil, fmt.Errorf("finalize: opening the pull request in %s: %w\nThe branch %s was pushed: delete it before you run the step again", repo, err, branch)
 	}
 	handOn, err := json.Marshal(HandedOn{repo, opened.Number, commit, getenv("STEP"), json.Number(getenv("ISSUE"))})
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), HandedOnFile), append(handOn, '\n'), 0o644); err != nil {
-		return "", fmt.Errorf("finalize: %s is open, but the run can't hand it on: %w", opened.HTMLURL, err)
+		return "", nil, fmt.Errorf("finalize: %s is open, but the run can't hand it on: %w", opened.HTMLURL, err)
 	}
-	return opened.HTMLURL, nil
+	return opened.HTMLURL, comment(getenv, repo, opened.Number), nil
+}
+
+// comment puts the agent's report, which the first run left in RUNNER_TEMP, in a comment on pull request
+// number. It gives why it couldn't, which doesn't undo the pull request.
+func comment(getenv func(string) string, repo string, number int) error {
+	report, err := os.ReadFile(filepath.Join(getenv("RUNNER_TEMP"), ReportFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("finalize: the pull request is open, but without the agent's report: %w", err)
+	}
+	err = github.Call(getenv, http.MethodPost, fmt.Sprintf("/repos/%s/issues/%d/comments", repo, number),
+		map[string]string{"body": result.PullRequestBody(string(report))}, &struct{}{})
+	if err != nil {
+		return fmt.Errorf("finalize: the pull request is open, but its comment with the agent's report wasn't made: %w", err)
+	}
+	return nil
 }
 
 // titleLimit is the most characters of a pull request's title (docs/conventions.md).
@@ -125,7 +147,7 @@ The OpenSpec change that the Task %s names.
 [%s#%s](%s/%s/issues/%s) is a Task that names this change. Merging this pull request approves the change to be built. The Task stays open until the pull request that builds the change is merged.
 
 ## How
-An agent wrote the change, in the step %s of [this run](%s). Its report is at the end of its output in the log of the job act.
+An agent wrote the change, in the step %s of [this run](%s). Its report, if it left one, is in a comment on this pull request; it is also at the end of its output in the log of the job act.
 
 ## Testing
 The agent can't run OpenSpec's validation. This repository's ci runs it on the pull request.
@@ -140,7 +162,7 @@ Refs %s#%s
 [%s#%s](%s/%s/issues/%s) asks for it.
 
 ## How
-An agent made the change, in the step %s of [this run](%s). Its report is at the end of its output in the log of the job act.
+An agent made the change, in the step %s of [this run](%s). Its report, if it left one, is in a comment on this pull request; it is also at the end of its output in the log of the job act.
 
 ## Testing
 What the agent tested is in its report. This repository's ci runs on the pull request.
