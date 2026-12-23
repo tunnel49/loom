@@ -630,7 +630,16 @@ func stepInContainers(t *testing.T, s step, more map[string]string, handler http
 	t.Setenv("REAL_HOME", os.Getenv("HOME"))
 	t.Setenv("REAL_XDG_RUNTIME_DIR", os.Getenv("XDG_RUNTIME_DIR"))
 	a := modelproxytest.New(t, "api.anthropic.com", handler)
-	return runStep(t, s, more, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid, "ANTHROPIC_ADDRESS": a.Addr, "ANTHROPIC_CA": a.CA}), a
+	j := runStep(t, s, more, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid, "ANTHROPIC_ADDRESS": a.Addr, "ANTHROPIC_CA": a.CA})
+	// A folder the agent made is its user's, so this one can't remove what is in it.
+	t.Cleanup(func() {
+		cmd := exec.Command(podman, "unshare", "chown", "-R", "0:0", j.workspace)
+		cmd.Env = append(os.Environ(), "HOME="+os.Getenv("REAL_HOME"), "XDG_RUNTIME_DIR="+os.Getenv("REAL_XDG_RUNTIME_DIR"), "TMPDIR=")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("taking over the workspace: %v: %s", err, out)
+		}
+	})
+	return j, a
 }
 
 // Scenarios: The agent works on its instructions, Loom's prompt, A step that opens some files (spec

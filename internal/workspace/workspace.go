@@ -30,7 +30,8 @@ func secret(name string) bool {
 // Build copies the files of the checkout src that d opens into dst, at their repository paths.
 // Files belong to the caller and its group. Readable ones are mode 644; writable ones (where both
 // lists match, writable wins) are also writable by the group, which the agent, another user, is
-// given (docker run --group-add), so it can change them and add files beside them. Every other
+// given (docker run --group-add), so it can change them and add files beside them. A folder that d
+// makes writable is writable too, whatever it holds, so the agent can add folders there. Every other
 // file is left out, name included, and so are links, special files and secret-bearing
 // files, whatever d says.
 func Build(src, dst string, d definition.Definition) error {
@@ -67,7 +68,16 @@ func Build(src, dst string, d definition.Definition) error {
 		if err := os.Chmod(out, 0o664); err != nil {
 			return err
 		}
-		return os.Chmod(filepath.Dir(out), 0o775|os.ModeSticky|os.ModeSetgid)
+		const shared = 0o775 | os.ModeSticky | os.ModeSetgid
+		if err := os.Chmod(filepath.Dir(out), shared); err != nil {
+			return err
+		}
+		for folder := path.Dir(path.Dir(repoPath)); folder != "." && d.WritableFolder(folder); folder = path.Dir(folder) {
+			if err := os.Chmod(filepath.Join(dst, filepath.FromSlash(folder)), shared); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
