@@ -6,3 +6,6 @@ paths:
       # which the runs use successfully (ops.yaml). Remove once actionlint knows it.
       - 'input "client-id" is not defined in action "actions/create-github-app-token@v3"'
       - 'missing input "app-id" which is required by action "actions/create-github-app-token@v3"'
+      # actionlint 1.7.12 predates the concurrency key `queue` that GitHub added in 2026 (sandbox.yaml).
+      # Remove once actionlint knows it.
+      - 'unexpected key "queue" for "concurrency" section'
