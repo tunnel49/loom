@@ -66,6 +66,8 @@ count-words
 
 prepare then takes the proposal, specs and task list of `openspec/changes/count-words/` from the commit the run
 works on, and the agent gets them word for word in place of the issue's text. The act job's log shows it all.
+The agent also finds the change's specs as files at their paths, to read and run, and not to change. Its workspace
+holds nothing else under `openspec/changes/`: neither the proposal, design and task list nor any other change.
 
 - **The change is merged to `main` first,** in a pull request of its own. The run stops before the agent starts
   when the commit lacks it. A person writes it, or the step `propose` does for a Task that names it: its agent is

@@ -13,7 +13,9 @@ organization and on [an issue there](#the-issue-a-step-works-on). When their cod
 whose agent builds the change an issue names, in a Go repository: it can change `cmd/`, `internal/`,
 `tests/`, `tofu/`, `config/`, `images/`, `apps/`, the Go files directly in `build/` and anything under
 `build/cmd/`, `README.md` and the pages directly in `docs/`, and read
-`FACTORY.md`, the Go module files, the modules they name, `openspec/specs/` and `.github/`. The step
+`FACTORY.md`, the Go module files, the modules they name, `openspec/specs/` and `.github/`, and the specs of
+the change its issue names (`openspec/changes/<change>/specs/*/spec.md`), which prepare adds to the definition it
+hands on. The step
 `review` changes nothing and [hands back findings](#a-step-that-reviews). The step
 `propose` [writes the OpenSpec change](#a-step-that-proposes) that an issue names.
 

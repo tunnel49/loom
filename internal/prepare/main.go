@@ -43,12 +43,26 @@ func seal(loom string, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	title, issue, err := readIssue(getenv)
+	title, issue, change, err := readIssue(getenv)
 	if err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(plain, "issue.md"), []byte(issue), 0o600); err != nil {
 		return err
+	}
+	if change != "" {
+		// The agent finds the specs of the change it builds, to read. Finalize reads the definition from main.
+		def := filepath.Join(plain, "definition.yaml")
+		data, err := os.ReadFile(def)
+		if err != nil {
+			return err
+		}
+		if data, err = openSpecs(data, getenv("COMMIT_DIR"), change); err != nil {
+			return err
+		}
+		if err := os.WriteFile(def, data, 0o644); err != nil {
+			return err
+		}
 	}
 	sealed := map[string][]byte{}
 	for _, name := range []string{"definition.yaml", "issue.md", "workspace.tar"} {
