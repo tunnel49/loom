@@ -600,6 +600,12 @@ func handedBackAs(t *testing.T, j job, name string) string {
 	if len(files) != 1 || files[0].Name() != name {
 		t.Fatalf("the job uploads %v, want %s alone", files, name)
 	}
+	return handedBackFile(t, j, name)
+}
+
+// handedBackFile decrypts the file called name of the job's upload and checks that it isn't plaintext.
+func handedBackFile(t *testing.T, j job, name string) string {
+	t.Helper()
 	sealed, err := os.ReadFile(filepath.Join(j.upload, name))
 	if err != nil {
 		t.Fatal(err)
