@@ -35,12 +35,17 @@ func claude(system, prompt string) []string {
 		"--output-format", "stream-json", "--verbose"}
 }
 
-// prompt is what the step's agent is told: its instructions, and then the issue it works on, if any.
-func prompt(instructions, issue string) string {
-	if issue == "" {
-		return instructions
+// prompt is what the step's agent is told: its instructions, then what the repository's FACTORY.md
+// says and the issue it works on, if any.
+func prompt(instructions, factory, issue string) string {
+	told := instructions
+	if factory != "" {
+		told = strings.TrimRight(told, "\n") + "\n\nAbout the repository, from its FACTORY.md:\n\n" + factory
 	}
-	return strings.TrimRight(instructions, "\n") + "\n\n" + issue
+	if issue != "" {
+		told = strings.TrimRight(told, "\n") + "\n\n" + issue
+	}
+	return told
 }
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It leaves the
@@ -86,6 +91,14 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err := workspace.Build(getenv("COMMIT_DIR"), view, d); err != nil {
 		return err
 	}
+	factory, err := os.ReadFile(filepath.Join(view, "FACTORY.md"))
+	if errors.Is(err, os.ErrNotExist) {
+		if d.Readable("FACTORY.md") || d.Writable("FACTORY.md") {
+			fmt.Fprintln(out, "The repository has no FACTORY.md: the agent is told nothing about it.")
+		}
+	} else if err != nil {
+		return err
+	}
 	system, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "prompt.md"))
 	if err != nil {
 		return err
@@ -104,7 +117,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	proxy := modelproxy.Proxy{Token: getenv("CLAUDE_CODE_OAUTH_TOKEN"), Address: getenv("ANTHROPIC_ADDRESS"), CA: getenv("ANTHROPIC_CA")}
 	// The proxy's log and the patch's container too: they can name paths the agent chose.
 	err = asText(out, func() (err error) {
-		if err := runAgent(agent, claude(string(system), prompt(d.Instructions, string(issue))), proxy, out); err != nil {
+		if err := runAgent(agent, claude(string(system), prompt(d.Instructions, string(factory), string(issue))), proxy, out); err != nil {
 			return err
 		}
 		changes, err = patch.Diff(agent.Runtime, view, dir, out)
@@ -127,8 +140,9 @@ func runAgent(agent container.Agent, command []string, proxy modelproxy.Proxy, o
 		return fmt.Errorf("act: %w", err)
 	}
 	agent.Sockets = []container.Socket{{Host: running.Socket, Path: modelproxy.AgentSocket}}
-	// Claude Code's rules for git and pull requests: the agent has neither.
-	agent.Env = append(slices.Clone(modelproxy.AgentEnv), "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1")
+	// Claude Code's rules for git and pull requests: the agent has neither. And a repository's CLAUDE.md
+	// files, which are for work outside the factory: the agent gets FACTORY.md.
+	agent.Env = append(slices.Clone(modelproxy.AgentEnv), "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1")
 	if err = agent.Run(out, out, command...); err != nil {
 		err = fmt.Errorf("act: the step's command: %w", err)
 	}
