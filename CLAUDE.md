@@ -15,7 +15,8 @@ control repo. Other repos call its workflows from `main`, so a mistake here reac
 
 ## What to know before changing something
 
-- New code is Go, not Python or bash. What there is of those is left from before.
+- New code is Go; for script-like pipeline work, Deno (TypeScript) is preferred. Not Python or bash:
+  what there is of those is left from before.
 - Everything is public, Actions logs included.
 - Go tests call the code in-process. No test calls the real GitHub, Google Cloud or model.
 - Checks before a pull request: `go test ./...`, `tests/run.sh` and
