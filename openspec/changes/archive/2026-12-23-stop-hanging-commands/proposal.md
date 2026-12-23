@@ -5,6 +5,9 @@ for about 12 minutes. When the command passes its time limit, Claude Code moves 
 and at the end it waits for it, for up to 10 minutes. Two or three of them in a run reach the job's
 limit of 30 minutes, and then the whole run is lost.
 
+Task: [loom#391](https://github.com/tunnel49/loom/issues/391), part of
+[loom#206](https://github.com/tunnel49/loom/issues/206).
+
 ## What Changes
 
 - A command that passes its time limit is stopped, and the agent goes on.
