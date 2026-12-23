@@ -1,6 +1,7 @@
 # 0001 — GitHub is the orchestrator (for now); Temporal later
 
-Date: 2026-12-09 · Status: accepted
+Date: 2026-12-09 · Status: accepted. [ADR 0021](0021-temporal-runs-the-factory.md) is proposed to
+replace it
 
 ## Context
 Loom chains agent steps: implement → CI → fix → review → merge. Options considered:

@@ -99,7 +99,7 @@ artifacts pass between them.
 | prepare | yes | `contents: read`, `id-token: write` for the KMS identity, checkout with `persist-credentials: false` | Checks out the commit, reads the issue, builds the workspace from it (no `.git`, no history, no remote, no secret-bearing files, no symlinks or special files), packs it (regular files with git's modes, the same bytes for the same tree) and records the archive's SHA-256 as a job output |
 | act | the job yes, the agent no | `permissions: id-token: write` only, for the KMS identity; the model credential, given to the model proxy only | Unpacks the workspace, builds the agent's view (only the readable and writable paths) and the full view for `run-tests`, builds the agent's view a second time to compare with, starts the proxies and the agent's container, and when it has stopped makes the patch in a second throwaway container and hands back only that |
 | verify (only when a check runs code) | the job yes, the tree's code no | `contents: read` and `id-token: write` for the KMS identity, nothing else | Checks out the commit itself, decrypts the patch (its job needs the run's artifacts) and applies it in a throwaway container, runs finalize's policy checks first (they run no code) and stops on the first failure, then runs the definition's collectors against the tree before and after in containers with no network, hands back only the facts (see [Checks](#checks-what-the-result-must-show)) |
-| finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity; the Temporal key | Checks out the same commit itself (never trusting the act job for "what went in"), applies the patch, checks the result against the definition (the policy, then the checks' rules over the facts), commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR, completes the Activity |
+| finalize | yes | the token to push and open the PR (no `workflows` permission); the KMS identity | Checks out the same commit itself (never trusting the act job for "what went in"), applies the patch, checks the result against the definition (the policy, then the checks' rules over the facts), commits, pushes only to the step's own branch as a fast-forward of the commit prepare recorded (never a force-push, never `main`; its App bypasses no ruleset), opens the PR |
 
 Finalize treats the patch as data. It never runs anything from it: no build, no hooks, no
 scripts. It checks paths, applies and pushes. The agent's code is never made "safe" here; it is
@@ -698,7 +698,7 @@ care:
 - **Repository default** workflow permissions are read-only.
 - **Finalize's push token** has no `workflows` permission, so `.github/workflows/` can't be pushed
   even if every other check slipped.
-- **Secrets** live in environments restricted to `main` (the Temporal key in finalize's).
+- **Secrets** live in environments restricted to `main`. No job of a step gets the Temporal key.
 - **The workflows that react to the PR** (fix, chat, merge, audit, pr-title) treat it as untrusted.
   The fix and chat agents read CI logs and PR text that an agent may have written, so they run
   through the same sandbox, instead of with a write token today.

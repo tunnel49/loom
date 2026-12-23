@@ -51,7 +51,7 @@ Every agent step runs the same way, as separate GitHub Actions jobs on fresh mac
 | prepare | Packs the commit's files and the step's definition for the next job |
 | act | Runs the agent in a sandbox that opens only what the definition names, and hands back a patch |
 | verify | Only when a check needs code run: applies the patch, runs the tests and reports facts |
-| finalize | Checks the patch and the facts against the definition, then pushes and reports the step done to Temporal |
+| finalize | Checks the patch and the facts against the definition, then pushes. The workflow reads from GitHub that the run has ended |
 
 The agent has no GitHub access and no credential. A patch that breaks a rule is rejected whole.
 [sandbox.md](sandbox.md) has the design.
@@ -65,7 +65,7 @@ The first version is the smallest loop that runs: one implement step for one sce
    scenario through prepare, act and finalize, which opens the pull request. The agent writes its
    own tests, and there is no verify job.
 2. **Temporal in front of that same step.** The queued issue starts a Workflow Execution whose only
-   Activity is the implement step. Nothing else is added, and it comes before any second step.
+   step is the implement step. Nothing else is added, and it comes before any second step.
 
 The behaviour test step, and one implement step per scenario, come after that.
 
@@ -73,7 +73,7 @@ The behaviour test step, and one implement step per scenario, come after that.
 
 | Decision | Where |
 |---|---|
-| Temporal Cloud, with the workflow in Go | [#145](https://github.com/tunnel49/loom/issues/145) |
+| Temporal Cloud, with the workflow in Go, and where its Worker runs | [ADR 0021](decisions/0021-temporal-runs-the-factory.md), proposed |
 | Agents run on our own prompt, in Claude Code | [ADR 0016](decisions/0016-own-prompt-in-claude-code.md) |
 | Agent instructions start from a specification and principles | [ADR 0017](decisions/0017-instructions-from-a-specification.md) |
 | Prompts and ways to split the work are compared on real work, and no person picks | [ADR 0018](decisions/0018-compare-on-real-work.md) |
