@@ -23,13 +23,13 @@ import (
 type Flow func(workflow.Context, Change) (Built, error)
 
 // Flows are the flows by the name that the form takes. A flow added here needs no change to build.yaml.
-var Flows = map[string]Flow{building: BuildChange}
+var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit}
 
 // building is the flow that runs when the form names none.
 const building = "build"
 
 // Main runs the job of build.yaml and gives its exit code: it runs the one of flows that FLOW names on ISSUE of
-// REPOSITORY and stays until it has ended. The result goes to out as an annotation, which GitHub shows on the run
+// REPOSITORY (and COMMIT, which the flow review needs) and stays until it has ended. The result goes to out as an annotation, which GitHub shows on the run
 // page.
 func Main(ctx context.Context, flows map[string]Flow, getenv func(string) string, out io.Writer) int {
 	built, err := job(ctx, flows, getenv, out)
@@ -50,6 +50,9 @@ type work struct {
 func (w work) String() string {
 	if w.Flow == building {
 		return w.Change.String()
+	}
+	if w.Change.Commit != "" {
+		return w.Flow + " " + w.Change.String() + " " + w.Change.Commit
 	}
 	return w.Flow + " " + w.Change.String()
 }
@@ -79,7 +82,7 @@ func (b Built) show(out io.Writer, what string) {
 }
 
 func job(ctx context.Context, flows map[string]Flow, getenv func(string) string, out io.Writer) (Built, error) {
-	asked := work{Flow: getenv("FLOW"), Change: Change{Repository: getenv("REPOSITORY")}}
+	asked := work{Flow: getenv("FLOW"), Change: Change{Repository: getenv("REPOSITORY"), Commit: getenv("COMMIT")}}
 	if asked.Flow == "" {
 		asked.Flow = building
 	}
@@ -125,7 +128,7 @@ func finish(ctx context.Context, temporal client.Client, asked work, out io.Writ
 			WorkflowExecutionTimeout:                 6 * time.Hour, // as long as its job may last
 			WorkflowExecutionErrorWhenAlreadyStarted: true,
 			WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
-			Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow},
+			Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit},
 			StaticSummary:                            asked.String(),
 			StaticDetails: fmt.Sprintf("Runs the flow %s on [%s](https://github.com/tunnel49/%s/issues/%d).",
 				asked.Flow, change, change.Repository, change.Issue),
@@ -150,6 +153,12 @@ func finish(ctx context.Context, temporal client.Client, asked work, out io.Writ
 		// A build from before flows had names has none.
 		if name := memo["flow"]; name != nil {
 			if err := converter.GetDefaultDataConverter().FromPayload(name, &first.Flow); err != nil {
+				return Built{}, err
+			}
+		}
+		// Nor has a build from before the commit.
+		if commit := memo["commit"]; commit != nil {
+			if err := converter.GetDefaultDataConverter().FromPayload(commit, &first.Change.Commit); err != nil {
 				return Built{}, err
 			}
 		}
