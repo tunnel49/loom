@@ -156,6 +156,23 @@ The `pr-title` check enforces the title, the headings, the footers and the linke
 ruleset requires it. Linking an issue under Development fires no PR event, so re-run the check
 after doing that.
 
+## Workflow runs
+
+**A run's title says what the run is about**, never what kind of run it is: GitHub shows the
+workflow's name beside it. Set `run-name` only where GitHub's own title doesn't say it.
+
+| Run | Title | `run-name` |
+|---|---|---|
+| Of a pull request | the pull request's title | none |
+| Of a push to `main` | the commit's title, with the PR number | none |
+| Of a push to another branch, outside a pull request | the branch's name; the last commit is often a merge of `main` | `github.ref_name` |
+| Started by hand | its subject, from the inputs: `implement loom-e2e#41` | from `inputs` |
+| Scheduled, or by hand without a subject | the workflow's name | none |
+
+A `run-name` that comes out empty gives GitHub's own title, so one expression can cover several of
+these. It sees only `github`, `inputs` and `vars`: it can't look anything up. It is as public as the
+run, so never put an input that holds a secret or a one-time code in it.
+
 ## File names
 
 - **YAML files end in `.yaml`**, the extension [yaml.org](https://yaml.org/faq.html) and
