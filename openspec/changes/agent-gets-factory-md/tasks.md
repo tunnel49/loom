@@ -4,10 +4,10 @@ The test list, from the spec scenarios, in the order they will be taken.
 
 ## 1. What the agent is told (spec agent-sandbox)
 
-- [ ] 1.1 Scenario "A repository with a FACTORY.md"
-- [ ] 1.2 Scenario "A repository without a FACTORY.md"
-- [ ] 1.3 Scenario "A step that doesn't open FACTORY.md"
-- [ ] 1.4 Scenario "A repository with CLAUDE.md files", in the containers for real
+- [x] 1.1 Scenario "A repository with a FACTORY.md"
+- [x] 1.2 Scenario "A repository without a FACTORY.md"
+- [x] 1.3 Scenario "A step that doesn't open FACTORY.md"
+- [x] 1.4 Scenario "A repository with CLAUDE.md files", in the containers for real
 
 ## 2. The implement step (spec implement-step)
 

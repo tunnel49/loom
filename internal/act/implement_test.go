@@ -37,6 +37,9 @@ func implement(t *testing.T) step {
 var greetIssue = githubtest.Issue{Title: "Greet by name", Author: "ada",
 	Body: "#### Scenario: A name is given\n- **WHEN** `greet` runs with `weft`\n- **THEN** it prints `hello weft`"}
 
+// toldGreetIssue is what an agent is told of greetIssue.
+var toldGreetIssue = "The issue to work on, tunnel49/loom-e2e#7:\n\n# Greet by name\n\n" + greetIssue.Body + "\n"
+
 // onGreetIssue gives the environment of the prepare job for greetIssue.
 func onGreetIssue(t *testing.T) map[string]string {
 	t.Helper()
