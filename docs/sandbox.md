@@ -662,12 +662,31 @@ and after it (the commit with the patch applied). Expressiveness lives in both h
 
 | Collector | Facts, for `before` and `after` | Runs code from the tree? |
 |---|---|---|
+| `lines` | the lines of the changed files that the parameter `of` matches (patterns as in `policy.allow`), as path to list of lines, for `before` and `after`; an added file is only in `after`, a deleted one only in `before`; read from git, so a link is its target's text | no |
 | `paths` | changed, added and deleted paths with modes; what the policy checks | no |
 | `tests` | every test by name, with its result; whether the build passed | yes |
 | `scenarios` | which spec scenario each test names (`openspec/specs/`), and which scenarios have none | no |
 | `coverage` | lines and branches each test reaches | yes |
 | `mutants` | for mutants of the files a parameter names, made by a pinned mutation tool from the `before` tree: which tests fail on each (it is *killed*) and which survive | yes |
 | `diff` | per file, whether only formatting, names or order changed | no |
+
+**What is built.** Only the collector `lines` and the rules over it are (spec `step-checks`, `internal/checks`,
+`internal/definition`, `internal/finalize`). Rules have CEL's standard functions and `ext.Strings`, `ext.Sets` and
+`ext.TwoVarComprehensions`, and finalize runs them after the policy. The other collectors in the table, and the verify
+job that runs the ones that need code, are design only. In a definition `lines` looks like this, a rule that lets
+a box be ticked and nothing else:
+
+```yaml
+checks:
+  collect:
+    lines: {of: ["/openspec/changes/*/tasks.md"]}
+  rules:
+    - rule: >-
+        before.lines.all(path, old, path in after.lines && after.lines[path].size() == old.size()
+        && old.all(i, line, after.lines[path][i] in [line, line.replace("- [ ] ", "- [x] ", 1)]))
+        && after.lines.all(path, path in before.lines)
+      message: in a task list, only ticking a box is allowed
+```
 
 The policy's own checks (above) are fixed and run on every step; `checks` adds to them and can't
 turn any of them off.
