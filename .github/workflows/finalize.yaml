@@ -3,7 +3,8 @@
 # its own and lists the files it changes on the run page. When the step works on an issue, it then pushes
 # the patch to a branch of the step's own and opens a pull request that closes the issue, as the App
 # tunnel49-loom-finalize (apps/finalize.json), and hands on the pull request's number and the commit it
-# pushed as the run's artifact `pull-request`.
+# pushed as the run's artifact `pull-request`. From a step that reviews it gets findings: it checks their form,
+# shows them on the run page, hands on how many there are as the artifact `review`, and never is the App.
 #
 # The App has no private key: it trusts the identity token of a job in this very file, on main, in a run
 # of sandbox.yaml started by hand (docs/setup.md, "The App of finalize"). So a job added here can be the
@@ -67,10 +68,10 @@ jobs:
           go-version-file: loom/go.mod
           cache-dependency-path: loom/go.sum
 
-      - name: Download the encrypted patch
+      - name: Download the encrypted patch or findings
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: patch
+          name: result
           path: ${{ runner.temp }}/artifact
 
       - name: This organization's settings
@@ -85,19 +86,36 @@ jobs:
           create_credentials_file: false
           export_environment_variables: false
 
-      - name: Check the patch against the step's definition
+      - name: Check the patch against the step's definition, or the findings' form
+        id: check
         working-directory: loom
         env:
           STEP: ${{ inputs.step }}
+          REPOSITORY: tunnel49/${{ inputs.repository }}
+          COMMIT: ${{ inputs.commit }}
           COMMIT_DIR: ${{ github.workspace }}/commit
           ARTIFACT_DIR: ${{ runner.temp }}/artifact
+          UPLOAD_DIR: ${{ runner.temp }}/upload
           GOOGLE_TOKEN: ${{ steps.google.outputs.auth_token }}
-        run: go run ./cmd/finalize
+        run: |
+          mkdir "$UPLOAD_DIR"
+          go run ./cmd/finalize
+
+      # For the build that asked for the review: how many findings there are, and none of what they say, so
+      # it isn't encrypted.
+      - name: Hand on what the review counted
+        if: steps.check.outputs.result == 'findings'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: review
+          path: ${{ runner.temp }}/upload/
+          if-no-files-found: error
+          retention-days: 1
 
       # Only now that the patch has passed: a token that can write, to this one repo.
       - name: Sign in to GitHub as the App
         id: token
-        if: inputs.issue
+        if: inputs.issue && steps.check.outputs.result == 'patch'
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ env.FINALIZE_CLIENT_ID }}
@@ -107,7 +125,7 @@ jobs:
           permission-pull-requests: write
 
       - name: Push the patch and open the pull request
-        if: inputs.issue
+        if: inputs.issue && steps.check.outputs.result == 'patch'
         working-directory: loom
         env:
           STEP: ${{ inputs.step }}
@@ -118,14 +136,12 @@ jobs:
           APP_SLUG: ${{ steps.token.outputs.app-slug }}
           GH_TOKEN: ${{ steps.token.outputs.token }}
           UPLOAD_DIR: ${{ runner.temp }}/upload
-        run: |
-          mkdir "$UPLOAD_DIR"
-          go run ./cmd/finalize open-pull-request
+        run: go run ./cmd/finalize open-pull-request
 
       # For the workflow that merges it: which pull request it is, and the commit pushed above. Not
       # encrypted, since all of it is public on the pull request.
       - name: Hand on the pull request and its commit
-        if: inputs.issue
+        if: inputs.issue && steps.check.outputs.result == 'patch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pull-request

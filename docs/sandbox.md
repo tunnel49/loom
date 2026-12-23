@@ -12,7 +12,8 @@ organization and on [an issue there](#the-issue-a-step-works-on). When their cod
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
 whose agent builds the change an issue names, in a Go repository laid out as loom-e2e is: it can
 change `cmd/` and `internal/`, and read `FACTORY.md`, the Go module files, the modules they name,
-`openspec/specs/`, `.github/`, `config/` and `images/`.
+`openspec/specs/`, `.github/`, `config/` and `images/`. The step `review` changes nothing and
+[hands back findings](#a-step-that-reviews).
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -94,6 +95,25 @@ counts is the one in loom, whichever repo the issue is in: the job's token can't
 Write in loom is only given to those trusted with its code, the account loom's own Claude sessions use
 among them, so an issue one of them files can be worked on as it is.
 
+## A step that reviews
+
+`review` answers one question about one commit: when this change first runs for real, what will fail? A trial on 62 of
+our merged pull requests chose the question and the model, Opus 5.6. It is started by hand with the issue, the
+repo and the commit.
+
+- **What it says of the result:** `result: findings` in its definition. Without it, a step's result is a patch.
+- **What the agent sees:** the whole commit, and `change.diff` in the root, which prepare makes: what the commit changed
+  from its parent. It can write only in `/tmp`.
+- **What it hands back:** a list of findings, each with a weight (`block`, `soon` or `note`), a place and the
+  problem. Claude Code holds the model to that form (`--json-schema`, the schema is in `internal/findings`). There is no
+  verdict: in the trial it said "merge" for more than half of the changes that later failed.
+- **What finalize does:** checks the form, and shows the count and each `block` and `soon` on the run page. It signs in
+  as no App and opens nothing. The run's artifact `review` holds `review.json`: the `repository`, the `commit`, and the
+  number of `block`, `soon` and `note`.
+
+The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom-e2e's
+changes until it is settled where other repos' findings go ([#169](https://github.com/tunnel49/loom/issues/169)).
+
 ## Three jobs, three VMs
 
 A step runs as three GitHub Actions jobs, four when its checks need code run (a verify job,
@@ -146,11 +166,12 @@ can't make a path look like another. A patch that changes nothing is rejected to
 `100755`), never from the sandbox. Any check that fails rejects the whole patch and stops the step before the push; nothing is
 filtered out to push the rest.
 
-**Every artifact is encrypted, but for the one that names the pull request.** Artifacts exist so later stages can read them; encryption exists
+**Every artifact is encrypted, but for the one that names the pull request and the one that counts findings.** Artifacts exist so later stages can read them; encryption exists
 only to keep secrets from leaking to third parties, since in a public repository anyone signed in
 to GitHub can download a run's artifacts. Every artifact is treated the same: the workspace, the patch,
 the facts, and the output of a step that read anything non-public are all encrypted before upload. The
-artifact `pull-request` isn't: it says only what is public on the pull request. Envelope encryption with
+artifact `pull-request` isn't: it says only what is public on the pull request. Nor is `review`, which holds no
+finding's text. Envelope encryption with
 AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
 key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). Each
 job fetches its own run's artifacts, so a file from another run would take a broken pipeline; files
@@ -166,8 +187,8 @@ from any other branch, whatever the environment's own rules say. The agent's con
 variable. An agent that reads another stage's output (trace analysis, for example) does so through
 the sandbox like any other agent step. Test: the uploaded files aren't plaintext.
 
-The act job uploads `patch.sealed`, once the step's command has succeeded; when the command fails or
-Cloud KMS refuses, it uploads nothing.
+The act job uploads `patch.sealed`, or `findings.sealed` from a step that reviews, as the artifact `result`,
+once the step's command has succeeded; when the command fails or Cloud KMS refuses, it uploads nothing.
 
 The finalize job (`internal/finalize`) checks out the commit whose SHA prepare gave as a job output,
 since `main` can move while the agent works, reads the definition from its own checkout of loom, and
@@ -292,7 +313,8 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   or VM as a non-root user: the boundary, not prompts, keeps the agent in.
 - **Instructions:** the `instructions` in the step's definition, as Claude Code's prompt. prepare
   refuses a definition without them.
-- **Prompt:** `config/sandbox/prompt.md` on loom's `main`, the same for every step, in place of Claude
+- **Prompt:** `config/sandbox/prompt.md` on loom's `main`, the same for every step whose result is a patch, and
+  `prompt-findings.md` beside it for one that reviews, in place of Claude
   Code's built-in system prompt; its git and pull request instructions are off too
   (`CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS`). It says what any step's result must be and what the agent
   can't know otherwise. Leave out what the sandbox enforces, what one step needs (its `instructions`)
@@ -301,7 +323,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   instructions when the definition opens that file. A repo without one doesn't stop the step; the log says so.
   No `CLAUDE.md` is loaded, at the root or in a folder (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`): it is for work
   outside the factory ([ADR 0024](decisions/0024-factory-agents-get-factory-md/adr.md)).
-- **Tools:** Claude Code's Bash, Edit, Read and Write. Its others start other agents, plan later runs
+- **Tools:** Claude Code's Bash, Edit, Read and Write; Bash and Read for a step that reviews. Its others start other agents, plan later runs
   or need the web. The log gets each thing the agent does, as a line of JSON.
   A command that passes its time limit is stopped (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`); otherwise
   Claude Code moves it to the background and waits for it, up to 10 minutes, before it exits.

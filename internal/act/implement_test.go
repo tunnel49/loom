@@ -22,7 +22,7 @@ func implement(t *testing.T) step {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return step{string(d), map[string]string{
+	return step{definition: string(d), commit: map[string]string{
 		".github/workflows/ci.yaml":    "name: ci\n",
 		"CLAUDE.md":                    "@FACTORY.md\n\nEvery change needs a proposal.\n",
 		"FACTORY.md":                   "Run the tests with `go test ./...`.\n",

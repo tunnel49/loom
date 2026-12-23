@@ -121,5 +121,6 @@ The behaviour test step, and Tasks with several scenarios, come after that.
   `loom:stuck`.
 - **How big a Task should be,** now that it alone bounds the implement step. To be learned from the runs
   ([ADR 0021](decisions/0021-one-step-per-task/adr.md)).
-- **Which steps follow the implement step,** such as a refactor or an agent review
-  ([#169](https://github.com/tunnel49/loom/issues/169)).
+- **Which steps follow the implement step.** The first is a review
+  ([sandbox.md](sandbox.md#a-step-that-reviews)), started by hand until the build runs it
+  ([#449](https://github.com/tunnel49/loom/issues/449)). Others, such as a refactor, are open.
