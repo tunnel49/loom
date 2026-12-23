@@ -102,6 +102,8 @@ component gets its own product name.
   Scenarios can run as tests: `internal/specrun` reads a `spec.md` and runs each scenario's
   GIVEN/WHEN/THEN/AND steps through step definitions (matched by text, values in backticks as
   `{}`, a fenced block under a step passed to it); its own spec `spec-runner` runs that way.
+  Specs use only the steps in the step glossary, `openspec/glossary.md` (each step and what it
+  means); a step or step definition not listed there fails, so a new step is added there first.
 - Decision records: `docs/decisions/NNNN-short-title.md` (Context / Decision / Consequences).
   An outside source a decision leans on goes in `docs/sources.md`: what we took, where we differ,
   how far it was read.
