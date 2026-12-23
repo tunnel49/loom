@@ -159,7 +159,7 @@ What belongs to one organization is in `settings.env` on the branch
 is: the Google project and sign-in provider, the key of the sandbox's artifacts, and the client IDs of
 app-setup's and finalize's Apps. The branch holds no code and is protected as `main` is. It is public, so
 it holds no secret. To change a setting, open a pull request to that branch; the next run uses it. Why:
-[decision 0011 in weave](https://github.com/tunnel49/weave/blob/main/docs/decisions/0011-settings-on-environment-branch.md).
+[decision 0011 in weave](https://github.com/tunnel49/weave/blob/main/docs/decisions/README.md).
 
 ## Plan
 
