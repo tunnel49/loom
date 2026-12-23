@@ -33,7 +33,7 @@ starting point that only has to be good enough, and doesn't have to win a compar
 
 ## Consequences
 - Nothing writes hidden acceptance tests yet: the implementing agent writes its own
-  ([ADR 0019](0019-one-step-per-scenario.md)). Until a separate agent does, a run can't be scored on
+  ([ADR 0021](0021-one-step-per-task.md)). Until a separate agent does, a run can't be scored on
   whether its code is right.
 - Until review agents exist, nothing in the score says whether code is easy to read or fits the code
   around it, beyond how many lines changed.

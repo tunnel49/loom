@@ -2,7 +2,7 @@
 
 What Loom's decisions lean on from outside: what we took, where we differ, and how well we know each
 source. Listed are the sources that shaped a decision, not everything read; the rest is logged on
-[#281](https://github.com/tunnel49/loom/issues/281). So far this covers ADRs 0016 to 0020. The
+[#281](https://github.com/tunnel49/loom/issues/281). So far this covers ADRs 0016 to 0021. The
 sandbox design names its own sources in [sandbox.md](sandbox.md).
 
 **How we read them.** Claude sessions did the reading, mostly by putting questions to a model that
@@ -27,7 +27,7 @@ A source here is what we use today, not a commitment to who wrote it
   behind looking for ways to need less human code review. Our evaluation is
   [on #281](https://github.com/tunnel49/loom/issues/281#issuecomment-7849396749).
 - **Agrees with us:** constraints before instructions (the sandbox; principle 5 of ADR 0017). It also
-  finds test-driven development no longer particularly helpful for agents (ADR 0019).
+  finds test-driven development no longer particularly helpful for agents (ADR 0021).
 - **We differ:** it would have each team build its own machinery "rather than relying on a predefined
   harness, spec-driven toolkit or skills framework". We use Claude Code, OpenSpec and Anthropic's
   skill-creator. It wants the pieces of autonomous work to grow; we keep changes small. And an operator
@@ -106,7 +106,7 @@ We wrote them; no source lists them. Closest support for each:
 | 6. Once, without contradictions | Anthropic's context engineering post |
 | 7. Say when to stop | Our own: nobody can answer the agent during a run |
 
-## Splitting the work and testing it (ADRs 0018 and 0019)
+## Splitting the work and testing it (ADRs 0018 and 0021)
 
 ### [TDD inside the agent loop: theater or actual value?](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) (Birgitta Böckeler, Thoughtworks, 2026)
 - **Read:** page.
@@ -159,7 +159,7 @@ They measure whether the code is correct, not whether it is well designed.
   documents rather than on code.
 
 ### Our own, with no source behind it
-- One implement step per scenario. #305 found practitioners who recommend small slices from end to end,
-  but nothing that compares ways of splitting. It is a default to test.
+- One implement step per Task. #305 found practitioners who recommend small slices from end to end, but
+  nothing that compares ways of splitting. It is a starting point to test.
 - One run at a time per repo.
 - Comparing prompts on real Tasks rather than a benchmark, and the small advantage for a shorter prompt.

@@ -254,7 +254,8 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash, ok := strings.CutPrefix(strings.TrimSpace(string(set)), "workspace-sha256=")
+	first, _, _ := strings.Cut(string(set), "\n")
+	hash, ok := strings.CutPrefix(first, "workspace-sha256=")
 	if !ok {
 		t.Fatalf("the prepare job's outputs = %q", set)
 	}
@@ -719,6 +720,24 @@ func TestAgentThatNeverFinishes(t *testing.T) {
 	}
 	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
 		t.Errorf("the job uploads %v, %v", files, err)
+	}
+}
+
+// Scenario: A command that hangs (spec agent-sandbox), in the containers for real. The command would
+// change the notes if it were waited for.
+func TestCommandThatHangs(t *testing.T) {
+	j, a := inContainers(t, modelproxytest.Model("Done.",
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "sleep 30; echo late >> notes/todo.txt", "timeout": 2000}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "echo next >> notes/todo.txt"}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if p := handedBack(t, j); !strings.HasSuffix(p, "\n one thing\n+next\n") {
+		t.Errorf("want only the next command's change in the patch, with the first one stopped:\n%s", p)
+	}
+	if got := a.Requests(); len(got) != 3 || !strings.Contains(got[1].Text, "Command timed out after 2s") {
+		t.Errorf("the agent wasn't told that its command was stopped:\n%s", j.log)
 	}
 }
 

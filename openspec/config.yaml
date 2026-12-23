@@ -14,6 +14,11 @@ context: |
 
 rules:
   proposal:
+    - Before choosing anything, read the list in docs/decisions/README.md and open the records whose
+      line fits the change. Write what follows from them into the proposal, specs and design in full,
+      so that the agent building the change needs no record
+    - A choice that goes against a record, or that a later change would have to make again, gets a new
+      record together with the proposal, never a task in tasks.md
     - Name the spec requirements the change adds, modifies or removes
     - Link the Task the change works on; one Task, one change, shipped and archived by one PR
       to main (docs/conventions.md)
