@@ -280,11 +280,11 @@ repository SHALL be given to the agent, whatever the step's definition opens.
 - **THEN** the model gets the text of neither
 
 ### Requirement: An issue can name the change to build
-When an issue's text has a heading `## Change`, the first line under it SHALL name an OpenSpec change. The
-step's agent SHALL then get, in place of the issue's title and text, that change's proposal, specs and task
-list as they stand in the commit the step works on, word for word and each with its path. When the commit
-lacks the change, its proposal or its task list, the run SHALL stop before the agent starts. An issue without
-the heading is given to the agent as it is.
+When an issue's text has a heading `## Change`, the first line under it SHALL name an OpenSpec change. Every
+step's agent but that of `propose` SHALL then get, in place of the issue's title and text, that change's proposal,
+specs and task list from the commit the step works on, word for word and each with its path. When the commit
+lacks any of them, the run SHALL stop before the agent starts. An issue without the heading is given to those agents as
+it is.
 
 #### Scenario: An issue that names a change
 - **WHEN** a step runs for an issue that names a change, and the commit holds that change and others
@@ -323,3 +323,19 @@ hold its reason beside its exit status. No line of what comes from Claude Code S
 #### Scenario: No figures
 - **WHEN** Claude Code stops without giving its figures
 - **THEN** the job succeeds or fails as it would have with them, and its log says that there are none
+
+### Requirement: The propose step is told its Task, not the change
+The message of the step `propose` SHALL hold the title and text of its issue, whether or not the commit already has the
+change that the issue names. The run SHALL stop before the agent starts when the issue names no change.
+
+#### Scenario: A Task whose change isn't there yet
+- **WHEN** the step `propose` runs for an issue that names the change `count-words`, which the commit lacks
+- **THEN** its agent is told the issue's title and text, with the name of the change
+
+#### Scenario: A Task whose change is there
+- **WHEN** the step `propose` runs for an issue that names a change which the commit has
+- **THEN** its agent is told the issue's title and text, and not the change's files
+
+#### Scenario: An issue that names no change
+- **WHEN** the step `propose` is started for an issue without `## Change`, or with something there that is no change's name
+- **THEN** the prepare job fails and says so, and nothing is uploaded

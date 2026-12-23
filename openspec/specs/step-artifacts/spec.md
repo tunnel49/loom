@@ -129,13 +129,21 @@ a minute. They SHALL NOT call it again when it refuses.
 - **THEN** it fails within a minute, and says that Cloud KMS didn't answer
 
 ### Requirement: The Go modules a commit needs come with it
-When the step's definition opens the commit's `go.mod`, the prepare job SHALL hand on, beside the commit's
-files, the Go modules that `go.mod` names and the commit's code needs, each checked against the commit's
-`go.sum`. When it can't, it SHALL upload nothing.
+For every `go.mod` in the commit that the step's definition opens, the prepare job SHALL hand on, beside the
+commit's files, the Go modules that it names and the code of its module needs, each checked against the `go.sum`
+beside it. When it can't, it SHALL upload nothing.
 
 #### Scenario: A commit that needs another module
 - **WHEN** the prepare job runs for a step that opens `go.mod`, and a commit whose code uses another module
 - **THEN** that module's code is among the files handed on, where Go finds it with no network
+
+#### Scenario: A commit with two Go modules
+- **WHEN** the prepare job runs for a step that opens `go.mod` and `build/go.mod`, and a commit where the code of each uses another module
+- **THEN** what each needs is among the files handed on, where Go finds it with no network from that module's folder
+
+#### Scenario: A step that opens one of two Go modules
+- **WHEN** the prepare job runs for a step that opens `go.mod` and not `build/go.mod`, and a commit that has both
+- **THEN** it hands on what the module in the root needs, and downloads nothing for the one in `build/`
 
 #### Scenario: A module that isn't the one in go.sum
 - **WHEN** a module that the commit needs isn't the one its `go.sum` names

@@ -82,9 +82,9 @@ submodules and executable bits are checked like any other change, by the policy 
 
 ### Requirement: A step on an issue ends in a pull request
 When the patch of a step that works on an issue has passed, the finalize job SHALL push it as one commit
-on the step's commit to the step's own branch, open a pull request from there to `main` that closes the
-issue, and link it on the run page. The commit's author SHALL be the App the job signs in as. A step that
-works on no issue SHALL push nothing.
+on the step's commit to the step's own branch, open a pull request from there to `main`, and link it on the run
+page. The pull request SHALL close the issue, unless the step is `propose`. The commit's author SHALL be the App
+the job signs in as. A step that works on no issue SHALL push nothing.
 
 #### Scenario: An issue becomes a pull request
 - **WHEN** the step `implement` ran on issue 7 of loom-e2e, "Count words", and its patch passed
@@ -162,3 +162,27 @@ are of each weight, as the run's artifact `review`.
 #### Scenario: A review that is done
 - **WHEN** the finalize job has passed a review's findings
 - **THEN** the run's artifact `review` names the commit and the number of `block`, `soon` and `note` findings, and holds none of their text
+
+### Requirement: A proposal's pull request holds one change
+A patch of the step `propose` SHALL pass only when all it changes is in the folder of one change, directly under
+`openspec/changes/`, whose name is a change's name.
+
+#### Scenario: Two changes at once
+- **WHEN** the step `propose` hands back a patch that adds the changes `count-words` and `count-lines`
+- **THEN** the finalize job fails, no pull request is opened, and the run page names both
+
+#### Scenario: A change in the archive
+- **WHEN** the step `propose` hands back a patch that changes a file under `openspec/changes/archive/`
+- **THEN** the finalize job fails, no pull request is opened, and the run page names the file
+
+### Requirement: A proposal's pull request leaves its Task open
+The pull request of the step `propose` SHALL refer to its Task without closing it. Its title SHALL be `docs: propose `
+and the Task's title. Its description SHALL say that merging it approves the change to be built.
+
+#### Scenario: A Task gets a proposal
+- **WHEN** the step `propose` ran on issue 7 of loom-e2e, "Count words", and its patch passed
+- **THEN** loom-e2e has a pull request from `propose/7-count-words` to `main` with the title `docs: propose count words`, whose last line is `Refs tunnel49/loom-e2e#7`, and nothing in its title, description or commit message closes issue 7
+
+#### Scenario: The repo's check of a proposal
+- **WHEN** loom's check `pr-title` runs on a pull request that the step `propose` opened for a Task whose title has 70 characters
+- **THEN** it passes, and the title ends in `…` and has at most 60 characters
