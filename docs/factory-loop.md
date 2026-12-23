@@ -74,11 +74,14 @@ The behaviour test step, and one implement step per scenario, come after that.
 | Decision | Where |
 |---|---|
 | Temporal Cloud, with the workflow in Go | [#145](https://github.com/tunnel49/loom/issues/145) |
-| Agents aren't told to work test-first, until our own A/B runs say otherwise | [#305](https://github.com/tunnel49/loom/issues/305) |
-| A separate agent writes the behaviour tests | [#305, 2026-12-20](https://github.com/tunnel49/loom/issues/305#issuecomment-7879405486) |
-| One run is one change, with one implement step per scenario | [#305, 2026-12-20](https://github.com/tunnel49/loom/issues/305#issuecomment-7879430114) |
+| Agents run on our own prompt, in Claude Code | [ADR 0016](decisions/0016-own-prompt-in-claude-code.md) |
+| Agent instructions start from a specification and principles | [ADR 0017](decisions/0017-instructions-from-a-specification.md) |
+| Prompts and ways to split the work are compared on real work, and no person picks | [ADR 0018](decisions/0018-compare-on-real-work.md) |
+| Established practices rather than a vendor, and code is cheap to rewrite | [ADR 0020](decisions/0020-established-practices-not-vendors.md) |
+| One run is one change, with one implement step per scenario | [ADR 0019](decisions/0019-one-step-per-scenario.md) |
+| A separate agent writes the behaviour tests, and agents aren't told to work test-first | [ADR 0019](decisions/0019-one-step-per-scenario.md) |
 | The first run may do without Temporal, which comes in right after it, minimally scoped | This page, 2026-12-22 |
-| One run at a time per repo: running several adds more pain than value for now | This page, 2026-12-20 |
+| One run at a time per repo: running several adds more pain than value for now | [ADR 0019](decisions/0019-one-step-per-scenario.md) |
 
 ## Not decided yet
 
