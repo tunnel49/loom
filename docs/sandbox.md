@@ -254,7 +254,7 @@ being the App
 a paragraph or list item joined, followed by a link to the issue. Prepare, which reads the issue and the commit, finds it
 and uploads it encrypted as `reason.md.sealed`; the act job passes the file on unchanged; finalize's first run decrypts it
 to `reason.md` in `RUNNER_TEMP`, as it does the report, for the second. It never comes from the issue's text or from the
-agent. Without a change that names one (and for the step `propose`), or when the proposal has no reason, the file isn't
+agent. When the issue names no change, for the step `propose`, or when the proposal has no reason, the file isn't
 there and the Why only links the issue and says that it asks for it.
 
 **What crosses as text.** The act job sets no job output derived from the agent. The agent's report, the `result` of Claude Code's last line,
