@@ -3,7 +3,7 @@
 ### Requirement: A step on an issue ends in a pull request
 When the patch of a step that works on an issue has passed, the finalize job SHALL push it as one commit
 on the step's commit to the step's own branch, open a pull request from there to `main`, and link it on the run
-page. The pull request SHALL close the issue, unless the step proposes changes. The commit's author SHALL be the App
+page. The pull request SHALL close the issue, unless the step is `propose`. The commit's author SHALL be the App
 the job signs in as. The step `fix` SHALL open none, and add to the one it fixes instead. A step that works on no issue
 SHALL push nothing.
 
