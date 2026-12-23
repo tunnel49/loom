@@ -5,6 +5,9 @@ add files only to a folder that already holds one. `internal/` holds only folder
 internal/new` gives "Permission denied", and a scenario that needs a new package or command can't be
 built.
 
+Task: [loom#400](https://github.com/tunnel49/loom/issues/400), part of
+[loom#206](https://github.com/tunnel49/loom/issues/206).
+
 ## What Changes
 
 - The agent can add folders in every folder that its step's definition makes writable.

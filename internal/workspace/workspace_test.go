@@ -148,6 +148,9 @@ func TestWritingWritableFile(t *testing.T) {
 func TestWritableFolderThatHoldsOnlyFolders(t *testing.T) {
 	src := tree(t, map[string]string{"internal/run/run.go": "package run\n", "notes/old/a.txt": "a\n", "notes/old/b.md": "b\n"})
 	dst := t.TempDir()
+	if err := os.Chmod(dst, 0o755); err != nil { // its mode depends on the umask
+		t.Fatal(err)
+	}
 	if err := workspace.Build(src, dst, parse(t, "permissions:\n  writable: [\"/internal/\", \"/notes/old/*.txt\"]\n")); err != nil {
 		t.Fatal(err)
 	}
