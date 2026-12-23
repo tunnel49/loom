@@ -33,10 +33,16 @@ type job struct {
 // internal/run.go. more is added to the job's environment.
 func run(t *testing.T, kms envelope.CloudKMS, definition string, more map[string]string) job {
 	t.Helper()
+	return runOn(t, kms, definition, map[string]string{"internal/run.go": "package run\n"}, more)
+}
+
+// runOn is run for a commit with commitFiles.
+func runOn(t *testing.T, kms envelope.CloudKMS, definition string, commitFiles, more map[string]string) job {
+	t.Helper()
 	loom := tree(t, map[string]string{
 		"config/sandbox/s.yaml": definition,
 	})
-	commit := tree(t, map[string]string{"internal/run.go": "package run\n"})
+	commit := tree(t, commitFiles)
 	upload, temp := t.TempDir(), t.TempDir()
 	outputs := filepath.Join(t.TempDir(), "outputs")
 	t.Setenv("TMPDIR", temp)
@@ -300,7 +306,7 @@ func TestDefinitionsOnMain(t *testing.T) {
 	}
 	for _, path := range steps {
 		step := strings.TrimSuffix(filepath.Base(path), ".yaml")
-		if _, err := prepare.Run(loom, step, t.TempDir(), t.TempDir()); err != nil {
+		if _, err := prepare.Run(loom, step, t.TempDir(), t.TempDir(), ""); err != nil {
 			t.Error(err)
 		}
 	}

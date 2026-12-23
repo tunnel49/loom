@@ -4,10 +4,10 @@ The test list, from the spec scenarios.
 
 ## 1. The modules (spec step-artifacts)
 
-- [ ] 1.1 Scenario "A commit that needs another module"
-- [ ] 1.2 Scenario "A module that isn't the one in go.sum"
-- [ ] 1.3 Scenario "A module that can't be had"
-- [ ] 1.4 Scenario "A step that doesn't open go.mod"
+- [x] 1.1 Scenario "A commit that needs another module"
+- [x] 1.2 Scenario "A module that isn't the one in go.sum"
+- [x] 1.3 Scenario "A module that can't be had"
+- [x] 1.4 Scenario "A step that doesn't open go.mod"
 
 ## 2. The agent's container (spec agent-sandbox)
 
