@@ -142,3 +142,21 @@ func changed(patch string) []string {
 	}
 	return slices.Sorted(maps.Keys(paths))
 }
+
+// Case (spec step-result, "A patch within the policy"): the policy of `trial` allows a change to a
+// file exactly when its agent can make it.
+func TestTrialPolicy(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "config", "sandbox", "trial.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := definition.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"README.md", "docs/README.md", "docs/design.md", "CLAUDE.md"} {
+		if d.Allowed(name) != d.Writable(name) {
+			t.Errorf("%s: allowed %t, writable %t", name, d.Allowed(name), d.Writable(name))
+		}
+	}
+}

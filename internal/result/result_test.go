@@ -349,3 +349,11 @@ func TestSummaryOverLimit(t *testing.T) {
 		t.Errorf("body doesn't say the summary was cut:\n%.300s", body)
 	}
 }
+
+// Scenario: A patch that changes nothing (spec step-result).
+func TestPatchThatChangesNothing(t *testing.T) {
+	r := check(t, "policy:\n  allow: [\"/internal/\"]\n", commit(t, map[string]string{"internal/a.go": "a\n"}), nil)
+	if r.Passed() || len(r.Changed) > 0 || r.Refused != "" {
+		t.Errorf("Check = %+v, want a failure with no change and no refusal", r)
+	}
+}

@@ -37,13 +37,7 @@ changes as the design emerges.
 
 ## 3. The step's result (spec step-result)
 
-- [x] 3.1 Scenario "One file outside the policy"
-- [x] 3.2 Scenario "A deleted file"
-- [x] 3.3 Scenario "A patch whose headers name another path"
-- [x] 3.5 Scenario "A patch adding a git hook and a filter"
-- [x] 3.6 Scenario "A write through a link"
-- [x] 3.7 Scenario "An executable bit"
-- [x] 3.8 Scenario "A new file under a hidden file's name"
+- [x] 3.1 to 3.8 The scenarios on checking the patch: moved to their own change, `finalize-checks-patch` (loom#357)
 - [x] 3.12a Case "the branch at the step's commit gets the result as a fast-forward"
 - [x] 3.12 Scenario "The branch moved"
 - [x] 3.14 Scenario "A summary that tries to close its fence"
