@@ -143,6 +143,27 @@ func TestWritingWritableFile(t *testing.T) {
 	}
 }
 
+// Scenario: A new folder (spec agent-sandbox), the workspace's side: a folder that the definition makes
+// writable is writable itself, though it holds only folders. One that isn't, only some files in it, isn't.
+func TestWritableFolderThatHoldsOnlyFolders(t *testing.T) {
+	src := tree(t, map[string]string{"internal/run/run.go": "package run\n", "notes/old/a.txt": "a\n", "notes/old/b.md": "b\n"})
+	dst := t.TempDir()
+	if err := os.Chmod(dst, 0o755); err != nil { // its mode depends on the umask
+		t.Fatal(err)
+	}
+	if err := workspace.Build(src, dst, parse(t, "permissions:\n  writable: [\"/internal/\", \"/notes/old/*.txt\"]\n")); err != nil {
+		t.Fatal(err)
+	}
+	const writable = 0o775 | fs.ModeSticky
+	for name, want := range map[string]fs.FileMode{
+		".": 0o755, "internal": writable, "internal/run": writable, "notes": 0o755, "notes/old": writable,
+	} {
+		if got, _ := perm(t, filepath.Join(dst, name)); got != want {
+			t.Errorf("folder %s has mode %v, want %v", name, got, want)
+		}
+	}
+}
+
 // Scenario: Writing a writable file (spec agent-sandbox), case: the act job gives the workspace
 // folder to the workspace group with the setgid bit, which is how every file in it gets that group.
 // A folder below one that holds a writable file must keep getting it, or the agent couldn't write

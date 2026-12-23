@@ -123,6 +123,20 @@ func TestNameIsGiven(t *testing.T) {
 	}
 }
 
+// Scenario: A new folder (spec agent-sandbox), for a scenario that needs a new package and command, in the containers for real.
+func TestImplementANewPackage(t *testing.T) {
+	j, _ := stepInContainers(t, implement(t), onGreetIssue(t), modelproxytest.Model("It has a package for names.",
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/name/name.go", "content": "package name\n"}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "mkdir cmd/name && printf 'package main\\n\\nfunc main() {}\\n' > cmd/name/main.go"}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if got, want := changed(handedBack(t, j)), []string{"cmd/name/main.go", "internal/name/name.go"}; !slices.Equal(got, want) {
+		t.Errorf("the patch changes %q, want %q:\n%s", got, want, j.log)
+	}
+}
+
 // Case (spec implement-step, "The implement step opens the code and nothing else for change"): the
 // step's policy allows a change to a file exactly when the agent can make it.
 func TestImplementPolicy(t *testing.T) {
