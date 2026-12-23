@@ -4,7 +4,8 @@ When a step fails, Temporal's page for the build doesn't show where or why. In t
 [failed build of loom-e2e#55](https://github.com/tunnel49/loom/actions/runs/51433263589), every bar in the timeline is
 green. The bar of the step that failed is called `StepResult` and says "Completed". The reason, "the patch changes
 nothing", is only on GitHub, two pages away. Temporal is where a build is followed, so whoever looks there has to search
-GitHub for what went wrong.
+GitHub for what went wrong. The other bars have the names of functions in the code, such as `StartStep`, which mean
+nothing to anyone who doesn't know the code.
 
 Task: [loom#551](https://github.com/tunnel49/loom/issues/551), part of
 [loom#453](https://github.com/tunnel49/loom/issues/453).
@@ -12,7 +13,19 @@ Task: [loom#551](https://github.com/tunnel49/loom/issues/551), part of
 ## What Changes
 
 - In Temporal's timeline, the bar that lasts as long as a step's run has the step's name, and is red when the step failed.
+- The text on that bar links the step's run, also while it still runs.
 - That bar, and the build's own result, say which job failed and why.
+- Every bar has a name that someone who doesn't know the code understands:
+
+| Today | After |
+|---|---|
+| StartStep • Start implement loom-e2e#55 | Start the GitHub run • implement loom-e2e#55 |
+| StepResult • Wait for implement loom-e2e#55 | Implement • loom-e2e#55, as a link to the run |
+| StepResult • Wait for review loom-e2e#55 | Review • loom-e2e#55, as a link to the run |
+| OpenedPullRequest • Read which pull request was opened | Find the pull request |
+| ReviewCount • Read what the review found | Count the review's findings |
+| FindStep • Look for the run of implement loom-e2e#55 | Look for the GitHub run • implement loom-e2e#55 |
+| StopStep • Stop implement loom-e2e#55 | Stop the GitHub run • implement loom-e2e#55 |
 
 ## Capabilities
 
@@ -27,7 +40,8 @@ None.
 ## Impact
 
 - `build/` alone, and `docs/factory-loop.md`.
-- The timeline shows each Activity's type and summary. Today all steps are waited for with the type `StepResult`, which
+- The timeline shows each Activity's type and, after it, its summary. A type can have spaces. A Markdown link in the
+  summary shows as a link; a summary holds at most 200 bytes, and is set before the Activity starts. Today all steps are waited for with the type `StepResult`, which
   succeeds whatever the run's conclusion is.
 - A job's reason is in its annotations of the level `failure`: `GET /repos/{owner}/{repo}/check-runs/{job id}/annotations`,
   where the job's ID comes from `GET /repos/{owner}/{repo}/actions/runs/{run id}/jobs`. GitHub adds one that only says
