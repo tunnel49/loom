@@ -23,9 +23,8 @@ One study points the same way on cost. [What Do Additional Agents
 Buy?](https://arxiv.org/abs/2612.28759) (University of Cambridge and Google Cloud AI Research, December
 2026) compares one agent with teams of agents on tasks solved, cost and time. With the newest models it
 tested, one well-tuned agent matched or beat the teams, usually cheaper and faster. With two
-weaker models a team could do better, which the authors put down to fresh contexts helping on long runs.
-The study didn't test steps in sequence that each build one scenario, and it doesn't cover how easy a
-change is to review.
+weaker models teams did better at searching documents, but not on code. The study didn't test steps in
+sequence that each build one scenario, and it doesn't cover how easy a change is to review.
 
 In four small local trials an agent built 2 to 6 scenarios in one step, correctly each time. Nothing was
 compared, and the trials didn't measure how easy the changes were to review. The details are on
