@@ -102,7 +102,7 @@ component gets its own product name.
   Scenarios can run as tests: `internal/specrun` reads a `spec.md` and runs each scenario's
   GIVEN/WHEN/THEN/AND steps through step definitions (matched by text, values in backticks as
   `{}`, a fenced block under a step passed to it); its own spec `spec-runner` runs that way.
-- Decision records: `docs/decisions/NNNN-short-title.md` (Context / Decision / Consequences).
+- Decision records: listed, with how to write one, in `docs/decisions/README.md`.
   An outside source a decision leans on goes in `docs/sources.md`: what we took, where we differ,
   how far it was read.
 - Keep this file short and current; it is the first thing every agent reads.
