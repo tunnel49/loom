@@ -143,6 +143,12 @@ func (d Definition) Readable(file string) bool { return matches(d.Permissions.Re
 // Writable reports whether the definition's writable patterns match a file at a repository path.
 func (d Definition) Writable(file string) bool { return matches(d.Permissions.Writable, file) }
 
+// WritableFolder reports whether the definition's writable patterns match a folder at a repository
+// path, and with it everything in it.
+func (d Definition) WritableFolder(folder string) bool {
+	return matchesFolder(d.Permissions.Writable, strings.Split(folder, "/"))
+}
+
 // Allowed reports whether the policy's allow patterns match a changed path.
 func (d Definition) Allowed(file string) bool { return matches(d.Policy.Allow, file) }
 
@@ -151,12 +157,17 @@ func (d Definition) Allowed(file string) bool { return matches(d.Policy.Allow, f
 // an exception can't re-include a file under a folder already matched. "/" matches every file.
 func matches(patterns []string, file string) bool {
 	segs := strings.Split(file, "/")
-	for i := 1; i < len(segs); i++ {
+	return matchesFolder(patterns, segs[:len(segs)-1]) || lastMatch(patterns, segs, false)
+}
+
+// matchesFolder reports whether patterns match the folder at segs or one it is in.
+func matchesFolder(patterns []string, segs []string) bool {
+	for i := 1; i <= len(segs); i++ {
 		if lastMatch(patterns, segs[:i], true) {
 			return true
 		}
 	}
-	return lastMatch(patterns, segs, false)
+	return false
 }
 
 func lastMatch(patterns []string, segs []string, isDir bool) bool {

@@ -64,6 +64,20 @@
    "rulesets": [],
    "files": [],
    "issues": [ { "number": 2, "node_id": "I_tackler_2", "title": "A tackler issue, listed by name in config/planning.json" } ]
+  },
+  "tunnel49/weave": {
+   "node_id": "R_weave",
+   "settings": { "private": false, "has_wiki": false, "has_issues": true, "is_template": false,
+    "allow_squash_merge": true, "allow_merge_commit": true, "allow_rebase_merge": true, "allow_auto_merge": false,
+    "allow_update_branch": false, "delete_branch_on_merge": true, "use_squash_pr_title_as_default": true,
+    "squash_merge_commit_title": "PR_TITLE", "squash_merge_commit_message": "PR_BODY",
+    "merge_commit_title": "PR_TITLE", "merge_commit_message": "PR_BODY",
+    "pull_request_creation_policy": "collaborators_only" },
+   "topics": [],
+   "labels": [],
+   "rulesets": [],
+   "files": [],
+   "issues": [ { "number": 3, "node_id": "I_weave_3", "title": "A weave issue, listed by name in config/planning.json" } ]
   }
  }
 }

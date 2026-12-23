@@ -1,0 +1,104 @@
+package finalize
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/tunnel49/loom/internal/github"
+	"github.com/tunnel49/loom/internal/result"
+)
+
+// OpenPullRequest is the job's second part, once Main has passed the patch, and gives the job's exit
+// code. It pushes the changes that Main left in the index of COMMIT_DIR to a branch of step STEP's own in
+// REPOSITORY, an owner/name, and opens a pull request that closes the step's issue there, ISSUE. It works
+// with GH_TOKEN, a token of the App APP_SLUG. What came of it goes to out as one annotation.
+func OpenPullRequest(getenv func(string) string, out io.Writer) int {
+	address, err := openPullRequest(getenv)
+	if err != nil {
+		annotate(out, "error", err.Error())
+		return 1
+	}
+	annotate(out, "notice", "The pull request: "+address)
+	return 0
+}
+
+func openPullRequest(getenv func(string) string) (address string, err error) {
+	bot := getenv("APP_SLUG") + "[bot]"
+	var user struct{ ID int }
+	if err := github.Call(getenv, http.MethodGet, "/users/"+url.PathEscape(bot), nil, &user); err != nil {
+		return "", fmt.Errorf("finalize: reading the user %s: %w", bot, err)
+	}
+	repo, title := getenv("REPOSITORY"), title(getenv("ISSUE_TITLE"))
+	branch := fmt.Sprintf("%s/%s-%s", getenv("STEP"), getenv("ISSUE"), slug(getenv("ISSUE_TITLE")))
+	err = result.Push(getenv("COMMIT_DIR"), result.Remote{URL: getenv("GITHUB_SERVER_URL") + "/" + repo, Token: getenv("GH_TOKEN")},
+		branch, result.Commit{
+			// The address by which GitHub knows the App as the author.
+			Name: bot, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", user.ID, bot), Message: title,
+		})
+	if err != nil {
+		return "", fmt.Errorf("finalize: pushing to %s in %s: %w", branch, repo, err)
+	}
+	var opened struct {
+		HTMLURL string `json:"html_url"`
+	}
+	err = github.Call(getenv, http.MethodPost, "/repos/"+repo+"/pulls", map[string]string{
+		"title": title, "head": branch, "base": "main", "body": description(getenv),
+	}, &opened)
+	if err != nil {
+		return "", fmt.Errorf("finalize: opening the pull request in %s: %w\nThe branch %s was pushed: delete it before you run the step again", repo, err, branch)
+	}
+	return opened.HTMLURL, nil
+}
+
+// titleLimit is the most characters of a pull request's title (docs/conventions.md).
+const titleLimit = 60
+
+// title makes the pull request's title, a Conventional Commit header, from its issue's.
+func title(issue string) string {
+	issue = strings.TrimRight(issue, ". ")
+	// A first word such as HTTP stays as it is.
+	first, size := utf8.DecodeRuneInString(issue)
+	if second, _ := utf8.DecodeRuneInString(issue[size:]); !unicode.IsUpper(second) {
+		issue = string(unicode.ToLower(first)) + issue[size:]
+	}
+	title := []rune("feat: " + issue)
+	if len(title) <= titleLimit {
+		return string(title)
+	}
+	cut := string(title[:titleLimit]) // one more than fits beside the …, to see where its last word ends
+	return strings.TrimRight(cut[:strings.LastIndex(cut, " ")], " ,;:.") + "…"
+}
+
+// slug makes the readable end of a branch's name from an issue's title.
+func slug(title string) string {
+	words := strings.FieldsFunc(strings.ToLower(title), func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	})
+	return strings.Join(words, "-")
+}
+
+// description is the pull request's, which becomes the commit message on main (docs/conventions.md).
+// It holds nothing the agent wrote: in a commit message, a "Closes #1" counts wherever it is.
+func description(getenv func(string) string) string {
+	server, repo, issue := getenv("GITHUB_SERVER_URL"), getenv("REPOSITORY"), getenv("ISSUE")
+	run := fmt.Sprintf("%s/%s/actions/runs/%s", server, getenv("GITHUB_REPOSITORY"), getenv("GITHUB_RUN_ID"))
+	return fmt.Sprintf(`## What
+%s
+
+## Why
+[%s#%s](%s/%s/issues/%s) asks for it.
+
+## How
+An agent made the change, in the step %s of [this run](%s). Its report is at the end of its output in the log of the job act.
+
+## Testing
+What the agent tested is in its report. This repository's ci runs on the pull request.
+
+Closes %s#%s
+`, getenv("ISSUE_TITLE"), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
+}
