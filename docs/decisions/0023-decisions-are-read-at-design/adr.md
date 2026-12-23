@@ -1,3 +1,6 @@
+A record now gets a pull request of its own, before the proposal: [0034](../0034-one-thing-per-pull-request/adr.md),
+2026-12-23. The rest holds.
+
 # Decision records are read when a change is designed, not when it is built
 
 **Decided:** whoever writes a change reads the decisions that bear on it. The agent that builds the
