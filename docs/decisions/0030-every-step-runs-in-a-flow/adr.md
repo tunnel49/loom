@@ -19,5 +19,5 @@ which let a step work without Temporal first.
 **Look again when** Temporal itself is reconsidered ([0022](../0022-temporal-runs-the-factory/adr.md)).
 
 **Evidence:** 2026-12-23, a choice of principle. Nothing was compared. Builds already work this way
-([spec](../../../openspec/specs/change-build/spec.md)). Refusing a start by hand is
-[#528](https://github.com/tunnel49/loom/issues/528).
+([spec](../../../openspec/specs/change-build/spec.md)). A start by hand is to be
+refused too ([tackler#388](https://github.com/tunnel49/tackler/issues/388)).
