@@ -94,15 +94,14 @@ func runPatchOn(t *testing.T, change func(checkout string), patch []byte, refusa
 	}
 	loom, artifact := t.TempDir(), t.TempDir()
 	write(t, loom, map[string]string{
-		"config/sandbox/s.yaml":       onlyTests,
-		"config/sandbox/artifact-key": envelopetest.Key + "\n",
+		"config/sandbox/s.yaml": onlyTests,
 	})
 	write(t, artifact, map[string]string{"patch.sealed": string(sealed)})
 	commit := checkout(t)
 	change(commit)
 	env := map[string]string{
 		"STEP": "s", "COMMIT_DIR": commit, "ARTIFACT_DIR": artifact,
-		"GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
+		"ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}
 	var log bytes.Buffer
 	code := finalize.Main(loom, func(name string) string { return env[name] }, &log)
@@ -192,6 +191,18 @@ func TestFileNamedLikeWorkflowCommand(t *testing.T) {
 	j := run(t, map[string]string{"internal/run/x\n::error::%0A::notice::hi\r_test.go": "x\n"}, "")
 	if got, want := j.onRunPage(t, "notice"), `"internal/run/x\n::error::%0A::notice::hi\r_test.go"`; !strings.HasSuffix(got, "changes:\n"+want) {
 		t.Errorf("run page = %q, want the file's name as %q", got, want)
+	}
+}
+
+// Scenario: No key in the settings (spec organization-settings).
+func TestNoKeyInTheSettings(t *testing.T) {
+	loom := t.TempDir()
+	write(t, loom, map[string]string{"config/sandbox/s.yaml": onlyTests})
+	env := map[string]string{"STEP": "s", "COMMIT_DIR": checkout(t), "ARTIFACT_DIR": t.TempDir()}
+	var log bytes.Buffer
+	code := finalize.Main(loom, func(name string) string { return env[name] }, &log)
+	if code == 0 || !strings.Contains(log.String(), "ARTIFACT_KEY") {
+		t.Errorf("exit code %d; want a failure that names ARTIFACT_KEY:\n%s", code, log.String())
 	}
 }
 

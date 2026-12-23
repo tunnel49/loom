@@ -38,6 +38,7 @@ on:
       - internal/result/**
       - internal/workspace/**
       - .github/actions/sandbox-setup/**
+      - .github/actions/settings/**
       - .github/workflows/finalize.yaml
       - .github/workflows/sandbox.yaml
   workflow_dispatch:
@@ -103,12 +104,15 @@ jobs:
           go-version-file: loom/go.mod
           cache-dependency-path: loom/go.sum
 
+      - name: This organization's settings
+        uses: ./loom/.github/actions/settings
+
       - name: Sign in to Google Cloud
         id: google
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          workload_identity_provider: projects/725999809326/locations/global/workloadIdentityPools/github/providers/loom
-          project_id: t49-ja2hvq
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          project_id: ${{ env.GOOGLE_PROJECT }}
           create_credentials_file: false
           export_environment_variables: false
 
@@ -168,12 +172,15 @@ jobs:
           name: workspace
           path: ${{ runner.temp }}/artifact
 
+      - name: This organization's settings
+        uses: ./.github/actions/settings
+
       - name: Sign in to Google Cloud
         id: google
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          workload_identity_provider: projects/725999809326/locations/global/workloadIdentityPools/github/providers/loom
-          project_id: t49-ja2hvq
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          project_id: ${{ env.GOOGLE_PROJECT }}
           create_credentials_file: false
           export_environment_variables: false
 
@@ -198,7 +205,7 @@ jobs:
         run: |
           mkdir "$COMMIT_DIR" "$WORKSPACE_DIR" "$UPLOAD_DIR"
           names=ARTIFACT_DIR,WORKSPACE_SHA256,COMMIT_DIR,WORKSPACE_DIR,WORKSPACE_GID,RUNSC,UPLOAD_DIR
-          names+=,GOOGLE_TOKEN,GH_TOKEN,PACKAGES_READ_TOKEN,CLAUDE_CODE_OAUTH_TOKEN
+          names+=,ARTIFACT_KEY,GOOGLE_TOKEN,GH_TOKEN,PACKAGES_READ_TOKEN,CLAUDE_CODE_OAUTH_TOKEN
           sudo -u "$USER" "--preserve-env=$names" env "PATH=$PATH" \
             .github/actions/sandbox-setup/drop-root.sh go run ./cmd/act
 

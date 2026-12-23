@@ -40,7 +40,7 @@ func check(loom string, getenv func(string) string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	kms, err := envelope.LoomKey(loom, getenv)
+	kms, err := envelope.FromSettings(getenv)
 	if err != nil {
 		return nil, err
 	}

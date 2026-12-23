@@ -10,7 +10,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -35,8 +34,7 @@ type job struct {
 func run(t *testing.T, kms envelope.CloudKMS, definition string, more map[string]string) job {
 	t.Helper()
 	loom := tree(t, map[string]string{
-		"config/sandbox/s.yaml":       definition,
-		"config/sandbox/artifact-key": envelopetest.Key + "\n",
+		"config/sandbox/s.yaml": definition,
 	})
 	commit := tree(t, map[string]string{"internal/run.go": "package run\n"})
 	upload, temp := t.TempDir(), t.TempDir()
@@ -44,7 +42,7 @@ func run(t *testing.T, kms envelope.CloudKMS, definition string, more map[string
 	t.Setenv("TMPDIR", temp)
 	env := map[string]string{
 		"STEP": "s", "COMMIT_DIR": commit, "UPLOAD_DIR": upload, "GOOGLE_TOKEN": kms.Token,
-		"CLOUDKMS_API_URL": kms.URL, "GITHUB_OUTPUT": outputs,
+		"ARTIFACT_KEY": kms.Key, "CLOUDKMS_API_URL": kms.URL, "GITHUB_OUTPUT": outputs,
 	}
 	maps.Copy(env, more)
 	var log bytes.Buffer
@@ -284,17 +282,18 @@ func TestRoleThatCantBeRead(t *testing.T) {
 	wantRefused(t, j, "nobody is not a user")
 }
 
-// Case 1.4 (spec step-artifacts, "A step's commit"): the key loom's main names is one key of Cloud
-// KMS, and every step definition there is one prepare takes.
-func TestKeyAndDefinitionsOnMain(t *testing.T) {
+// Scenario: No key in the settings (spec organization-settings).
+func TestNoKeyInTheSettings(t *testing.T) {
+	j := run(t, envelopetest.CloudKMS(t, "", 0), stepsFile, map[string]string{"ARTIFACT_KEY": ""})
+	if j.code == 0 || !strings.Contains(j.log, "ARTIFACT_KEY") || len(j.upload) > 0 {
+		t.Errorf("exit code %d, %d files to upload; want a failure that names ARTIFACT_KEY:\n%s", j.code, len(j.upload), j.log)
+	}
+}
+
+// Case 1.4 (spec step-artifacts, "A step's commit"): every step definition on loom's main is one
+// prepare takes.
+func TestDefinitionsOnMain(t *testing.T) {
 	loom := filepath.Join("..", "..")
-	key, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "artifact-key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !regexp.MustCompile(`^projects/[^/\s]+/locations/[^/\s]+/keyRings/[^/\s]+/cryptoKeys/[^/\s]+\n$`).Match(key) {
-		t.Errorf("config/sandbox/artifact-key = %q, want a Cloud KMS key's resource name", key)
-	}
 	steps, err := filepath.Glob(filepath.Join(loom, "config", "sandbox", "*.yaml"))
 	if err != nil || len(steps) == 0 {
 		t.Fatalf("no step definitions, %v", err)
