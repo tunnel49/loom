@@ -32,7 +32,7 @@ any other, but nobody has checked that it is the best one.
 - **Provisional. Splitting a run into steps, writing its tests, or running several at once:** one run is one Task, built in one implement step as a start, with tests by a separate agent, and one run at a time per repo. [0021](0021-one-step-per-task/adr.md)
 - **Running a container in the sandbox:** gVisor with DirectFS off. [0015](0015-gvisor-directfs-off/adr.md)
 - **Adding a guard to the sandbox, or acting on a security review of it:** a narrow list of what is allowed, and never a list of what is forbidden. [0027](0027-allow-lists-not-block-lists/adr.md)
-- **Limiting what a step may change inside a file, or what its result must show:** a rule in CEL in the step's definition. [0032](0032-checks-are-rules-in-cel/adr.md)
+- **Limiting what a step may change inside a file, or what its result must show:** a rule in CEL in the step's definition. [0033](0033-checks-are-rules-in-cel/adr.md)
 - **Publishing or pulling a container image:** GitHub's registry for now, and Google's later. [0028](0028-images-in-githubs-registry/adr.md)
 
 ## What agents are told, and how we choose
