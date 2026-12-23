@@ -275,6 +275,8 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   outside the factory ([ADR 0024](decisions/0024-factory-agents-get-factory-md.md)).
 - **Tools:** Claude Code's Bash, Edit, Read and Write. Its others start other agents, plan later runs
   or need the web. The log gets each thing the agent does, as a line of JSON.
+  A command that passes its time limit is stopped (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`); otherwise
+  Claude Code moves it to the background and waits for it, up to 10 minutes, before it exits.
 - **Environment:** no secrets. The model credential stays with the model proxy.
 
 ### Files: permissions and policy

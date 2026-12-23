@@ -138,6 +138,14 @@ SHALL show what the agent did. When Claude Code fails or reaches the limit, the 
 - **WHEN** Claude Code exits with an error
 - **THEN** the job fails, its log holds Claude Code's own output, and no patch is handed back
 
+### Requirement: A command that hangs is stopped
+A command that the agent runs SHALL be stopped when it passes its time limit. The agent SHALL be told so
+and go on, and the step SHALL NOT wait for the command when the agent is done.
+
+#### Scenario: A command that hangs
+- **WHEN** a command that the agent runs doesn't end within its time limit
+- **THEN** it is stopped, the agent is told that it timed out and goes on, and the patch is made as soon as the agent is done, with nothing that the command would have changed later
+
 ### Requirement: A step's definition says what its agent does
 A step's definition on loom's `main` SHALL hold the instructions its agent gets. The prepare job
 SHALL fail for a step whose definition holds none, and hand nothing on.

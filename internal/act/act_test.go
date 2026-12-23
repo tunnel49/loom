@@ -722,6 +722,24 @@ func TestAgentThatNeverFinishes(t *testing.T) {
 	}
 }
 
+// Scenario: A command that hangs (spec agent-sandbox), in the containers for real. The command would
+// change the notes if it were waited for.
+func TestCommandThatHangs(t *testing.T) {
+	j, a := inContainers(t, modelproxytest.Model("Done.",
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "sleep 30; echo late >> notes/todo.txt", "timeout": 2000}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "echo next >> notes/todo.txt"}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if p := handedBack(t, j); !strings.HasSuffix(p, "\n one thing\n+next\n") {
+		t.Errorf("want only the next command's change in the patch, with the first one stopped:\n%s", p)
+	}
+	if got := a.Requests(); len(got) != 3 || !strings.Contains(got[1].Text, "Command timed out after 2s") {
+		t.Errorf("the agent wasn't told that its command was stopped:\n%s", j.log)
+	}
+}
+
 // Scenario: Anthropic refuses the token (spec model-proxy), in the containers for real.
 func TestAnthropicRefusesTheToken(t *testing.T) {
 	const refusal = "Invalid bearer token"

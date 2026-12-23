@@ -140,9 +140,14 @@ func runAgent(agent container.Agent, command []string, proxy modelproxy.Proxy, o
 		return fmt.Errorf("act: %w", err)
 	}
 	agent.Sockets = []container.Socket{{Host: running.Socket, Path: modelproxy.AgentSocket}}
-	// Claude Code's rules for git and pull requests: the agent has neither. And a repository's CLAUDE.md
-	// files, which are for work outside the factory: the agent gets FACTORY.md.
-	agent.Env = append(slices.Clone(modelproxy.AgentEnv), "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1")
+	agent.Env = append(slices.Clone(modelproxy.AgentEnv),
+		// Claude Code's rules for git and pull requests: the agent has neither.
+		"CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1",
+		// A repository's CLAUDE.md files, which are for work outside the factory: the agent gets FACTORY.md.
+		"CLAUDE_CODE_DISABLE_CLAUDE_MDS=1",
+		// Otherwise a command that passes its time limit goes on in the background, and Claude Code
+		// waits for it, up to 10 minutes, before it exits. With this it is stopped.
+		"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1")
 	if err = agent.Run(out, out, command...); err != nil {
 		err = fmt.Errorf("act: the step's command: %w", err)
 	}
