@@ -10,7 +10,7 @@ in another one and uploads it encrypted, and last the finalize job, which checks
 the files it changes on the run page. Started by hand, a step works on any public repo of the
 organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
-whose agent builds the one scenario an issue holds, in a Go repository laid out as loom-e2e is: it can
+whose agent builds the change an issue names, in a Go repository laid out as loom-e2e is: it can
 change `cmd/` and `internal/`, and read `FACTORY.md`, the Go module files, the modules they name,
 `openspec/specs/`, `.github/`, `config/` and `images/`.
 
@@ -83,6 +83,11 @@ A step is started for a repo and, if it needs one, an issue there. prepare reads
 text and hands them on beside the definition, and the agent is told them after the step's
 instructions. An issue's comments are left out.
 
+An issue that names an OpenSpec change under `## Change` stands for that change: the agent is told the
+change's proposal, specs and task list from the step's commit, in place of the issue's title and text
+([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The run stops there when the commit lacks the
+change. The act job's log shows all that the agent is told.
+
 The issue is used only when someone with at least the role Write in loom was the last to write it: to
 open it, change its text or rename it. A later change by anyone else stops the next run. The role that
 counts is the one in loom, whichever repo the issue is in: the job's token can't read roles elsewhere.
@@ -141,10 +146,11 @@ can't make a path look like another. A patch that changes nothing is rejected to
 `100755`), never from the sandbox. Any check that fails rejects the whole patch and stops the step before the push; nothing is
 filtered out to push the rest.
 
-**Every artifact is encrypted.** Artifacts exist so later stages can read them; encryption exists
+**Every artifact is encrypted, but for the one that names the pull request.** Artifacts exist so later stages can read them; encryption exists
 only to keep secrets from leaking to third parties, since in a public repository anyone signed in
 to GitHub can download a run's artifacts. Every artifact is treated the same: the workspace, the patch,
-the facts, and the output of a step that read anything non-public are all encrypted before upload. Envelope encryption with
+the facts, and the output of a step that read anything non-public are all encrypted before upload. The
+artifact `pull-request` isn't: it says only what is public on the pull request. Envelope encryption with
 AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
 key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). Each
 job fetches its own run's artifacts, so a file from another run would take a broken pipeline; files
@@ -173,6 +179,12 @@ When the step works on an issue and its patch has passed, the job signs in as th
 commits the checked index on top of the step's commit, pushes it to `<step>/<issue>-<slug>` and opens a
 pull request to `main` that closes the issue and follows [the conventions](conventions.md). A step can't
 run again on an issue while that branch exists: its push would be refused. The App has no private key.
+
+The run then hands on the pull request for the workflow that is to merge it
+([weave#38](https://github.com/tunnel49/weave/issues/38)): its artifact `pull-request` holds
+`pull-request.json`, with the `repository`, the `number`, the `commit` (the full ID of the one the job
+pushed), the `step` and the `issue`. The branch and the pull request's author don't say which commit that was, since anyone with
+write access can push more to the branch. A run that opens no pull request has no such artifact.
 It trusts the identity token of a job in one workflow file, `finalize.yaml`, in a run of `sandbox.yaml` on
 `main` that was started by hand. The act job is in `sandbox.yaml` itself, which is what keeps it from
 being the App
@@ -726,7 +738,7 @@ care:
   The fix and chat agents read CI logs and PR text that an agent may have written, so they run
   through the same sandbox, instead of with a write token today.
 - **Prompt sources:** the agent's task comes only from an issue that someone with Write in loom was
-  the last to write: its title and text, not its comments. Beyond that, a proxy's allow-list decides
+  the last to write: its title and text, not its comments, or the change it names in the step's commit. Beyond that, a proxy's allow-list decides
   who else can speak to the agent: a definition that opens third-party content (a package's README, public issue comments) says so
   by name, and a GitHub proxy is limited to operators' content where it can be.
 

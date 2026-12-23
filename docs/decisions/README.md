@@ -5,13 +5,16 @@ applies and what it is. Open a record when its line fits your change. Agents tha
 need this folder: what matters to them is written in the change
 ([0023](0023-decisions-are-read-at-design/adr.md)).
 
+**Provisional** marks a choice made to move on, without trying it or comparing the options. It holds like
+any other, but nobody has checked that it is the best one.
+
 ## Who may do what
 - **Letting someone start an agent, or trusting an issue's text:** Admin or Maintain on the repo; for the sandbox's steps, Write in loom is enough. [0007](0007-operators-role/adr.md)
 - **Making a repo, or opening one to outsiders:** repos are public, and only collaborators open issues and pull requests. Actions logs are public too. [0002](0002-public-repos-collaborator-only/adr.md)
 - **Adding a workflow that changes settings or holds a strong credential:** started by hand in loom, approved per run, with a GitHub App of its own. [0006](0006-privileged-operator-flows/adr.md)
 - **Asking for approval of such a run:** a read-only Plan shows what will change first, and Apply stops if the result differs. [0012](0012-plan-before-approval/adr.md)
 - **Creating a GitHub App or changing its permissions:** its manifest in `apps/` is the source. [0009](0009-apps-from-manifests/adr.md)
-- **Using the Claude credential:** the subscription's token, one organization secret. [0003](0003-claude-credential/adr.md)
+- **Provisional. Using the Claude credential:** the subscription's token, one organization secret. [0003](0003-claude-credential/adr.md)
 
 ## Issues, pull requests and names
 - **Merging a factory pull request:** the merge agent does it, once an operator approved the head commit and ci passed on it. [0005](0005-merge-approved-prs/adr.md)
@@ -24,13 +27,14 @@ need this folder: what matters to them is written in the change
 
 ## How the factory works
 - **Choosing what starts and connects the factory's steps, or waiting for something:** Temporal keeps track of a change, and GitHub stays the record. The agents that run today still go through GitHub alone. [0022](0022-temporal-runs-the-factory/adr.md)
-- **Giving product repos an agent workflow:** they call loom's, and don't copy it. [0004](0004-reusable-workflows/adr.md)
-- **Splitting a run into steps, writing its tests, or running several at once:** one run is one Task, built in one implement step as a start, with tests by a separate agent, and one run at a time per repo. [0021](0021-one-step-per-task/adr.md)
+- **Provisional. Giving product repos an agent workflow:** they call loom's, and don't copy it. [0004](0004-reusable-workflows/adr.md)
+- **Provisional. Splitting a run into steps, writing its tests, or running several at once:** one run is one Task, built in one implement step as a start, with tests by a separate agent, and one run at a time per repo. [0021](0021-one-step-per-task/adr.md)
 - **Running a container in the sandbox:** gVisor with DirectFS off. [0015](0015-gvisor-directfs-off/adr.md)
 
 ## What agents are told, and how we choose
 - **Changing an agent's system prompt or harness:** our own prompt, in Claude Code. [0016](0016-own-prompt-in-claude-code/adr.md)
 - **Telling the factory's agents something about a repository:** in its `FACTORY.md`; they never get `CLAUDE.md`. [0024](0024-factory-agents-get-factory-md/adr.md)
+- **Provisional: giving an agent its task, or something more to know about it:** its issue names the OpenSpec change, and the agent gets that change's text. [0025](0025-provisional-the-issue-names-its-change/adr.md)
 - **Writing instructions for an agent:** start from a specification of the outcome, and write as little as does the job. [0017](0017-instructions-from-a-specification/adr.md)
 - **Comparing prompts, models or ways of working:** on real Tasks, blind, and no person picks. [0018](0018-compare-on-real-work/adr.md)
 - **Depending on a tool, vendor or method:** use established practices, and expect to replace the product. [0020](0020-established-practices-not-vendors/adr.md)
@@ -60,6 +64,11 @@ It holds one decision, so that it can be replaced alone, in about 200 words at m
 - **Research goes in `evidence.md` beside it,** if there is any: what was tried, what was found and what
   wasn't tested. It is opened only to question the decision. What an outside source contributed goes in
   [sources.md](../sources.md).
+- **A choice made without trying it or comparing the options is marked "Provisional".** The word comes first
+  in the title and in the list, and after the number in the folder's name: `NNNN-provisional-short-title/`.
+  "Look again when" names something that will be noticed, and "Evidence" says that there is none and why the
+  choice couldn't wait. Once it has been evaluated, a new record without the word replaces it, also when the
+  answer is the same. An older record that gets the mark keeps its folder's name, so that links work.
 - **Its line goes in the list,** starting with when it applies, in the words of someone who doesn't know
   the decision exists.
 - **A changed decision is a new record.** The old one gets a first line that links to the new one, and

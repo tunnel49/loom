@@ -467,6 +467,24 @@ func TestAgentIsToldItsIssue(t *testing.T) {
 	wantTold(t, j, instructions+"\n\nThe issue to work on, tunnel49/loom-e2e#7:\n\n# Count words\n\nWith `-w`.\n")
 }
 
+// Scenario: What the agent is told is in the log (spec agent-sandbox): all of it, where no line of it acts.
+func TestLogShowsWhatTheAgentIsTold(t *testing.T) {
+	issue := githubtest.Issue{Title: "Count words", Body: "::error::from the issue", Author: "ada"}
+	j := runStep(t, factoryStep(map[string]string{"FACTORY.md": "It greets.\n"}), map[string]string{
+		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
+		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin"}),
+	}, nil)
+	want := "What the agent is told:\n\n" + instructions + "\n\nAbout the repository, from its FACTORY.md:\n\nIt greets.\n\n" +
+		"The issue to work on, tunnel49/loom-e2e#7:\n\n# Count words\n\n::error::from the issue\n"
+	before, _, found := strings.Cut(j.log, want)
+	if j.code != 0 || !found {
+		t.Fatalf("exit code %d; want the log to hold %q:\n%s", j.code, want, j.log)
+	}
+	if !strings.Contains(before, "::stop-commands::") {
+		t.Errorf("a line of the issue acts:\n%s", j.log)
+	}
+}
+
 // factoryStep is trial, whose definition also opens FACTORY.md, for a commit that holds files too.
 func factoryStep(files map[string]string) step {
 	commit := maps.Clone(trial.commit)

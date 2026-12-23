@@ -1,7 +1,7 @@
-# The factory's implement step: an agent builds the one scenario its issue holds, in a Go repository
-# laid out as loom-e2e is (loom#356). It has the specs to read and can't change them.
+# The factory's implement step: an agent builds the OpenSpec change its issue names, or what the
+# issue itself asks for, in a Go repository laid out as loom-e2e is (loom#356). It has the specs to read and can't change them.
 instructions: |
-  Build the scenario in the issue below, and write the tests that show it.
+  Build what is asked for below, and write tests that show its scenarios.
 permissions:
   # vendor/ is what prepare adds: the modules go.mod names. The last three are what loom's own tests read.
   readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/openspec/specs/", "/.github/", "/config/", "/images/"]

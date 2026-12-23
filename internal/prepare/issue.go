@@ -12,7 +12,8 @@ import (
 )
 
 // readIssue gives the title of issue ISSUE in REPOSITORY, an owner/name, and what the step's agent is told
-// of the issue; both empty when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
+// of the issue: the OpenSpec change it names, from the checkout in COMMIT_DIR, or, when it names none, its
+// title and text. Both are empty when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
 // one stands for all of it.
 func readIssue(getenv func(string) string) (title, text string, err error) {
 	if getenv("ISSUE") == "" {
@@ -41,6 +42,16 @@ func readIssue(getenv func(string) string) (title, text string, err error) {
 	i := answer.Data.Repository.Issue
 	if err := checkWrite(getenv, i.lastWriter()); err != nil {
 		return "", "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
+	}
+	if change, ok := changeNamed(i.Body); ok {
+		if !changeName.MatchString(change) {
+			return "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name", repo, number, change)
+		}
+		told, err := readChange(getenv("COMMIT_DIR"), change)
+		if err != nil {
+			return "", "", fmt.Errorf("prepare: %s#%d names the change %s, which the commit lacks: %w", repo, number, change, err)
+		}
+		return i.Title, fmt.Sprintf("The OpenSpec change to build, %s, for %s#%d:\n%s", change, repo, number, told), nil
 	}
 	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body), nil
 }

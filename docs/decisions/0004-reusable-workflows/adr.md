@@ -1,4 +1,4 @@
-# Product repos call loom's agent workflows
+# Provisional: product repos call loom's agent workflows
 
 **Decided:** implement, fix, chat and merge are reusable workflows in loom. A product repo holds only a
 short caller for each.
@@ -15,4 +15,4 @@ short caller for each.
 
 **Look again when** a broken `main` has stopped product repos. Callers can then be pinned to a tag.
 
-**Evidence:** 2026-12-09, reasoning only.
+**Evidence:** 2026-12-09. None, reasoning only.

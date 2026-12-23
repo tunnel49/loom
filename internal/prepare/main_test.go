@@ -166,8 +166,14 @@ func TestCloudKMSRefuses(t *testing.T) {
 // the world can read it.
 func onIssue(t *testing.T, number string, issue githubtest.Issue) (job, envelope.KMS) {
 	t.Helper()
+	return onIssueIn(t, map[string]string{"internal/run.go": "package run\n"}, number, issue)
+}
+
+// onIssueIn is onIssue for a commit with commitFiles.
+func onIssueIn(t *testing.T, commitFiles map[string]string, number string, issue githubtest.Issue) (job, envelope.KMS) {
+	t.Helper()
 	kms := envelopetest.CloudKMS(t, "", 0)
-	return run(t, kms, stepsFile, map[string]string{
+	return runOn(t, kms, stepsFile, commitFiles, map[string]string{
 		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": number, "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
 		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin", "mai": "maintain", "wren": "write", "tim": "triage", "eve": "read"}),
 	}), kms

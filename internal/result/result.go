@@ -114,27 +114,29 @@ type Commit struct{ Name, Email, Message string }
 
 // Push commits the checkout's index, as Check left it, on top of the step's commit and pushes
 // it to the step's branch on remote, never forced, so the branch only moves forward from the
-// step's commit. The commit's modes come from git's index, never from the sandbox.
-func Push(checkout string, remote Remote, branch string, c Commit) error {
+// step's commit. The commit's modes come from git's index, never from the sandbox. It gives the ID of
+// the commit it pushed.
+func Push(checkout string, remote Remote, branch string, c Commit) (string, error) {
 	tree, err := git(checkout, nil, "write-tree")
 	if err != nil {
-		return err
+		return "", err
 	}
-	commit, err := git(checkout, []byte(c.Message), "-c", "user.name="+c.Name, "-c",
+	made, err := git(checkout, []byte(c.Message), "-c", "user.name="+c.Name, "-c",
 		"user.email="+c.Email, "commit-tree", strings.TrimSpace(string(tree)), "-p", "HEAD")
 	if err != nil {
-		return err
+		return "", err
 	}
-	push := []string{"push", "--quiet", remote.URL, strings.TrimSpace(string(commit)) + ":refs/heads/" + branch}
+	commit := strings.TrimSpace(string(made))
+	push := []string{"push", "--quiet", remote.URL, commit + ":refs/heads/" + branch}
 	if remote.Token == "" {
 		_, err = git(checkout, nil, push...)
-		return err
+		return commit, err
 	}
 	// In git's environment: a command line is there for every process to read.
 	login := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + remote.Token))
 	_, err = gitWith(checkout, []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader",
 		"GIT_CONFIG_VALUE_0=Authorization: Basic " + login}, nil, push...)
-	return err
+	return commit, err
 }
 
 // PullRequestBody writes what shows the agent's summary to a reader; nothing uses it yet. The agent's summary
