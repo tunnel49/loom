@@ -1,29 +1,27 @@
 package prepare
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
+
+	"github.com/tunnel49/loom/internal/github"
 )
 
-// readIssue gives what the step's agent is told of issue ISSUE in REPOSITORY, an owner/name; empty
-// when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
+// readIssue gives the title of issue ISSUE in REPOSITORY, an owner/name, and what the step's agent is told
+// of the issue; both empty when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
 // one stands for all of it.
-func readIssue(getenv func(string) string) (string, error) {
+func readIssue(getenv func(string) string) (title, text string, err error) {
 	if getenv("ISSUE") == "" {
-		return "", nil
+		return "", "", nil
 	}
 	repo := getenv("REPOSITORY")
 	number, err := strconv.Atoi(getenv("ISSUE"))
 	if err != nil {
-		return "", fmt.Errorf("prepare: ISSUE: %w", err)
+		return "", "", fmt.Errorf("prepare: ISSUE: %w", err)
 	}
 	owner, name, _ := strings.Cut(repo, "/")
 	var answer struct {
@@ -33,18 +31,18 @@ func readIssue(getenv func(string) string) (string, error) {
 			}
 		}
 	}
-	err = github(getenv, http.MethodPost, "/graphql", map[string]any{
+	err = github.Call(getenv, http.MethodPost, "/graphql", map[string]any{
 		"query":     issueQuery,
 		"variables": map[string]any{"owner": owner, "name": name, "number": number},
 	}, &answer)
 	if err != nil {
-		return "", fmt.Errorf("prepare: reading %s#%d: %w", repo, number, err)
+		return "", "", fmt.Errorf("prepare: reading %s#%d: %w", repo, number, err)
 	}
 	i := answer.Data.Repository.Issue
 	if err := checkWrite(getenv, i.lastWriter()); err != nil {
-		return "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
+		return "", "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
 	}
-	return fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body), nil
+	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body), nil
 }
 
 // issueQuery asks for an issue's text and who wrote it at once, so that nobody can change the text in
@@ -104,7 +102,7 @@ func checkWrite(getenv func(string) string, user string) error {
 	var answer struct {
 		RoleName string `json:"role_name"`
 	}
-	if err := github(getenv, http.MethodGet, "/repos/"+repo+"/collaborators/"+url.PathEscape(user)+"/permission", nil, &answer); err != nil {
+	if err := github.Call(getenv, http.MethodGet, "/repos/"+repo+"/collaborators/"+url.PathEscape(user)+"/permission", nil, &answer); err != nil {
 		return fmt.Errorf("%s, whose role in %s can't be read: %w", user, repo, err)
 	}
 	switch answer.RoleName {
@@ -112,43 +110,4 @@ func checkWrite(getenv func(string) string, user string) error {
 		return nil
 	}
 	return fmt.Errorf("%s, who lacks Write in %s (role: %s)", user, repo, answer.RoleName)
-}
-
-// github asks GitHub's API, at GITHUB_API_URL, with the job's GH_TOKEN, and reads its answer into out.
-// A refusal returns GitHub's own message.
-func github(getenv func(string) string, method, path string, in, out any) error {
-	body, err := json.Marshal(in)
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequest(method, getenv("GITHUB_API_URL")+path, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+getenv("GH_TOKEN"))
-	resp, err := (&http.Client{Timeout: time.Minute}).Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return err
-	}
-	// GraphQL answers 200 to a query it can't fulfil, and says why in errors.
-	var refusal struct {
-		Message string
-		Errors  []struct{ Message string }
-	}
-	err = json.Unmarshal(data, &refusal)
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("GitHub answered %s: %s", resp.Status, refusal.Message)
-	}
-	if err != nil {
-		return fmt.Errorf("unreadable answer from GitHub: %w", err)
-	}
-	if len(refusal.Errors) > 0 {
-		return fmt.Errorf("GitHub answered: %s", refusal.Errors[0].Message)
-	}
-	return json.Unmarshal(data, out)
 }

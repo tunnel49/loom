@@ -4,6 +4,9 @@ When git itself fails in the finalize job, such as on a checkout it can't read, 
 patch is rejected. That sends whoever reads it to the agent's work, where nothing is wrong. It has
 happened: [loom#377](https://github.com/tunnel49/loom/issues/377).
 
+Task: [loom#396](https://github.com/tunnel49/loom/issues/396), part of
+[loom#206](https://github.com/tunnel49/loom/issues/206).
+
 ## What Changes
 
 - finalize tells a fault of git's or the checkout's from a patch that git refuses.

@@ -254,7 +254,8 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash, ok := strings.CutPrefix(strings.TrimSpace(string(set)), "workspace-sha256=")
+	first, _, _ := strings.Cut(string(set), "\n")
+	hash, ok := strings.CutPrefix(first, "workspace-sha256=")
 	if !ok {
 		t.Fatalf("the prepare job's outputs = %q", set)
 	}
@@ -459,6 +460,39 @@ func TestAgentIsToldItsIssue(t *testing.T) {
 	wantTold(t, j, instructions+"\n\nThe issue to work on, tunnel49/loom-e2e#7:\n\n# Count words\n\nWith `-w`.\n")
 }
 
+// factoryStep is trial, whose definition also opens FACTORY.md, for a commit that holds files too.
+func factoryStep(files map[string]string) step {
+	commit := maps.Clone(trial.commit)
+	maps.Copy(commit, files)
+	return step{strings.Replace(trialFile, `"/README.md"`, `"/README.md", "/FACTORY.md"`, 1), commit}
+}
+
+// Scenario: A repository with a FACTORY.md (spec agent-sandbox).
+func TestAgentGetsFactoryMD(t *testing.T) {
+	j := runStep(t, factoryStep(map[string]string{"FACTORY.md": "# Greet\n\nIt greets.\n"}), onGreetIssue(t), nil)
+	wantTold(t, j, instructions+"\n\nAbout the repository, from its FACTORY.md:\n\n# Greet\n\nIt greets.\n\n"+toldGreetIssue)
+}
+
+// Scenario: A repository without a FACTORY.md (spec agent-sandbox).
+func TestRepositoryWithoutFactoryMD(t *testing.T) {
+	j := runStep(t, factoryStep(nil), onGreetIssue(t), nil)
+	wantTold(t, j, instructions+"\n\n"+toldGreetIssue)
+	if !strings.Contains(j.log, "The repository has no FACTORY.md") {
+		t.Errorf("the log doesn't say that there is no FACTORY.md:\n%s", j.log)
+	}
+}
+
+// Scenario: A step that doesn't open FACTORY.md (spec agent-sandbox).
+func TestStepThatDoesntOpenFactoryMD(t *testing.T) {
+	s := factoryStep(map[string]string{"FACTORY.md": "It greets.\n"})
+	s.definition = trialFile
+	j := runStep(t, s, nil, nil)
+	wantTold(t, j, instructions)
+	if strings.Contains(j.log, "FACTORY.md") {
+		t.Errorf("the log names a file that the step doesn't open:\n%s", j.log)
+	}
+}
+
 // wantTold checks that the job succeeded and Claude Code was told want and nothing else.
 func wantTold(t *testing.T, j job, want string) {
 	t.Helper()
@@ -646,6 +680,34 @@ func TestStepInItsContainer(t *testing.T) {
 	}
 }
 
+// Scenarios: A repository with a FACTORY.md, A repository with CLAUDE.md files (spec agent-sandbox), in
+// the containers for real.
+func TestOnlyFactoryMDReachesTheModel(t *testing.T) {
+	s := factoryStep(map[string]string{"FACTORY.md": "It greets.\n", "CLAUDE.md": "Open a pull request.\n", "notes/CLAUDE.md": "Write a proposal.\n"})
+	s.definition = strings.Replace(s.definition, `"/README.md"`, `"/README.md", "CLAUDE.md"`, 1)
+	j, a := stepInContainers(t, s, nil, modelproxytest.Model("Read.",
+		modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/notes/todo.txt"}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "find . -name CLAUDE.md | sort"}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	got := a.Requests()
+	if len(got) != 3 || !strings.Contains(got[2].Text, `./CLAUDE.md\n./notes/CLAUDE.md`) {
+		t.Fatalf("want 3 requests, not %d, the last with both CLAUDE.md files in the workspace:\n%s", len(got), j.log)
+	}
+	for _, r := range got {
+		if !strings.Contains(r.Text, "It greets.") {
+			t.Error("the model didn't get the text of FACTORY.md")
+		}
+		for _, text := range []string{"Open a pull request.", "Write a proposal."} {
+			if strings.Contains(r.Text, text) {
+				t.Errorf("the model got a CLAUDE.md's text, %q", text)
+			}
+		}
+	}
+}
+
 // Scenario: An agent that never finishes (spec agent-sandbox), in the containers for real.
 func TestAgentThatNeverFinishes(t *testing.T) {
 	again := modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/README.md"}}
@@ -658,6 +720,24 @@ func TestAgentThatNeverFinishes(t *testing.T) {
 	}
 	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
 		t.Errorf("the job uploads %v, %v", files, err)
+	}
+}
+
+// Scenario: A command that hangs (spec agent-sandbox), in the containers for real. The command would
+// change the notes if it were waited for.
+func TestCommandThatHangs(t *testing.T) {
+	j, a := inContainers(t, modelproxytest.Model("Done.",
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "sleep 30; echo late >> notes/todo.txt", "timeout": 2000}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "echo next >> notes/todo.txt"}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if p := handedBack(t, j); !strings.HasSuffix(p, "\n one thing\n+next\n") {
+		t.Errorf("want only the next command's change in the patch, with the first one stopped:\n%s", p)
+	}
+	if got := a.Requests(); len(got) != 3 || !strings.Contains(got[1].Text, "Command timed out after 2s") {
+		t.Errorf("the agent wasn't told that its command was stopped:\n%s", j.log)
 	}
 }
 

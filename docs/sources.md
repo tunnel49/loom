@@ -2,7 +2,7 @@
 
 What Loom's decisions lean on from outside: what we took, where we differ, and how well we know each
 source. Listed are the sources that shaped a decision, not everything read; the rest is logged on
-[#281](https://github.com/tunnel49/loom/issues/281). So far this covers ADRs 0016 to 0020. The
+[#281](https://github.com/tunnel49/loom/issues/281). So far this covers ADRs 0016 to 0021. The
 sandbox design names its own sources in [sandbox.md](sandbox.md).
 
 **How we read them.** Claude sessions did the reading, mostly by putting questions to a model that
@@ -12,7 +12,8 @@ had the page, not by going through the text line by line. "Read" says how much w
 - **Abstract:** only the abstract.
 - **Second-hand:** known from our own earlier notes, not opened again for this list.
 
-All but the second-hand ones were opened on 2026-12-22, some as copies stored earlier.
+All but the second-hand ones were opened on 2026-12-22 (What Do Additional Agents Buy? on 2026-12-23),
+some as copies stored earlier.
 
 A source here is what we use today, not a commitment to who wrote it
 ([ADR 0020](decisions/0020-established-practices-not-vendors.md)).
@@ -26,7 +27,7 @@ A source here is what we use today, not a commitment to who wrote it
   behind looking for ways to need less human code review. Our evaluation is
   [on #281](https://github.com/tunnel49/loom/issues/281#issuecomment-7849396749).
 - **Agrees with us:** constraints before instructions (the sandbox; principle 5 of ADR 0017). It also
-  finds test-driven development no longer particularly helpful for agents (ADR 0019).
+  finds test-driven development no longer particularly helpful for agents (ADR 0021).
 - **We differ:** it would have each team build its own machinery "rather than relying on a predefined
   harness, spec-driven toolkit or skills framework". We use Claude Code, OpenSpec and Anthropic's
   skill-creator. It wants the pieces of autonomous work to grow; we keep changes small. And an operator
@@ -104,7 +105,7 @@ We wrote them; no source lists them. Closest support for each:
 | 6. Once, without contradictions | Anthropic's context engineering post |
 | 7. Say when to stop | Our own: nobody can answer the agent during a run |
 
-## Splitting the work and testing it (ADRs 0018 and 0019)
+## Splitting the work and testing it (ADRs 0018 and 0021)
 
 ### [TDD inside the agent loop: theater or actual value?](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) (Birgitta Böckeler, Thoughtworks, 2026)
 - **Read:** page.
@@ -139,8 +140,25 @@ They measure whether the code is correct, not whether it is well designed.
   well share blind spots. The study was paid for by the company whose product it tests, and several of
   its authors work there.
 
+### [What Do Additional Agents Buy?](https://arxiv.org/abs/2612.28759) (Ruiz Luyten et al., University of Cambridge and Google Cloud AI Research, December 2026)
+- **Read:** page, except the appendix with the cost per model, which we didn't get to see.
+- **Took:** a warning about what splitting work costs. With the newest models tested, one
+  well-tuned agent matched or beat every team of agents, usually cheaper and faster. On the one coding
+  benchmark, SWE-bench Lite, it solved 74.3% against 72.7% (Sonnet 5) and 69.8% against 66.8% (Gemini
+  3.8 Flash); only the second gap is statistically clear.
+- **On how a run is split:** it speaks for one implement step for the whole change, and against one step
+  per scenario, each by a fresh agent. On cost only. It advises adding agents only when a controlled
+  comparison shows they help; the ways to split are to be compared on
+  [#305](https://github.com/tunnel49/loom/issues/305).
+- **What it doesn't cover:** whether a person can review or analyse the change, a main reason for
+  splitting work at all. We found nothing on that in it; it measures tasks solved, cost and time.
+- **Limits:** its coding team hands over from finding the fault to fixing it. It doesn't try steps that
+  each build one scenario, or a separate agent that writes the tests. The coding tasks are fixes
+  to existing Python projects. With the two older or weaker models a team could do better, on searching
+  documents rather than on code.
+
 ### Our own, with no source behind it
-- One implement step per scenario. #305 found practitioners who recommend small slices from end to end,
-  but nothing that compares ways of splitting. It is a default to test.
+- One implement step per Task. #305 found practitioners who recommend small slices from end to end, but
+  nothing that compares ways of splitting. It is a starting point to test.
 - One run at a time per repo.
 - Comparing prompts on real Tasks rather than a benchmark, and the small advantage for a shorter prompt.
