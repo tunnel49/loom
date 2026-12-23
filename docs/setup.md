@@ -188,9 +188,9 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Issue field Capture kind (Signal, Idea); GitHub's default fields Effort, Priority, Start date and Target date kept as GitHub made them (named only, #255) | org | `planning` (`config/planning.json`) | any |
 | Capture kind pinned to the Capture type | org | manual, once: no API pins a field to a type. Org → Settings → Planning → Issue fields → Capture kind → Pin to types: Capture → Save field (`pin_to` in `config/planning.json`) | any |
 | Project "Weave": title, short description, Status options, views | org | Tackler's stage `2-github` (tunnel49/tackler, `config/github/projects.yaml`) | any |
-| Project "Weave": open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler) added | org | `planning` | any |
+| Project "Weave": open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler, weave) added | org | `planning` | any |
 | New issues of `loom`-topic and listed repos added to the Weave Project, with Status Backlog when they have none | org | `intake`: on open in loom, and every 15 minutes for every Loom repo (ADR 0013) | any |
-| Repos linked to the Weave Project (not tackler, which repo-setup leaves alone) | repo | `repo-setup` | any |
+| Repos linked to the Weave Project (not tackler or weave, which repo-setup leaves alone) | repo | `repo-setup` | any |
 | Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` compares them and lists steps by hand | any |
 | Public repo, from the `loom-template` template | repo | "Setup · Create a repo" (repo-create) | any |
 | Caller workflows, `ci`, `CLAUDE.md` stub | template | `tunnel49/loom-template` | any |
