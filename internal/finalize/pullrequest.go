@@ -1,10 +1,13 @@
 package finalize
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -16,7 +19,8 @@ import (
 // OpenPullRequest is the job's second part, once Main has passed the patch, and gives the job's exit
 // code. It pushes the changes that Main left in the index of COMMIT_DIR to a branch of step STEP's own in
 // REPOSITORY, an owner/name, and opens a pull request that closes the step's issue there, ISSUE. It works
-// with GH_TOKEN, a token of the App APP_SLUG. What came of it goes to out as one annotation.
+// with GH_TOKEN, a token of the App APP_SLUG. Which pull request it is and the commit it pushed go to
+// UPLOAD_DIR as pull-request.json, for the workflow that merges it. What came of it goes to out as one annotation.
 func OpenPullRequest(getenv func(string) string, out io.Writer) int {
 	address, err := openPullRequest(getenv)
 	if err != nil {
@@ -35,7 +39,7 @@ func openPullRequest(getenv func(string) string) (address string, err error) {
 	}
 	repo, title := getenv("REPOSITORY"), title(getenv("ISSUE_TITLE"))
 	branch := fmt.Sprintf("%s/%s-%s", getenv("STEP"), getenv("ISSUE"), slug(getenv("ISSUE_TITLE")))
-	err = result.Push(getenv("COMMIT_DIR"), result.Remote{URL: getenv("GITHUB_SERVER_URL") + "/" + repo, Token: getenv("GH_TOKEN")},
+	commit, err := result.Push(getenv("COMMIT_DIR"), result.Remote{URL: getenv("GITHUB_SERVER_URL") + "/" + repo, Token: getenv("GH_TOKEN")},
 		branch, result.Commit{
 			// The address by which GitHub knows the App as the author.
 			Name: bot, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", user.ID, bot), Message: title,
@@ -45,12 +49,24 @@ func openPullRequest(getenv func(string) string) (address string, err error) {
 	}
 	var opened struct {
 		HTMLURL string `json:"html_url"`
+		Number  int
 	}
 	err = github.Call(getenv, http.MethodPost, "/repos/"+repo+"/pulls", map[string]string{
 		"title": title, "head": branch, "base": "main", "body": description(getenv),
 	}, &opened)
 	if err != nil {
 		return "", fmt.Errorf("finalize: opening the pull request in %s: %w\nThe branch %s was pushed: delete it before you run the step again", repo, err, branch)
+	}
+	handOn, err := json.Marshal(struct {
+		Repository string `json:"repository"`
+		Number     int    `json:"number"`
+		Commit     string `json:"commit"`
+	}{repo, opened.Number, commit})
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "pull-request.json"), append(handOn, '\n'), 0o644); err != nil {
+		return "", fmt.Errorf("finalize: %s is open, but the run can't hand it on: %w", opened.HTMLURL, err)
 	}
 	return opened.HTMLURL, nil
 }

@@ -141,10 +141,11 @@ can't make a path look like another. A patch that changes nothing is rejected to
 `100755`), never from the sandbox. Any check that fails rejects the whole patch and stops the step before the push; nothing is
 filtered out to push the rest.
 
-**Every artifact is encrypted.** Artifacts exist so later stages can read them; encryption exists
+**Every artifact is encrypted, but for the one that names the pull request.** Artifacts exist so later stages can read them; encryption exists
 only to keep secrets from leaking to third parties, since in a public repository anyone signed in
 to GitHub can download a run's artifacts. Every artifact is treated the same: the workspace, the patch,
-the facts, and the output of a step that read anything non-public are all encrypted before upload. Envelope encryption with
+the facts, and the output of a step that read anything non-public are all encrypted before upload. The
+artifact `pull-request` isn't: it says only what is public on the pull request. Envelope encryption with
 AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
 key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). Each
 job fetches its own run's artifacts, so a file from another run would take a broken pipeline; files
@@ -173,6 +174,12 @@ When the step works on an issue and its patch has passed, the job signs in as th
 commits the checked index on top of the step's commit, pushes it to `<step>/<issue>-<slug>` and opens a
 pull request to `main` that closes the issue and follows [the conventions](conventions.md). A step can't
 run again on an issue while that branch exists: its push would be refused. The App has no private key.
+
+The run then hands on the pull request for the workflow that is to merge it
+([weave#38](https://github.com/tunnel49/weave/issues/38)): its artifact `pull-request` holds
+`pull-request.json`, with the `repository`, the `number` and the `commit`, the full ID of the commit the
+job pushed. The branch and the pull request's author don't say which commit that was, since anyone with
+write access can push more to the branch. A run that opens no pull request has no such artifact.
 It trusts the identity token of a job in one workflow file, `finalize.yaml`, in a run of `sandbox.yaml` on
 `main` that was started by hand. The act job is in `sandbox.yaml` itself, which is what keeps it from
 being the App

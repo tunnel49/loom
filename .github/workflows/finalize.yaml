@@ -2,7 +2,8 @@
 # sandbox.yaml. It decrypts the act job's patch, checks it against the step's definition on a checkout of
 # its own and lists the files it changes on the run page. When the step works on an issue, it then pushes
 # the patch to a branch of the step's own and opens a pull request that closes the issue, as the App
-# tunnel49-loom-finalize (apps/finalize.json).
+# tunnel49-loom-finalize (apps/finalize.json), and hands on the pull request's number and the commit it
+# pushed as the run's artifact `pull-request`.
 #
 # The App has no private key: it trusts the identity token of a job in this very file, on main, in a run
 # of sandbox.yaml started by hand (docs/setup.md, "The App of finalize"). So a job added here can be the
@@ -116,4 +117,18 @@ jobs:
           COMMIT_DIR: ${{ github.workspace }}/commit
           APP_SLUG: ${{ steps.token.outputs.app-slug }}
           GH_TOKEN: ${{ steps.token.outputs.token }}
-        run: go run ./cmd/finalize open-pull-request
+          UPLOAD_DIR: ${{ runner.temp }}/upload
+        run: |
+          mkdir "$UPLOAD_DIR"
+          go run ./cmd/finalize open-pull-request
+
+      # For the workflow that merges it: the pull request's number and the commit pushed above. Not
+      # encrypted, since both are public on the pull request.
+      - name: Hand on the pull request and its commit
+        if: inputs.issue
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pull-request
+          path: ${{ runner.temp }}/upload/
+          if-no-files-found: error
+          retention-days: 1
