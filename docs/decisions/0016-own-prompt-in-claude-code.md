@@ -28,6 +28,8 @@ How well we know these sources: [docs/sources.md](../sources.md#agent-instructio
   ([ADR 0020](0020-established-practices-not-vendors.md)).
 - **The repo's `CLAUDE.md` stays loaded.** It is instructions, not harness, and the repos are
   trusted to follow our conventions.
+  *Replaced 2026-12-23 by [ADR 0024](0024-factory-agents-get-factory-md.md): the agent gets
+  `FACTORY.md` instead.*
 - The first baseline is **under 1,000 words**. That is a ceiling, not a length to fill, and doesn't
   count the step's instructions or `CLAUDE.md`. Getting much shorter takes tuning, which comes later.
 - **No agent writes code in the sandbox until the baseline is in place.** It only has to be a
