@@ -15,9 +15,8 @@ history.
 flowchart TD
     issue(["Issue labelled loom:queued"]) --> scen["The change's scenarios, frozen"]
     scen --> tests["Write behaviour tests<br/>(agent that can't see the implementation)"]
-    tests --> impl["Implement one scenario<br/>(agent builds against its tests)"]
-    impl -- "next scenario" --> impl
-    impl -- "all scenarios done" --> pr["One pull request"]
+    tests --> impl["Implement the change<br/>(agent builds against the tests)"]
+    impl --> pr["One pull request"]
     pr --> ci["ci"]
     ci --> review{"Operator approves?"}
     review -- yes --> merged(["Merged, issue closed"])
@@ -29,9 +28,10 @@ flowchart TD
    code is written, and no later step can edit them.
 3. **Behaviour tests.** An agent writes the behaviour tests from the frozen scenarios. It can read
    the specs and the existing tests, but not the implementation.
-4. **Implement, once per scenario.** Each step's whole scope is one scenario. The agent builds
-   against that scenario's behaviour tests and may add unit tests of its own. It is not told to
-   work test-first.
+4. **Implement, in one step.** The step's scope is the whole change, so each Task has to be
+   tightly bounded and small enough to review in one go. The agent builds against the behaviour
+   tests and may add unit tests of its own. It is not told to work test-first. This is a starting
+   point to test against other ways of splitting ([ADR 0021](decisions/0021-one-step-per-task.md)).
 5. **Pull request.** The run ends in one pull request for the whole change. ci runs on it.
 6. **Merge.** Nothing merges without the operator's approval
    ([ADR 0005](decisions/0005-merge-approved-prs.md)).
@@ -67,7 +67,7 @@ The first version is the smallest loop that runs: one implement step for one sce
 2. **Temporal in front of that same step.** The queued issue starts a Workflow Execution whose only
    step is the implement step. Nothing else is added, and it comes before any second step.
 
-The behaviour test step, and one implement step per scenario, come after that.
+The behaviour test step, and Tasks with several scenarios, come after that.
 
 ## Decisions behind it
 
@@ -78,10 +78,10 @@ The behaviour test step, and one implement step per scenario, come after that.
 | Agent instructions start from a specification and principles | [ADR 0017](decisions/0017-instructions-from-a-specification.md) |
 | Prompts and ways to split the work are compared on real work, and no person picks | [ADR 0018](decisions/0018-compare-on-real-work.md) |
 | Established practices rather than a vendor, and code is cheap to rewrite | [ADR 0020](decisions/0020-established-practices-not-vendors.md) |
-| One run is one change, with one implement step per scenario | [ADR 0019](decisions/0019-one-step-per-scenario.md) |
-| A separate agent writes the behaviour tests, and agents aren't told to work test-first | [ADR 0019](decisions/0019-one-step-per-scenario.md) |
+| One run is one change, built in one implement step: a starting point to test | [ADR 0021](decisions/0021-one-step-per-task.md) |
+| A separate agent writes the behaviour tests, and agents aren't told to work test-first | [ADR 0021](decisions/0021-one-step-per-task.md) |
 | The first run may do without Temporal, which comes in right after it, minimally scoped | This page, 2026-12-22 |
-| One run at a time per repo: running several adds more pain than value for now | [ADR 0019](decisions/0019-one-step-per-scenario.md) |
+| One run at a time per repo: running several adds more pain than value for now | [ADR 0021](decisions/0021-one-step-per-task.md) |
 
 ## Not decided yet
 
@@ -91,9 +91,11 @@ The behaviour test step, and one implement step per scenario, come after that.
   specs reviewed on the change's pull request.
 - **Where the scenarios come from:** a step of the run, or a spec pull request before it
   ([#315](https://github.com/tunnel49/loom/issues/315)).
-- **How several steps build one pull request:** in the sandbox design each step pushes its own
-  branch, which fits the proof of concept's single step.
+- **How the behaviour test step and the implement step build one pull request:** in the sandbox
+  design each step pushes its own branch, which fits the proof of concept's single step.
 - **What happens when a step fails:** how often it is retried, and when the issue becomes
   `loom:stuck`.
-- **Which steps follow the last scenario,** such as a refactor or an agent review
+- **How big a Task should be,** now that it alone bounds the implement step. To be learned from the runs
+  ([ADR 0021](decisions/0021-one-step-per-task.md)).
+- **Which steps follow the implement step,** such as a refactor or an agent review
   ([#169](https://github.com/tunnel49/loom/issues/169)).

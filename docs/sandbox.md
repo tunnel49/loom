@@ -2,8 +2,8 @@
 
 Design for running one agent step in isolation ([#206](https://github.com/tunnel49/loom/issues/206),
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
-Status: being built, one Task of #206 at a time. An agent runs in it and its patch is checked, but nothing
-is pushed yet: `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted
+Status: being built, one Task of #206 at a time. An agent runs in it, its patch is checked, and
+for an issue it becomes a pull request: `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted
 workspace, then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
 runs Claude Code on the step's instructions in the agent's container, makes the patch of its changes
 in another one and uploads it encrypted, and last the finalize job, which checks that patch and lists
@@ -165,11 +165,21 @@ Cloud KMS refuses, it uploads nothing.
 The finalize job (`internal/finalize`) checks out the commit whose SHA prepare gave as a job output,
 since `main` can move while the agent works, reads the definition from its own checkout of loom, and
 decrypts the patch. What it found is one annotation on the run page: the files the patch changes, or
-why it is rejected. It needs only `contents: read` and the KMS identity until it pushes.
+why it is rejected.
 
-**What crosses as text.** The act job sets no job output derived from the agent. The agent's
-one piece of text that finalize passes on, its summary for the PR body (and the Activity's result,
-which a later step may get as context), travels in the encrypted artifacts with a size limit, and
+When the step works on an issue and its patch has passed, the job signs in as the App
+`tunnel49-loom-finalize`, with a token for that one repo that can write contents and pull requests. It
+commits the checked index on top of the step's commit, pushes it to `<step>/<issue>-<slug>` and opens a
+pull request to `main` that closes the issue and follows [the conventions](conventions.md). A step can't
+run again on an issue while that branch exists: its push would be refused. The App has no private key.
+It trusts the identity token of a job in one workflow file, `finalize.yaml`, in a run of `sandbox.yaml` on
+`main` that was started by hand. The act job is in `sandbox.yaml` itself, which is what keeps it from
+being the App
+([setup.md](setup.md#the-app-of-finalize)).
+
+**What crosses as text.** The act job sets no job output derived from the agent. Finalize
+passes on no text from the agent yet: its report is in the act job's log. When it does (and in the
+Activity's result, which a later step may get as context), that text travels in the encrypted artifacts with a size limit, and
 reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line.
 
 ## Inside the act job
@@ -275,6 +285,8 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   outside the factory ([ADR 0024](decisions/0024-factory-agents-get-factory-md.md)).
 - **Tools:** Claude Code's Bash, Edit, Read and Write. Its others start other agents, plan later runs
   or need the web. The log gets each thing the agent does, as a line of JSON.
+  A command that passes its time limit is stopped (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`); otherwise
+  Claude Code moves it to the background and waits for it, up to 10 minutes, before it exits.
 - **Environment:** no secrets. The model credential stays with the model proxy.
 
 ### Files: permissions and policy
@@ -685,9 +697,9 @@ never runs what the agent wrote.
    the branch as untrusted (next section).
 
 What remains: whatever is in the diff is published when it is pushed, the agent's messages go
-to the model, and what a proxy forwards reaches that proxy's upstream. Finalize writes the PR title, body and commit message from fixed templates; the
-agent's text goes only into the body, in a code fence longer than the longest run of backticks in
-it, so it can't close the fence and add live images, mentions or `Closes #N`.
+to the model, and what a proxy forwards reaches that proxy's upstream. Finalize writes the PR title, description and commit message from fixed templates and the
+issue's title, with no text from the agent: the description becomes the commit message on `main`, where
+a `Closes #N` counts even inside a code block.
 
 ## After the push: the rest of the factory
 
