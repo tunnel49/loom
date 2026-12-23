@@ -93,6 +93,11 @@ func checkPatch(d definition.Definition, getenv func(string) string, patch []byt
 		return "", err
 	}
 	switch {
+	case r.Passed() && getenv("STEP") == definition.Propose:
+		if err := result.OneChange(r.Changed); err != nil {
+			return "", fmt.Errorf("the patch is rejected: %w", err)
+		}
+		return fmt.Sprintf("The patch is within the policy of step %s. It changes:\n%s", getenv("STEP"), list(r.Changed)), nil
 	case r.Passed():
 		return fmt.Sprintf("The patch is within the policy of step %s. It changes:\n%s", getenv("STEP"), list(r.Changed)), nil
 	case r.Refused != "":

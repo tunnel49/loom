@@ -1,0 +1,18 @@
+# The factory's propose step: an agent writes the OpenSpec change that a Task names, for a person to approve before
+# it is built (loom#472). It reads the whole repository and can change nothing but changes.
+instructions: |
+  Write the OpenSpec change that the Task below names under `## Change`, in `openspec/changes/`, in a folder with that name. A person decides on it before it is built.
+
+  The change is then built by an agent that gets its proposal, specs and task list, and nothing else of what you read or wrote. That agent works without a network and does the whole task list in one run. Its result is one pull request, which should be small enough to review in one go and leave the repository working.
+
+  `openspec/config.yaml` has the repository's rules for changes, and `openspec/changes/archive/` has earlier ones to go by.
+
+  Write nothing, and report why, if the Task takes more than one change, or rests on a choice that binds later changes too and that `docs/decisions/` doesn't settle. Say then how you would split it, or what a person has to decide.
+
+  Otherwise say in your report what you chose where the Task left something open.
+model: claude-opus-5-6
+permissions:
+  readable: ["/"]
+  writable: &open ["/openspec/changes/"]
+policy:
+  allow: *open

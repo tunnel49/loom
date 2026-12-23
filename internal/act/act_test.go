@@ -260,6 +260,11 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 			t.Fatal(err)
 		}
 	}
+	if name := more["STEP"]; name != "" { // a step that isn't trial
+		if err := os.WriteFile(filepath.Join(loom, "config", "sandbox", name+".yaml"), []byte(s.definition), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	outputs := filepath.Join(t.TempDir(), "outputs")
 	prepared := map[string]string{
 		"STEP": "trial", "COMMIT_DIR": commit, "UPLOAD_DIR": artifact, "GITHUB_OUTPUT": outputs,

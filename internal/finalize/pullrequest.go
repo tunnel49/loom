@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/github"
 	"github.com/tunnel49/loom/internal/result"
 )
@@ -30,7 +31,7 @@ const HandedOnFile = "pull-request.json"
 
 // OpenPullRequest is the job's second part, once Main has passed the patch, and gives the job's exit
 // code. It pushes the changes that Main left in the index of COMMIT_DIR to a branch of step STEP's own in
-// REPOSITORY, an owner/name, and opens a pull request that closes the step's issue there, ISSUE. It works
+// REPOSITORY, an owner/name, and opens a pull request that closes the step's issue there, ISSUE, or for the step propose only refers to it. It works
 // with GH_TOKEN, a token of the App APP_SLUG. Which pull request it is and the commit it pushed go to
 // UPLOAD_DIR as pull-request.json, for the workflow that merges it. What came of it goes to out as one annotation.
 func OpenPullRequest(getenv func(string) string, out io.Writer) int {
@@ -49,7 +50,7 @@ func openPullRequest(getenv func(string) string) (address string, err error) {
 	if err := github.Call(getenv, http.MethodGet, "/users/"+url.PathEscape(bot), nil, &user); err != nil {
 		return "", fmt.Errorf("finalize: reading the user %s: %w", bot, err)
 	}
-	repo, title := getenv("REPOSITORY"), title(getenv("ISSUE_TITLE"))
+	repo, title := getenv("REPOSITORY"), title(getenv("STEP"), getenv("ISSUE_TITLE"))
 	branch := fmt.Sprintf("%s/%s-%s", getenv("STEP"), getenv("ISSUE"), slug(getenv("ISSUE_TITLE")))
 	commit, err := result.Push(getenv("COMMIT_DIR"), result.Remote{URL: getenv("GITHUB_SERVER_URL") + "/" + repo, Token: getenv("GH_TOKEN")},
 		branch, result.Commit{
@@ -82,15 +83,20 @@ func openPullRequest(getenv func(string) string) (address string, err error) {
 // titleLimit is the most characters of a pull request's title (docs/conventions.md).
 const titleLimit = 60
 
-// title makes the pull request's title, a Conventional Commit header, from its issue's.
-func title(issue string) string {
+// title makes the pull request's title, a Conventional Commit header, from its issue's: of type docs for a
+// proposal, feat for any other step.
+func title(step, issue string) string {
 	issue = strings.TrimRight(issue, ". ")
 	// A first word such as HTTP stays as it is.
 	first, size := utf8.DecodeRuneInString(issue)
 	if second, _ := utf8.DecodeRuneInString(issue[size:]); !unicode.IsUpper(second) {
 		issue = string(unicode.ToLower(first)) + issue[size:]
 	}
-	title := []rune("feat: " + issue)
+	prefix := "feat: "
+	if step == definition.Propose {
+		prefix = "docs: propose "
+	}
+	title := []rune(prefix + issue)
 	if len(title) <= titleLimit {
 		return string(title)
 	}
@@ -111,6 +117,22 @@ func slug(title string) string {
 func description(getenv func(string) string) string {
 	server, repo, issue := getenv("GITHUB_SERVER_URL"), getenv("REPOSITORY"), getenv("ISSUE")
 	run := fmt.Sprintf("%s/%s/actions/runs/%s", server, getenv("GITHUB_REPOSITORY"), getenv("GITHUB_RUN_ID"))
+	if getenv("STEP") == definition.Propose {
+		return fmt.Sprintf(`## What
+The OpenSpec change that the Task %s names.
+
+## Why
+[%s#%s](%s/%s/issues/%s) is a Task that names this change. Merging this pull request approves the change to be built. The Task stays open until the pull request that builds the change is merged.
+
+## How
+An agent wrote the change, in the step %s of [this run](%s). Its report is at the end of its output in the log of the job act.
+
+## Testing
+The agent can't run OpenSpec's validation. This repository's ci runs it on the pull request.
+
+Refs %s#%s
+`, getenv("ISSUE_TITLE"), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
+	}
 	return fmt.Sprintf(`## What
 %s
 

@@ -8,12 +8,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/github"
 )
 
 // readIssue gives the title of issue ISSUE in REPOSITORY, an owner/name, and what the step's agent is told
 // of the issue: the OpenSpec change it names, from the checkout in COMMIT_DIR, or, when it names none, its
-// title and text. Both are empty when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
+// title and text. For the step propose it is always the title and text, with the name of the change, and an issue
+// that names none is refused. Both are empty when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
 // one stands for all of it.
 func readIssue(getenv func(string) string) (title, text string, err error) {
 	if getenv("ISSUE") == "" {
@@ -43,8 +45,15 @@ func readIssue(getenv func(string) string) (title, text string, err error) {
 	if err := checkWrite(getenv, i.lastWriter()); err != nil {
 		return "", "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
 	}
+	if getenv("STEP") == definition.Propose {
+		change, _ := changeNamed(i.Body)
+		if !definition.ChangeName.MatchString(change) || change == "archive" {
+			return "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name, so the step %s has no change to write", repo, number, change, definition.Propose)
+		}
+		return i.Title, fmt.Sprintf("The Task to write the OpenSpec change %s for, %s#%d:\n\n# %s\n\n%s\n", change, repo, number, i.Title, i.Body), nil
+	}
 	if change, ok := changeNamed(i.Body); ok {
-		if !changeName.MatchString(change) {
+		if !definition.ChangeName.MatchString(change) {
 			return "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name", repo, number, change)
 		}
 		told, err := readChange(getenv("COMMIT_DIR"), change)
