@@ -15,7 +15,7 @@ type GitHub struct {
 	URL        string // https://api.github.com
 	Repository string // the one that holds sandbox.yaml: tunnel49/loom
 	Ref        string // the branch whose sandbox.yaml runs: main
-	Token      string // may write Actions there
+	Token      string // may write there what is asked for: Actions, or issues
 }
 
 // run is the part of a workflow run that a build needs.
@@ -33,14 +33,14 @@ func (g GitHub) start(ctx context.Context, inputs map[string]string) (int64, err
 	var answer struct {
 		ID int64 `json:"workflow_run_id"`
 	}
-	err := g.call(ctx, "POST", "workflows/sandbox.yaml/dispatches",
+	err := g.call(ctx, "POST", g.actions()+"workflows/sandbox.yaml/dispatches",
 		map[string]any{"ref": g.Ref, "inputs": inputs, "return_run_details": true}, &answer)
 	return answer.ID, err
 }
 
 func (g GitHub) read(ctx context.Context, id int64) (run, error) {
 	var r run
-	err := g.call(ctx, "GET", fmt.Sprintf("runs/%d", id), nil, &r)
+	err := g.call(ctx, "GET", g.actions()+fmt.Sprintf("runs/%d", id), nil, &r)
 	return r, err
 }
 
@@ -49,12 +49,12 @@ func (g GitHub) list(ctx context.Context) ([]run, error) {
 	var answer struct {
 		Runs []run `json:"workflow_runs"`
 	}
-	err := g.call(ctx, "GET", "workflows/sandbox.yaml/runs?event=workflow_dispatch", nil, &answer)
+	err := g.call(ctx, "GET", g.actions()+"workflows/sandbox.yaml/runs?event=workflow_dispatch", nil, &answer)
 	return answer.Runs, err
 }
 
 func (g GitHub) cancel(ctx context.Context, id int64) error {
-	return g.call(ctx, "POST", fmt.Sprintf("runs/%d/cancel", id), nil, nil)
+	return g.call(ctx, "POST", g.actions()+fmt.Sprintf("runs/%d/cancel", id), nil, nil)
 }
 
 // badAnswer is an answer other than 2xx, with GitHub's own message.
@@ -65,13 +65,16 @@ type badAnswer struct {
 
 func (e *badAnswer) Error() string { return fmt.Sprintf("GitHub answered %d: %s", e.status, e.message) }
 
-// call asks GitHub's Actions API. An answer other than 2xx is a badAnswer.
+// actions is where GitHub's API has the Actions of the repository.
+func (g GitHub) actions() string { return "/repos/" + g.Repository + "/actions/" }
+
+// call asks GitHub's API. An answer other than 2xx is a badAnswer.
 func (g GitHub) call(ctx context.Context, method, path string, body, answer any) error {
 	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, g.URL+"/repos/"+g.Repository+"/actions/"+path, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, method, g.URL+path, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
