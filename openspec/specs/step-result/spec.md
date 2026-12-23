@@ -37,6 +37,14 @@ be what is checked, never the patch's own headers.
 - **WHEN** a crafted patch's headers name `internal/a_test.go` but applying it changes `internal/a.go`
 - **THEN** the step is checked on `internal/a.go` and rejected by a policy that allows only tests
 
+### Requirement: A fault of git's isn't blamed on the patch
+When git can't work on the checkout of the step's commit, whatever the patch, the finalize job SHALL fail
+with git's own message on the run page, and SHALL NOT say that the patch is rejected.
+
+#### Scenario: A checkout git can't read
+- **WHEN** the finalize job's checkout of the step's commit is one that git can't read
+- **THEN** the job fails, and the run page holds git's own message and doesn't say that the patch is rejected
+
 ### Requirement: Nothing from the patch is run
 Checking and applying the patch SHALL run nothing it contains: no build, hook, filter or script.
 

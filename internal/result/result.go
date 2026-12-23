@@ -67,25 +67,34 @@ func run(checkout string, env []string, stdin []byte, args ...string) ([]byte, e
 	return out, nil
 }
 
+// changed gives the paths that differ between the checkout's index and the step's commit.
+func changed(checkout string) ([]string, error) {
+	out, err := git(checkout, nil, "diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD")
+	if err != nil || len(out) == 0 {
+		return nil, err
+	}
+	return strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00"), nil
+}
+
 // Check applies the patch to the index of the checkout of the step's commit, never writing its
 // working tree, and checks the paths the result changed, never the patch's headers.
 func Check(d definition.Definition, checkout string, patch []byte) (Result, error) {
 	if len(patch) == 0 { // git would refuse it as no patch at all
 		return Result{}, nil
 	}
+	// First without the patch, so that what is wrong with git or the checkout isn't blamed on the patch.
+	if _, err := changed(checkout); err != nil {
+		return Result{}, err
+	}
 	if _, err := git(checkout, patch, "apply", "--cached", "--binary", "-"); err != nil {
 		return Result{Refused: err.Error()}, nil
 	}
-	out, err := git(checkout, nil, "diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD")
+	paths, err := changed(checkout)
 	if err != nil {
 		return Result{}, err
 	}
-	var r Result
-	for _, p := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
-		if p == "" {
-			continue
-		}
-		r.Changed = append(r.Changed, p)
+	r := Result{Changed: paths}
+	for _, p := range paths {
 		if !d.Allowed(p) {
 			r.Outside = append(r.Outside, p)
 		}
