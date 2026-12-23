@@ -182,6 +182,10 @@ func TestIssueInAnotherRepo(t *testing.T) {
 	if bytes.Contains(j.upload["issue.md.sealed"], []byte("Count words")) {
 		t.Error("the uploaded issue is plaintext")
 	}
+	// For the pull request's title (spec step-result, "An issue becomes a pull request").
+	if want := "issue-title=Count words\n"; !strings.Contains(j.outputs, want) {
+		t.Errorf("job outputs = %q, want one that is %q", j.outputs, want)
+	}
 }
 
 // wantRefused checks that the job failed with an error that holds want, and handed nothing on.

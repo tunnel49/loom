@@ -6,7 +6,9 @@
 # runs Claude Code on the step's instructions and the issue in its container, with the model proxy beside it, makes
 # the patch of its changes in another one and uploads it, encrypted, as the run's artifact `patch`.
 # finalize decrypts the patch, checks it against the step's definition on a checkout of its own and
-# lists the files it changes on the run page. Nothing uses the patch after that yet.
+# lists the files it changes on the run page. When the step works on an issue, it then pushes the patch
+# to a branch of the step's own and opens a pull request that closes the issue, as the App
+# tunnel49-loom-finalize (apps/finalize.json; no private key: docs/setup.md, "The App of finalize").
 #
 # Runs on main only: by hand for a step, a repo of the organization and an issue there, or, when the
 # code that runs it changes, for the step `trial` and that push's commit of loom. prepare stops at an
@@ -29,6 +31,7 @@ on:
       - internal/definition/**
       - internal/envelope/**
       - internal/finalize/**
+      - internal/github/**
       - internal/modelproxy/**
       - internal/patch/**
       - internal/prepare/**
@@ -73,6 +76,7 @@ jobs:
       id-token: write # Google Cloud's sign-in
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
+      issue-title: ${{ steps.seal.outputs.issue-title }}
       workspace-sha256: ${{ steps.seal.outputs.workspace-sha256 }}
     steps:
       - name: loom's main
@@ -256,3 +260,35 @@ jobs:
           ARTIFACT_DIR: ${{ runner.temp }}/artifact
           GOOGLE_TOKEN: ${{ steps.google.outputs.auth_token }}
         run: go run ./cmd/finalize
+
+      # Only now that the patch has passed: a token that can write, to this one repo.
+      - name: The App's client ID
+        id: app
+        if: inputs.issue
+        run: |
+          id=$(cat loom/apps/finalize.client-id)
+          echo "client-id=$id" >> "$GITHUB_OUTPUT"
+
+      - name: Sign in to GitHub as the App
+        id: token
+        if: inputs.issue
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ steps.app.outputs.client-id }}
+          owner: tunnel49
+          repositories: ${{ inputs.repository }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Push the patch and open the pull request
+        if: inputs.issue
+        working-directory: loom
+        env:
+          STEP: ${{ inputs.step }}
+          REPOSITORY: tunnel49/${{ inputs.repository }}
+          ISSUE: ${{ inputs.issue }}
+          ISSUE_TITLE: ${{ needs.prepare.outputs.issue-title }}
+          COMMIT_DIR: ${{ github.workspace }}/commit
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: go run ./cmd/finalize open-pull-request

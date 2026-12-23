@@ -49,3 +49,7 @@ nothing records what the App's permissions should be. GitHub offers:
   `tunnel49-loom-warp` App is replaced by `tunnel49-loom-repo-setup` in the wider rename (#39, ADR 0010).
 - The device-flow token can't be revoked without a client secret, which loom doesn't keep; it
   never leaves the job and GitHub expires it after eight hours.
+- 2026-12-23 amendment ([loom#358](https://github.com/tunnel49/loom/issues/358)): `tunnel49-loom-finalize`
+  has a manifest but no stored key. GitHub Apps can trust an Actions job's identity token since
+  2026-12-18 (public preview), so its App is created from a filled-in form and given one policy by hand,
+  without app-setup (`docs/setup.md`, "The App of finalize"). The other Apps keep their keys for now.

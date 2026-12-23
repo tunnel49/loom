@@ -254,7 +254,8 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash, ok := strings.CutPrefix(strings.TrimSpace(string(set)), "workspace-sha256=")
+	first, _, _ := strings.Cut(string(set), "\n")
+	hash, ok := strings.CutPrefix(first, "workspace-sha256=")
 	if !ok {
 		t.Fatalf("the prepare job's outputs = %q", set)
 	}
