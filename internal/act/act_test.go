@@ -226,15 +226,14 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		t.Fatal(err)
 	}
 	for path, content := range map[string]string{
-		filepath.Join(loom, "config", "sandbox", "agent-image"):  pinned + "\n",
-		filepath.Join(loom, "config", "sandbox", "artifact-key"): envelopetest.Key + "\n",
-		filepath.Join(loom, "config", "sandbox", "prompt.md"):    prompt + "\n",
-		filepath.Join(loom, "config", "sandbox", "trial.yaml"):   s.definition,
-		filepath.Join(bin, "podman"):                             podmanStandIn,
-		filepath.Join(bin, "gh"):                                 ghStandIn,
-		filepath.Join(bin, "claude"):                             claudeStandIn,
-		filepath.Join(bin, "sudo"):                               sudoStandIn,
-		filepath.Join(bin, "docker"):                             dockerStandIn,
+		filepath.Join(loom, "config", "sandbox", "agent-image"): pinned + "\n",
+		filepath.Join(loom, "config", "sandbox", "prompt.md"):   prompt + "\n",
+		filepath.Join(loom, "config", "sandbox", "trial.yaml"):  s.definition,
+		filepath.Join(bin, "podman"):                            podmanStandIn,
+		filepath.Join(bin, "gh"):                                ghStandIn,
+		filepath.Join(bin, "claude"):                            claudeStandIn,
+		filepath.Join(bin, "sudo"):                              sudoStandIn,
+		filepath.Join(bin, "docker"):                            dockerStandIn,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
 			t.Fatal(err)
@@ -243,7 +242,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	outputs := filepath.Join(t.TempDir(), "outputs")
 	prepared := map[string]string{
 		"STEP": "trial", "COMMIT_DIR": commit, "UPLOAD_DIR": artifact, "GITHUB_OUTPUT": outputs,
-		"GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
+		"ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}
 	maps.Copy(prepared, more)
 	var out jobLog
@@ -285,6 +284,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		"UPLOAD_DIR":              j.upload,
 		"WORKSPACE_GID":           strconv.Itoa(os.Getgid()),
 		"RUNSC":                   "runsc",
+		"ARTIFACT_KEY":            kms.Key,
 		"GOOGLE_TOKEN":            kms.Token,
 		"CLOUDKMS_API_URL":        kms.URL,
 	}
@@ -375,6 +375,11 @@ func nothingUnpacked(t *testing.T, j job) {
 	if j.calls != "" {
 		t.Errorf("the job went on to call:\n%s", j.calls)
 	}
+}
+
+// Scenario: No key in the settings (spec organization-settings).
+func TestNoKeyInTheSettings(t *testing.T) {
+	wantRefusedMachine(t, run(t, map[string]string{"ARTIFACT_KEY": ""}), "ARTIFACT_KEY is missing")
 }
 
 // Scenario: Cloud KMS refuses to decrypt (spec step-artifacts).

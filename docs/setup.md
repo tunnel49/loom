@@ -109,8 +109,8 @@ The manifests in `apps/` define every flow App. To create one (phone browser):
    and says what to do, with the link or code.
    First tick **Enable Device Flow** on the App's page and install it on **loom only**, then
    enter the code shown at github.com/login/device.
-   Its client id is kept in `apps/app-setup.client-id` (public, not a secret), so if this run
-   fails after the App was created, only Enable Device Flow and the install are still needed.
+   The run ends with the line to put in `settings.env` on the branch `environment`
+   ([Settings](#settings)): the other Apps can be set up once that is merged.
 3. Per flow App: on the page tap **Create tunnel49-loom-<flow>**, then app-setup with the code
    (nothing to choose: the run reads the flow from the App's name). The **Waiting for you** step
    then names the install link and the sign-in code (enter it at github.com/login/device); the
@@ -146,11 +146,20 @@ the organization:
    `tunnel49/loom/.github/workflows/finalize.yaml@refs/heads/main`: without it, the job the agent runs in
    could sign in as the App too. (The form refuses `environment` and takes `environment_node_id` instead: loom#387.) **Create policy**.
 3. **Install it:** **Install App** → `tunnel49` → only the repos whose issues the sandbox works on.
-4. **Name it here:** its client ID, on the App's page, goes in `apps/finalize.client-id` (public, not a
-   secret).
+4. **Name it here:** its client ID, on the App's page, goes in `settings.env` on the branch
+   `environment` as `FINALIZE_CLIENT_ID` ([Settings](#settings)).
 
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
+
+### Settings
+
+What belongs to one organization is in `settings.env` on the branch
+[`environment`](https://github.com/tunnel49/loom/tree/environment), and its README says what each setting
+is: the Google project and sign-in provider, the key of the sandbox's artifacts, and the client IDs of
+app-setup's and finalize's Apps. The branch holds no code and is protected as `main` is. It is public, so
+it holds no secret. To change a setting, open a pull request to that branch; the next run uses it. Why:
+[decision 0011 in weave](https://github.com/tunnel49/weave/blob/main/docs/decisions/0011-settings-on-environment-branch.md).
 
 ## Plan
 
