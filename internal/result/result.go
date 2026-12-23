@@ -28,16 +28,26 @@ type Result struct {
 // Passed reports whether the patch may be pushed: it changes something, all of it allowed.
 func (r Result) Passed() bool { return len(r.Changed) > 0 && len(r.Outside) == 0 && r.Refused == "" }
 
-// emptyTree is git's empty tree. Attributes are read from it, never from the checkout or the
-// patch, so no filter or other conversion runs.
-const emptyTree = "4b825dc642cb6eb5a25d68b35b5e4f2e04e53c62"
-
 // git runs git in the checkout, reading no configuration but the checkout's and this call's,
-// with no hook and no attribute.
+// with no hook and no attribute. Attributes are read from git's empty tree, never from the checkout
+// or the patch, so no filter or other conversion runs.
 func git(checkout string, stdin []byte, args ...string) ([]byte, error) {
-	base := []string{"-C", checkout, "--attr-source=" + emptyTree,
-		"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"}
-	cmd := exec.Command("git", append(base, args...)...)
+	// Its name depends on the repository's object format, SHA-1 or SHA-256.
+	emptyTree, err := run(checkout, nil, "hash-object", "-t", "tree", "--stdin")
+	if err != nil {
+		return nil, fmt.Errorf("git hash-object: %w", err)
+	}
+	out, err := run(checkout, stdin, append([]string{"--attr-source=" + strings.TrimSpace(string(emptyTree)),
+		"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"}, args...)...)
+	if err != nil {
+		return nil, fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return out, nil
+}
+
+// run runs git in the checkout, reading no configuration but the checkout's.
+func run(checkout string, stdin []byte, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", append([]string{"-C", checkout}, args...)...)
 	cmd.Env = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "HOME=/nonexistent",
 		"PATH=" + os.Getenv("PATH")}
 	cmd.Stdin = bytes.NewReader(stdin)
@@ -45,7 +55,7 @@ func git(checkout string, stdin []byte, args ...string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("git %s: %v: %s", args[0], err, stderr.String())
+		return nil, fmt.Errorf("%w: %s", err, stderr.String())
 	}
 	return out, nil
 }
