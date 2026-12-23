@@ -4,7 +4,10 @@
 # build/, the Temporal workflow) and validates the OpenSpec specs and changes (openspec/).
 # Every product repo runs loom's workflows from `main`, so mistakes should stop here.
 #
-# The job is named `ci`, like a product repo's ci job: that is the check name the ruleset requires
+# The slow tests run as jobs of their own, side by side. A pull request that changes only text they
+# don't read skips them (the job `changes`); anything else, a push to main included, runs them all.
+#
+# The last job is named `ci`, like a product repo's ci job: that is the check name the ruleset requires
 # (repo-setup --control, once this file is on main). The workflow's display name is free, since
 # nothing listens for loom's ci by name, so it says what it does: the PR shows
 # "Check · Lint and test / ci". In product repos fix and merge listen with `workflows: [ci]`, so
@@ -25,10 +28,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
+  # Whether the slow tests have to run. They don't when a pull request changes nothing but docs/,
+  # openspec/ and the Markdown files at the root. Only the tests that use the spec runner read any of
+  # those, and the job `checks` runs these every time.
+  changes:
     runs-on: ubuntu-latest
-    # The Go tests build the agent's image (internal/container), which downloads Claude Code.
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      slow: ${{ steps.changes.outputs.slow }}
+    steps:
+      # The pull request merged into its base, with the base as first parent.
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: changes
+        run: |
+          slow=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+            echo "$files"
+            # An empty list runs everything too.
+            if [ -n "$files" ] && ! grep -qvE '^(docs/|openspec/|[^/]+\.md$)' <<<"$files"; then slow=false; fi
+          fi
+          echo "slow=$slow" | tee -a "$GITHUB_OUTPUT"
+
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       # actionlint's release, pinned with its checksum from the release's checksums file.
       ACTIONLINT_VERSION: 1.7.12
@@ -58,12 +85,72 @@ jobs:
           shellcheck --version
           shellcheck --severity=warning scripts/*.sh scripts/lib/*.sh tests/run.sh
 
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # Specs are the input of these tests. LOOM_CONTAINER_TESTS makes one that needs the agent's
+      # container fail here instead of skipping itself: it then needs a place in `changes`.
+      - name: Go tests that run a spec's scenarios
+        run: |
+          folders="$(grep -rl --include='*_test.go' 'loom/internal/specrun"' internal | xargs -n1 dirname | sort -u | sed 's|^|./|')"
+          echo "$folders"
+          xargs env LOOM_CONTAINER_TESTS=1 go test <<<"$folders"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: OpenSpec specs and changes are valid
+        env:
+          OPENSPEC_VERSION: "2.3.0"
+        run: npx -y "@fission-ai/openspec@$OPENSPEC_VERSION" validate --all --strict --no-interactive
+
+  setup-scripts:
+    needs: changes
+    if: needs.changes.outputs.slow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Each test has a fake GitHub of its own, so they can run at the same time.
       - name: Setup script tests (tests/run.sh, fake GitHub)
-        run: tests/run.sh
+        run: |
+          sed -n 's/^test_\([a-z0-9_]*\)() {.*/\1/p' tests/run.sh | xargs -P "$(nproc)" -n 1 tests/run.sh
+
+  go:
+    needs: changes
+    if: needs.changes.outputs.slow == 'true'
+    runs-on: ubuntu-latest
+    # The tests build the agent's image (internal/container), which downloads Claude Code.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # internal/act takes as long as all the others together.
+        part: [act, others]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+
+      - name: The packages of this part
+        id: packages
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          act=github.com/tunnel49/loom/internal/act
+          all="$(go list ./...)"
+          if [ "$PART" = act ]; then packages="$act"; else packages="$(grep -vx "$act" <<<"$all" | xargs)"; fi
+          echo "packages=$packages" | tee -a "$GITHUB_OUTPUT"
 
       # The agent's container tests (internal/container) run the agent for real, on a machine set up
       # as the act job's is.
@@ -73,6 +160,7 @@ jobs:
 
       - name: Go tests
         env:
+          PACKAGES: ${{ steps.packages.outputs.packages }}
           LOOM_RUNSC: ${{ steps.sandbox.outputs.runsc }}
           LOOM_WORKSPACE_GID: ${{ steps.sandbox.outputs.workspace-gid }}
         # In the workspace group, and without sudo and Docker from here on, as the act job's command
@@ -80,7 +168,22 @@ jobs:
         run: |
           sudo -u "$USER" --preserve-env=LOOM_RUNSC,LOOM_WORKSPACE_GID \
             env "PATH=$PATH" LOOM_CONTAINER_TESTS=1 \
-            .github/actions/sandbox-setup/drop-root.sh go test ./...
+            .github/actions/sandbox-setup/drop-root.sh go test $PACKAGES
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.slow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: build/go.sum
 
       # A Go module of its own, so that Temporal's SDK stays out of loom's.
       # They run against Temporal's local server, from its CLI's release, pinned with its checksum from there.
@@ -96,11 +199,20 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$tgz" -C "$RUNNER_TEMP" temporal
           LOOM_TEMPORAL="$RUNNER_TEMP/temporal" go test ./...
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-
-      - name: OpenSpec specs and changes are valid
+  # The check that the ruleset requires. It runs whatever happened to the others, since GitHub takes
+  # a skipped required check for a passed one.
+  ci:
+    if: always()
+    needs: [changes, checks, setup-scripts, go, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Everything that had to run has passed
         env:
-          OPENSPEC_VERSION: "2.3.0"
-        run: npx -y "@fission-ai/openspec@$OPENSPEC_VERSION" validate --all --strict --no-interactive
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e '
+            (if .changes.outputs.slow == "false" then "skipped" else "success" end) as $slow
+            | .changes.result == "success" and .checks.result == "success"
+              and ([."setup-scripts", .go, .build] | all(.result == $slow))' <<<"$NEEDS"
