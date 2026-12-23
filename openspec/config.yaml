@@ -20,6 +20,7 @@ rules:
     - A choice that goes against a record, or that a later change would have to make again, gets a new
       record together with the proposal, never a task in tasks.md
     - Name the spec requirements the change adds, modifies or removes
+    - Give the whole reason in the Why, since the Task can change after the approval
     - Link the Task the change works on; one Task, one change, shipped and archived by one PR
       to main (docs/conventions.md)
     - For a change that the factory builds, the agent gets the proposal, the specs and the tasks, and neither
