@@ -3,7 +3,8 @@
 instructions: |
   Build the scenario in the issue below, and write the tests that show it.
 permissions:
-  readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/openspec/specs/"]
+  # vendor/ is what prepare adds: the modules go.mod names. The last three are what loom's own tests read.
+  readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/openspec/specs/", "/.github/", "/config/", "/images/"]
   writable: ["/cmd/", "/internal/"]
 policy:
   allow: ["/cmd/", "/internal/"]

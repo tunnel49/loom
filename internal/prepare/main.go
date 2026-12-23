@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/tunnel49/loom/internal/envelope"
 )
@@ -17,11 +18,14 @@ import (
 // Its messages go to out.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	if err := seal(loom, getenv); err != nil {
-		fmt.Fprintf(out, "::error::%v\n", err)
+		fmt.Fprintf(out, "::error::%s\n", annotation.Replace(err.Error()))
 		return 1
 	}
 	return 0
 }
+
+// annotation escapes text as GitHub reads it in a workflow command, so that all its lines are on the run page.
+var annotation = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
 
 // seal packs the files in a temporary folder, so that the upload folder never holds plaintext, and
 // writes there only once every file is encrypted.
@@ -35,7 +39,7 @@ func seal(loom string, getenv func(string) string) error {
 		return err
 	}
 	defer os.RemoveAll(plain)
-	packed, err := Run(loom, getenv("STEP"), getenv("COMMIT_DIR"), plain)
+	packed, err := Run(loom, getenv("STEP"), getenv("COMMIT_DIR"), plain, getenv("GOPROXY"))
 	if err != nil {
 		return err
 	}
