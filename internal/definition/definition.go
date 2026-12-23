@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,6 +33,13 @@ type Definition struct {
 	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
 	Scratch string `yaml:"scratch"`
 }
+
+// Propose is the name of the step whose agent writes an OpenSpec change for a Task (spec propose-step). Its pull
+// request is never merged by the factory, and refers to its issue without closing it.
+const Propose = "propose"
+
+// ChangeName is how OpenSpec names a change. The archive's have the date in front, and are in a folder of their own.
+var ChangeName = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 
 // Findings is the Result of a step whose agent reviews: a list of what it found (internal/findings).
 const Findings = "findings"

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -100,6 +101,29 @@ func Check(d definition.Definition, checkout string, patch []byte) (Result, erro
 		}
 	}
 	return r, nil
+}
+
+// OneChange checks that all the paths are in the folder of one OpenSpec change, directly under openspec/changes/, and
+// not in the archive there: it is what a proposal's patch may change.
+func OneChange(paths []string) error {
+	var names []string
+	for _, p := range paths {
+		rest, ok := strings.CutPrefix(p, "openspec/changes/")
+		name, _, inFolder := strings.Cut(rest, "/")
+		switch {
+		case !ok || !inFolder || !definition.ChangeName.MatchString(name):
+			return fmt.Errorf("a proposal may only change files in the folder of one change, directly under openspec/changes/, and %q isn't in one", p)
+		case name == "archive":
+			return fmt.Errorf("a proposal may not change the archive of earlier changes: %q", p)
+		case !slices.Contains(names, name):
+			names = append(names, name)
+		}
+	}
+	if len(names) > 1 {
+		slices.Sort(names)
+		return fmt.Errorf("a proposal holds one change, and this patch changes %d: %s", len(names), strings.Join(names, ", "))
+	}
+	return nil
 }
 
 // Remote is a repository to push to.
