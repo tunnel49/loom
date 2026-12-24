@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 	"github.com/tunnel49/loom/internal/prepare/githubtest"
 )
@@ -57,6 +58,26 @@ func TestReviewOfArchivedChange(t *testing.T) {
 	}
 	if got != want {
 		t.Errorf("handed on %q, want %q", got, want)
+	}
+}
+
+// Scenario: A review of a commit that archives its change (spec agent-sandbox): the workspace holds the archived
+// specs too, at their paths in the archive.
+func TestReviewOpensArchivedSpecs(t *testing.T) {
+	kms := envelopetest.CloudKMS(t, "", 0)
+	j := runOn(t, kms, stepsFile, archivedIn("2026-12-23"), map[string]string{
+		"STEP": "review", "REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
+		"GITHUB_API_URL": githubtest.GitHub(t, naming("count-words"), map[string]string{"ada": "admin"}),
+	})
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	d, err := definition.Parse(open(t, kms, j, "definition.yaml.sealed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec := "openspec/changes/archive/2026-12-23-count-words/specs/words/spec.md"; !d.Readable(spec) {
+		t.Errorf("%s is not readable", spec)
 	}
 }
 
