@@ -113,7 +113,7 @@ func (p PullRequest) url() string {
 }
 
 // reviewed are the repositories whose changes are reviewed. A review's findings are public (loom#169).
-var reviewed = []string{"loom-e2e"}
+var reviewed = []string{"loom", "loom-e2e"}
 
 // BuildChange builds one change, has it reviewed and gives what came of it. Once there is a pull request, nothing
 // but being cancelled makes it fail.

@@ -116,7 +116,7 @@ repo and the commit.
   as no App and opens nothing. The run's artifact `review` holds `review.json`: the `repository`, the `commit`, and the
   number of `block`, `soon` and `note`.
 
-The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom-e2e's
+The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom's and loom-e2e's
 changes until it is settled where other repos' findings go ([#169](https://github.com/tunnel49/loom/issues/169)).
 
 ## A step that proposes

@@ -97,6 +97,15 @@ func TestNoCommit(t *testing.T) {
 	}
 }
 
+// The flow review takes a commit of loom.
+func TestTheCommitReviewTakesLoom(t *testing.T) {
+	f := &fakeGitHub{review: &fakeReview{counts: `{"block":1,"soon":2}`}}
+	got, err := runReview(t, "loom", "c0ff33", f)
+	if err != nil || got.Review != runURL(101) || got.Findings != (build.Count{Block: 1, Soon: 2}) || len(f.starts) != 1 {
+		t.Errorf("got %+v, %v after %v; want one review of the commit", got, err, f.starts)
+	}
+}
+
 // Scenario: A repository whose changes aren't reviewed (spec commit-review).
 func TestARepositoryWhoseChangesArentReviewed(t *testing.T) {
 	f := &fakeGitHub{}

@@ -83,13 +83,29 @@ func TestTheBuildIsCancelledDuringItsReview(t *testing.T) {
 	stopped(t, f)
 }
 
+// Scenario: A change to loom (spec change-build).
+func TestAChangeToLoom(t *testing.T) {
+	f := &fakeGitHub{endsAfter: 2, review: &fakeReview{counts: `{"commit":"c0ff33","block":1,"soon":2,"note":3}`}}
+	got, err := runIn(t, "loom", f)
+	want := build.Built{Run: runURL(101), PullRequest: "https://github.com/tunnel49/loom/pull/8", Review: runURL(102),
+		Findings: build.Count{Block: 1, Soon: 2}}
+	started := map[string]string{"step": "review", "repository": "loom", "issue": "41", "commit": "c0ff33"}
+	if reviews := f.startsOf("review"); err != nil || got != want || len(reviews) != 1 || !maps.Equal(reviews[0], started) {
+		t.Errorf("got %+v, %v after %v; want %+v and one review, %v", got, err, f.starts, want, started)
+	}
+}
+
 // Scenario: Another repository (spec change-build).
 func TestAnotherRepository(t *testing.T) {
-	f := &fakeGitHub{}
-	got, err := runIn(t, "loom", f)
-	want := build.Built{Run: runURL(101), PullRequest: "https://github.com/tunnel49/loom/pull/8"}
-	if err != nil || got != want || len(f.starts) != 1 {
-		t.Errorf("got %+v, %v after %v; want %+v and no review", got, err, f.starts, want)
+	for _, repository := range []string{"tackler", "temple"} {
+		t.Run(repository, func(t *testing.T) {
+			f := &fakeGitHub{}
+			got, err := runIn(t, repository, f)
+			want := build.Built{Run: runURL(101), PullRequest: "https://github.com/tunnel49/" + repository + "/pull/8"}
+			if err != nil || got != want || len(f.starts) != 1 {
+				t.Errorf("got %+v, %v after %v; want %+v and no review", got, err, f.starts, want)
+			}
+		})
 	}
 }
 
