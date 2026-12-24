@@ -27,6 +27,32 @@ type Issue struct {
 // address.
 func GitHub(t *testing.T, issue Issue, roles map[string]string) string {
 	t.Helper()
+	return GitHubWith(t, issue, roles, nil)
+}
+
+// Text is something written on a pull request. Nobody has changed it since Author wrote it at At, unless an Editor did
+// at EditedAt. A comment on a line has the Path and Line.
+type Text struct {
+	Body, Author, At string // At is as 2026-12-02T12:00:00Z
+	Editor, EditedAt string // empty: never
+	Path             string
+	Line             int
+}
+
+// Pull is the one pull request the stand-in has, tunnel49/loom-e2e#8. Its newest commit is Head, committed at CommittedAt;
+// Older are commits before it, which GitHub also lists it for while it is open.
+type Pull struct {
+	State, Author, Branch, Base string // as open, tunnel49-loom-finalize[bot], implement/7-count-words, main
+	Head, CommittedAt           string
+	Older                       []string
+	Comments, Reviews, OnLines  []Text
+	// Refusal is why GitHub gives none of its texts; empty: it does. Refused names the list it refuses alone: comments.
+	Refusal, Refused string
+}
+
+// GitHubWith is GitHub with pull request 8 of loom-e2e as well, if pull isn't nil.
+func GitHubWith(t *testing.T, issue Issue, roles map[string]string, pull *Pull) string {
+	t.Helper()
 	mux := http.NewServeMux()
 	answer := func(w http.ResponseWriter, status int, v any) {
 		w.WriteHeader(status)
@@ -40,16 +66,29 @@ func GitHub(t *testing.T, issue Issue, roles map[string]string) string {
 		}
 		answer(w, http.StatusOK, map[string]string{"role_name": role, "permission": "write"})
 	})
+	if pull != nil {
+		servePull(t, mux, answer, pull)
+	}
 	mux.HandleFunc("POST /graphql", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Query     string
 			Variables struct {
 				Owner, Name string
 				Number      int
+				First       int
+				After       string
 			}
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || !strings.HasPrefix(in.Query, "query") {
 			answer(w, http.StatusBadRequest, map[string]string{"message": "Problems parsing JSON"})
+			return
+		}
+		if strings.Contains(in.Query, "pullRequest(") {
+			if pull == nil || in.Variables.Owner != "tunnel49" || in.Variables.Name != "loom-e2e" || in.Variables.Number != 8 {
+				answer(w, http.StatusOK, map[string]any{"data": map[string]any{"repository": map[string]any{"pullRequest": nil}}})
+				return
+			}
+			answerPull(w, answer, pull, in.Query, in.Variables.After)
 			return
 		}
 		if v := in.Variables; v.Owner != "tunnel49" || v.Name != "loom-e2e" || v.Number != 7 {

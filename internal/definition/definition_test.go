@@ -1,6 +1,8 @@
 package definition_test
 
 import (
+	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -277,5 +279,44 @@ func TestUnknownEffort(t *testing.T) {
 		if d, err := definition.Parse([]byte("effort: " + level + "\n")); err != nil || d.Effort != level {
 			t.Errorf("effort %s: %q, %v", level, d.Effort, err)
 		}
+	}
+}
+
+// Scenario: The two definitions (spec fix-step).
+func TestFixAndImplementDefinitions(t *testing.T) {
+	read := func(step string) definition.Definition {
+		data, err := os.ReadFile("../../config/sandbox/" + step + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := definition.Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	fix, implement := read(definition.Fix), read(definition.Implement)
+	if fix.Instructions == "" || fix.Instructions == implement.Instructions {
+		t.Errorf("fix's instructions are %q, want its own", fix.Instructions)
+	}
+	fix.Instructions, implement.Instructions = "", ""
+	if !reflect.DeepEqual(fix, implement) {
+		t.Errorf("fix is %+v, implement is %+v; want the same openings, policy and the rest", fix, implement)
+	}
+}
+
+// Scenario: The two definitions (spec fix-step): the instructions of fix, word for word.
+func TestFixInstructions(t *testing.T) {
+	data, err := os.ReadFile("../../config/sandbox/fix.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := definition.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "The change below is already built in this repository, and something is wrong with it. Put right what is said about it after the change, and have tests that show it.\n"
+	if d.Instructions != want {
+		t.Errorf("instructions = %q, want %q", d.Instructions, want)
 	}
 }
