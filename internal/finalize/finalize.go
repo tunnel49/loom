@@ -64,6 +64,9 @@ func check(loom string, getenv func(string) string) (string, error) {
 		if err := keepReport(getenv); err != nil {
 			return "", err
 		}
+		if err := keepReason(getenv); err != nil {
+			return "", err
+		}
 	}
 	if d.Result == definition.Findings {
 		shown, err = checkFindings(getenv, handed)
@@ -102,6 +105,28 @@ func keepReport(getenv func(string) string) error {
 		return err
 	}
 	return os.WriteFile(path, report, 0o600)
+}
+
+// ReasonFile is where the first run leaves the reason that the pull request gives, decrypted, in RUNNER_TEMP, for
+// the second run, like ReportFile.
+const ReasonFile = "reason.md"
+
+// keepReason decrypts the reason, if the act job handed one on, into RUNNER_TEMP.
+func keepReason(getenv func(string) string) error {
+	path := filepath.Join(getenv("RUNNER_TEMP"), ReasonFile)
+	if _, err := os.Stat(filepath.Join(getenv("ARTIFACT_DIR"), "reason.md.sealed")); errors.Is(err, os.ErrNotExist) {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	} else if err != nil {
+		return err
+	}
+	reason, err := open(getenv, "reason.md")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, reason, 0o600)
 }
 
 // open decrypts what the act job handed back, a patch or findings.
