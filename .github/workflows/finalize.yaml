@@ -4,7 +4,8 @@
 # the patch to a branch of the step's own and opens a pull request that closes the issue, as the App
 # tunnel49-loom-finalize (apps/finalize.json), and hands on the pull request's number and the commit it
 # pushed as the run's artifact `pull-request`. From a step that reviews it gets findings: it checks their form,
-# shows them on the run page, hands on how many there are as the artifact `review`, and never is the App.
+# shows them on the run page, hands on how many there are as the artifact `review`, and comments them on the
+# pull request that was reviewed, as the App but with no right to the code.
 #
 # The App has no private key: it trusts the identity token of a job in this very file, on main, in a run
 # of sandbox.yaml started by hand (docs/setup.md, "The App of finalize"). So a job added here can be the
@@ -111,6 +112,28 @@ jobs:
           path: ${{ runner.temp }}/upload/
           if-no-files-found: error
           retention-days: 1
+
+      # A review counts without its comment, so a sign-in that fails is shown and doesn't fail the job.
+      - name: Sign in to GitHub as the App, to comment
+        id: comment-token
+        if: steps.check.outputs.result == 'findings'
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ env.FINALIZE_CLIENT_ID }}
+          owner: tunnel49
+          repositories: ${{ inputs.repository }}
+          permission-pull-requests: write
+
+      - name: Comment the findings on the pull request
+        if: steps.comment-token.outcome == 'success'
+        working-directory: loom
+        env:
+          STEP: ${{ inputs.step }}
+          REPOSITORY: tunnel49/${{ inputs.repository }}
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ steps.comment-token.outputs.token }}
+        run: go run ./cmd/finalize comment-findings
 
       # Only now that the patch has passed: a token that can write, to this one repo.
       - name: Sign in to GitHub as the App

@@ -113,8 +113,8 @@ repo and the commit.
 - **What it hands back:** a list of findings, each with a weight (`block`, `soon` or `note`), a place and the
   problem. Claude Code holds the model to that form (`--json-schema`, the schema is in `internal/findings`). There is no
   verdict: in the trial it said "merge" for more than half of the changes that later failed.
-- **What finalize does:** checks the form, and shows the count and each `block` and `soon` on the run page. It signs in
-  as no App and opens nothing. The run's artifact `review` holds `review.json`: the `repository`, the `commit`, and the
+- **What finalize does:** checks the form, and shows the count and each `block` and `soon` on the run page. It opens
+  nothing, and signs in as the App only to comment what was found on the pull request. The run's artifact `review` holds `review.json`: the `repository`, the `commit`, and the
   number of `block`, `soon` and `note`.
 
 The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom's and loom-e2e's
@@ -307,7 +307,7 @@ link to its definition at the commit of loom the run checked out, the run, the c
 text of the `block` and `soon` findings in a code fence they can't close, cut at 16 KiB. The token may write to the pull
 requests of that one repository, not to its code. A comment that isn't made, because no open pull request has the commit
 or GitHub refuses, leaves the job green with a notice or warning on the run page. A second review makes a second comment.
-The lines in `finalize.yaml` that call it are added by hand.
+When the App's sign-in fails, there is no comment and the job stays green too.
 
 ## Inside the act job
 
