@@ -1,0 +1,8 @@
+package build
+
+// About and Running give what the bars of a step's run say, which Temporal's page shows after the bar's name.
+func (s Step) About() string           { return s.about() }
+func (s Step) Running(id int64) string { return s.running(id) }
+
+// Title is the title of the step's run.
+func (s Step) Title() string { return s.title() }

@@ -2,8 +2,9 @@ package build_test
 
 import (
 	"archive/zip"
+	"cmp"
+	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 
@@ -30,11 +33,17 @@ type fakeGitHub struct {
 	neverEnds   bool   // unless it is cancelled
 	conclusion  string // how the run ends; success if empty
 	failedReads int    // how many reads are answered with 502 first
+	unknownFor  int    // how many reads are answered with 404 first, as for a moment after a run was started
+	failedJob   string // the job that fails when the run fails; finalize if empty
+	jobMessage  string // its message; "the patch changes nothing" if empty
+	noMessage   bool   // the job has only the annotation that GitHub adds to every failed job
+	noJobs      bool   // GitHub refuses to list the run's jobs
 	endedFirst  bool   // refuses to cancel the run, since it has ended
 	noArtifact  bool   // implement's run has no artifact
 	review      *fakeReview
-	onStart     func() // called while a run is being started
-	onRead      func() // called when a run is read
+	clock       *virtualClock // what the Activities that wait see as time; a new one if nil
+	onStart     func()        // called while a run is being started
+	onRead      func()        // called when a run is read
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
@@ -106,6 +115,11 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.onRead != nil {
 			f.onRead()
 		}
+		if f.unknownFor > 0 {
+			f.unknownFor--
+			answer(w, 404, map[string]any{"message": "Not Found"})
+			return
+		}
 		if f.failedReads > 0 {
 			f.failedReads--
 			answer(w, 502, map[string]any{"message": "Server Error"})
@@ -121,6 +135,24 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		answer(w, 200, run)
+	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/jobs", f.runs[0]["id"]):
+		if f.noJobs {
+			answer(w, 403, map[string]any{"message": "Resource not accessible by integration"})
+			return
+		}
+		name := cmp.Or(f.failedJob, "finalize")
+		answer(w, 200, map[string]any{"jobs": []any{
+			map[string]any{"id": 7, "name": "prepare", "conclusion": "success"},
+			map[string]any{"id": 8, "name": name, "conclusion": "failure"},
+		}})
+	case r.Method == "GET" && path == "/repos/tunnel49/loom/check-runs/8/annotations":
+		notes := []any{map[string]any{"annotation_level": "failure", "message": "Process completed with exit code 1."}}
+		if !f.noMessage {
+			notes = append(notes,
+				map[string]any{"annotation_level": "notice", "message": "a notice"},
+				map[string]any{"annotation_level": "failure", "message": cmp.Or(f.jobMessage, "the patch changes nothing")})
+		}
+		answer(w, 200, notes)
 	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/artifacts", f.runs[0]["id"]):
 		// The artifact's ID is the run's.
 		list := []any{map[string]any{"id": f.runs[0]["id"]}}
@@ -171,9 +203,78 @@ func answer(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+// virtualClock is time that passes only when something waits, so that a wait of minutes takes no time. Temporal's
+// test environment ends an Activity at its timeout by the real clock, so that an Activity which waits for longer than
+// its StartToCloseTimeout is ended here, as Temporal ends it, but without being tried again.
+type virtualClock struct {
+	mu     sync.Mutex
+	t      time.Time
+	begins map[string]time.Time // when each try of an Activity first waited
+}
+
+func (c *virtualClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *virtualClock) sleep(ctx context.Context, d time.Duration) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	info := activity.GetInfo(ctx)
+	key := fmt.Sprint(info.ActivityID, "/", info.Attempt)
+	if c.begins == nil {
+		c.begins = map[string]time.Time{}
+	}
+	if _, ok := c.begins[key]; !ok {
+		c.begins[key] = c.t
+	}
+	c.t = c.t.Add(d)
+	if c.t.Sub(c.begins[key]) >= info.StartToCloseTimeout {
+		return temporal.NewNonRetryableApplicationError("timed out", "StartToCloseTimeout", nil)
+	}
+	return ctx.Err()
+}
+
 func activities(server *httptest.Server) *build.Activities {
-	return &build.Activities{GitHub: build.GitHub{
-		URL: server.URL, Repository: "tunnel49/loom", Ref: "main", Token: "a-token"}}
+	return activitiesOn(server, new(virtualClock))
+}
+
+func activitiesOn(server *httptest.Server, c *virtualClock) *build.Activities {
+	return &build.Activities{
+		GitHub: build.GitHub{URL: server.URL, Repository: "tunnel49/loom", Ref: "main", Token: "a-token"},
+		Clock:  build.Clock{Now: c.now, Sleep: c.sleep},
+	}
+}
+
+// beat is a heartbeat that reached Temporal: from which Activity, and when.
+type beat struct {
+	activity string
+	at       time.Time
+}
+
+// timeline records the Activities that a workflow runs, by their type, which Temporal's page shows as the name of
+// each bar, and with which attempt each started.
+type timeline struct {
+	mu       sync.Mutex
+	started  []string
+	attempts []int32
+	beats    []beat
+}
+
+// seen records the timeline of the build that env runs. now says what time the Activities see.
+func (l *timeline) seen(env *testsuite.TestWorkflowEnvironment, c *virtualClock) {
+	env.SetOnActivityStartedListener(func(info *activity.Info, _ context.Context, _ converter.EncodedValues) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.started = append(l.started, info.ActivityType.Name)
+		l.attempts = append(l.attempts, info.Attempt)
+	})
+	env.SetOnActivityHeartbeatListener(func(info *activity.Info, _ converter.EncodedValues) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.beats = append(l.beats, beat{info.ActivityID, c.now()})
+	})
 }
 
 // run builds issue 41 of loom-e2e in Temporal's test environment and gives the build's result.
@@ -188,7 +289,7 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
-	env.RegisterActivity(activities(server))
+	activitiesOn(server, cmp.Or(f.clock, new(virtualClock))).Register(env)
 	for _, p := range prepare {
 		p(env)
 	}
@@ -201,6 +302,22 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 		t.Fatal(err)
 	}
 	return built, nil
+}
+
+// duringReads calls do at the n-th read of a run of the step, from within the Activity that waits for the run, and
+// gives the build a moment to take it in. Temporal's test environment moves its clock on only while no Activity runs,
+// so that a build can't be told to be cancelled at a time while one waits.
+func (f *fakeGitHub) duringReads(step string, n int, do func()) {
+	reads := 0
+	f.onRead = func() {
+		if len(f.startsOf(step)) == 0 {
+			return
+		}
+		if reads++; reads == n {
+			do()
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
 }
 
 // startedOnce checks that the step implement was started once, and before any other.
@@ -243,10 +360,26 @@ func TestTheStepSucceeds(t *testing.T) {
 
 // Scenario: The step doesn't succeed (spec change-build).
 func TestTheStepDoesntSucceed(t *testing.T) {
-	for _, conclusion := range []string{"failure", "cancelled"} {
-		_, err := run(t, &fakeGitHub{endsAfter: 1, conclusion: conclusion})
-		failsWith(t, err, conclusion, runURL(101))
+	_, err := run(t, &fakeGitHub{endsAfter: 1, conclusion: "failure"})
+	failsWith(t, err, "ended as failure", runURL(101), "finalize", "the patch changes nothing")
+	if strings.Contains(build.Reason(err), "exit code") {
+		t.Errorf("got %v, which has GitHub's own exit code as the reason", err)
 	}
+	// Cancelled in GitHub: no job gives a reason.
+	f := &fakeGitHub{endsAfter: 1, conclusion: "cancelled", noJobs: true}
+	_, err = run(t, f)
+	failsWith(t, err, "ended as cancelled", runURL(101))
+	if strings.Contains(build.Reason(err), "reason") {
+		t.Errorf("got %v, want no reason for a cancelled run", err)
+	}
+}
+
+// Scenario: The reason can't be read (spec change-build).
+func TestTheReasonCantBeRead(t *testing.T) {
+	_, err := run(t, &fakeGitHub{conclusion: "failure", noJobs: true})
+	failsWith(t, err, "ended as failure", runURL(101), "the reason couldn't be read", "Resource not accessible by integration")
+	_, err = run(t, &fakeGitHub{conclusion: "failure", noMessage: true})
+	failsWith(t, err, "ended as failure", runURL(101), "the reason couldn't be read", "no message")
 }
 
 // Scenario: GitHub refuses to start the step (spec change-build).
@@ -264,18 +397,9 @@ func TestAFailedReadIsTriedAgain(t *testing.T) {
 	succeeds(t, &fakeGitHub{failedReads: 2})
 }
 
-// Case: GitHub doesn't know a run yet right after it was started, which is no error to report
+// Case: GitHub doesn't know a run yet right after it was started, which is no error
 func TestARunThatGitHubDoesntKnowYet(t *testing.T) {
-	server := httptest.NewServer(&fakeGitHub{})
-	t.Cleanup(server.Close)
-	a := activities(server)
-	env := new(testsuite.WorkflowTestSuite).NewTestActivityEnvironment()
-	env.RegisterActivity(a)
-	_, err := env.ExecuteActivity(a.StepResult, int64(101))
-	var app *temporal.ApplicationError
-	if !errors.As(err, &app) || app.Category() != temporal.ApplicationErrorCategoryBenign || app.NonRetryable() {
-		t.Errorf("got %v, want a benign error that is tried again", err)
-	}
+	succeeds(t, &fakeGitHub{unknownFor: 2})
 }
 
 // Scenario: GitHub's answer is lost (spec change-build).
@@ -321,7 +445,7 @@ func TestTheStepTakesTooLong(t *testing.T) {
 func TestTheBuildIsCancelled(t *testing.T) {
 	f := &fakeGitHub{neverEnds: true}
 	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
-		env.RegisterDelayedCallback(env.CancelWorkflow, time.Hour)
+		f.duringReads("implement", 20, env.CancelWorkflow)
 	})
 	if !temporal.IsCanceledError(err) || build.Reason(err) != "the build was cancelled" {
 		t.Errorf("got %v, want cancelled", err)

@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
@@ -20,7 +19,7 @@ func runPropose(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWork
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
-	env.RegisterActivity(activities(server))
+	activities(server).Register(env)
 	for _, p := range prepare {
 		p(env)
 	}
@@ -107,7 +106,7 @@ func TestTheProposalsJobIsRunAgain(t *testing.T) {
 func TestTheProposalIsCancelled(t *testing.T) {
 	f := &fakeGitHub{neverEnds: true}
 	_, err := runPropose(t, f, func(env *testsuite.TestWorkflowEnvironment) {
-		env.RegisterDelayedCallback(env.CancelWorkflow, time.Hour)
+		f.duringReads("propose", 20, env.CancelWorkflow)
 	})
 	if !temporal.IsCanceledError(err) || len(f.starts) != 1 {
 		t.Errorf("got %v after %v, want cancelled", err, f.starts)

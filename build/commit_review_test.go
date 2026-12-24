@@ -5,7 +5,6 @@ import (
 	"maps"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
@@ -19,7 +18,7 @@ func runReview(t *testing.T, repository, commit string, f *fakeGitHub, prepare .
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
-	env.RegisterActivity(activities(server))
+	activities(server).Register(env)
 	for _, p := range prepare {
 		p(env)
 	}
@@ -147,7 +146,7 @@ func TestTheNextJobIsForAnotherCommit(t *testing.T) {
 func TestTheCommitReviewIsCancelled(t *testing.T) {
 	f := &fakeGitHub{review: &fakeReview{neverEnds: true}}
 	_, err := runReview(t, "loom-e2e", "c0ff33", f, func(env *testsuite.TestWorkflowEnvironment) {
-		env.RegisterDelayedCallback(env.CancelWorkflow, 10*time.Minute)
+		f.duringReads("review", 20, env.CancelWorkflow)
 	})
 	if !temporal.IsCanceledError(err) || len(f.starts) != 1 {
 		t.Errorf("got %v after %v, want cancelled during the review", err, f.starts)

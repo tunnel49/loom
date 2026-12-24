@@ -122,8 +122,15 @@ be read, the flow still succeeds, with the run's link and a warning. The flow do
 the form the flow `propose`, the repository and the issue (spec
 [change-writing](../openspec/changes/propose-in-a-flow/specs/change-writing/spec.md)).
 
-To follow a build, open it in Temporal's UI under the repo's name: its timeline names each step, and while it runs, its
-current details say where it is, with links.
+To follow a build, open it in Temporal's UI under the repo's name: its timeline has a bar for each thing it does, named in
+plain words ("Start the GitHub run", "Implement", "Find the pull request", "Review", "Count the review's findings"), and
+while it runs, its current details say where it is, with links. The bar that starts a step's run links what the run works
+on (the issue, or the pull request for the review). The bar that lasts as long as the run has the step's name and links
+the run, also while it runs, and is a single try: only something that went wrong shows as a retry. When the step fails, that
+bar is red and holds how the run ended, the job that failed and the job's own message (the one GitHub shows as the job's
+error, not "Process completed with exit code 1."), with a link to the run. A run that was cancelled in GitHub has no job
+to name, and one whose reason GitHub doesn't give says so with GitHub's answer. The build's own result says the same. The
+build's token reads the jobs and their annotations with the permission `checks: read`.
 
 The behaviour test step, and Tasks with several scenarios, come after that.
 
