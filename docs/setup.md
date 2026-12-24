@@ -149,6 +149,30 @@ the organization:
 4. **Name it here:** its client ID, on the App's page, goes in `settings.env` on the branch
    `environment` as `FINALIZE_CLIENT_ID` ([Settings](#settings)).
 
+### The App that merges
+
+`factory-merge.yaml` merges the factory's checked pull requests as `tunnel49-loom-merge` (`apps/merge.json`),
+without a person's approval ([decision 0026](decisions/0026-an-app-merges-in-factory-repos/adr.md)). It has no
+private key either. Once, by an owner of the organization:
+
+1. **Create it:** open [this filled-in form](https://github.com/organizations/tunnel49/settings/apps/new?name=tunnel49-loom-merge&url=https%3A%2F%2Fgithub.com%2Ftunnel49%2Floom&description=Loom%20merge%3A%20merges%20the%20factory%27s%20checked%20pull%20requests%20in%20factory%20repositories%20%28loom%23428%29&public=false&webhook_active=false&contents=write).
+   Repository permissions: Contents, read and write; Metadata, read; nothing else, since the workflow reads with
+   its own token. Webhook off, only on this account. **Create GitHub App**.
+2. **Trust the workflow:** on the App's page, **Credentials** → **Workload federation** → **New policy**, name
+   `merge`, the issuer as it is. Repository `tunnel49/loom`, workflow file
+   `.github/workflows/factory-merge.yaml`, branch `main`, selected events: `workflow_dispatch` only. No other
+   claim is needed: the file runs no agent, and is started directly. **Create policy**.
+3. **Install it:** **Install App** → `tunnel49` → **Only select repositories** → `loom-e2e` and `loom`, never
+   all. Its bypass counts wherever it is installed, so a repository without it always needs an approval. In
+   `loom` it merges nothing until the list names it and what may merge there
+   ([#306](https://github.com/tunnel49/loom/issues/306)). Never `tackler`.
+4. **Name it here:** its client ID goes in `settings.env` on the branch `environment` as `MERGE_CLIENT_ID`
+   ([Settings](#settings)).
+
+It can merge only once it is on the bypass list of the organization's ruleset `approval`, **For pull requests
+only**, and of no other ruleset. For another repository, install it there and add the repository to
+`config/factory-repositories.yaml`.
+
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
 
@@ -157,7 +181,7 @@ replace the secret. App keys don't expire; the tokens they mint last an hour.
 What belongs to one organization is in `settings.env` on the branch
 [`environment`](https://github.com/tunnel49/loom/tree/environment), and its README says what each setting
 is: the Google project and sign-in provider, the key of the sandbox's artifacts, and the client IDs of
-app-setup's and finalize's Apps. The branch holds no code and is protected as `main` is. It is public, so
+app-setup's, finalize's and the merging Apps. The branch holds no code and is protected as `main` is. It is public, so
 it holds no secret. To change a setting, open a pull request to that branch; the next run uses it. Why:
 [decision 0011 in weave](https://github.com/tunnel49/weave/blob/main/docs/decisions/README.md).
 
@@ -190,6 +214,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-audit-dispatch` + environment `audit-dispatch`, no reviewer: starts audits in temple; installed on `temple` only (Proposal #110) | org + `loom` | `app-setup` from `apps/audit-dispatch.json` (ADR 0009) | any |
 | App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check and comments its findings (Checks, Pull requests: read and write); installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
 | App `tunnel49-loom-finalize`, no private key: pushes a sandboxed step's patch and opens its pull request; installed on `loom` and `loom-e2e` ([loom#358](https://github.com/tunnel49/loom/issues/358)) | org | manual, once: [The App of finalize](#the-app-of-finalize) | any |
+| App `tunnel49-loom-merge`, no private key: merges the factory's checked pull requests without an approval; installed on selected repositories only ([loom#428](https://github.com/tunnel49/loom/issues/428)) | org | manual, once: [The App that merges](#the-app-that-merges) | any |
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | flow Apps checked on each privileged run by `app-drift --self`; the others not checked until tunnel49/tackler#156 | any |
