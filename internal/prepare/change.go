@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/tunnel49/loom/internal/definition"
@@ -29,15 +30,15 @@ func changeNamed(text string) (string, bool) {
 
 // readChange gives what an agent is told of an OpenSpec change in commit, the checkout of a commit: its
 // proposal, specs and task list, word for word, each after its path.
-func readChange(commit, name string) (string, error) {
+func readChange(commit, step, name string) (string, error) {
 	// A link in the commit can't lead out of a Root.
 	root, err := os.OpenRoot(commit)
 	if err != nil {
 		return "", err
 	}
 	defer root.Close()
-	dir := "openspec/changes/" + name
-	specs, err := specsOf(root, name)
+	dir := changeDir(root, step, name)
+	specs, err := specsOf(root, dir)
 	if err != nil {
 		return "", err
 	}
@@ -53,14 +54,43 @@ func readChange(commit, name string) (string, error) {
 	return told, nil
 }
 
-// specsOf gives the paths of the specs of the change name in root, the checkout of a commit.
-func specsOf(root *os.Root, name string) ([]string, error) {
-	return fs.Glob(root.FS(), "openspec/changes/"+name+"/specs/*/spec.md")
+// changeDir gives the folder of the change name in root, the checkout of a commit. It is the one beside the
+// archive when there is one. Else, for any step but implement, it is the latest in the archive, whose folder is
+// <date>-<name> with the date as 2026-12-23. When there is none, it is the one beside the archive, which the
+// caller finds missing.
+func changeDir(root *os.Root, step, name string) string {
+	dir := "openspec/changes/" + name
+	if info, err := root.Stat(dir); err == nil && info.IsDir() {
+		return dir
+	}
+	if step == definition.Implement {
+		return dir
+	}
+	entries, err := fs.ReadDir(root.FS(), "openspec/changes/archive")
+	if err != nil {
+		return dir
+	}
+	archived := regexp.MustCompile(`^\d{4}-\d{2}-\d{2}-` + regexp.QuoteMeta(name) + `$`)
+	latest := ""
+	for _, e := range entries {
+		if e.IsDir() && archived.MatchString(e.Name()) && e.Name() > latest {
+			latest = e.Name()
+		}
+	}
+	if latest == "" {
+		return dir
+	}
+	return "openspec/changes/archive/" + latest
+}
+
+// specsOf gives the paths of the specs of the change in dir in root, the checkout of a commit.
+func specsOf(root *os.Root, dir string) ([]string, error) {
+	return fs.Glob(root.FS(), dir+"/specs/*/spec.md")
 }
 
 // openSpecs adds the specs of the change name in commit to the readable files of the definition data, so that
 // the agent finds them in its workspace, and gives the definition. The rest of it stays as it is.
-func openSpecs(data []byte, commit, name string) ([]byte, error) {
+func openSpecs(data []byte, commit, step, name string) ([]byte, error) {
 	d, err := definition.Parse(data)
 	if err != nil {
 		return nil, err
@@ -70,7 +100,7 @@ func openSpecs(data []byte, commit, name string) ([]byte, error) {
 		return nil, err
 	}
 	defer root.Close()
-	specs, err := specsOf(root, name)
+	specs, err := specsOf(root, changeDir(root, step, name))
 	if err != nil {
 		return nil, err
 	}

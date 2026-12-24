@@ -56,7 +56,7 @@ func readIssue(getenv func(string) string) (title, text, change string, err erro
 		if !definition.ChangeName.MatchString(change) {
 			return "", "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name", repo, number, change)
 		}
-		told, err := readChange(getenv("COMMIT_DIR"), change)
+		told, err := readChange(getenv("COMMIT_DIR"), getenv("STEP"), change)
 		if err != nil {
 			return "", "", "", fmt.Errorf("prepare: %s#%d names the change %s, which the commit lacks: %w", repo, number, change, err)
 		}
