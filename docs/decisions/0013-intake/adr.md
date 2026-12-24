@@ -9,6 +9,8 @@ Nobody approves its runs.
   only a few times a day.
 - Pull requests of all repos are handled in the sweep and whenever the title check finishes on one in loom.
 - intake never changes an issue's Status that is set. A pull request's Status always follows its draft state.
+- What kind of pull request it is (Decision, Design, Code or Other) is the Project's field `PR kind`, worked out from
+  the files it changes. It informs people, and nothing may merge because of it.
 - Its App can edit the whole Project, since GitHub has nothing narrower. So its key is open to `main` only,
   and no text from an issue or pull request reaches a command.
 - The Project's own "Auto-add" and "Item added" workflows stay off.
@@ -17,7 +19,8 @@ Nobody approves its runs.
 - Leaving it to planning: it waits for an approval, so new issues were missing.
 - GitHub's "Auto-add to project": covers one repo, skips what is there already, and is set only by hand.
 - `pull_request_target` to start on a pull request: GitHub blocks it by default since December 2026.
+- Labels for the kind of a pull request: every repository needs its own, and the board is where people look.
 
 **Look again when** an event in the other repos can start it, or Tackler takes over the Project's items.
 
-**Evidence:** 2026-12-10, amended up to 2026-12-23, [the first version in full](evidence.md).
+**Evidence:** 2026-12-10, amended up to 2026-12-24, [the first version in full](evidence.md).
