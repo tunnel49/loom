@@ -123,6 +123,20 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// The keys for the result and the report are wrapped now: the sign-in to Google Cloud runs out after five
+	// minutes, and the agent may work longer. They stay in this process's memory until they are used, and the
+	// job makes no call to Cloud KMS after the agent starts.
+	resultKey, err := envelope.NewKey(context.Background(), kms)
+	if err != nil {
+		return fmt.Errorf("act: preparing the key for the result: %w", err)
+	}
+	// A step that hands back findings has no report.
+	var reportKey *envelope.Key
+	if d.Result != definition.Findings {
+		if reportKey, err = envelope.NewKey(context.Background(), kms); err != nil {
+			return fmt.Errorf("act: preparing the key for the report: %w", err)
+		}
+	}
 	gid, err := buildWorkspace(d, getenv)
 	if err != nil {
 		return err
@@ -195,14 +209,14 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	sealed, err := envelope.Seal(context.Background(), kms, handOn)
+	sealed, err := resultKey.Seal(handOn)
 	if err != nil {
 		return fmt.Errorf("act: encrypting the %s: %w", resultName, err)
 	}
 	// Both are encrypted before either is written: when one can't be, nothing is uploaded.
 	var sealedReport []byte
 	if said := report(output.Bytes()); said != nil && d.Result != definition.Findings {
-		if sealedReport, err = envelope.Seal(context.Background(), kms, said); err != nil {
+		if sealedReport, err = reportKey.Seal(said); err != nil {
 			return fmt.Errorf("act: encrypting the report: %w", err)
 		}
 	}

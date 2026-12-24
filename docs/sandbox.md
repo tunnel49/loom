@@ -212,6 +212,12 @@ from any other branch, whatever the environment's own rules say. The agent's con
 variable. An agent that reads another stage's output (trace analysis, for example) does so through
 the sandbox like any other agent step. Test: the uploaded files aren't plaintext.
 
+The act job makes the data keys for its result and its report, and has Cloud KMS wrap them, before the agent starts, and
+makes no call to Cloud KMS after. Its sign-in to Google Cloud is derived from GitHub's token and lasts five minutes, while
+an agent may work for longer. Each file still gets a data key of its own, used once. Until they are used the keys are only in the
+memory of the act job's process; the agent's container and the patch's never get them, and they are never written to disk or
+printed. When Cloud KMS refuses, the job fails before the agent has cost anything.
+
 The act job uploads `patch.sealed`, or `findings.sealed` from a step that reviews, as the artifact `result`,
 once the step's command has succeeded; when the command fails or Cloud KMS refuses, it uploads nothing.
 
