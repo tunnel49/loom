@@ -57,11 +57,11 @@ func TestImplementOtherChangeToTaskList(t *testing.T) {
 	t.Run("take away a tick", func(t *testing.T) {
 		ticked := map[string]string{x: "# Tasks\n- [x] 1.1 one\n- [x] 1.2 two\n"}
 		j := runChecksOn(t, ticked, implementDefinition(t), edits(map[string]string{x: "# Tasks\n- [ ] 1.1 one\n- [x] 1.2 two\n"}))
-		if got := j.onRunPage(t, "error"); j.code == 0 && !strings.Contains(got, onlyTicking) {
-			t.Errorf("exit code %d, run page %q", j.code, got)
-		}
 		if j.code == 0 {
 			t.Fatal("the job passed the patch")
+		}
+		if got := j.onRunPage(t, "error"); !strings.Contains(got, onlyTicking) {
+			t.Errorf("run page = %q, want %q", got, onlyTicking)
 		}
 	})
 }

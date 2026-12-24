@@ -282,11 +282,6 @@ func TestFixAndImplementDefinitions(t *testing.T) {
 		t.Errorf("fix's instructions are %q, want its own", fix.Instructions)
 	}
 	fix.Instructions, implement.Instructions = "", ""
-	// Implement alone lets its agent tick its task list (spec implement-step); the rest is the same.
-	if !implement.Allowed("openspec/changes/x/tasks.md") || fix.Allowed("openspec/changes/x/tasks.md") || len(implement.Checks.Rules) != 1 {
-		t.Errorf("implement allows the task list (%v) and fix not (%v), with one rule in implement's checks", implement.Allowed("openspec/changes/x/tasks.md"), fix.Allowed("openspec/changes/x/tasks.md"))
-	}
-	implement.Policy, implement.Checks = fix.Policy, fix.Checks
 	if !reflect.DeepEqual(fix, implement) {
 		t.Errorf("fix is %+v, implement is %+v; want the same openings, policy and the rest", fix, implement)
 	}
