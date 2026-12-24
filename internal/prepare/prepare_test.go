@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/loom/internal/prepare"
+	"github.com/tunnel49/loom/internal/prepare/gittest"
 )
 
 // tree writes files (path: content) under a new temporary folder and returns it.
@@ -76,8 +77,9 @@ func archive(t *testing.T, out string) map[string]int64 {
 func TestArchiveSymlinkAndEnvFile(t *testing.T) {
 	loom := tree(t, map[string]string{"config/sandbox/s.yaml": "instructions: Write it.\npermissions:\n  readable: [\"/\"]\n"})
 	commit := tree(t, map[string]string{
-		".env": "TOKEN=x\n", "deploy/server.pem": "key\n", ".git/config": "[core]\n", "README.md": "hi\n",
+		".env": "TOKEN=x\n", "deploy/server.pem": "key\n", "README.md": "hi\n",
 	})
+	gittest.Commit(t, commit, nil) // a real .git, which the archive leaves out
 	if err := os.Symlink("/etc/passwd", filepath.Join(commit, "link")); err != nil {
 		t.Fatal(err)
 	}

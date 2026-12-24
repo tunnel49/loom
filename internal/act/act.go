@@ -120,6 +120,10 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	format, err := open(kms, getenv, "object-format")
+	if err != nil {
+		return err
+	}
 	gid, err := buildWorkspace(d, getenv)
 	if err != nil {
 		return err
@@ -176,7 +180,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 			handOn, err = handedBack(output.Bytes())
 			return err
 		}
-		handOn, err = patch.Diff(agent.Runtime, view, dir, out)
+		handOn, err = patch.Diff(agent.Runtime, string(format), view, dir, out)
 		return err
 	})
 	// Outside the text: the runner acts on these lines.
