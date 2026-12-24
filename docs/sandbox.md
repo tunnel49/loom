@@ -212,6 +212,12 @@ from any other branch, whatever the environment's own rules say. The agent's con
 variable. An agent that reads another stage's output (trace analysis, for example) does so through
 the sandbox like any other agent step. Test: the uploaded files aren't plaintext.
 
+The act job makes the data keys for its result and its report, and has Cloud KMS wrap them, before the agent starts, and
+makes no call to Cloud KMS after. Its sign-in to Google Cloud is derived from GitHub's token and lasts five minutes, while
+an agent may work for longer. Each file still gets a data key of its own, used once. Until they are used the keys are only in the
+memory of the act job's process; the agent's container and the patch's never get them, and they are never written to disk or
+printed. When Cloud KMS refuses, the job fails before the agent has cost anything.
+
 The act job uploads `patch.sealed`, or `findings.sealed` from a step that reviews, as the artifact `result`,
 once the step's command has succeeded; when the command fails or Cloud KMS refuses, it uploads nothing.
 
@@ -662,12 +668,31 @@ and after it (the commit with the patch applied). Expressiveness lives in both h
 
 | Collector | Facts, for `before` and `after` | Runs code from the tree? |
 |---|---|---|
+| `lines` | the lines of the changed files that the parameter `of` matches (patterns as in `policy.allow`), as path to list of lines, for `before` and `after`; an added file is only in `after`, a deleted one only in `before`; read from git, so a link is its target's text | no |
 | `paths` | changed, added and deleted paths with modes; what the policy checks | no |
 | `tests` | every test by name, with its result; whether the build passed | yes |
 | `scenarios` | which spec scenario each test names (`openspec/specs/`), and which scenarios have none | no |
 | `coverage` | lines and branches each test reaches | yes |
 | `mutants` | for mutants of the files a parameter names, made by a pinned mutation tool from the `before` tree: which tests fail on each (it is *killed*) and which survive | yes |
 | `diff` | per file, whether only formatting, names or order changed | no |
+
+**What is built.** Only the collector `lines` and the rules over it are (spec `step-checks`, `internal/checks`,
+`internal/definition`, `internal/finalize`). Rules have CEL's standard functions and `ext.Strings`, `ext.Sets` and
+`ext.TwoVarComprehensions`, and finalize runs them after the policy. The other collectors in the table, and the verify
+job that runs the ones that need code, are design only. In a definition `lines` looks like this, a rule that lets
+a box be ticked and nothing else:
+
+```yaml
+checks:
+  collect:
+    lines: {of: ["/openspec/changes/*/tasks.md"]}
+  rules:
+    - rule: >-
+        before.lines.all(path, old, path in after.lines && after.lines[path].size() == old.size()
+        && old.all(i, line, after.lines[path][i] in [line, line.replace("- [ ] ", "- [x] ", 1)]))
+        && after.lines.all(path, path in before.lines)
+      message: in a task list, only ticking a box is allowed
+```
 
 The policy's own checks (above) are fixed and run on every step; `checks` adds to them and can't
 turn any of them off.

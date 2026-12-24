@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/tunnel49/loom/internal/checks"
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/findings"
@@ -120,6 +121,11 @@ func checkPatch(d definition.Definition, getenv func(string) string, patch []byt
 	if err != nil {
 		return "", err
 	}
+	if r.Passed() {
+		if err := runChecks(d, getenv("COMMIT_DIR"), r.Changed); err != nil {
+			return "", err
+		}
+	}
 	switch {
 	case r.Passed() && getenv("STEP") == definition.Propose:
 		if err := result.OneChange(r.Changed); err != nil {
@@ -134,6 +140,48 @@ func checkPatch(d definition.Definition, getenv func(string) string, patch []byt
 		return "", fmt.Errorf("the patch is rejected: the policy of step %s doesn't allow a change to:\n%s", getenv("STEP"), list(r.Outside))
 	}
 	return "", errors.New("the patch changes nothing: the agent's report, at the end of its output in the act job's log, may say why")
+}
+
+// runChecks evaluates the rules of the step's checks over the lines of the changed files, after the policy has
+// passed, and fails with the message of every rule that didn't pass.
+func runChecks(d definition.Definition, checkout string, changed []string) error {
+	if len(d.Checks.Rules) == 0 {
+		return nil
+	}
+	before, after := checks.Facts{}, checks.Facts{}
+	if of, ok := d.LinesOf(); ok {
+		b, a, err := result.Lines(checkout, of, changed)
+		if err != nil {
+			return err
+		}
+		before["lines"], after["lines"] = linesFact(b), linesFact(a)
+	}
+	rules := make([]checks.Rule, len(d.Checks.Rules))
+	for i, r := range d.Checks.Rules {
+		rules[i] = checks.Rule{Rule: r.Rule, Message: r.Message}
+	}
+	failed := checks.Run(rules, before, after)
+	if len(failed) == 0 {
+		return nil
+	}
+	var shown []string
+	for _, f := range failed {
+		line := "- " + f.Message
+		if f.Problem != "" {
+			line += " (" + f.Problem + ")"
+		}
+		shown = append(shown, line)
+	}
+	return fmt.Errorf("the patch is rejected: %d of the step's rules didn't pass:\n%s", len(failed), strings.Join(shown, "\n"))
+}
+
+// linesFact gives lines as CEL reads a map of lists.
+func linesFact(lines map[string][]string) map[string]any {
+	out := make(map[string]any, len(lines))
+	for p, l := range lines {
+		out[p] = l
+	}
+	return out
 }
 
 // checkFindings gives the findings of a review of COMMIT that need a person, and leaves the count of all of them

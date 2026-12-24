@@ -4,10 +4,12 @@
 package prepare
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -21,9 +23,13 @@ type Output struct {
 	SHA256 string
 }
 
+// ObjectFormat is the file of Run's output that names the object format of the commit's repository,
+// sha1 or sha256, for the act job to make its patch in that format.
+const ObjectFormat = "object-format"
+
 // Run reads step's definition from loom, a checkout of loom's main, never from commit, the
 // checkout of the commit the step works on, and writes it to out as definition.yaml, beside
-// workspace.tar, the commit packed by workspace.Pack with the Go modules it needs, which come from
+// workspace.tar and object-format, the commit packed by workspace.Pack with the Go modules it needs, which come from
 // proxy (modules), and for a step that reviews, what the commit changed (changeDiff). A malformed definition, or one with no instructions, or a module that can't be had,
 // stops it before anything is written.
 func Run(loom, step, commit, out, proxy string) (Output, error) {
@@ -46,6 +52,13 @@ func Run(loom, step, commit, out, proxy string) (Output, error) {
 	if err := modules(commit, d, proxy); err != nil {
 		return Output{}, err
 	}
+	format, err := objectFormat(commit)
+	if err != nil {
+		return Output{}, err
+	}
+	if err := os.WriteFile(filepath.Join(out, ObjectFormat), []byte(format), 0o644); err != nil {
+		return Output{}, err
+	}
 	if err := os.WriteFile(filepath.Join(out, "definition.yaml"), data, 0o644); err != nil {
 		return Output{}, err
 	}
@@ -59,4 +72,20 @@ func Run(loom, step, commit, out, proxy string) (Output, error) {
 		return Output{}, fmt.Errorf("prepare: packing the commit: %w", err)
 	}
 	return Output{SHA256: fmt.Sprintf("%x", h.Sum(nil))}, f.Close()
+}
+
+// objectFormat gives the object format of the repository the commit is checked out of, sha1 or
+// sha256. A folder with no .git has none, and gets sha1, which is what git makes a patch in by default.
+func objectFormat(commit string) (string, error) {
+	if _, err := os.Lstat(filepath.Join(commit, ".git")); os.IsNotExist(err) {
+		return "sha1", nil
+	}
+	var refusal bytes.Buffer
+	cmd := exec.Command("git", "-C", commit, "rev-parse", "--show-object-format")
+	cmd.Stderr = &refusal
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("prepare: reading the commit's object format: git rev-parse: %w\n%s", err, bytes.TrimSpace(refusal.Bytes()))
+	}
+	return strings.TrimSpace(string(out)), nil
 }

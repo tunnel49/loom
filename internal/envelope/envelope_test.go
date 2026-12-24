@@ -67,3 +67,45 @@ func TestChangedFileIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// Case: the patch and the report are encrypted with two different data keys (spec step-artifacts). A key made
+// ahead is the only call to Cloud KMS, and seals once.
+func TestKeysMadeAheadAreOwnAndUsedOnce(t *testing.T) {
+	ctx := context.Background()
+	calls := 0
+	kms := &countingKMS{calls: &calls}
+	k1, err1 := envelope.NewKey(ctx, kms)
+	k2, err2 := envelope.NewKey(ctx, kms)
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	before := calls
+	a, _ := k1.Seal([]byte("the patch"))
+	b, _ := k2.Seal([]byte("the report"))
+	if calls != before {
+		t.Errorf("sealing called Cloud KMS %d times", calls-before)
+	}
+	// Same header length, so the wrapped keys sit at the same place.
+	if n := len("LOOMENV1") + 2 + 32; bytes.Equal(a[:n], b[:n]) {
+		t.Error("two keys wrapped to the same bytes")
+	}
+	for i, s := range [][]byte{a, b} {
+		if p, err := envelope.Open(ctx, xorKMS{}, s); err != nil || len(p) == 0 {
+			t.Errorf("file %d: %q, %v", i, p, err)
+		}
+	}
+	if _, err := k1.Seal([]byte("again")); err == nil {
+		t.Error("a key sealed twice")
+	}
+}
+
+type countingKMS struct{ calls *int }
+
+func (c *countingKMS) Wrap(ctx context.Context, key []byte) ([]byte, error) {
+	*c.calls++
+	return xorKMS{}.Wrap(ctx, key)
+}
+func (c *countingKMS) Unwrap(ctx context.Context, w []byte) ([]byte, error) {
+	*c.calls++
+	return xorKMS{}.Unwrap(ctx, w)
+}

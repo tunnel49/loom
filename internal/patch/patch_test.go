@@ -33,6 +33,12 @@ func write(t *testing.T, dir, name, content string) {
 // set, as in ci, where it fails. log is what the container wrote beside the patch.
 func diff(t *testing.T, view, ws string) (p, log string, err error) {
 	t.Helper()
+	return diffIn(t, "sha1", view, ws)
+}
+
+// diffIn is diff in the object format.
+func diffIn(t *testing.T, format, view, ws string) (p, log string, err error) {
+	t.Helper()
 	runsc := os.Getenv("LOOM_RUNSC")
 	if runsc == "" {
 		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
@@ -45,7 +51,7 @@ func diff(t *testing.T, view, ws string) (p, log string, err error) {
 		t.Fatalf("Pull: %v\n%s", err, out.String())
 	}
 	out.Reset()
-	made, err := patch.Diff(runsc, view, ws, &out)
+	made, err := patch.Diff(runsc, format, view, ws, &out)
 	return string(made), out.String(), err
 }
 
@@ -138,7 +144,7 @@ func TestArgs(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("CALLS", calls)
-	if _, err := patch.Diff("/opt/runsc", "/the/view", "/the/workspace", os.Stderr); err != nil {
+	if _, err := patch.Diff("/opt/runsc", "sha256", "/the/view", "/the/workspace", os.Stderr); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(calls)
@@ -152,5 +158,44 @@ func TestArgs(t *testing.T) {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("podman's arguments lack %q:\n%s", want, got)
 		}
+	}
+}
+
+// Scenarios: Binary files in a SHA-256 repository, Binary files in a SHA-1 repository (spec
+// step-result), in the container for real: a binary file changed, one added and one deleted, and a
+// text file changed, in a patch whose object IDs have the repository's format.
+func TestBinaryFilesInEveryFormat(t *testing.T) {
+	for format, length := range map[string]int{"sha1": 40, "sha256": 64} {
+		t.Run(format, func(t *testing.T) {
+			view, ws := workspace(t)
+			write(t, view, "old.bin", "\x00old\xff")
+			write(t, view, "gone.bin", "\x00gone\x80")
+			write(t, ws, "old.bin", "\x00old\xff")
+			write(t, ws, "gone.bin", "\x00gone\x80")
+			write(t, ws, "old.bin", "\x00changed\xff\x00")
+			write(t, ws, "new.bin", "\x89PNG\x00new")
+			write(t, ws, "a.txt", "a changed\n")
+			if err := os.Remove(filepath.Join(ws, "gone.bin")); err != nil {
+				t.Fatal(err)
+			}
+			p, log, err := diffIn(t, format, view, ws)
+			if err != nil {
+				t.Fatalf("Diff: %v\n%s", err, log)
+			}
+			for _, line := range strings.Split(p, "\n") {
+				if rest, ok := strings.CutPrefix(line, "index "); ok {
+					a, b, _ := strings.Cut(rest, " ")
+					a, _, _ = strings.Cut(a, "..")
+					if _, b, _ = strings.Cut(rest, ".."); len(a) != length || len(strings.Fields(b)[0]) != length {
+						t.Errorf("line %q: object IDs aren't %d long", line, length)
+					}
+				}
+			}
+			for _, want := range []string{"+++ b/a.txt", "GIT binary patch", "diff --git a/new.bin b/new.bin", "deleted file mode", "diff --git a/old.bin b/old.bin"} {
+				if !strings.Contains(p, want) {
+					t.Errorf("patch lacks %q:\n%s", want, p)
+				}
+			}
+		})
 	}
 }
