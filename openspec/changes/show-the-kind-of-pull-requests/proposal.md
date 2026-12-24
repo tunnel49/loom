@@ -36,8 +36,8 @@ None.
 
 ### Modified Capabilities
 
-- `project-intake`: adds the requirements "A pull request's kind is on the project" and "A missing kind doesn't stop the
-  rest".
+- `project-intake`: adds the requirements "A pull request's kind is on the project", "What a person has to decide is a
+  decision or a design", "What is built is code" and "A missing kind doesn't stop the rest".
 
 ## Impact
 
