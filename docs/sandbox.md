@@ -141,6 +141,30 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
 
 The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has no OpenSpec.
 
+## A step that fixes
+
+`fix` puts right a pull request that the factory opened. Its definition is `config/sandbox/fix.yaml`, spec `fix-step`
+(result: spec `step-result`). It opens and allows the same as `implement`; only its instructions differ.
+
+- **Inputs:** the step, the repo, the issue, and as the commit `refs/pull/<number>/head` or a commit's ID. prepare reads the
+  ID with git.
+- **Which pull request:** the open one to `main` whose head is that commit, that `tunnel49-loom-finalize[bot]` opened for
+  the issue from a branch `implement/<issue>-…`. For any other commit, or with no issue, the prepare job fails before
+  the agent starts, names the commit and uploads nothing.
+- **What the agent is told:** what `implement` is told of the issue, and after it each comment on the pull request, each
+  comment on a line of it and each review's text that was last written after its newest commit, word for word, oldest
+  first, with who wrote it and the file and line if it has them. Only text that someone with Write in loom was the last
+  to write counts, as for an issue (an App has the role `none`); the log names whose the others were, and none of their
+  text. The run stops when none is left. The newest commit's time is its `committedDate`.
+  GraphQL gives the last editor of each text; REST doesn't. A thread of more than 100 comments on a line stops the run.
+- **What it opens:** nothing. finalize pushes the patch as one commit, `fix: <the issue's title>`, on the step's commit to
+  the pull request's branch, never forced, and comments the agent's report there. The title and description stay. If the
+  pull request has moved or is closed by then, nothing is pushed and the job fails. The artifact `pull-request` names the
+  pull request, the pushed commit, `fix` and the issue.
+- **Merging:** `factory-merge` merges only a commit whose parent is on `main`, so a fixed pull request waits for a person.
+- **Not yet:** what failed in ci is not told ([#483](https://github.com/tunnel49/loom/issues/483)), and nothing starts the
+  step but a person ([#536](https://github.com/tunnel49/loom/issues/536)).
+
 ## Three jobs, three VMs
 
 A step runs as three GitHub Actions jobs, four when its checks need code run (a verify job,

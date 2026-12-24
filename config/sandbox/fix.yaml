@@ -1,0 +1,11 @@
+# The factory's fix step: an agent puts right what people wrote about a pull request that the step implement opened, on
+# the pull request's newest commit (loom#459). It opens the same files as implement, and can change the same.
+instructions: |
+  The change below is already built in this repository, and something is wrong with it. Put right what is said about it after the change, and have tests that show it.
+permissions:
+  # vendor/ and build/vendor/ are what prepare adds: the modules the go.mod files name. loom's own tests read .github/.
+  readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/build/go.mod", "/build/go.sum", "/build/vendor/", "/openspec/specs/", "/.github/"]
+  # One list for every repository: a pattern that matches nothing in one opens nothing there.
+  writable: &open ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/build/*.go", "/build/cmd/", "/README.md", "/docs/*.md"]
+policy:
+  allow: *open

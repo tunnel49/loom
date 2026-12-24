@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -32,7 +33,7 @@ const HandedOnFile = "pull-request.json"
 
 // OpenPullRequest is the job's second part, once Main has passed the patch, and gives the job's exit
 // code. It pushes the changes that Main left in the index of COMMIT_DIR to a branch of step STEP's own in
-// REPOSITORY, an owner/name, and opens a pull request that closes the step's issue there, ISSUE, or for the step propose only refers to it. It works
+// REPOSITORY, an owner/name, and opens a pull request that closes the step's issue there, ISSUE, or for the step propose only refers to it. The step fix adds its commit to the pull request it works on instead (pushFix). It works
 // with GH_TOKEN, a token of the App APP_SLUG. Which pull request it is and the commit it pushed go to
 // UPLOAD_DIR as pull-request.json, for the workflow that merges it. What came of it goes to out as one annotation.
 func OpenPullRequest(getenv func(string) string, out io.Writer) int {
@@ -55,6 +56,9 @@ func openPullRequest(getenv func(string) string) (address string, warning, err e
 		return "", nil, fmt.Errorf("finalize: reading the user %s: %w", bot, err)
 	}
 	repo, title := getenv("REPOSITORY"), title(getenv("STEP"), getenv("ISSUE_TITLE"))
+	if getenv("STEP") == definition.Fix {
+		return pushFix(getenv, repo, title, bot, user.ID)
+	}
 	branch := fmt.Sprintf("%s/%s-%s", getenv("STEP"), getenv("ISSUE"), slug(getenv("ISSUE_TITLE")))
 	commit, err := result.Push(getenv("COMMIT_DIR"), result.Remote{URL: getenv("GITHUB_SERVER_URL") + "/" + repo, Token: getenv("GH_TOKEN")},
 		branch, result.Commit{
@@ -84,6 +88,54 @@ func openPullRequest(getenv func(string) string) (address string, warning, err e
 	return opened.HTMLURL, comment(getenv, repo, opened.Number), nil
 }
 
+// pushFix adds the patch in the index of COMMIT_DIR, as one more commit, to the branch of the open pull request of the
+// factory's for ISSUE whose head is the commit checked out there, and hands that pull request on. It opens no other, and
+// leaves the title and description of this one. Nothing is pushed if the pull request has moved or isn't open.
+func pushFix(getenv func(string) string, repo, title, bot string, botID int) (address string, warning, err error) {
+	out, err := exec.Command("git", "-C", getenv("COMMIT_DIR"), "rev-parse", "HEAD").Output()
+	if err != nil {
+		return "", nil, fmt.Errorf("finalize: reading the step's commit: %w", err)
+	}
+	start := strings.TrimSpace(string(out))
+	found, err := github.FactoryPullRequests(getenv, repo, bot, getenv("ISSUE"), start)
+	if err != nil {
+		return "", nil, fmt.Errorf("finalize: %w", err)
+	}
+	var fixed *github.PullRequest
+	for i, p := range found {
+		if p.State == "open" && p.Head.SHA == start {
+			fixed = &found[i]
+			break
+		}
+	}
+	if fixed == nil {
+		if len(found) == 0 {
+			return "", nil, fmt.Errorf("finalize: commit %s: no pull request of the factory's for %s#%s has it, so nothing is pushed", start, repo, getenv("ISSUE"))
+		}
+		for _, p := range found {
+			if p.State == "open" {
+				return "", nil, fmt.Errorf("finalize: %s has moved: its newest commit is %s, not the step's %s, so nothing is pushed", p.HTMLURL, p.Head.SHA, start)
+			}
+		}
+		return "", nil, fmt.Errorf("finalize: %s is no longer open, so nothing is pushed", found[0].HTMLURL)
+	}
+	commit, err := result.Push(getenv("COMMIT_DIR"), result.Remote{URL: getenv("GITHUB_SERVER_URL") + "/" + repo, Token: getenv("GH_TOKEN")},
+		fixed.Head.Ref, result.Commit{
+			Name: bot, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", botID, bot), Message: title,
+		})
+	if err != nil {
+		return "", nil, fmt.Errorf("finalize: pushing to %s in %s, which may have moved since the step began: %w", fixed.Head.Ref, repo, err)
+	}
+	handOn, err := json.Marshal(HandedOn{repo, fixed.Number, commit, getenv("STEP"), json.Number(getenv("ISSUE"))})
+	if err != nil {
+		return "", nil, err
+	}
+	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), HandedOnFile), append(handOn, '\n'), 0o644); err != nil {
+		return "", nil, fmt.Errorf("finalize: %s has the commit, but the run can't hand it on: %w", fixed.HTMLURL, err)
+	}
+	return fixed.HTMLURL, comment(getenv, repo, fixed.Number), nil
+}
+
 // comment puts the agent's report, which the first run left in RUNNER_TEMP, in a comment on pull request
 // number. It gives why it couldn't, which doesn't undo the pull request.
 func comment(getenv func(string) string, repo string, number int) error {
@@ -106,7 +158,7 @@ func comment(getenv func(string) string, repo string, number int) error {
 const titleLimit = 60
 
 // title makes the pull request's title, a Conventional Commit header, from its issue's: of type docs for a
-// proposal, feat for any other step.
+// proposal, fix for a fix, feat for any other step.
 func title(step, issue string) string {
 	issue = strings.TrimRight(issue, ". ")
 	// A first word such as HTTP stays as it is.
@@ -115,6 +167,9 @@ func title(step, issue string) string {
 		issue = string(unicode.ToLower(first)) + issue[size:]
 	}
 	prefix := "feat: "
+	if step == definition.Fix {
+		prefix = "fix: "
+	}
 	if step == definition.Propose {
 		prefix = "docs: propose "
 	}

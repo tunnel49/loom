@@ -52,6 +52,13 @@ type Rule struct {
 // request is never merged by the factory, and refers to its issue without closing it.
 const Propose = "propose"
 
+// Fix is the name of the step whose agent puts right a pull request that the step implement opened (spec fix-step). Its
+// patch becomes one more commit on that pull request, which it opens none of its own for.
+const Fix = "fix"
+
+// Implement is the name of the step whose agent builds what an issue asks for, and whose pull request the step Fix works on.
+const Implement = "implement"
+
 // ChangeName is how OpenSpec names a change. The archive's have the date in front, and are in a folder of their own.
 var ChangeName = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 

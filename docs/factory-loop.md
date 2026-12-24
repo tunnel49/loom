@@ -78,6 +78,14 @@ holds nothing else under `openspec/changes/`: neither the proposal, design and t
 - **After the factory's pull request has merged,** the change is archived in another one.
 - **An issue without `## Change`** is given to the agent as it is, title and text.
 
+### A pull request that is wrong
+
+When something is wrong with a pull request the factory opened, the step `fix` goes on with it instead of a person
+starting over. It works on the pull request's newest commit, and its agent is told, after what `implement` is told, what
+people with Write in loom have written on the pull request since that commit. Its patch is one more commit on the same
+pull request, with the agent's report as a comment; no new pull request is opened. A person still merges it
+([sandbox.md](sandbox.md#a-step-that-fixes)).
+
 ### What comes out
 The agent has no GitHub access and no credential. A patch that breaks a rule is rejected whole.
 [sandbox.md](sandbox.md) has the design.
