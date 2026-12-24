@@ -66,11 +66,16 @@ func Merge(getenv func(string) string, out io.Writer) int {
 		err = json.Unmarshal(data, &m)
 	}
 	if err == nil && m.Queue {
-		if err = enqueue(getenv, m); err != nil {
+		merged, err := enqueue(getenv, m)
+		switch {
+		case err != nil:
 			annotate(out, "error", "Not put in the queue: "+err.Error())
 			return 1
+		case merged:
+			annotate(out, "notice", "Merged: "+m.URL)
+		default:
+			annotate(out, "notice", "In the merge queue, not merged yet: "+m.URL)
 		}
-		annotate(out, "notice", "In the merge queue, not merged yet: "+m.URL)
 		return 0
 	}
 	if err == nil {
@@ -88,40 +93,41 @@ func Merge(getenv func(string) string, out io.Writer) int {
 // minutes.
 var pollEvery, giveUp = 5 * time.Second, 5 * time.Minute
 
-// enqueue puts the pull request in the merge queue, and waits until GitHub says that it is in or merged.
-func enqueue(getenv func(string) string, m merge) error {
+// enqueue puts the pull request in the merge queue, waits until GitHub says that it is in or merged, and gives
+// whether it is merged.
+func enqueue(getenv func(string) string, m merge) (merged bool, err error) {
 	path := fmt.Sprintf("/repos/%s/pulls/%d/merge-async", m.Repository, m.Number)
 	var answer struct {
 		Status  string
 		Details struct{ UUID, Message string }
 	}
 	// bypass_rules is what skips the approval, for the App alone.
-	err := github.Call(getenv, http.MethodPut, path, map[string]any{"sha": m.Commit, "merge_action": "merge_queue", "bypass_rules": true}, &answer)
+	err = github.Call(getenv, http.MethodPut, path, map[string]any{"sha": m.Commit, "merge_action": "merge_queue", "bypass_rules": true}, &answer)
 	if err != nil {
-		return err
+		return false, err
 	}
 	deadline := time.Now().Add(giveUp)
 	for {
 		switch answer.Status {
 		case "enqueued", "merged":
-			return nil
+			return answer.Status == "merged", nil
 		case "failed":
-			return fmt.Errorf("GitHub says it failed: %s", answer.Details.Message)
+			return false, fmt.Errorf("GitHub says it failed: %s", answer.Details.Message)
 		case "pending":
 		default:
-			return fmt.Errorf("GitHub answered with the status %q", answer.Status)
+			return false, fmt.Errorf("GitHub answered with the status %q", answer.Status)
 		}
 		if answer.Details.UUID == "" {
-			return errors.New("GitHub says it is pending, and gives no way to ask again")
+			return false, errors.New("GitHub says it is pending, and gives no way to ask again")
 		}
 		if !time.Now().Before(deadline) {
-			return fmt.Errorf("GitHub still says after %s that the request is pending: the pull request may still get in the queue", giveUp)
+			return false, fmt.Errorf("GitHub still says after %s that the request is pending: the pull request may still get in the queue", giveUp)
 		}
 		time.Sleep(pollEvery)
 		uuid := answer.Details.UUID
 		answer.Status = ""
 		if err := github.Call(getenv, http.MethodGet, path+"/"+uuid, nil, &answer); err != nil {
-			return err
+			return false, err
 		}
 		if answer.Details.UUID == "" {
 			answer.Details.UUID = uuid

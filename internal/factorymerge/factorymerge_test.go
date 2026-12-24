@@ -479,12 +479,12 @@ func TestPutInTheQueue(t *testing.T) {
 
 // Scenario: Already in the queue (spec factory-merge): GitHub answers 200 at once, and when it merged already.
 func TestAlreadyInTheQueue(t *testing.T) {
-	for _, s := range []string{"enqueued", "merged"} {
+	for s, says := range map[string]string{"enqueued": "In the merge queue, not merged yet: ", "merged": "Merged: "} {
 		t.Run(s, func(t *testing.T) {
 			g := withQueue(t)
 			g.answers = []object{status(s)}
 			o := g.start(t, listed, definition)
-			if o.code != 0 || len(g.merged) != 0 || g.asked != 0 || !strings.Contains(o.log, "In the merge queue") {
+			if o.code != 0 || len(g.merged) != 0 || g.asked != 0 || !strings.HasPrefix(o.log, "::notice::"+says) {
 				t.Errorf("exit code %d, %d direct merges, asked %d times:\n%s", o.code, len(g.merged), g.asked, o.log)
 			}
 		})
