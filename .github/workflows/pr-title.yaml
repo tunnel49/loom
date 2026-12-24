@@ -28,7 +28,8 @@ name: "Check · PR title"
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    # The last two change nothing here, but the board follows this check (intake.yaml).
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
   merge_group:
   workflow_call:
 

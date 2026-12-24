@@ -34,7 +34,7 @@
     "_workflows": {
       "Item closed": "on: a closed issue or PR shows as Done",
       "Pull request merged": "on: a merged PR shows as Done",
-      "Auto-add to project": "off: intake adds new issues of every Loom repo (ADR 0013); the Free plan allows only one Auto-add, for one repo",
+      "Auto-add to project": "off: intake adds new issues and pull requests of every Loom repo (ADR 0013); the Free plan allows only one Auto-add, for one repo",
       "Auto-add sub-issues to project": "on: a story's Task sub-issues belong on the board with it",
       "Auto-close issue": "on: Done on the board means the issue is closed, so the two never disagree",
       "Item added to project": "off: it forces Todo on every added item, and through the status sync onto the issue too; an issue's own status should decide; intake gives an issue without a Status Backlog",
@@ -42,7 +42,7 @@
       "Sync with issue status": "on: keeps an issue's status and its project Status the same, which the Status options are built for",
       "Item reopened": "on, setting Status Todo (set by hand; the API shows only on or off): a reopened issue leaves Done and is ready to work on again",
       "Auto-archive items": "on, filter is:issue is:closed updated:<@today-14d (set by hand; the API shows only on or off): closed issues leave the board two weeks after their last update, until Loom has something better; archived items stay searchable and can be restored",
-      "Code changes requested": "off: only issues are on the project, and their status comes from the issue",
+      "Code changes requested": "off: intake sets a pull request's Status from its draft state alone, and an issue's comes from the issue",
       "Code review approved": "off: as Code changes requested",
       "_absent": "GitHub's API lists some workflows only once they exist on the project (2026-12-16: 7 of 12); planning reads one it doesn't list as off"
     },

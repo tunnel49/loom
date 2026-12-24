@@ -186,7 +186,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-repo-setup` + environment `repo-setup` (ADR 0006) | org + `loom` | `app-setup` from `apps/repo-setup.json` (ADR 0009) | any |
 | App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | `app-setup` from `apps/planning.json` (ADR 0009) | any |
 | App `tunnel49-loom-readonly` + environment `readonly`, no reviewer: read-only token for the Plan step (ADR 0012) | org + `loom` | `app-setup` from `apps/readonly.json` (ADR 0009) | any |
-| App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Weave Project, with Status Backlog (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
+| App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Weave Project, with Status Backlog, and open pull requests (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
 | App `tunnel49-loom-audit-dispatch` + environment `audit-dispatch`, no reviewer: starts audits in temple; installed on `temple` only (Proposal #110) | org + `loom` | `app-setup` from `apps/audit-dispatch.json` (ADR 0009) | any |
 | App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check and comments its findings (Checks, Pull requests: read and write); installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
 | App `tunnel49-loom-finalize`, no private key: pushes a sandboxed step's patch and opens its pull request; installed on `loom` and `loom-e2e` ([loom#358](https://github.com/tunnel49/loom/issues/358)) | org | manual, once: [The App of finalize](#the-app-of-finalize) | any |
@@ -198,6 +198,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Capture kind pinned to the Capture type | org | manual, once: no API pins a field to a type. Org → Settings → Planning → Issue fields → Capture kind → Pin to types: Capture → Save field (`pin_to` in `config/planning.json`) | any |
 | Project "Weave": title, short description, Status options, views | org | Tackler's stage `2-github` (tunnel49/tackler, `config/github/projects.yaml`) | any |
 | Project "Weave": open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler, weave) added | org | `planning` | any |
+| Open pull requests of the same repos on the Weave Project, a draft In progress and a ready one In review | org | `intake`: when `pr-title` finishes on a pull request in loom, and in the sweep, each time for every repo (ADR 0013) | any |
 | New issues of `loom`-topic and listed repos added to the Weave Project, with Status Backlog when they have none | org | `intake`: on open in loom, and every 15 minutes for every Loom repo (ADR 0013) | any |
 | Repos linked to the Weave Project (not tackler or weave, which repo-setup leaves alone) | repo | `repo-setup` | any |
 | Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` compares them and lists steps by hand | any |
