@@ -51,7 +51,7 @@ func seal(loom string, getenv func(string) string) error {
 		return err
 	}
 	sealed := map[string][]byte{}
-	for _, name := range []string{"definition.yaml", "issue.md", "workspace.tar"} {
+	for _, name := range []string{"definition.yaml", "issue.md", "object-format", "workspace.tar"} {
 		data, err := os.ReadFile(filepath.Join(plain, name))
 		if err != nil {
 			return err

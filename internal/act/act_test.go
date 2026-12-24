@@ -124,7 +124,7 @@ esac
 
 // claudeStandIn works without a model: it says what it was told and its system prompt, lists the workspace's files and adds
 // a line to each one it may change. Told a form for its answer, it ends as Claude Code does, with ANSWER in its last line.
-// Given LAST_LINE, it prints that as its last line, and ends with the status EXIT.
+// Given AGENT_SCRIPT, it runs that in the workspace after the changes. Given LAST_LINE, it prints that as its last line, and ends with the status EXIT.
 const claudeStandIn = `#!/bin/sh
 [ "$1" != -p ] || echo "told: $2<end>"
 for arg; do [ "$last" != --system-prompt ] || echo "system prompt: $arg<end>"; last=$arg; done
@@ -138,6 +138,7 @@ for arg; do
 	last=$arg
 done
 [ -z "$form" ] || echo "{\"type\":\"result\",\"subtype\":\"success\"$ANSWER}"
+[ -z "$AGENT_SCRIPT" ] || sh -c "$AGENT_SCRIPT"
 [ -z "$LAST_LINE" ] || printf '%s\n' "$LAST_LINE"
 exit ${EXIT:-0}
 `
@@ -900,8 +901,8 @@ func TestJobHasNoToken(t *testing.T) {
 // Scenario: Cloud KMS refuses to encrypt the patch (spec step-artifacts).
 func TestCloudKMSRefusesToEncryptThePatch(t *testing.T) {
 	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToEncrypt' denied on resource"
-	// It has decrypted the commit, the definition and the issue before.
-	j := run(t, map[string]string{"CLOUDKMS_API_URL": envelopetest.CloudKMS(t, refusal, 3).URL})
+	// It has decrypted the commit, the definition, the issue and the object format before.
+	j := run(t, map[string]string{"CLOUDKMS_API_URL": envelopetest.CloudKMS(t, refusal, 4).URL})
 	if j.code == 0 {
 		t.Error("the job succeeded")
 	}
