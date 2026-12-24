@@ -18,6 +18,9 @@
 #         pull-requests: read
 #         issues: read
 #
+# In the merge queue it passes without checking: a queued commit has no title or description of its own, and a PR
+# can only join once this check has passed on it. A repo with a queue adds `merge_group:` to its caller.
+#
 # Reads the event payload and the PR's linked issues (read-only token, no checkout), so it is
 # safe on any PR. Not pull_request_target (guardrails). Linking an issue under Development fires
 # no PR event: re-run the check after doing that.
@@ -26,22 +29,31 @@ name: "Check · PR title"
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+  merge_group:
   workflow_call:
 
 permissions:
   pull-requests: read
   issues: read
 
+# A push and an edit at the same time are two runs on one commit, and a cancelled one would stay there beside the
+# green one. So they run one after the other, the latest text last; queue: max keeps every run that waits.
 concurrency:
-  group: pr-title-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: pr-title-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   pr-title:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
+      - name: In the merge queue there is nothing to check
+        if: github.event_name == 'merge_group'
+        run: echo "The title and description were checked on the pull request." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Check title, description and linked issue
+        if: github.event_name != 'merge_group'
         env:
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
