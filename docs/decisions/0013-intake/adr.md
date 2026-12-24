@@ -9,8 +9,9 @@ Nobody approves its runs.
   only a few times a day.
 - Pull requests of all repos are handled in the sweep and whenever the title check finishes on one in loom.
 - intake never changes an issue's Status that is set. A pull request's Status always follows its draft state.
-- What kind of pull request it is (Decision, Design, Code or Other) is the Project's field `PR kind`, worked out from
-  the files it changes. It informs people, and nothing may merge because of it.
+- What kind of pull request it is goes in the Project's field `PR kind`, worked out from the files it changes. The kinds
+  are a list in `config/planning.json`, since they follow from how we work, not from the factory. The field informs
+  people, and nothing may merge because of it.
 - Its App can edit the whole Project, since GitHub has nothing narrower. So its key is open to `main` only,
   and no text from an issue or pull request reaches a command.
 - The Project's own "Auto-add" and "Item added" workflows stay off.

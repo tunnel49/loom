@@ -1,9 +1,9 @@
 ## ADDED Requirements
 
 ### Requirement: A pull request's kind is on the project
-intake SHALL set the project's field `PR kind` on every open pull request, from all the files it changes and in place of
-any other value. The kind is Decision, Design, Code or Other: the first of these, in this order, that fits. intake SHALL
-leave a pull request that is archived on the project as it is.
+intake SHALL set the project's field `PR kind` on every open pull request, in place of any other value, to the kind its
+changed files give it by the list in `config/planning.json`. It SHALL leave a pull request that is archived on the
+project as it is.
 
 #### Scenario: More files than GitHub gives at once
 - **WHEN** the 101st file of an open pull request is the only one that isn't a Markdown file, and intake runs
@@ -22,11 +22,24 @@ leave a pull request that is archived on the project as it is.
 - **WHEN** an open pull request is archived on the project, and intake runs
 - **THEN** intake doesn't set its PR kind, and succeeds
 
-### Requirement: What a person has to decide is a decision or a design
-A pull request that changes a file under `docs/decisions/` SHALL be a Decision. One SHALL be a Design when it adds or
-changes a file of an open change, which is one under `openspec/changes/` but outside its `archive/`, or changes a file
-under `openspec/specs/` without moving a change to the archive. Changing only the `tasks.md` of an open change SHALL NOT
-make it a Design.
+### Requirement: The kinds are configuration
+`config/planning.json` SHALL list the kinds in order, each with a name, patterns in the form of `.gitignore` for the
+files it is about, and optionally patterns for the files it isn't. A pull request SHALL get the first kind that one of
+its changed files fits. The last kind SHALL have no patterns, and is for every pull request that fits no other.
+
+#### Scenario: Another list of kinds
+- **WHEN** the list holds the kinds `Recipe` for `/recipes/` except `*.txt`, and `Rest` without patterns, one open pull
+  request adds `recipes/soup.yaml` and `notes.txt`, another only `recipes/soup.txt`, and intake runs
+- **THEN** the PR kind of the first is Recipe and of the second Rest
+
+#### Scenario: No kind for the rest
+- **WHEN** the last kind in the list has patterns, or one before it has none, and intake runs
+- **THEN** intake changes nothing on the project, fails and says what is wrong with the list
+
+### Requirement: Our kinds are Decision, Design, Code and Other
+By loom's own `config/planning.json`, a pull request SHALL be a Decision when it changes a decision record, else Code
+when it moves an OpenSpec change to the archive, else a Design when it changes an OpenSpec change beyond its `tasks.md`
+or a spec, else Code when it changes a file that is neither under `openspec/` nor Markdown, and else Other.
 
 #### Scenario: A decision record
 - **WHEN** an open pull request adds `docs/decisions/0040-count-words/adr.md` and
@@ -42,10 +55,6 @@ make it a Design.
 - **WHEN** an open pull request changes `openspec/specs/tally/spec.md` and `internal/tally/tally.go`, moves nothing to
   the archive, and intake runs
 - **THEN** its PR kind is Design
-
-### Requirement: What is built is code
-A pull request SHALL be Code when it moves a change to the archive, or changes a file that is neither under `openspec/`
-nor a Markdown file. One that fits nothing else SHALL be Other.
 
 #### Scenario: Code
 - **WHEN** an open pull request changes `internal/tally/tally.go`, `docs/design.md` and
@@ -66,7 +75,7 @@ When the kind can't be set, intake SHALL still put the pull requests on the proj
 say why.
 
 #### Scenario: The project has no field for the kind
-- **WHEN** the project has no field `PR kind`, or the field lacks one of the four options, and intake runs
+- **WHEN** the project has no field `PR kind`, or the field lacks an option for one of the kinds, and intake runs
 - **THEN** every open pull request is on the project with its Status
 - **AND** intake fails and says that the field, or which option, is missing
 
