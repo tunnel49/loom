@@ -12,10 +12,10 @@ import (
 )
 
 // TestSpec runs the spec runner's own spec, spec-runner, with the runner itself, and the scenarios of the
-// change that adds the running of changes' scenarios.
+// changes that add the running of changes' scenarios and the passing over of old ones.
 func TestSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/spec-runner/spec.md", func() specrun.Steps { return runnerSteps(t) },
-		"run-the-changes-scenarios")
+		"run-the-changes-scenarios", "pass-over-old-scenarios")
 }
 
 // runnerSteps are the step definitions of spec spec-runner: a spec under test, run in-process
@@ -29,6 +29,7 @@ func runnerSteps(t *testing.T) specrun.Steps {
 		results []specrun.Result
 		changes = map[string]string{} // the open changes' parts for the spec
 		done    []string              // the archived changes
+		oldList string                // the list of old scenarios
 		runErr  error                 // why the spec couldn't be loaded
 	)
 	// run writes the spec, the changes and the archive to a folder as a repository has them, and runs the
@@ -44,6 +45,11 @@ func runnerSteps(t *testing.T) specrun.Steps {
 		}
 		if spec != "" {
 			if err := write("specs/words/spec.md", spec); err != nil {
+				return err
+			}
+		}
+		if oldList != "" {
+			if err := write("specs/words/old-scenarios.md", oldList); err != nil {
 				return err
 			}
 		}
@@ -63,8 +69,12 @@ func runnerSteps(t *testing.T) specrun.Steps {
 			}
 		}
 		loaded, _, err := specrun.Load(filepath.Join(root, "openspec", "specs", "words", "spec.md"), named...)
+		var old []string
+		if err == nil {
+			old, err = specrun.Old(filepath.Join(root, "openspec", "specs", "words", "spec.md"), loaded)
+		}
 		if runErr = err; err == nil {
-			results = specrun.Run(loaded, func() specrun.Steps { return defined })
+			results = specrun.RunOld(loaded, old, func() specrun.Steps { return defined })
 		}
 		return nil
 	}
@@ -93,6 +103,14 @@ func runnerSteps(t *testing.T) specrun.Steps {
 		"the step {} is defined to fail with {}": func(s specrun.Step) error {
 			define(s.Args[0], fmt.Errorf("%s", s.Args[1]))
 			return nil
+		},
+		"the list of old scenarios:": func(s specrun.Step) error { oldList = s.Block; return nil },
+		"the scenario {} was passed over": func(s specrun.Step) error {
+			r, err := result(s.Args[0])
+			if err == nil && (!r.Skipped || r.Err != nil) {
+				err = fmt.Errorf("scenario %q wasn't passed over: %+v", r.Name, r)
+			}
+			return err
 		},
 		"the spec is run": func(specrun.Step) error { return run() },
 		"the change {} for the spec:": func(s specrun.Step) error {
@@ -125,6 +143,9 @@ func runnerSteps(t *testing.T) specrun.Steps {
 			r, err := result(s.Args[0])
 			if err == nil && r.Err != nil {
 				err = fmt.Errorf("scenario %q failed: %v", r.Name, r.Err)
+			}
+			if err == nil && r.Skipped {
+				err = fmt.Errorf("scenario %q was passed over", r.Name)
 			}
 			return err
 		},

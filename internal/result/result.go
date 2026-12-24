@@ -103,6 +103,59 @@ func Check(d definition.Definition, checkout string, patch []byte) (Result, erro
 	return r, nil
 }
 
+// Lines gives the lines of the changed files that match patterns, as they are in the step's commit and as they are in
+// the index Check left, by path. A file that isn't there is left out. The content is read from git's blobs, never
+// from the file system, so a link is its target's text.
+func Lines(checkout string, patterns []string, changed []string) (before, after map[string][]string, err error) {
+	read := func(listing []byte, field func(entry string) (mode, oid string)) (map[string][]string, error) {
+		blobs := map[string]string{}
+		for _, e := range strings.Split(string(listing), "\x00") {
+			meta, p, ok := strings.Cut(e, "\t")
+			if !ok {
+				continue
+			}
+			if mode, oid := field(meta); mode != "160000" {
+				blobs[p] = oid
+			}
+		}
+		lines := map[string][]string{}
+		for _, p := range changed {
+			oid, ok := blobs[p]
+			if !ok || !definition.Matches(patterns, p) {
+				continue
+			}
+			text, err := git(checkout, nil, "cat-file", "blob", oid)
+			if err != nil {
+				return nil, err
+			}
+			lines[p] = splitLines(string(text))
+		}
+		return lines, nil
+	}
+	tree, err := git(checkout, nil, "ls-tree", "-r", "-z", "HEAD")
+	if err != nil {
+		return nil, nil, err
+	}
+	if before, err = read(tree, func(m string) (string, string) {
+		f := strings.Fields(m) // mode type oid
+		return f[0], f[2]
+	}); err != nil {
+		return nil, nil, err
+	}
+	index, err := git(checkout, nil, "ls-files", "-s", "-z")
+	if err != nil {
+		return nil, nil, err
+	}
+	after, err = read(index, func(m string) (string, string) {
+		f := strings.Fields(m) // mode oid stage
+		return f[0], f[1]
+	})
+	return before, after, err
+}
+
+// splitLines splits text at line feeds. A text that ends in one has an empty last line, so that losing it shows.
+func splitLines(text string) []string { return strings.Split(text, "\n") }
+
 // OneChange checks that all the paths are in the folder of one OpenSpec change, directly under openspec/changes/, and
 // not in the archive there: it is what a proposal's patch may change.
 func OneChange(paths []string) error {

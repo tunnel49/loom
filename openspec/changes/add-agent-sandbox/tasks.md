@@ -67,11 +67,7 @@ changes as the design emerges.
 
 ## 7. Checks (spec step-checks)
 
-- [ ] 7.1 Scenario "An unknown collector"; an unknown parameter
-- [ ] 7.2 Scenario "A check that doesn't complete": a rule that can't be evaluated; facts never gathered
-- [ ] 7.3 Scenario "Several rules fail"
-- [ ] 7.4 Scenario "A patch outside the policy with passing checks"
-- [ ] 7.6 Scenario "A named link to a host file"
+- [x] 7.1 to 7.6 The rules and the first facts, which run no code: moved to their own change, `check-results-with-rules` (loom#565)
 - [ ] 7.7 Scenario "A test that calls out"
 - [ ] 7.8 Scenario "A test refactor that keeps its behaviour"
 - [ ] 7.9 Scenario "A test refactor that drops an assertion"

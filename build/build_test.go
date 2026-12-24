@@ -124,7 +124,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/artifacts", f.runs[0]["id"]):
 		// The artifact's ID is the run's.
 		list := []any{map[string]any{"id": f.runs[0]["id"]}}
-		wanted := map[string]string{"implement": "pull-request", "review": "review"}[f.starts[len(f.starts)-1]["step"]]
+		wanted := map[string]string{"implement": "pull-request", "propose": "pull-request", "review": "review"}[f.starts[len(f.starts)-1]["step"]]
 		if r.URL.Query().Get("name") != wanted || f.noArtifact {
 			list = []any{}
 		}
