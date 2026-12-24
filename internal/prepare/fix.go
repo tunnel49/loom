@@ -1,0 +1,277 @@
+package prepare
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os/exec"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/tunnel49/loom/internal/definition"
+	"github.com/tunnel49/loom/internal/github"
+)
+
+// FactoryApp is the user that finalize opens its pull requests as.
+const FactoryApp = "tunnel49-loom-finalize[bot]"
+
+// pageSize is how many of a list GraphQL is asked for at once, which is the most it gives.
+const pageSize = 100
+
+// fixedPullRequest gives the open pull request that the step fix works on: the one of the factory's for ISSUE whose
+// head is the commit checked out in COMMIT_DIR.
+func fixedPullRequest(getenv func(string) string) (github.PullRequest, string, error) {
+	repo, issue := getenv("REPOSITORY"), getenv("ISSUE")
+	if issue == "" {
+		return github.PullRequest{}, "", fmt.Errorf("prepare: the step %s works on the pull request of an issue, and there is no issue", definition.Fix)
+	}
+	var refusal bytes.Buffer
+	cmd := exec.Command("git", "-C", getenv("COMMIT_DIR"), "rev-parse", "HEAD")
+	cmd.Stderr = &refusal
+	out, err := cmd.Output()
+	if err != nil {
+		return github.PullRequest{}, "", fmt.Errorf("prepare: reading the commit's ID: git rev-parse: %w\n%s", err, bytes.TrimSpace(refusal.Bytes()))
+	}
+	commit := strings.TrimSpace(string(out))
+	found, err := github.FactoryPullRequests(getenv, repo, FactoryApp, issue, commit)
+	if err != nil {
+		return github.PullRequest{}, "", fmt.Errorf("prepare: %w", err)
+	}
+	for _, p := range found {
+		if p.State == "open" && p.Head.SHA == commit {
+			return p, commit, nil
+		}
+	}
+	return github.PullRequest{}, "", fmt.Errorf("prepare: commit %s: no open pull request of the factory's for %s#%s ends in it", commit, repo, issue)
+}
+
+// text is something written on a pull request.
+type text struct {
+	kind         string // comment, review or line comment
+	body         string
+	writer       string // the last one to write it
+	at           string // when, RFC 3339 in UTC, so it sorts as text
+	path         string
+	line         int
+	createdAt    string
+	author       user
+	lastEditedAt string
+	editor       user
+}
+
+// lastWriter gives who wrote the text last, and when.
+func (t *text) last() {
+	t.writer, t.at = t.author.Login, t.createdAt
+	if t.lastEditedAt > t.createdAt {
+		t.writer, t.at = t.editor.Login, t.lastEditedAt
+	}
+}
+
+// connection is a list of GraphQL's, in pages.
+type connection[T any] struct {
+	Nodes    []T
+	PageInfo struct {
+		HasNextPage bool
+		EndCursor   string
+	}
+}
+
+type written struct {
+	Body         string
+	CreatedAt    string
+	Author       user
+	LastEditedAt string
+	Editor       user
+	Path         string
+	Line         *int
+	OriginalLine *int
+}
+
+// pullLists are the lists of a pull request that the queries ask for, one each.
+type pullLists struct {
+	Comments, Reviews connection[written]
+	ReviewThreads     connection[thread]
+}
+
+type thread struct {
+	Comments connection[written]
+}
+
+const written_ = `body createdAt author { login } lastEditedAt editor { login }`
+
+// pullQuery is the query for one list of the pull request's, which lists, and the fields of each of its nodes.
+func pullQuery(list, nodes string) string {
+	return `query($owner: String!, $name: String!, $number: Int!, $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      ` + list + `(first: $first, after: $after) {
+        nodes { ` + nodes + ` }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}`
+}
+
+var (
+	commitQuery = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) { commits(last: 1) { nodes { commit { committedDate } } } }
+  }
+}`
+	commentsQuery = pullQuery("comments", written_)
+	reviewsQuery  = pullQuery("reviews", written_)
+	threadsQuery  = pullQuery("reviewThreads", "comments(first: 100) { nodes { "+written_+" path line originalLine } pageInfo { hasNextPage endCursor } }")
+)
+
+// pages reads every page of the list that query asks for.
+func pages[T any](getenv func(string) string, query string, vars map[string]any, list func(pullLists) connection[T]) ([]T, error) {
+	var all []T
+	var after any
+	for {
+		var answer struct {
+			Data struct {
+				Repository struct {
+					PullRequest *pullLists
+				}
+			}
+		}
+		v := map[string]any{"first": pageSize, "after": after}
+		for k, x := range vars {
+			v[k] = x
+		}
+		if err := github.Call(getenv, http.MethodPost, "/graphql", map[string]any{"query": query, "variables": v}, &answer); err != nil {
+			return nil, err
+		}
+		if answer.Data.Repository.PullRequest == nil {
+			return nil, errors.New("GitHub has no such pull request")
+		}
+		c := list(*answer.Data.Repository.PullRequest)
+		all = append(all, c.Nodes...)
+		if !c.PageInfo.HasNextPage {
+			return all, nil
+		}
+		after = c.PageInfo.EndCursor
+	}
+}
+
+// readPullRequest gives what the step fix's agent is told of pull request p: each comment on it, each comment on a line
+// of it and each review's text that someone with Write in GITHUB_REPOSITORY was the last to write after its newest
+// commit, oldest first. A text that someone else was the last to write is left out, and the log, out, names who.
+func readPullRequest(getenv func(string) string, out io.Writer, p github.PullRequest) (string, error) {
+	repo := getenv("REPOSITORY")
+	owner, name, _ := strings.Cut(repo, "/")
+	vars := map[string]any{"owner": owner, "name": name, "number": p.Number}
+	fail := func(what string, err error) (string, error) {
+		return "", fmt.Errorf("prepare: reading the %s of %s#%d: %w", what, repo, p.Number, err)
+	}
+	var committed struct {
+		Data struct {
+			Repository struct {
+				PullRequest *struct {
+					Commits struct {
+						Nodes []struct {
+							Commit struct{ CommittedDate string }
+						}
+					}
+				}
+			}
+		}
+	}
+	if err := github.Call(getenv, http.MethodPost, "/graphql", map[string]any{"query": commitQuery, "variables": vars}, &committed); err != nil {
+		return fail("newest commit", err)
+	}
+	pr := committed.Data.Repository.PullRequest
+	if pr == nil || len(pr.Commits.Nodes) == 0 {
+		return fail("newest commit", errors.New("GitHub has no commit of it"))
+	}
+	since := pr.Commits.Nodes[0].Commit.CommittedDate
+
+	var texts []text
+	add := func(kind string, w written) {
+		t := text{kind: kind, body: w.Body, path: w.Path, createdAt: w.CreatedAt, author: w.Author, lastEditedAt: w.LastEditedAt, editor: w.Editor}
+		if w.Line != nil {
+			t.line = *w.Line
+		} else if w.OriginalLine != nil {
+			t.line = *w.OriginalLine
+		}
+		t.last()
+		texts = append(texts, t)
+	}
+	comments, err := pages(getenv, commentsQuery, vars, func(p pullLists) connection[written] {
+		return p.Comments
+	})
+	if err != nil {
+		return fail("comments", err)
+	}
+	for _, w := range comments {
+		add("comment", w)
+	}
+	reviews, err := pages(getenv, reviewsQuery, vars, func(p pullLists) connection[written] {
+		return p.Reviews
+	})
+	if err != nil {
+		return fail("reviews", err)
+	}
+	for _, w := range reviews {
+		// A review that says nothing beside its comments on lines.
+		if strings.TrimSpace(w.Body) != "" {
+			add("review", w)
+		}
+	}
+	threads, err := pages(getenv, threadsQuery, vars, func(p pullLists) connection[thread] {
+		return p.ReviewThreads
+	})
+	if err != nil {
+		return fail("comments on lines", err)
+	}
+	for _, th := range threads {
+		if th.Comments.PageInfo.HasNextPage {
+			return fail("comments on lines", fmt.Errorf("a thread has more than %d comments, which the step doesn't read", 100))
+		}
+		for _, w := range th.Comments.Nodes {
+			add("line comment", w)
+		}
+	}
+
+	slices.SortStableFunc(texts, func(a, b text) int { return strings.Compare(a.at, b.at) })
+	roles := map[string]string{}
+	told := ""
+	for _, t := range texts {
+		if t.at <= since {
+			continue
+		}
+		role, known := roles[t.writer]
+		if !known && t.writer != "" {
+			var err error
+			if role, err = roleOf(getenv, t.writer); err != nil {
+				return fail("roles of the writers", err)
+			}
+		}
+		roles[t.writer] = role
+		if t.writer == "" || !writes(role) {
+			who := fmt.Sprintf("%s, who lacks Write in %s (role: %s)", t.writer, getenv("GITHUB_REPOSITORY"), role)
+			if t.writer == "" {
+				who = "a user GitHub no longer knows"
+			}
+			fmt.Fprintf(out, "::notice::%s\n", annotation.Replace(fmt.Sprintf("prepare: left out a %s on %s#%d, last written by %s", t.kind, repo, p.Number, who)))
+			continue
+		}
+		who := t.writer
+		switch t.kind {
+		case "line comment":
+			told += fmt.Sprintf("\n%s wrote this comment on %s, line %s:\n\n%s\n", who, t.path, strconv.Itoa(t.line), t.body)
+		case "review":
+			told += fmt.Sprintf("\n%s wrote this review:\n\n%s\n", who, t.body)
+		default:
+			told += fmt.Sprintf("\n%s wrote this comment:\n\n%s\n", who, t.body)
+		}
+	}
+	if told == "" {
+		return "", fmt.Errorf("prepare: nothing on %s says what to fix: nobody with Write in %s has written on it since its newest commit", p.HTMLURL, getenv("GITHUB_REPOSITORY"))
+	}
+	return fmt.Sprintf("\nWhat was written on the pull request %s since its newest commit, oldest first:\n%s", p.HTMLURL, told), nil
+}

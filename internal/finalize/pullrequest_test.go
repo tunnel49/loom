@@ -34,6 +34,9 @@ type gitHub struct {
 	// comments are the bodies of the comments made on pull request 8; commentRefusal is why it takes none, if so.
 	comments       []string
 	commentRefusal string
+	// containing are the open pull requests that GitHub lists for a commit that is on their branch, and closed the closed
+	// ones, as REST gives them.
+	containing, closed []map[string]any
 }
 
 // newGitHub gives a GitHub whose repo has main at the commit that checkout has checked out.
@@ -53,6 +56,20 @@ func newGitHub(t *testing.T, checkout string) *gitHub {
 			return
 		}
 		w.Write([]byte(`{"id": 49}`))
+	})
+	list := func(w http.ResponseWriter, pulls []map[string]any) {
+		if pulls == nil {
+			pulls = []map[string]any{}
+		}
+		json.NewEncoder(w).Encode(pulls)
+	}
+	mux.HandleFunc("GET /repos/tunnel49/loom-e2e/commits/{sha}/pulls", func(w http.ResponseWriter, r *http.Request) { list(w, g.containing) })
+	mux.HandleFunc("GET /repos/tunnel49/loom-e2e/pulls", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("state") != "closed" {
+			http.Error(w, `{"message": "only closed"}`, http.StatusBadRequest)
+			return
+		}
+		list(w, g.closed)
 	})
 	mux.HandleFunc("POST /repos/tunnel49/loom-e2e/pulls", func(w http.ResponseWriter, r *http.Request) {
 		if g.opening != nil {

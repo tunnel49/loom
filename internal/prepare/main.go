@@ -9,15 +9,17 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
+	"github.com/tunnel49/loom/internal/github"
 )
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It packs the
 // commit in COMMIT_DIR for step STEP and leaves the files to upload, encrypted, in UPLOAD_DIR: beside
 // Run's, issue.md, what the agent is told of the issue the step works on, empty when it works on none.
-// Its messages go to out.
+// For the step fix, issue.md ends with what people wrote on the pull request it works on (fix.go). Its messages go to out.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
-	if err := seal(loom, getenv); err != nil {
+	if err := seal(loom, getenv, out); err != nil {
 		fmt.Fprintf(out, "::error::%s\n", annotation.Replace(err.Error()))
 		return 1
 	}
@@ -29,7 +31,7 @@ var annotation = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
 
 // seal packs the files in a temporary folder, so that the upload folder never holds plaintext, and
 // writes there only once every file is encrypted.
-func seal(loom string, getenv func(string) string) error {
+func seal(loom string, getenv func(string) string, out io.Writer) error {
 	kms, err := envelope.FromSettings(getenv)
 	if err != nil {
 		return err
@@ -39,6 +41,12 @@ func seal(loom string, getenv func(string) string) error {
 		return err
 	}
 	defer os.RemoveAll(plain)
+	var fixed github.PullRequest
+	if getenv("STEP") == definition.Fix {
+		if fixed, _, err = fixedPullRequest(getenv); err != nil {
+			return err
+		}
+	}
 	packed, err := Run(loom, getenv("STEP"), getenv("COMMIT_DIR"), plain, getenv("GOPROXY"))
 	if err != nil {
 		return err
@@ -46,6 +54,13 @@ func seal(loom string, getenv func(string) string) error {
 	title, issue, err := readIssue(getenv)
 	if err != nil {
 		return err
+	}
+	if getenv("STEP") == definition.Fix {
+		said, err := readPullRequest(getenv, out, fixed)
+		if err != nil {
+			return err
+		}
+		issue += said
 	}
 	if err := os.WriteFile(filepath.Join(plain, "issue.md"), []byte(issue), 0o600); err != nil {
 		return err
