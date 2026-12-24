@@ -1,6 +1,8 @@
 package definition_test
 
 import (
+	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -231,5 +233,72 @@ func TestScratchSize(t *testing.T) {
 func TestUnknownResult(t *testing.T) {
 	if _, err := definition.Parse([]byte("result: finding\n")); err == nil || !strings.Contains(err.Error(), `"finding"`) {
 		t.Errorf("error = %v, want one that names the result", err)
+	}
+}
+
+// Scenario: A definition with checks that can't be used (spec step-checks), a case for each fault.
+func TestChecksThatCannotBeUsed(t *testing.T) {
+	cases := map[string]struct{ yaml, want string }{
+		"unknown collector": {"checks: {collect: {coverage: {}}}", "coverage"},
+		"unknown parameter": {"checks: {collect: {lines: {of: [\"/a\"], by: 1}}}", `"by"`},
+		"no of":             {"checks: {collect: {lines: {}}}", "of must be"},
+		"not CEL":           {"checks: {rules: [{rule: \"before.lines.all(\", message: m}]}", "not usable"},
+		"not a bool":        {"checks: {rules: [{rule: \"1 + 1\", message: m}]}", "not a bool"},
+		"no message":        {"checks: {rules: [{rule: \"true\"}]}", "no message"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := definition.Parse([]byte(c.yaml))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("Parse = %v, want an error with %q", err, c.want)
+			}
+		})
+	}
+}
+
+// Scenario: A step without checks (spec step-checks).
+func TestDefinitionWithoutChecks(t *testing.T) {
+	d, err := definition.Parse([]byte("policy: {allow: [\"/a\"]}"))
+	if err != nil || len(d.Checks.Rules) != 0 {
+		t.Errorf("Parse = %v, %v", d, err)
+	}
+}
+
+// Scenario: The two definitions (spec fix-step).
+func TestFixAndImplementDefinitions(t *testing.T) {
+	read := func(step string) definition.Definition {
+		data, err := os.ReadFile("../../config/sandbox/" + step + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := definition.Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	fix, implement := read(definition.Fix), read(definition.Implement)
+	if fix.Instructions == "" || fix.Instructions == implement.Instructions {
+		t.Errorf("fix's instructions are %q, want its own", fix.Instructions)
+	}
+	fix.Instructions, implement.Instructions = "", ""
+	if !reflect.DeepEqual(fix, implement) {
+		t.Errorf("fix is %+v, implement is %+v; want the same openings, policy and the rest", fix, implement)
+	}
+}
+
+// Scenario: The two definitions (spec fix-step): the instructions of fix, word for word.
+func TestFixInstructions(t *testing.T) {
+	data, err := os.ReadFile("../../config/sandbox/fix.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := definition.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "The change below is already built in this repository, and something is wrong with it. Put right what is said about it after the change, and have tests that show it.\n"
+	if d.Instructions != want {
+		t.Errorf("instructions = %q, want %q", d.Instructions, want)
 	}
 }

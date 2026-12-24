@@ -6,7 +6,7 @@
 #   scripts/intake.sh tunnel49                         every open issue
 #   scripts/intake.sh tunnel49 <issue node id> <ref>   one issue (ref such as loom#12, for the log)
 #
-# Run by the intake workflow ("Setup · Add issues to the project") as tunnel49-loom-intake: org
+# Run by the intake workflow ("Setup · Add issues and PRs to the project") as tunnel49-loom-intake: org
 # Projects (read and write), repo Issues (read). No approval: it only adds issues to the project,
 # which planning's Apply would add anyway, and never changes a Status that is set. The project and its repos come from
 # config/planning.json, as for planning: every repo with the topic, plus any listed by name.

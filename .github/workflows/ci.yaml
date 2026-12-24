@@ -12,11 +12,13 @@
 # nothing listens for loom's ci by name, so it says what it does: the PR shows
 # "Check · Lint and test / ci". In product repos fix and merge listen with `workflows: [ci]`, so
 # their ci workflow keeps the name `ci` until those callers change with it.
+# It also runs when the merge queue asks (merge_group), on the commit that the queue is about to merge.
 # Reads the PR's own files only: no secrets, no token beyond contents read.
 name: "Check · Lint and test"
 
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
 

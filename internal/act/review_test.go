@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/modelproxy/modelproxytest"
 )
@@ -110,5 +111,18 @@ func TestReviewInItsContainer(t *testing.T) {
 	want := []findings.Finding{{Weight: "block", Place: "internal/greet/greet.go:3", Problem: "It greets nobody."}}
 	if err != nil || !slices.Equal(found, want) {
 		t.Errorf("findings = %+v, %v; want %+v", found, err, want)
+	}
+}
+
+// Scenario: The sign-in runs out during a review (spec step-artifacts). Cloud KMS works for the four
+// decryptions and the one key, then answers 401 to everything.
+func TestSignInRunsOutDuringAReview(t *testing.T) {
+	t.Setenv("ANSWER", `,"structured_output":`+handed)
+	j := runStep(t, review(t), onGreetIssue(t), map[string]string{"CLOUDKMS_API_URL": envelopetest.ExpiringCloudKMS(t, 5).URL})
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if got := handedBackAs(t, j, "findings.sealed"); got != handed {
+		t.Errorf("findings = %s, want %s", got, handed)
 	}
 }

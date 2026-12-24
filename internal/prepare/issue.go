@@ -14,10 +14,10 @@ import (
 
 // readIssue gives the title of issue ISSUE in REPOSITORY, an owner/name, and what the step's agent is told
 // of the issue: the OpenSpec change it names, from the checkout in COMMIT_DIR, or, when it names none, its
-// title and text. For the step propose it is always the title and text, with the name of the change, and an issue
+// title and text, and the name of that change, empty when it names none. For the step propose it is always the title and text, with the name of the change, and an issue
 // that names none is refused. Both are empty when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
 // one stands for all of it.
-func readIssue(getenv func(string) string) (title, text, reason string, err error) {
+func readIssue(getenv func(string) string) (title, text, change string, err error) {
 	if getenv("ISSUE") == "" {
 		return "", "", "", nil
 	}
@@ -60,11 +60,7 @@ func readIssue(getenv func(string) string) (title, text, reason string, err erro
 		if err != nil {
 			return "", "", "", fmt.Errorf("prepare: %s#%d names the change %s, which the commit lacks: %w", repo, number, change, err)
 		}
-		reason, err := readReason(getenv("COMMIT_DIR"), change)
-		if err != nil {
-			return "", "", "", fmt.Errorf("prepare: %s#%d names the change %s: %w", repo, number, change, err)
-		}
-		return i.Title, fmt.Sprintf("The OpenSpec change to build, %s, for %s#%d:\n%s", change, repo, number, told), reason, nil
+		return i.Title, fmt.Sprintf("The OpenSpec change to build, %s, for %s#%d:\n%s", change, repo, number, told), change, nil
 	}
 	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body), "", nil
 }
@@ -100,7 +96,19 @@ type issue struct {
 	}
 }
 
-type user struct{ Login string }
+type user struct {
+	Typename string `json:"__typename"` // Bot for an App's user, if the query asks for it
+	Login    string
+}
+
+// restLogin gives the user's login as REST knows it. GraphQL leaves out the [bot] at the end of an App's, and REST
+// answers that there is no such user without it.
+func (u user) restLogin() string {
+	if u.Typename == "Bot" {
+		return u.Login + "[bot]"
+	}
+	return u.Login
+}
 
 // lastWriter gives the login of the last one to open the issue, change its text or rename it.
 func (i issue) lastWriter() string {
@@ -122,16 +130,27 @@ func checkWrite(getenv func(string) string, user string) error {
 	if user == "" {
 		return errors.New("a user GitHub no longer knows")
 	}
+	role, err := roleOf(getenv, user)
+	if err != nil {
+		return err
+	}
+	if !writes(role) {
+		return fmt.Errorf("%s, who lacks Write in %s (role: %s)", user, getenv("GITHUB_REPOSITORY"), role)
+	}
+	return nil
+}
+
+// roleOf gives the role of user in GITHUB_REPOSITORY. An App's user has the role none.
+func roleOf(getenv func(string) string, user string) (string, error) {
 	repo := getenv("GITHUB_REPOSITORY")
 	var answer struct {
 		RoleName string `json:"role_name"`
 	}
 	if err := github.Call(getenv, http.MethodGet, "/repos/"+repo+"/collaborators/"+url.PathEscape(user)+"/permission", nil, &answer); err != nil {
-		return fmt.Errorf("%s, whose role in %s can't be read: %w", user, repo, err)
+		return "", fmt.Errorf("%s, whose role in %s can't be read: %w", user, repo, err)
 	}
-	switch answer.RoleName {
-	case "write", "maintain", "admin":
-		return nil
-	}
-	return fmt.Errorf("%s, who lacks Write in %s (role: %s)", user, repo, answer.RoleName)
+	return answer.RoleName, nil
 }
+
+// writes tells whether role is Write or more.
+func writes(role string) bool { return role == "write" || role == "maintain" || role == "admin" }

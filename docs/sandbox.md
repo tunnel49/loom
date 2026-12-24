@@ -13,7 +13,9 @@ organization and on [an issue there](#the-issue-a-step-works-on). When their cod
 whose agent builds the change an issue names, in a Go repository: it can change `cmd/`, `internal/`,
 `tests/`, `tofu/`, `config/`, `images/`, `apps/`, the Go files directly in `build/` and anything under
 `build/cmd/`, `README.md` and the pages directly in `docs/`, and read
-`FACTORY.md`, the Go module files, the modules they name, `openspec/specs/` and `.github/`. The step
+`FACTORY.md`, the Go module files, the modules they name, `openspec/specs/` and `.github/`, and the specs of
+the change its issue names (`openspec/changes/<change>/specs/*/spec.md`), which prepare adds to the definition it
+hands on. The step
 `review` changes nothing and [hands back findings](#a-step-that-reviews). The step
 `propose` [writes the OpenSpec change](#a-step-that-proposes) that an issue names.
 
@@ -139,6 +141,30 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
 
 The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has no OpenSpec.
 
+## A step that fixes
+
+`fix` puts right a pull request that the factory opened. Its definition is `config/sandbox/fix.yaml`, spec `fix-step`
+(result: spec `step-result`). It opens and allows the same as `implement`; only its instructions differ.
+
+- **Inputs:** the step, the repo, the issue, and as the commit `refs/pull/<number>/head` or a commit's ID. prepare reads the
+  ID with git.
+- **Which pull request:** the open one to `main` whose head is that commit, that `tunnel49-loom-finalize[bot]` opened for
+  the issue from a branch `implement/<issue>-…`. For any other commit, or with no issue, the prepare job fails before
+  the agent starts, names the commit and uploads nothing.
+- **What the agent is told:** what `implement` is told of the issue, and after it each comment on the pull request, each
+  comment on a line of it and each review's text that was last written after its newest commit, word for word, oldest
+  first, with who wrote it and the file and line if it has them. Only text that someone with Write in loom was the last
+  to write counts, as for an issue (an App has the role `none`); the log names whose the others were, and none of their
+  text. The run stops when none is left. The newest commit's time is its `committedDate`.
+  GraphQL gives the last editor of each text; REST doesn't. A thread of more than 100 comments on a line stops the run.
+- **What it opens:** nothing. finalize pushes the patch as one commit, `fix: <the issue's title>`, on the step's commit to
+  the pull request's branch, never forced, and comments the agent's report there. The title and description stay. If the
+  pull request has moved or is closed by then, nothing is pushed and the job fails. The artifact `pull-request` names the
+  pull request, the pushed commit, `fix` and the issue.
+- **Merging:** `factory-merge` merges only a commit whose parent is on `main`, so a fixed pull request waits for a person.
+- **Not yet:** what failed in ci is not told ([#483](https://github.com/tunnel49/loom/issues/483)), and nothing starts the
+  step but a person ([#536](https://github.com/tunnel49/loom/issues/536)).
+
 ## Three jobs, three VMs
 
 A step runs as three GitHub Actions jobs, four when its checks need code run (a verify job,
@@ -211,6 +237,12 @@ OIDC token names no job. Google Cloud enforces the restriction itself: its provi
 from any other branch, whatever the environment's own rules say. The agent's container gets no credential and no token request
 variable. An agent that reads another stage's output (trace analysis, for example) does so through
 the sandbox like any other agent step. Test: the uploaded files aren't plaintext.
+
+The act job makes the data keys for its result and its report, and has Cloud KMS wrap them, before the agent starts, and
+makes no call to Cloud KMS after. Its sign-in to Google Cloud is derived from GitHub's token and lasts five minutes, while
+an agent may work for longer. Each file still gets a data key of its own, used once. Until they are used the keys are only in the
+memory of the act job's process; the agent's container and the patch's never get them, and they are never written to disk or
+printed. When Cloud KMS refuses, the job fails before the agent has cost anything.
 
 The act job uploads `patch.sealed`, or `findings.sealed` from a step that reviews, as the artifact `result`,
 once the step's command has succeeded; when the command fails or Cloud KMS refuses, it uploads nothing.
@@ -670,12 +702,31 @@ and after it (the commit with the patch applied). Expressiveness lives in both h
 
 | Collector | Facts, for `before` and `after` | Runs code from the tree? |
 |---|---|---|
+| `lines` | the lines of the changed files that the parameter `of` matches (patterns as in `policy.allow`), as path to list of lines, for `before` and `after`; an added file is only in `after`, a deleted one only in `before`; read from git, so a link is its target's text | no |
 | `paths` | changed, added and deleted paths with modes; what the policy checks | no |
 | `tests` | every test by name, with its result; whether the build passed | yes |
 | `scenarios` | which spec scenario each test names (`openspec/specs/`), and which scenarios have none | no |
 | `coverage` | lines and branches each test reaches | yes |
 | `mutants` | for mutants of the files a parameter names, made by a pinned mutation tool from the `before` tree: which tests fail on each (it is *killed*) and which survive | yes |
 | `diff` | per file, whether only formatting, names or order changed | no |
+
+**What is built.** Only the collector `lines` and the rules over it are (spec `step-checks`, `internal/checks`,
+`internal/definition`, `internal/finalize`). Rules have CEL's standard functions and `ext.Strings`, `ext.Sets` and
+`ext.TwoVarComprehensions`, and finalize runs them after the policy. The other collectors in the table, and the verify
+job that runs the ones that need code, are design only. In a definition `lines` looks like this, a rule that lets
+a box be ticked and nothing else:
+
+```yaml
+checks:
+  collect:
+    lines: {of: ["/openspec/changes/*/tasks.md"]}
+  rules:
+    - rule: >-
+        before.lines.all(path, old, path in after.lines && after.lines[path].size() == old.size()
+        && old.all(i, line, after.lines[path][i] in [line, line.replace("- [ ] ", "- [x] ", 1)]))
+        && after.lines.all(path, path in before.lines)
+      message: in a task list, only ticking a box is allowed
+```
 
 The policy's own checks (above) are fixed and run on every step; `checks` adds to them and can't
 turn any of them off.

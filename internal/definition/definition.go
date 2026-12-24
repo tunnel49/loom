@@ -3,6 +3,7 @@ package definition
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tunnel49/loom/internal/checks"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -29,14 +31,33 @@ type Definition struct {
 	Policy struct {
 		Allow []string `yaml:"allow"`
 	} `yaml:"policy"`
+	// Checks are rules over facts about the result, beside the policy (spec step-checks).
+	Checks struct {
+		// Collect names the collectors, each with its parameters.
+		Collect map[string]map[string]any `yaml:"collect"`
+		Rules   []Rule                    `yaml:"rules"`
+	} `yaml:"checks"`
 	Proxies []string `yaml:"proxies"`
 	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
 	Scratch string `yaml:"scratch"`
 }
 
+// Rule is a rule in CEL over a step's facts, with the message that says what is wrong when it doesn't give true.
+type Rule struct {
+	Rule    string `yaml:"rule"`
+	Message string `yaml:"message"`
+}
+
 // Propose is the name of the step whose agent writes an OpenSpec change for a Task (spec propose-step). Its pull
 // request is never merged by the factory, and refers to its issue without closing it.
 const Propose = "propose"
+
+// Fix is the name of the step whose agent puts right a pull request that the step implement opened (spec fix-step). Its
+// patch becomes one more commit on that pull request, which it opens none of its own for.
+const Fix = "fix"
+
+// Implement is the name of the step whose agent builds what an issue asks for, and whose pull request the step Fix works on.
+const Implement = "implement"
 
 // ChangeName is how OpenSpec names a change. The archive's have the date in front, and are in a folder of their own.
 var ChangeName = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
@@ -78,6 +99,9 @@ func Parse(data []byte) (Definition, error) {
 	if d.Result != "" && d.Result != Findings {
 		return Definition{}, fmt.Errorf("sandbox definition: result %q is not %s, the only one to name", d.Result, Findings)
 	}
+	if err := d.checkChecks(); err != nil {
+		return Definition{}, err
+	}
 	lists := []struct {
 		name     string
 		patterns []string
@@ -98,6 +122,64 @@ func Parse(data []byte) (Definition, error) {
 	}
 	return d, nil
 }
+
+// checkChecks rejects checks that can't be used: a collector or a parameter loom doesn't have, a rule that isn't
+// valid CEL, or a rule without a message.
+func (d Definition) checkChecks() error {
+	for name, params := range d.Checks.Collect {
+		if name != "lines" {
+			return fmt.Errorf("sandbox definition: checks.collect: %q is not a collector loom has (lines is the only one)", name)
+		}
+		for param := range params {
+			if param != "of" {
+				return fmt.Errorf("sandbox definition: checks.collect.lines: %q is not a parameter of it (of is the only one)", param)
+			}
+		}
+		of, ok := d.LinesOf()
+		if !ok || len(of) == 0 {
+			return errors.New("sandbox definition: checks.collect.lines: of must be a list of patterns, and name at least one")
+		}
+		for _, p := range of {
+			if err := checkPattern(p); err != nil {
+				return fmt.Errorf("sandbox definition: checks.collect.lines.of: pattern %q %s", p, err)
+			}
+		}
+	}
+	for i, r := range d.Checks.Rules {
+		if strings.TrimSpace(r.Message) == "" {
+			return fmt.Errorf("sandbox definition: checks.rules[%d] has no message", i)
+		}
+		if err := checks.Validate(r.Rule); err != nil {
+			return fmt.Errorf("sandbox definition: checks.rules[%d] (%s): the rule is not usable: %w", i, r.Message, err)
+		}
+	}
+	return nil
+}
+
+// LinesOf gives the patterns of the collector lines' parameter of, and whether the definition names that collector
+// with a list of strings.
+func (d Definition) LinesOf() ([]string, bool) {
+	params, ok := d.Checks.Collect["lines"]
+	if !ok {
+		return nil, false
+	}
+	list, ok := params["of"].([]any)
+	if !ok {
+		return nil, false
+	}
+	var of []string
+	for _, v := range list {
+		s, ok := v.(string)
+		if !ok {
+			return nil, false
+		}
+		of = append(of, s)
+	}
+	return of, true
+}
+
+// Matches reports whether patterns, in the form of policy.allow, match a file at a repository path.
+func Matches(patterns []string, file string) bool { return matches(patterns, file) }
 
 // isGit reports whether a path segment names .git in any case, or as git's core.protectHFS
 // (characters HFS+ ignores) or core.protectNTFS (trailing dots and spaces, the short name

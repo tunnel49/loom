@@ -898,7 +898,7 @@ func TestJobHasNoToken(t *testing.T) {
 	}
 }
 
-// Scenario: Cloud KMS refuses to encrypt the patch (spec step-artifacts).
+// Scenario: Cloud KMS refuses before the agent starts (spec step-artifacts).
 func TestCloudKMSRefusesToEncryptThePatch(t *testing.T) {
 	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToEncrypt' denied on resource"
 	// It has decrypted the commit, the definition, the issue and the object format before.
@@ -906,8 +906,8 @@ func TestCloudKMSRefusesToEncryptThePatch(t *testing.T) {
 	if j.code == 0 {
 		t.Error("the job succeeded")
 	}
-	if !strings.Contains(j.calls, "podman run ") {
-		t.Errorf("the job stopped before the step's command:\n%s", j.log)
+	if strings.Contains(j.calls, "podman run ") {
+		t.Errorf("the agent started:\n%s", j.calls)
 	}
 	if !strings.Contains(j.log, refusal) || strings.Contains(j.log, envelopetest.Token) {
 		t.Errorf("want Cloud KMS's message and no token in the log:\n%s", j.log)

@@ -28,6 +28,22 @@ const magic = "LOOMENV1"
 
 // Seal encrypts plain under a fresh data key, which kms wraps.
 func Seal(ctx context.Context, kms KMS, plain []byte) ([]byte, error) {
+	k, err := NewKey(ctx, kms)
+	if err != nil {
+		return nil, err
+	}
+	return k.Seal(plain)
+}
+
+// A Key is a fresh data key that kms has already wrapped, for a job that must encrypt after its sign-in to
+// Cloud KMS has run out. It is only in memory, and encrypts one file.
+type Key struct {
+	key, wrapped []byte
+	used         bool
+}
+
+// NewKey makes a fresh data key and has kms wrap it. It is the only call to kms that sealing with the key takes.
+func NewKey(ctx context.Context, kms KMS) (*Key, error) {
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
@@ -39,14 +55,23 @@ func Seal(ctx context.Context, kms KMS, plain []byte) ([]byte, error) {
 	if len(wrapped) > 0xffff {
 		return nil, errors.New("envelope: wrapped data key too long")
 	}
-	aead, err := gcm(key)
+	return &Key{key: key, wrapped: wrapped}, nil
+}
+
+// Seal encrypts plain, in the form Open reads. A key seals only once: a second call is refused.
+func (k *Key) Seal(plain []byte) ([]byte, error) {
+	if k.used {
+		return nil, errors.New("envelope: a data key encrypts one file only")
+	}
+	k.used = true
+	aead, err := gcm(k.key)
 	if err != nil {
 		return nil, err
 	}
-	header := make([]byte, 0, len(magic)+2+len(wrapped))
+	header := make([]byte, 0, len(magic)+2+len(k.wrapped))
 	header = append(header, magic...)
-	header = binary.BigEndian.AppendUint16(header, uint16(len(wrapped)))
-	header = append(header, wrapped...)
+	header = binary.BigEndian.AppendUint16(header, uint16(len(k.wrapped)))
+	header = append(header, k.wrapped...)
 	nonce := make([]byte, aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err

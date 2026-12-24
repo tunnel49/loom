@@ -1,0 +1,8 @@
+{
+  "name": "tunnel49-loom-merge",
+  "url": "https://github.com/tunnel49/loom",
+  "description": "Loom merge: merges the factory's checked pull requests in factory repositories (loom#428)",
+  "public": false,
+  "default_permissions": { "contents": "write", "metadata": "read" },
+  "default_events": []
+}

@@ -169,13 +169,48 @@ func TestNoReportToHandOn(t *testing.T) {
 	}
 }
 
-// Scenario: Cloud KMS refuses to encrypt the patch (spec step-artifacts), case: the report's turn.
-func TestCloudKMSRefusesToEncryptTheReport(t *testing.T) {
+// Scenario: Cloud KMS refuses before the agent starts (spec step-artifacts), case: the report's key.
+func TestCloudKMSRefusesToWrapTheReportsKey(t *testing.T) {
 	const refusal = "Permission denied on the key"
 	t.Setenv("LAST_LINE", finished)
-	// Three decryptions, then the patch.
-	j := run(t, map[string]string{"CLOUDKMS_API_URL": envelopetest.CloudKMS(t, refusal, 4).URL})
-	if files, err := os.ReadDir(j.upload); j.code == 0 || err != nil || len(files) > 0 || !strings.Contains(j.log, refusal) {
-		t.Errorf("exit code %d, uploads %v, %v; want a failure, Cloud KMS's message and nothing uploaded:\n%s", j.code, files, err, j.log)
+	// Four decryptions, the patch's key, then the report's.
+	j := run(t, map[string]string{"CLOUDKMS_API_URL": envelopetest.CloudKMS(t, refusal, 5).URL})
+	if files, err := os.ReadDir(j.upload); j.code == 0 || err != nil || len(files) > 0 || !strings.Contains(j.log, refusal) ||
+		strings.Contains(j.calls, "podman run ") {
+		t.Errorf("exit code %d, uploads %v, %v; want a failure before the agent, Cloud KMS's message and nothing uploaded:\n%s\n%s",
+			j.code, files, err, j.log, j.calls)
+	}
+}
+
+// Scenario: The sign-in runs out while the agent works (spec step-artifacts). Cloud KMS works for the four
+// decryptions and the two keys, then answers 401 to everything.
+func TestSignInRunsOutWhileTheAgentWorks(t *testing.T) {
+	t.Setenv("LAST_LINE", finished)
+	j := run(t, map[string]string{"CLOUDKMS_API_URL": envelopetest.ExpiringCloudKMS(t, 6).URL})
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if got := handedBackFile(t, j, "report.sealed"); got != "the agent's report" {
+		t.Errorf("report = %q", got)
+	}
+	if p := handedBackFile(t, j, "patch.sealed"); !strings.Contains(p, "+++ b/notes/todo.txt") {
+		t.Errorf("patch = %q", p)
+	}
+}
+
+// Case: the patch and the report are encrypted with two different data keys (spec step-artifacts).
+func TestPatchAndReportHaveTheirOwnKeys(t *testing.T) {
+	t.Setenv("LAST_LINE", finished)
+	j := run(t, nil)
+	wrapped := func(name string) string {
+		sealed, err := os.ReadFile(filepath.Join(j.upload, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := int(sealed[8])<<8 | int(sealed[9])
+		return string(sealed[10 : 10+n])
+	}
+	if wrapped("patch.sealed") == wrapped("report.sealed") {
+		t.Error("the patch and the report have the same wrapped data key")
 	}
 }
