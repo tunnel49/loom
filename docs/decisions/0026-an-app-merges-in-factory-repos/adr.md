@@ -1,4 +1,4 @@
-Replaced by [0036](../0036-low-risk-merges-without-a-person/adr.md).
+**Replaced by [0036](../0036-low-risk-merges-without-a-person/adr.md)**, 2026-12-24.
 
 # An App merges the factory's own pull requests in factory repositories
 
