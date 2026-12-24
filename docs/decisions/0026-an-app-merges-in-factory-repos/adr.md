@@ -1,3 +1,5 @@
+Replaced by [0036](../0036-low-risk-merges-without-a-person/adr.md).
+
 # An App merges the factory's own pull requests in factory repositories
 
 **Decided:** in a repository on loom's list, a factory pull request is merged without a person's approval, by
