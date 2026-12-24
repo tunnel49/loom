@@ -42,9 +42,13 @@ func claude(d definition.Definition, system, prompt string) []string {
 	if d.Result == definition.Findings {
 		tools, form = "Bash,Read", []string{"--json-schema", findings.Schema}
 	}
-	return append([]string{"claude", "-p", prompt, "--system-prompt", system, "--model", model, "--max-turns", "60",
+	command := []string{"claude", "-p", prompt, "--system-prompt", system, "--model", model, "--max-turns", "60",
 		"--tools", tools, "--dangerously-skip-permissions",
-		"--output-format", "stream-json", "--verbose"}, form...)
+		"--output-format", "stream-json", "--verbose"}
+	if d.Effort != "" {
+		command = append(command, "--effort", d.Effort)
+	}
+	return append(command, form...)
 }
 
 // handedBack gives the findings in output, what Claude Code printed: they are in its last line, which says how

@@ -48,6 +48,7 @@ sandbox definition then adds only the openings it needs, each one named:
 | Permissions: readable and writable files (see [Files](#files-permissions-and-policy)) | `openspec/**` readable, `tests/behaviour/**` writable for a test-writing step |
 | Policy: the changes allowed (same section) | `tests/behaviour/**` for that same step |
 | A scratch volume, by size (see [Files](#files-permissions-and-policy)) | `scratch: 4G` for a step that builds or downloads more than `/tmp` holds |
+| The agent's effort, by level: `low`, `medium`, `high`, `xhigh` or `max`; any other is refused, and none leaves it to Claude Code | `effort: high` for the review step |
 | Limits | a longer timeout or more memory for a heavy build |
 | Checks: what the result must show (see [Checks](#checks-what-the-result-must-show)) | the old tests' killed mutants are still killed, for a test refactor |
 
