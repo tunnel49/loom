@@ -84,7 +84,8 @@ submodules and executable bits are checked like any other change, by the policy 
 When the patch of a step that works on an issue has passed, the finalize job SHALL push it as one commit
 on the step's commit to the step's own branch, open a pull request from there to `main`, and link it on the run
 page. The pull request SHALL close the issue, unless the step is `propose`. The commit's author SHALL be the App
-the job signs in as. A step that works on no issue SHALL push nothing.
+the job signs in as. The step `fix` SHALL open none, and add to the one it fixes instead. A step that works on no issue
+SHALL push nothing.
 
 #### Scenario: An issue becomes a pull request
 - **WHEN** the step `implement` ran on issue 7 of loom-e2e, "Count words", and its patch passed
@@ -95,17 +96,18 @@ the job signs in as. A step that works on no issue SHALL push nothing.
 - **THEN** the job fails, and the run page holds GitHub's own message and names the branch that was pushed
 
 ### Requirement: Pushed only to the step's own branch
-A valid result SHALL be committed with modes from git and pushed only to the step's own branch,
-as a fast-forward of the step's commit; never to `main`, never forced, never `.github/workflows/`
-(the pushing token has no `workflows` permission, which finalize's App manifest sets).
+A valid result SHALL be committed with modes from git and pushed only to the step's own branch, or for the step `fix` to
+the branch of the pull request it fixes, as a fast-forward of the step's commit; never to `main`, never forced, never
+`.github/workflows/` (the pushing token has no `workflows` permission, which finalize's App manifest sets).
 
 #### Scenario: The branch moved
 - **WHEN** the step's branch has a commit the step didn't start from
 - **THEN** the push is refused, no pull request is opened and the step fails
 
 ### Requirement: The pull request follows the conventions
-The pull request's title, its description and the commit message SHALL come from fixed templates and the
-issue's title, and SHALL follow `docs/conventions.md`. They SHALL hold no text from the agent.
+The pull request's title, its description and the commit message SHALL come from fixed templates, the
+issue's title and the reason that the built change's proposal gives, and SHALL follow `docs/conventions.md`. They
+SHALL hold no text from the agent.
 
 #### Scenario: The repo's check of the title and description
 - **WHEN** loom's check `pr-title` runs on a pull request that finalize opened
@@ -136,8 +138,8 @@ none of them.
 ### Requirement: Findings are checked and shown
 When a step's result is findings, the finalize job SHALL check their form, and SHALL show on the run page how many
 there are of each weight and each one that weighs `block` or `soon`. It SHALL fail when the form is wrong. It SHALL
-get no token that can write to a repository, push nothing and open no pull request, whether the step works on an
-issue or not. No line of a finding SHALL act as a workflow command.
+get no token that can write to a repository's code, push nothing and open no pull request, whether the step works on
+an issue or not. No line of a finding SHALL act as a workflow command.
 
 #### Scenario: Findings on the run page
 - **WHEN** a review of a loom-e2e commit hands back one finding of each weight
@@ -154,6 +156,10 @@ issue or not. No line of a finding SHALL act as a workflow command.
 #### Scenario: A finding that holds a workflow command
 - **WHEN** a finding's text holds a line that is a GitHub workflow command
 - **THEN** the run page shows the line, and the command doesn't act
+
+#### Scenario: The token for the comment
+- **WHEN** a review's findings have passed the check
+- **THEN** the App's token that the job gets can write to the pull requests of the reviewed repository and to nothing else
 
 ### Requirement: A run hands on what its review counted
 A run whose result is findings SHALL hand on, for a later workflow, the commit it reviewed and how many findings there
@@ -224,3 +230,77 @@ repository's object IDs are SHA-1 or SHA-256.
 #### Scenario: Binary files in a SHA-1 repository
 - **WHEN** the same happens in a repository whose object IDs are SHA-1
 - **THEN** the patch passes, and both files are in the result byte for byte as the agent left them
+
+### Requirement: A fix goes to the pull request it fixes
+When the patch of the step `fix` has passed, the finalize job SHALL push it as one commit on the step's commit to the
+branch of the pull request that the step works on, and link that pull request on the run page. It SHALL open no other, and
+leave the title and description as they are. The agent's report SHALL be a comment there, as it is on a pull request that
+a step opens. The run SHALL hand on the pull request with the commit it pushed.
+
+#### Scenario: A fix on a pull request
+- **WHEN** the step `fix` ran on the newest commit of loom-e2e's pull request 8, which is for issue 7, and its patch passed
+- **THEN** the branch of pull request 8 has one more commit, holding the patch's changes, by the App; the run page links pull request 8, its title and description are unchanged, it has a comment with the agent's report, and loom-e2e has no new branch or pull request
+
+#### Scenario: What a fix hands on
+- **WHEN** the step `fix` has pushed its commit to pull request 8 for issue 7
+- **THEN** the run's artifact `pull-request` names loom-e2e, 8, the full ID of the commit it pushed, `fix` and 7
+
+#### Scenario: Someone pushed in the meantime
+- **WHEN** the pull request got another commit while the agent worked
+- **THEN** nothing is pushed, the job fails, and the run page says that the pull request has moved
+
+#### Scenario: The pull request was closed in the meantime
+- **WHEN** the pull request was closed or merged while the agent worked
+- **THEN** nothing is pushed, the job fails, and the run page says that the pull request is no longer open
+
+### Requirement: The pull request gives the change's reason
+When a step built the OpenSpec change that its issue names, the pull request's Why SHALL be the Why of that change's
+proposal in the commit the step worked on, without its paragraph on the Task, followed by a link to the issue.
+A paragraph SHALL stand on one line. Without a reason to give, the pull request SHALL be opened all the same, and its Why SHALL say
+which issue asks for it.
+
+#### Scenario: The reason of a named change
+- **WHEN** the step `implement` ran on issue 7 of loom-e2e, which names a change whose proposal says why in two lines, and then which Task it is for
+- **THEN** the pull request's Why holds the two lines as one, and a link to issue 7, and not the proposal's paragraph on its Task
+
+#### Scenario: An issue that names no change
+- **WHEN** the step `implement` ran on an issue that names no change
+- **THEN** the pull request's Why links the issue and says that it asks for this
+
+#### Scenario: A proposal without a reason
+- **WHEN** the step `implement` built a change whose proposal has nothing under `## Why`
+- **THEN** the pull request is opened, and its Why links the issue and says that it asks for this
+
+### Requirement: A review's findings are a comment on the pull request
+Once a review's findings have passed the check, each open pull request whose newest commit is the reviewed one SHALL get
+one comment. It SHALL name the step, link its definition as the review ran with it and the review's run, give the count of each weight, and hold the
+place and text of each finding that weighs `block` or `soon`, in a code fence they can't close. A comment that isn't made
+SHALL NOT make the job fail.
+
+#### Scenario: A review with findings
+- **WHEN** the step `review` hands back one finding of each weight for the newest commit of the open pull request 42
+- **THEN** pull request 42 gets one comment, which names `review`, links `config/sandbox/review.yaml` at the commit of loom that the review ran with, links the run, counts all three, and holds the place and text of `block` and `soon` and not those of `note`
+
+#### Scenario: A review that found nothing
+- **WHEN** the review hands back an empty list
+- **THEN** the pull request gets one comment, which says that `review` found nothing
+
+#### Scenario: Two reviewers
+- **WHEN** the steps `review` and `review-with-history` have each reviewed the pull request's newest commit
+- **THEN** the pull request has a comment of each, which names that step
+
+#### Scenario: A finding that tries to act
+- **WHEN** a finding's place or text holds ```` ``` ````, `Closes #1`, a user's name after an `@` and an image link
+- **THEN** all of it is shown as text inside the fence
+
+#### Scenario: Long findings
+- **WHEN** the findings are longer than 16 KiB
+- **THEN** the comment holds their beginning, cut after a whole character, and says that it was cut and where the rest is
+
+#### Scenario: The pull request has moved on
+- **WHEN** the reviewed commit is in no pull request, in a closed one, or in an open one that has a newer commit
+- **THEN** no comment is made, the job succeeds, and the run page says that no open pull request has that commit as its newest
+
+#### Scenario: GitHub refuses
+- **WHEN** GitHub refuses to list the pull requests or to make the comment
+- **THEN** the job succeeds, and the run page has the findings and a warning with GitHub's own message

@@ -130,7 +130,7 @@ failed: the agent's reason is at the end of the log of the run's job `act`, whic
 be read, the flow still succeeds, with the run's link and a warning. The flow doesn't check whether the change is already on
 `main` or in an open pull request: a step can't push to a branch that exists, so a second run opens nothing. To start it, give
 the form the flow `propose`, the repository and the issue (spec
-[change-writing](../openspec/changes/propose-in-a-flow/specs/change-writing/spec.md)).
+[change-writing](../openspec/specs/change-writing/spec.md)).
 
 To follow a build, open it in Temporal's UI under the repo's name: its timeline has a bar for each thing it does, named in
 plain words ("Start the GitHub run", "Implement", "Find the pull request", "Review", "Count the review's findings"), and
