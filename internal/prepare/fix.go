@@ -62,11 +62,11 @@ type text struct {
 	editor       user
 }
 
-// lastWriter gives who wrote the text last, and when.
+// last sets who wrote the text last, and when.
 func (t *text) last() {
-	t.writer, t.at = t.author.Login, t.createdAt
+	t.writer, t.at = t.author.restLogin(), t.createdAt
 	if t.lastEditedAt > t.createdAt {
-		t.writer, t.at = t.editor.Login, t.lastEditedAt
+		t.writer, t.at = t.editor.restLogin(), t.lastEditedAt
 	}
 }
 
@@ -100,7 +100,7 @@ type thread struct {
 	Comments connection[written]
 }
 
-const written_ = `body createdAt author { login } lastEditedAt editor { login }`
+const written_ = `body createdAt author { __typename login } lastEditedAt editor { __typename login }`
 
 // pullQuery is the query for one list of the pull request's, which lists, and the fields of each of its nodes.
 func pullQuery(list, nodes string) string {

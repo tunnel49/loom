@@ -96,7 +96,19 @@ type issue struct {
 	}
 }
 
-type user struct{ Login string }
+type user struct {
+	Typename string `json:"__typename"` // Bot for an App's user, if the query asks for it
+	Login    string
+}
+
+// restLogin gives the user's login as REST knows it. GraphQL leaves out the [bot] at the end of an App's, and REST
+// answers that there is no such user without it.
+func (u user) restLogin() string {
+	if u.Typename == "Bot" {
+		return u.Login + "[bot]"
+	}
+	return u.Login
+}
 
 // lastWriter gives the login of the last one to open the issue, change its text or rename it.
 func (i issue) lastWriter() string {

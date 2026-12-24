@@ -58,11 +58,15 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 		refuse(p.Refusal)
 		return
 	}
+	// GraphQL gives an App's user without the [bot] that REST has at the end of its name.
 	user := func(login string) any {
 		if login == "" {
 			return nil
 		}
-		return map[string]string{"login": login}
+		if name, bot := strings.CutSuffix(login, "[bot]"); bot {
+			return map[string]string{"__typename": "Bot", "login": name}
+		}
+		return map[string]string{"__typename": "User", "login": login}
 	}
 	node := func(t Text) map[string]any {
 		var edited any
