@@ -110,6 +110,18 @@ sees what the commit changed from its parent. To start it, give the form the flo
 commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
 [commit-review](../openspec/changes/review-a-commit/specs/commit-review/spec.md)). The same commit can be reviewed again.
 
+**The flow `propose`** writes a Task's change: it runs the step `propose` ([sandbox.md](sandbox.md#a-step-that-proposes))
+once, on the repository and issue it is told, and ends with links to the pull request that the step opened and to the
+step's run. It runs no other step and waits for no person. It keeps a build's rules for its step: it starts it at most once,
+stops its run after 2 hours or when the flow is cancelled, and goes on where it was when the job is lost. When the step
+doesn't succeed, which is how the agent's writing nothing shows (it does so when the Task takes more than one change, or
+rests on a choice that nobody has made), the flow fails and says that no change was written. GitHub says only that the run
+failed: the agent's reason is at the end of the log of the run's job `act`, which the flow links. When the pull request can't
+be read, the flow still succeeds, with the run's link and a warning. The flow doesn't check whether the change is already on
+`main` or in an open pull request: a step can't push to a branch that exists, so a second run opens nothing. To start it, give
+the form the flow `propose`, the repository and the issue (spec
+[change-writing](../openspec/changes/propose-in-a-flow/specs/change-writing/spec.md)).
+
 To follow a build, open it in Temporal's UI under the repo's name: its timeline names each step, and while it runs, its
 current details say where it is, with links.
 
