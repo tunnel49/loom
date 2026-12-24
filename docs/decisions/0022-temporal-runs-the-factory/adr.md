@@ -1,4 +1,5 @@
-The first point below is replaced by [0030](../0030-every-step-runs-in-a-flow/adr.md), 2026-12-23. The rest holds.
+The first point below is replaced by [0030](../0030-every-step-runs-in-a-flow/adr.md), 2026-12-23, and the point on
+the Workflow ID by [0035](../0035-a-lock-in-temporal-keeps-one-build-per-repo/adr.md), 2026-12-24. The rest holds.
 
 # Temporal keeps track of a change, and GitHub stays the record
 
