@@ -291,6 +291,15 @@ the job still succeeds, with a warning on the run page. Any other text from the 
 Activity's result, which a later step may get as context) travels in the encrypted artifacts with a size limit, and
 reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line.
 
+**Where a review's findings go.** Finalize's first run passes the findings and leaves them in `review-findings.json` in
+`RUNNER_TEMP`, as it leaves the agent's report. Its second part, `cmd/finalize comment-findings`, has GitHub's token and
+no key. It puts them in one comment on each open pull request whose newest commit is the reviewed one: the reviewer, a
+link to its definition at the commit of loom the run checked out, the run, the count of each weight, and the place and
+text of the `block` and `soon` findings in a code fence they can't close, cut at 16 KiB. The token may write to the pull
+requests of that one repository, not to its code. A comment that isn't made, because no open pull request has the commit
+or GitHub refuses, leaves the job green with a notice or warning on the run page. A second review makes a second comment.
+The lines in `finalize.yaml` that call it are added by hand.
+
 ## Inside the act job
 
 The job's own steps run as the runner user, which has passwordless sudo. They are our code,

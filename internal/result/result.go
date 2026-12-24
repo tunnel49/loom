@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tunnel49/loom/internal/definition"
+	"github.com/tunnel49/loom/internal/findings"
 )
 
 // Result is what checking a patch found.
@@ -249,4 +250,40 @@ func longestRun(s string, c byte) int {
 		}
 	}
 	return longest
+}
+
+// FindingsLimit is the most bytes of findings that a comment on a pull request holds.
+const FindingsLimit = 16 << 10
+
+// FindingsComment is the body of the comment that tells a pull request of a review. step is the reviewer, definition
+// the address of its definition as the review ran with it, run the address of the review's run. It holds the place and
+// text of the findings that weigh block or soon, which an agent wrote, in a code fence longer than the longest run of
+// backticks in them, so they can't close it and add live links, images, mentions or closing keywords.
+func FindingsComment(step, definition, run string, found []findings.Finding) string {
+	count := findings.CountOf(found)
+	if len(found) == 0 {
+		return fmt.Sprintf("The review by [`%s`](%s) of this pull request's newest commit ([run](%s)) found nothing.\n", step, definition, run)
+	}
+	head := fmt.Sprintf("The review by [`%s`](%s) of this pull request's newest commit ([run](%s)) found %d block, %d soon and %d note.\n",
+		step, definition, run, count.Block, count.Soon, count.Note)
+	var text strings.Builder
+	for _, f := range found {
+		if f.Weight != "note" {
+			fmt.Fprintf(&text, "%s: %s\n%s\n\n", f.Weight, f.Place, f.Problem)
+		}
+	}
+	shown, note := strings.TrimRight(text.String(), "\n"), ""
+	if len(shown) > FindingsLimit {
+		cut := FindingsLimit
+		for cut > 0 && !utf8.RuneStart(shown[cut]) {
+			cut--
+		}
+		shown = shown[:cut]
+		note = fmt.Sprintf("\n(The findings were cut at %d bytes. All of them are on the [run's page](%s).)\n", FindingsLimit, run)
+	}
+	if shown == "" {
+		return head + "None of them weighs block or soon.\n"
+	}
+	fence := strings.Repeat("`", max(3, longestRun(shown, '`')+1))
+	return head + "The findings that weigh block or soon, in the agent's own words and shown as written:\n" + fence + "text\n" + shown + "\n" + fence + "\n" + note
 }
