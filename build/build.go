@@ -1,13 +1,16 @@
 // Package build is the Temporal workflow that builds one change: it runs the step `implement` in the
-// sandbox (.github/workflows/sandbox.yaml) on the change's issue, then the step `review` on the commit that came of
-// it, and follows each to its end.
+// sandbox (.github/workflows/sandbox.yaml) on the change's issue, then every step whose definition has findings as its
+// result (the reviewers) on the commit that came of it, one after the other, and follows each to its end.
 package build
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +19,7 @@ import (
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+	"gopkg.in/yaml.v3"
 )
 
 // Change is what a flow works on: an issue of a repository, by its name in tunnel49, and for the flow
@@ -46,10 +50,13 @@ const (
 	stopType  = "Stop the GitHub run"
 	pullType  = "Find the pull request"
 	countType = "Count the review's findings"
+	// reviewersType is the Activity that reads which steps review, once in a build.
+	reviewersType = "Find the reviewers"
 )
 
-// steps are the steps that a flow runs. Each is waited for by an Activity that has its name, capitalised.
-var steps = []string{"implement", "review", "propose"}
+// steps are the steps that a flow runs besides the reviewers, which loom's definitions name. Each is waited for by an
+// Activity that has its name, capitalised.
+var steps = []string{"implement", "propose"}
 
 // typeOfStep is the name of the Activity that lasts as long as the step's run.
 func typeOfStep(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
@@ -86,13 +93,20 @@ func runURL(id int64) string {
 // title is the title of the step's run: sandbox.yaml's run-name.
 func (s Step) title() string { return s.Name + " " + s.Change.String() }
 
-// Built is what came of a build: links to the runs of its steps and to the pull request, and what the review found.
+// Built is what came of a build: links to the runs of its steps and to the pull request, and what each reviewer found.
 type Built struct {
 	Run         string
 	PullRequest string
-	Review      string
-	Findings    Count
-	NoReview    string // why a change that should have been reviewed wasn't, or why there is no link to its pull request
+	Reviews     []Review // one for each reviewer, in the order they ran
+	NoReview    string   // why a change that should have been reviewed wasn't, or why there is no link to its pull request
+}
+
+// Review is what came of one reviewer: its run and what it found, or why it has no result.
+type Review struct {
+	Name     string
+	Run      string `json:",omitempty"`
+	Findings Count
+	Missing  string `json:",omitempty"` // why there is no result; empty when there is one
 }
 
 // Count is how many findings of a review there are of each weight that asks for something.
@@ -132,16 +146,59 @@ func BuildChange(ctx workflow.Context, c Change) (Built, error) {
 	if !slices.Contains(reviewed, c.Repository) {
 		return built, nil
 	}
-	review, err := runStep(ctx, Step{Name: "review", Change: c, Commit: pr.Commit, Pull: pr.Number, Link: pr.url()}, reviewLimit,
-		fmt.Sprintf("[Pull request %d](%s) is open. ", pr.Number, pr.url()))
+	names, err := reviewers(ctx)
 	if err != nil {
-		return built.without(ctx, "the change isn't reviewed", err)
+		return built.without(ctx, "the reviewers can't be read", err)
 	}
-	built.Review = review.URL
-	if built.Findings, err = findings(ctx, review.ID); err != nil {
-		return built.without(ctx, "what the review found can't be read", err)
+	if len(names) == 0 {
+		built.NoReview = "the change isn't reviewed: " + noReviewers
+		return built, nil
+	}
+	for _, name := range names {
+		r, err := review(ctx, Step{Name: name, Change: c, Commit: pr.Commit, Pull: pr.Number, Link: pr.url()},
+			fmt.Sprintf("[Pull request %d](%s) is open. ", pr.Number, pr.url()))
+		if err != nil {
+			return Built{}, err
+		}
+		built.Reviews = append(built.Reviews, r)
 	}
 	return built, nil
+}
+
+// noReviewers is what a build says when no definition has findings as its result.
+const noReviewers = "no step has findings as its result"
+
+// reviewers reads which steps review: those whose definition on loom's main has findings as its result.
+func reviewers(ctx workflow.Context) ([]string, error) {
+	var names []string
+	once := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 30 * time.Second,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 1},
+	})
+	err := workflow.ExecuteActivity(once, reviewersType).Get(ctx, &names)
+	return names, err
+}
+
+// review runs one reviewer and counts its findings. What goes wrong with it is in the Review it gives, since another
+// reviewer runs all the same; only a build that is cancelled gives an error.
+func review(ctx workflow.Context, s Step, sofar string) (Review, error) {
+	r := Review{Name: s.Name}
+	done, err := runStep(ctx, s, reviewLimit, sofar)
+	if err != nil {
+		if ctx.Err() != nil {
+			return r, err
+		}
+		r.Missing = Reason(err)
+		return r, nil
+	}
+	r.Run = done.URL
+	if r.Findings, err = findings(ctx, done.ID); err != nil {
+		if ctx.Err() != nil {
+			return r, err
+		}
+		r.Missing = fmt.Sprintf("what the review found can't be read: %s: %s", Reason(err), done.URL)
+	}
+	return r, nil
 }
 
 // findings reads what the review of a run found.
@@ -155,8 +212,11 @@ func findings(ctx workflow.Context, id int64) (Count, error) {
 // reviewLimit is how long a review may take.
 const reviewLimit = 30 * time.Minute
 
-// ReviewCommit has a commit that exists reviewed for an issue, by the review that a build runs. It writes no code and
-// opens no pull request. What the review finds doesn't make it fail.
+// reviewFailed is the type of the error of a flow whose review failed. Its details are the Built with every review.
+const reviewFailed = "ReviewFailed"
+
+// ReviewCommit has a commit that exists reviewed for an issue, by the reviewers that a build runs. It writes no code and
+// opens no pull request. What they find doesn't make it fail, but a review that fails does, once the others have run.
 func ReviewCommit(ctx workflow.Context, c Change) (Built, error) {
 	switch {
 	case c.Commit == "":
@@ -165,19 +225,35 @@ func ReviewCommit(ctx workflow.Context, c Change) (Built, error) {
 		return Built{}, temporal.NewNonRetryableApplicationError(
 			fmt.Sprintf("%s's changes aren't reviewed", c.Repository), "NotReviewed", nil)
 	}
-	review, err := runStep(ctx, Step{Name: "review", Change: c, Commit: c.Commit}, reviewLimit, "")
-	if err != nil {
-		return Built{}, err
-	}
-	count, err := findings(ctx, review.ID)
+	names, err := reviewers(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return Built{}, err
 		}
-		return Built{}, temporal.NewNonRetryableApplicationError(
-			fmt.Sprintf("what the review found can't be read: %s: %s", Reason(err), review.URL), "ReviewUnread", nil)
+		return Built{}, temporal.NewNonRetryableApplicationError("the reviewers can't be read: "+Reason(err), "ReviewersUnread", nil)
 	}
-	return Built{Run: review.URL, Review: review.URL, Findings: count}, nil
+	if len(names) == 0 {
+		return Built{}, temporal.NewNonRetryableApplicationError(noReviewers, "NoReviewers", nil)
+	}
+	var built Built
+	var failed []string
+	for _, name := range names {
+		r, err := review(ctx, Step{Name: name, Change: c, Commit: c.Commit}, "")
+		if err != nil {
+			return Built{}, err
+		}
+		built.Reviews = append(built.Reviews, r)
+		if r.Missing != "" {
+			failed = append(failed, name+": "+r.Missing)
+		}
+		if built.Run == "" {
+			built.Run = r.Run
+		}
+	}
+	if len(failed) > 0 {
+		return Built{}, temporal.NewNonRetryableApplicationError(strings.Join(failed, "; "), reviewFailed, nil, built)
+	}
+	return built, nil
 }
 
 // without gives a build that goes without what failed, unless it failed because the build was cancelled.
@@ -296,7 +372,10 @@ func every(ctx workflow.Context, interval, limit time.Duration) workflow.Context
 // Activities are what a build does outside Temporal.
 type Activities struct {
 	GitHub GitHub
-	Clock  Clock // the time that waiting is measured by; the real one when empty
+	// Definitions is the directory of the steps' definitions on loom's main: config/sandbox, which the job has beside
+	// build/. ../config/sandbox when empty.
+	Definitions string
+	Clock       Clock // the time that waiting is measured by; the real one when empty
 }
 
 // Clock is time as an Activity that waits sees it, which a test can replace.
@@ -337,9 +416,54 @@ func (a *Activities) Register(r registry) {
 	named(a.StopStep, stopType)
 	named(a.OpenedPullRequest, pullType)
 	named(a.ReviewCount, countType)
-	for _, name := range steps {
+	named(a.Reviewers, reviewersType)
+	// Every definition's step, so that a build that goes on in a job of a later main finds its reviewers' Activities.
+	names, _, _ := a.definitions() // what is wrong with one shows when a build looks for its reviewers
+	for _, name := range slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(steps), names...)))) {
 		named(a.StepResult, typeOfStep(name))
 	}
+}
+
+// definitions gives the names of the steps that have a definition, and of those whose result is findings.
+func (a *Activities) definitions() (all, reviewers []string, err error) {
+	dir := cmp.Or(a.Definitions, "../config/sandbox")
+	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+	if err != nil {
+		return nil, nil, err
+	}
+	var wrong []error
+	for _, file := range files {
+		name := strings.TrimSuffix(filepath.Base(file), ".yaml")
+		all = append(all, name)
+		data, err := os.ReadFile(file)
+		if err != nil {
+			wrong = append(wrong, err)
+			continue
+		}
+		var d struct {
+			Result string `yaml:"result"`
+		}
+		if err := yaml.Unmarshal(data, &d); err != nil {
+			wrong = append(wrong, fmt.Errorf("%s: %w", filepath.Base(file), err))
+		}
+		if d.Result == "findings" {
+			reviewers = append(reviewers, name)
+		}
+	}
+	slices.Sort(all)
+	slices.Sort(reviewers)
+	return all, reviewers, errors.Join(wrong...)
+}
+
+// Reviewers gives the steps that review, by name: those whose definition has findings as its result. It fails when a
+// definition can't be read, since that one may be a reviewer.
+func (a *Activities) Reviewers(ctx context.Context) ([]string, error) {
+	dir := cmp.Or(a.Definitions, "../config/sandbox")
+	if _, err := os.Stat(dir); err != nil {
+		return nil, fmt.Errorf("the definitions can't be read: %w", err)
+	}
+	_, names, err := a.definitions()
+	return names, err
 }
 
 // wait calls try every 30 seconds until it says it is done, and tells Temporal that it lives. What try gives when it

@@ -104,18 +104,23 @@ The first version is the smallest loop that runs: one implement step for one sce
    with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
    what Temporal billed. Nothing else is added, and it comes before any second step.
 
-3. **A review after it.** In loom-e2e, the build then runs the step `review` on the commit that finalize
-   pushed ([sandbox.md](sandbox.md#a-step-that-reviews)). The build's page links the pull request and the review, and
-   counts its `block` and `soon` findings. The review stops nothing, and doesn't wait for the pull request's ci. Other
-   repos' changes aren't reviewed yet, since the findings are public.
+3. **Every reviewer after it.** In loom and loom-e2e, the build then runs every step whose definition in
+   `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), one after
+   the other, each on the commit that finalize pushed and for up to 30 minutes. A new reviewer is a new file there and
+   nothing else. The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
+   build's page links the pull request and has a line for each reviewer, with its run and its `block` and `soon`
+   findings. A review that fails or takes too long gets a warning that names it, and the others run all the same.
+   The reviews stop nothing, and don't wait for the pull request's ci. Other repos' changes aren't reviewed yet, since
+   the findings are public.
 
 Every step runs in a flow like this one. The form takes the flow's name, `build` unless it says otherwise, and a new flow
 is Go code in `build/` alone.
 
-**The flow `review`** has a commit that already exists reviewed, for the issue it is told, by the same review that a
-build runs. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page links
-the review's run and counts the `block` and `soon` findings. It fails when it is given no commit, for a repository whose
-changes aren't reviewed (only loom and loom-e2e are reviewed), or when the review fails, takes over 30 minutes or can't be read. The review
+**The flow `review`** has a commit that already exists reviewed, for the issue it is told, by the same reviewers that a
+build runs, one after the other. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page has
+a line for each reviewer's run with its `block` and `soon` findings. It fails when it is given no commit, for a repository whose
+changes aren't reviewed (only loom and loom-e2e are reviewed), or when a review fails, takes over 30 minutes or can't be
+read, after it has run the other reviewers. The review
 sees what the commit changed from its parent. To start it, give the form the flow `review`, the repository, the issue and the
 commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
 [commit-review](../openspec/changes/review-a-commit/specs/commit-review/spec.md)). The same commit can be reviewed again.
@@ -132,8 +137,8 @@ be read, the flow still succeeds, with the run's link and a warning. The flow do
 the form the flow `propose`, the repository and the issue (spec
 [change-writing](../openspec/changes/propose-in-a-flow/specs/change-writing/spec.md)).
 
-To follow a build, open it in Temporal's UI under the repo's name: its timeline has a bar for each thing it does, named in
-plain words ("Start the GitHub run", "Implement", "Find the pull request", "Review", "Count the review's findings"), and
+To follow a build, open it in Temporal's UI under the repo's name: its timeline has a bar for each thing it does (the one that lasts as long as a review has the reviewer's name), named in
+plain words ("Start the GitHub run", "Implement", "Find the pull request", "Find the reviewers", "Review", "Count the review's findings"), and
 while it runs, its current details say where it is, with links. The bar that starts a step's run links what the run works
 on (the issue, or the pull request for the review). The bar that lasts as long as the run has the step's name and links
 the run, also while it runs, and is a single try: only something that went wrong shows as a retry. When the step fails, that
@@ -173,4 +178,4 @@ The behaviour test step, and Tasks with several scenarios, come after that.
   `loom:stuck`.
 - **How big a Task should be,** now that it alone bounds the implement step. To be learned from the runs
   ([ADR 0021](decisions/0021-one-step-per-task/adr.md)).
-- **Which steps follow the implement step.** The first is the review. Others, such as a refactor, are open.
+- **Which steps follow the implement step.** The first is the review, and more reviewers need no code. Others, such as a refactor, are open.
