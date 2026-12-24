@@ -1,5 +1,5 @@
 # pr-title — checks that a PR's title and description (What / Why / How / Testing headings, footers) follow
-# docs/conventions.md and that the PR is linked to an issue (except chore and docs), because the squash commit on main is built from them:
+# docs/conventions.md and that the PR is linked to an issue (except chore, docs and spec), because the squash commit on main is built from them:
 # title = header, description = body and footers (Conventional Commits; ADR 0011).
 #
 # Runs on loom's own PRs (check `pr-title`) and is reusable by product repos (check
@@ -64,7 +64,7 @@ jobs:
         run: |
           fail=0
           err() { echo "::error::$1"; echo "- $1" >> "$GITHUB_STEP_SUMMARY"; fail=1; }
-          types='feat|fix|docs|chore|refactor|test|ci|build|perf|revert'
+          types='feat|fix|spec|docs|chore|refactor|test|ci|build|perf|revert'
           re="^($types)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$"
           if ! [[ "$TITLE" =~ $re ]]; then
             err "Title must be 'type(scope): outcome', type one of ${types//|/, }; scope is optional, lower-case kebab; no trailing period. Got: $TITLE"
@@ -99,7 +99,7 @@ jobs:
 
           type="${TITLE%%[(:!]*}"
           case "$type" in
-            chore|docs) ;;
+            chore|docs|spec) ;;
             *)
               # Linked = GitHub will close the issue on merge: a "Closes #N" in the description
               # or an issue linked under Development. merge writes these into the commit message.
@@ -109,7 +109,7 @@ jobs:
                     closingIssuesReferences(first: 1) { totalCount } } } }' \
                 --jq .data.repository.pullRequest.closingIssuesReferences.totalCount)
               [ "${linked:-0}" -gt 0 ] || err "A $type PR must be linked to an issue: write 'Closes #N' in the description, or link one under Development and re-run this check."
-              # Its description ends with footers that name the issue (chore and docs may have none).
+              # Its description ends with footers that name the issue (chore, docs and spec may have none).
               if bad=$(grep -vE "$footer_re" <<<"$last" | head -n1); [ -n "$bad" ]; then
                 err "End the description with a footer paragraph after a blank line, one per line: 'Closes #12', 'Refs #7', 'BREAKING CHANGE: …'. Not a footer: $bad"
               elif ! grep -qiE '^(close[sd]?|fix(e[sd])?|resolve[sd]?) ([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)?#[0-9]+$' <<<"$last"; then

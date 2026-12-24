@@ -34,7 +34,7 @@ investigations and rules that every repo follows
   closes it, and work that needs several changes is several Tasks. Where the repo uses
   OpenSpec, the change is one OpenSpec change. The PR to `main` is the unit that ships, so an
   OpenSpec change is shipped, and archived, by its one PR. A change that the factory builds is on `main`
-  before its Task's PR, and is archived after it, each in a `docs` PR
+  before its Task's PR, in a `spec` PR, and is archived after it, in a `docs` PR
   ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
 - **Keep changes small** ([OpenSpec: right-size the
   change](https://openspec.dev/docs/writing-specs)). A change has one intent you can say in a
@@ -107,7 +107,7 @@ outcome holds in use, with a comment saying how that was seen.
 - **One PR per change.** Follow-up fixes to a change go onto its open PR, not a new PR stacked
   on top. Open a new PR only for a separate change.
 - **The title is a Conventional Commit header:** `type(scope): outcome`.
-  - `type`: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`, `perf` or
+  - `type`: `feat`, `fix`, `spec`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`, `perf` or
     `revert`; add `!` after the type or scope for a breaking change.
   - `scope`: optional, lower-case kebab. In loom, the part that changes, named as its workflow or
     script is (`implement`, `repo-setup`, …); in a product repo, the area of the product.
@@ -117,8 +117,9 @@ outcome holds in use, with a comment saying how that was seen.
     is named after that commit title, and the Actions run list cuts names at about 70
     characters: 60 keeps the PR number in view.
   - Examples: `feat(app-setup): derive the App from the manifest code`,
-    `fix(merge): close the issue after merging`, `docs: setup steps for a new repo`.
-- **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes,
+    `fix(merge): close the issue after merging`, `docs: setup steps for a new repo`,
+    and for a spec to approve `spec(build): a failed run names its step`.
+- **Link the issue.** Every PR except `chore`, `docs` and `spec` is linked to the issue it closes,
   its one Task: write `Closes #12` in the description, or link it under Development. An issue it
   works on but doesn't finish is named with `Refs #12`.
 - **A PR is a draft until it has been verified** as far as it can be before the merge.
