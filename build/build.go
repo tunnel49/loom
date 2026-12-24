@@ -343,7 +343,7 @@ func (a *Activities) Register(r registry) {
 }
 
 // wait calls try every 30 seconds until it says it is done, and tells Temporal that it lives. What try gives when it
-// isn't done is only tried again.
+// isn't done is only tried again, and an error goes to the job's log.
 func (a *Activities) wait(ctx context.Context, try func() (done bool, err error)) error {
 	var last time.Time
 	for {
@@ -351,8 +351,13 @@ func (a *Activities) wait(ctx context.Context, try func() (done bool, err error)
 			activity.RecordHeartbeat(ctx)
 			last = now
 		}
-		if done, err := try(); done {
+		done, err := try()
+		if done {
 			return err
+		}
+		var answer *badAnswer
+		if err != nil && !(errors.As(err, &answer) && answer.status == 404) { // a 404 comes for a moment after GitHub has started a run
+			activity.GetLogger(ctx).Warn("Trying again in 30 seconds", "Error", err)
 		}
 		if err := a.Clock.sleep(ctx, heartbeat); err != nil {
 			return err
@@ -397,7 +402,7 @@ func (a *Activities) StepResult(ctx context.Context, id int64) (run, error) {
 	var r run
 	err := a.wait(ctx, func() (bool, error) {
 		var err error
-		if r, err = a.GitHub.read(ctx, id); err != nil || r.Status != "completed" { // a 404 comes for a moment after GitHub has started it
+		if r, err = a.GitHub.read(ctx, id); err != nil || r.Status != "completed" {
 			return false, err
 		}
 		return true, a.conclude(ctx, r)
@@ -418,7 +423,9 @@ func (a *Activities) conclude(ctx context.Context, r run) error {
 			text += fmt.Sprintf("; its job %s failed: %s", job, message)
 		}
 	}
-	return temporal.NewNonRetryableApplicationError(text, stepFailed, nil)
+	// Benign: a step that failed is no failure of the Worker's, so the SDK doesn't log it. The build says it.
+	return temporal.NewApplicationErrorWithOptions(text, stepFailed,
+		temporal.ApplicationErrorOptions{NonRetryable: true, Category: temporal.ApplicationErrorCategoryBenign})
 }
 
 // OpenedPullRequest gives the pull request that a run opened.

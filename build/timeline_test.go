@@ -1,12 +1,17 @@
 package build_test
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"log/slog"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	sdklog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 
@@ -113,6 +118,31 @@ func TestAStepThatTakesAWhile(t *testing.T) {
 	// It waited 10 minutes of its own time for the run.
 	if waited := clock.now().Sub(time.Time{}); waited < 10*time.Minute {
 		t.Errorf("the step waited only %s", waited)
+	}
+}
+
+// Case: what GitHub answers while a step is waited for is in the job's log, also when the build goes on.
+func TestGitHubsErrorIsLogged(t *testing.T) {
+	for status, c := range map[int]struct {
+		f    *fakeGitHub
+		logs bool
+	}{502: {&fakeGitHub{failedReads: 1}, true}, 404: {&fakeGitHub{unknownFor: 1}, false}} {
+		gh := httptest.NewServer(c.f)
+		defer gh.Close()
+		var log bytes.Buffer
+		var suite testsuite.WorkflowTestSuite
+		suite.SetLogger(sdklog.NewStructuredLogger(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelWarn}))))
+		env := suite.NewTestActivityEnvironment()
+		activitiesOn(gh, new(virtualClock)).Register(env)
+		if _, err := env.ExecuteActivity("Start the GitHub run", build.Step{Name: "implement", Change: build.Change{Repository: "loom-e2e", Issue: 41}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := env.ExecuteActivity("Implement", int64(101)); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(log.String(), fmt.Sprintf("GitHub answered %d", status)); got != c.logs {
+			t.Errorf("%d: the log is %q", status, log.String())
+		}
 	}
 }
 
