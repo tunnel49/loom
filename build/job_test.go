@@ -2,6 +2,7 @@ package build_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"maps"
 	"net"
@@ -37,7 +38,7 @@ func jobIn(t *testing.T, dir, commit, temporal, github string) (int, string) {
 }
 
 func jobWith(ctx context.Context, flows map[string]build.Flow, flow, commit, definitions, temporal, github, issue string) (int, string) {
-	env := map[string]string{"DEFINITIONS": definitions,
+	env := map[string]string{"DEFINITIONS": cmp.Or(definitions, oneReviewer),
 		"TEMPORAL_ADDRESS": temporal, "TEMPORAL_NAMESPACE": "default",
 		"GITHUB_API_URL": github, "GITHUB_REPOSITORY": "tunnel49/loom", "GITHUB_REF_NAME": "main", "GH_TOKEN": "a-token",
 		"FLOW": flow, "REPOSITORY": "loom-e2e", "ISSUE": issue, "COMMIT": commit,

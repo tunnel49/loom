@@ -44,7 +44,7 @@ type fakeGitHub struct {
 	noArtifact  bool   // implement's run has no artifact
 	review      *fakeReview
 	reviews     map[string]*fakeReview // by step, for a reviewer that isn't named review
-	definitions string                 // the directory of definitions the Activities read; loom's own if empty
+	definitions string                 // the directory of definitions the Activities read; oneReviewer if empty
 	clock       *virtualClock          // what the Activities that wait see as time; a new one if nil
 	onStart     func()                 // called while a run is being started
 	onRead      func()                 // called when a run is read
@@ -257,8 +257,9 @@ func activities(server *httptest.Server) *build.Activities {
 
 func activitiesOn(server *httptest.Server, c *virtualClock) *build.Activities {
 	return &build.Activities{
-		GitHub: build.GitHub{URL: server.URL, Repository: "tunnel49/loom", Ref: "main", Token: "a-token"},
-		Clock:  build.Clock{Now: c.now, Sleep: c.sleep},
+		GitHub:      build.GitHub{URL: server.URL, Repository: "tunnel49/loom", Ref: "main", Token: "a-token"},
+		Clock:       build.Clock{Now: c.now, Sleep: c.sleep},
+		Definitions: oneReviewer,
 	}
 }
 
@@ -305,7 +306,7 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
 	a := activitiesOn(server, cmp.Or(f.clock, new(virtualClock)))
-	a.Definitions = f.definitions
+	a.Definitions = cmp.Or(f.definitions, oneReviewer)
 	a.Register(env)
 	for _, p := range prepare {
 		p(env)
@@ -503,6 +504,10 @@ func stopped(t *testing.T, f *fakeGitHub) {
 func missing(b build.Built) bool {
 	return slices.ContainsFunc(b.Reviews, func(r build.Review) bool { return r.Missing != "" })
 }
+
+// oneReviewer holds the definitions that a test has unless it says otherwise: `implement` and one reviewer, `review`.
+// They aren't loom's own, so that a new reviewer there changes no test here.
+const oneReviewer = "testdata/one-reviewer"
 
 // reviewersOf writes definitions into a new directory and gives it: each name is a step, and those in findings have
 // findings as their result.

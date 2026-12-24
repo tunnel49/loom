@@ -2,7 +2,10 @@ package build_test
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -144,8 +147,13 @@ func TestTheFlowFailsWhenOneReviewDoes(t *testing.T) {
 func TestTheStepsThatReviewAreFound(t *testing.T) {
 	a := &build.Activities{Definitions: "../config/sandbox"}
 	got, err := a.Reviewers(t.Context())
-	if err != nil || !reflect.DeepEqual(got, []string{"review"}) {
-		t.Errorf("got %v, %v; want review alone of loom's definitions", got, err)
+	if err != nil || !slices.Contains(got, "review") {
+		t.Errorf("got %v, %v; want review among loom's reviewers", got, err)
+	}
+	for _, name := range []string{"implement", "fix", "propose", "trial"} {
+		if slices.Contains(got, name) {
+			t.Errorf("got %v, want no %s", got, name)
+		}
 	}
 	a = &build.Activities{Definitions: two(t)}
 	if got, _ := a.Reviewers(t.Context()); !reflect.DeepEqual(got, []string{"review", "review-two"}) {
@@ -158,6 +166,31 @@ func TestTheStepsThatReviewAreFound(t *testing.T) {
 	if _, err := (&build.Activities{Definitions: t.TempDir() + "/none"}).Reviewers(t.Context()); err == nil {
 		t.Error("a directory that isn't there gave no error")
 	}
+}
+
+// Case: a definition that can't be read is named, and not passed over as if it were no reviewer.
+func TestADefinitionThatCannotBeRead(t *testing.T) {
+	dir := two(t)
+	if err := os.WriteFile(filepath.Join(dir, "broken.yaml"), []byte("result: [findings\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeGitHub{definitions: dir}
+	got, err := run(t, f)
+	if err != nil || got.PullRequest != pullRequest || !strings.Contains(got.NoReview, "broken.yaml") || len(f.starts) != 1 {
+		t.Errorf("got %+v, %v after %v; want a build that names the definition", got, err, f.starts)
+	}
+}
+
+// Scenario: The flow for a commit (spec change-build): the page has a line for each review, also when the flow fails.
+func TestTheRunPageOfAFlowThatFails(t *testing.T) {
+	dir := two(t)
+	f := &fakeGitHub{review: &fakeReview{conclusion: "failure"},
+		reviews: map[string]*fakeReview{"review-two": {counts: `{"block":0,"soon":4}`}}}
+	temporal, github := servers(t, f)
+	code, out := jobWith(t.Context(), build.Flows, "review", "c0ff33", dir, temporal, github, "41")
+	ends(t, code, 1, out, "::error::review: the step ended as failure",
+		"::warning::The review by review has no result: the step ended as failure",
+		"::notice::The review by review-two found 0 block and 4 soon: "+runURL(102))
 }
 
 // Case: a build without a reviewer says so and succeeds.

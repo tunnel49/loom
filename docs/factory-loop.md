@@ -117,7 +117,7 @@ Every step runs in a flow like this one. The form takes the flow's name, `build`
 is Go code in `build/` alone.
 
 **The flow `review`** has a commit that already exists reviewed, for the issue it is told, by the same reviewers that a
-build runs, one after the other. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page links
+build runs, one after the other. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page has
 a line for each reviewer's run with its `block` and `soon` findings. It fails when it is given no commit, for a repository whose
 changes aren't reviewed (only loom and loom-e2e are reviewed), or when a review fails, takes over 30 minutes or can't be
 read, after it has run the other reviewers. The review

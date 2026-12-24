@@ -1,6 +1,7 @@
 package build_test
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"net/http/httptest"
@@ -20,7 +21,7 @@ func runReview(t *testing.T, repository, commit string, f *fakeGitHub, prepare .
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
 	a := activities(server)
-	a.Definitions = f.definitions
+	a.Definitions = cmp.Or(f.definitions, oneReviewer)
 	a.Register(env)
 	for _, p := range prepare {
 		p(env)
@@ -136,7 +137,7 @@ func TestTheCommitReviewsJobIsRunAgain(t *testing.T) {
 	temporal, github := servers(t, f)
 	loseReview(t, f, temporal, github, "c0ff33")
 	code, out := jobAt(t.Context(), build.Flows, "review", "c0ff33", temporal, github, "41")
-	ends(t, code, 0, out, "The review found 0 block and 0 soon: "+runURL(101))
+	ends(t, code, 0, out, "The review by review found 0 block and 0 soon: "+runURL(101))
 	if len(f.starts) != 1 {
 		t.Errorf("started %v, want no second review", f.starts)
 	}

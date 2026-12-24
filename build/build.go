@@ -212,6 +212,9 @@ func findings(ctx workflow.Context, id int64) (Count, error) {
 // reviewLimit is how long a review may take.
 const reviewLimit = 30 * time.Minute
 
+// reviewFailed is the type of the error of a flow whose review failed. Its details are the Built with every review.
+const reviewFailed = "ReviewFailed"
+
 // ReviewCommit has a commit that exists reviewed for an issue, by the reviewers that a build runs. It writes no code and
 // opens no pull request. What they find doesn't make it fail, but a review that fails does, once the others have run.
 func ReviewCommit(ctx workflow.Context, c Change) (Built, error) {
@@ -248,7 +251,7 @@ func ReviewCommit(ctx workflow.Context, c Change) (Built, error) {
 		}
 	}
 	if len(failed) > 0 {
-		return Built{}, temporal.NewNonRetryableApplicationError(strings.Join(failed, "; "), "ReviewFailed", nil)
+		return Built{}, temporal.NewNonRetryableApplicationError(strings.Join(failed, "; "), reviewFailed, nil, built)
 	}
 	return built, nil
 }
@@ -415,47 +418,52 @@ func (a *Activities) Register(r registry) {
 	named(a.ReviewCount, countType)
 	named(a.Reviewers, reviewersType)
 	// Every definition's step, so that a build that goes on in a job of a later main finds its reviewers' Activities.
-	names, _ := a.definitions()
+	names, _, _ := a.definitions() // what is wrong with one shows when a build looks for its reviewers
 	for _, name := range slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(steps), names...)))) {
 		named(a.StepResult, typeOfStep(name))
 	}
 }
 
 // definitions gives the names of the steps that have a definition, and of those whose result is findings.
-func (a *Activities) definitions() (all, reviewers []string) {
+func (a *Activities) definitions() (all, reviewers []string, err error) {
 	dir := cmp.Or(a.Definitions, "../config/sandbox")
 	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
 	if err != nil {
-		return nil, nil
+		return nil, nil, err
 	}
+	var wrong []error
 	for _, file := range files {
 		name := strings.TrimSuffix(filepath.Base(file), ".yaml")
 		all = append(all, name)
 		data, err := os.ReadFile(file)
 		if err != nil {
+			wrong = append(wrong, err)
 			continue
 		}
 		var d struct {
 			Result string `yaml:"result"`
 		}
-		if yaml.Unmarshal(data, &d) == nil && d.Result == "findings" {
+		if err := yaml.Unmarshal(data, &d); err != nil {
+			wrong = append(wrong, fmt.Errorf("%s: %w", filepath.Base(file), err))
+		}
+		if d.Result == "findings" {
 			reviewers = append(reviewers, name)
 		}
 	}
 	slices.Sort(all)
 	slices.Sort(reviewers)
-	return all, reviewers
+	return all, reviewers, errors.Join(wrong...)
 }
 
-// Reviewers gives the steps that review, by name: those whose definition has findings as its result. A definition that
-// can't be read is no reviewer, and doesn't keep the others from running.
+// Reviewers gives the steps that review, by name: those whose definition has findings as its result. It fails when a
+// definition can't be read, since that one may be a reviewer.
 func (a *Activities) Reviewers(ctx context.Context) ([]string, error) {
 	dir := cmp.Or(a.Definitions, "../config/sandbox")
 	if _, err := os.Stat(dir); err != nil {
 		return nil, fmt.Errorf("the definitions can't be read: %w", err)
 	}
-	_, names := a.definitions()
-	return names, nil
+	_, names, err := a.definitions()
+	return names, err
 }
 
 // wait calls try every 30 seconds until it says it is done, and tells Temporal that it lives. What try gives when it

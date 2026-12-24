@@ -15,6 +15,7 @@ import (
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 )
@@ -35,6 +36,14 @@ func Main(ctx context.Context, flows map[string]Flow, getenv func(string) string
 	built, err := job(ctx, flows, getenv, out)
 	if err != nil {
 		annotate(out, "error", Reason(err))
+		// A flow that fails because of one review hands on what came of them all.
+		var failed *temporal.ApplicationError
+		if errors.As(err, &failed) && failed.Type() == reviewFailed {
+			if err := failed.Details(&built); err != nil {
+				annotate(out, "warning", "what the reviews found can't be read: "+err.Error())
+			}
+			built.showReviews(out)
+		}
 		return 1
 	}
 	built.show(out, "Built")
@@ -76,6 +85,11 @@ func (b Built) show(out io.Writer, what string) {
 	if b.NoReview != "" {
 		annotate(out, "warning", b.NoReview)
 	}
+	b.showReviews(out)
+}
+
+// showReviews says what came of each reviewer.
+func (b Built) showReviews(out io.Writer) {
 	for _, r := range b.Reviews {
 		if r.Missing != "" {
 			annotate(out, "warning", fmt.Sprintf("The review by %s has no result: %s", r.Name, r.Missing))
