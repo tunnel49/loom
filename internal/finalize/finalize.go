@@ -37,6 +37,12 @@ func Main(loom string, getenv func(string) string, out io.Writer) int {
 
 // check gives what the run page shows of the step's result, if it passes.
 func check(loom string, getenv func(string) string) (string, error) {
+	// Findings from an earlier use of the folder are not taken for this run's.
+	if dir := getenv("RUNNER_TEMP"); dir != "" {
+		if err := os.Remove(filepath.Join(dir, FindingsFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
 	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", getenv("STEP")+".yaml"))
 	if err != nil {
 		return "", err
@@ -202,6 +208,15 @@ func checkFindings(getenv func(string) string, handed []byte) (string, error) {
 	}
 	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "review.json"), append(handOn, '\n'), 0o644); err != nil {
 		return "", err
+	}
+	if dir := getenv("RUNNER_TEMP"); dir != "" {
+		kept, err := json.Marshal(KeptFindings{getenv("REPOSITORY"), getenv("COMMIT"), getenv("STEP"), found})
+		if err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(dir, FindingsFile), kept, 0o600); err != nil {
+			return "", err
+		}
 	}
 	if len(found) == 0 {
 		return "The review found nothing.", nil
