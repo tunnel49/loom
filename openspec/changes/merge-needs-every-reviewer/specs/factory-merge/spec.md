@@ -1,11 +1,10 @@
 ## ADDED Requirements
 
 ### Requirement: A repository can name the reviewers it needs
-A repository on the list of factory repositories SHALL be able to name the reviewing steps it needs. Where it does, the
-workflow SHALL merge a pull request only when each of them has a result for the commit the run handed on, from a sandbox
-run on loom's `main` that was started on request and ended in success. Every result of theirs for that commit SHALL have
-no `block` and no `soon` finding, and no changed file that the agent wasn't shown. A `note` SHALL stop nothing. This SHALL
-hold beside every other condition of this spec.
+A repository on the list of factory repositories SHALL be able to name the reviewing steps it needs. There the workflow
+SHALL merge a pull request only when each of them has a result for the commit the run handed on, and every result of
+theirs for it has no `block` and no `soon` finding, and no changed file that the agent wasn't shown. A result SHALL count
+only from a sandbox run on loom's `main` that was started on request and ended in success.
 
 #### Scenario: Every reviewer found nothing
 - **WHEN** the repository needs `review` and `review-with-history`, both have reviewed the commit, were shown every file and found one `note` at most, and every other condition holds
@@ -33,4 +32,4 @@ hold beside every other condition of this spec.
 
 #### Scenario: No reviewers named
 - **WHEN** the repository's entry names no reviewers
-- **THEN** none of this requirement's conditions are asked for
+- **THEN** the other conditions of this spec alone decide
