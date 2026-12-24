@@ -51,7 +51,7 @@ func seal(loom string, getenv func(string) string) error {
 	if err := os.WriteFile(filepath.Join(plain, "issue.md"), []byte(issue), 0o600); err != nil {
 		return err
 	}
-	names := []string{"definition.yaml", "issue.md", "workspace.tar"}
+	names := []string{"definition.yaml", "issue.md", "object-format", "workspace.tar"}
 	if reason != "" {
 		if err := os.WriteFile(filepath.Join(plain, "reason.md"), []byte(reason), 0o600); err != nil {
 			return err

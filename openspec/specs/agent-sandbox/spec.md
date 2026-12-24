@@ -280,11 +280,11 @@ repository SHALL be given to the agent, whatever the step's definition opens.
 - **THEN** the model gets the text of neither
 
 ### Requirement: An issue can name the change to build
-When an issue's text has a heading `## Change`, the first line under it SHALL name an OpenSpec change. The
-step's agent SHALL then get, in place of the issue's title and text, that change's proposal, specs and task
-list as they stand in the commit the step works on, word for word and each with its path. When the commit
-lacks the change, its proposal or its task list, the run SHALL stop before the agent starts. An issue without
-the heading is given to the agent as it is.
+When an issue's text has a heading `## Change`, the first line under it SHALL name an OpenSpec change. Every
+step's agent but that of `propose` SHALL then get, in place of the issue's title and text, that change's proposal,
+specs and task list from the commit the step works on, word for word and each with its path. When the commit
+lacks any of them, the run SHALL stop before the agent starts. An issue without the heading is given to those agents as
+it is.
 
 #### Scenario: An issue that names a change
 - **WHEN** a step runs for an issue that names a change, and the commit holds that change and others
@@ -301,3 +301,61 @@ repository's `FACTORY.md` if it gets it, and the change or issue. No line of it 
 #### Scenario: What the agent is told is in the log
 - **WHEN** a step runs for an issue whose text holds a workflow command, in a repository with a `FACTORY.md` that the step opens
 - **THEN** the act job's log holds the instructions, the text of `FACTORY.md` and the issue as the agent gets them, and the command doesn't act
+
+### Requirement: The run page says how the agent's run went
+When the agent has stopped, the act job SHALL say on the run page how many turns it took, for how long it
+ran, how many tokens it used and what they cost at list price, as Claude Code gives them. Tokens read from the
+cache SHALL be told apart from the other input. When Claude Code fails, the job's error on the run page SHALL
+hold its reason beside its exit status. No line of what comes from Claude Code SHALL act as a workflow command.
+
+#### Scenario: An agent that finished
+- **WHEN** Claude Code ends with success and gives 15 turns, 245 seconds, 21,813 input tokens and 206,039 read from the cache, 12,981 output tokens and $0.24
+- **THEN** the run page has one notice, which holds all of these figures and nothing of the agent's report
+
+#### Scenario: An agent that failed
+- **WHEN** Claude Code reaches its limit of turns, or Anthropic refuses its request, and it exits with status 1
+- **THEN** the job fails, its error on the run page holds the exit status and Claude Code's own reason, and the run page has the figures too
+
+#### Scenario: A reason of several lines
+- **WHEN** Claude Code's reason has several lines, one of which is a workflow command
+- **THEN** the run page shows all of them in the one error, and the command doesn't act
+
+#### Scenario: No figures
+- **WHEN** Claude Code stops without giving its figures
+- **THEN** the job succeeds or fails as it would have with them, and its log says that there are none
+
+### Requirement: The propose step is told its Task, not the change
+The message of the step `propose` SHALL hold the title and text of its issue, whether or not the commit already has the
+change that the issue names. The run SHALL stop before the agent starts when the issue names no change.
+
+#### Scenario: A Task whose change isn't there yet
+- **WHEN** the step `propose` runs for an issue that names the change `count-words`, which the commit lacks
+- **THEN** its agent is told the issue's title and text, with the name of the change
+
+#### Scenario: A Task whose change is there
+- **WHEN** the step `propose` runs for an issue that names a change which the commit has
+- **THEN** its agent is told the issue's title and text, and not the change's files
+
+#### Scenario: An issue that names no change
+- **WHEN** the step `propose` is started for an issue without `## Change`, or with something there that is no change's name
+- **THEN** the prepare job fails and says so, and nothing is uploaded
+
+### Requirement: The agent can delete and rename files where the definition opens a folder
+In a folder that a step's definition makes writable as a whole, the agent SHALL be able to delete and rename the
+commit's files and folders, and to move them to another such folder. In a folder of which the definition makes only
+some files writable, it SHALL NOT be able to delete or rename any of the commit's files.
+
+#### Scenario: Files deleted, renamed and moved
+- **WHEN** the definition makes `cmd/` and `internal/` writable, and the agent deletes a file in `internal/`, renames another one there and moves a folder from `internal/` to `cmd/`
+- **THEN** the patch deletes all of them at their old paths, adds the renamed and the moved files at their new ones with the same content, and holds no other change
+
+#### Scenario: A folder opened in part
+- **WHEN** the definition makes `/docs/*.md` writable and `/docs/list.txt` readable, and the agent tries to delete a page in `docs/`, and to rename `docs/list.txt`
+- **THEN** both are refused, and the patch holds neither
+
+### Requirement: The agent's home folder has room for a large build
+The agent's home folder, where Go keeps its build cache, SHALL hold 2 GB.
+
+#### Scenario: A large build cache
+- **WHEN** a command in the agent's container writes 1,500 MB to files in the agent's home folder
+- **THEN** the command succeeds, and the files hold all of it

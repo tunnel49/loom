@@ -132,7 +132,7 @@ func patchAfter(t *testing.T, a container.Agent, command string) string {
 	if err := a.Run(&out, &out, "sh", "-ec", command); err != nil {
 		t.Fatalf("the agent's command failed: %v\n%s", err, out.String())
 	}
-	p, err := patch.Diff(a.Runtime, view, a.Workspace, &out)
+	p, err := patch.Diff(a.Runtime, "sha1", view, a.Workspace, &out)
 	if err != nil {
 		t.Fatalf("Diff: %v\n%s", err, out.String())
 	}

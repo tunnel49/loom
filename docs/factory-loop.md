@@ -102,6 +102,14 @@ The first version is the smallest loop that runs: one implement step for one sce
 Every step runs in a flow like this one. The form takes the flow's name, `build` unless it says otherwise, and a new flow
 is Go code in `build/` alone.
 
+**The flow `review`** has a commit that already exists reviewed, for the issue it is told, by the same review that a
+build runs. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page links
+the review's run and counts the `block` and `soon` findings. It fails when it is given no commit, for a repository whose
+changes aren't reviewed (today only loom-e2e), or when the review fails, takes over 30 minutes or can't be read. The review
+sees what the commit changed from its parent. To start it, give the form the flow `review`, the repository, the issue and the
+commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
+[commit-review](../openspec/changes/review-a-commit/specs/commit-review/spec.md)). The same commit can be reviewed again.
+
 To follow a build, open it in Temporal's UI under the repo's name: its timeline names each step, and while it runs, its
 current details say where it is, with links.
 
@@ -118,7 +126,7 @@ The behaviour test step, and Tasks with several scenarios, come after that.
 | Established practices rather than a vendor, and code is cheap to rewrite | [ADR 0020](decisions/0020-established-practices-not-vendors/adr.md) |
 | One run is one change, built in one implement step: a starting point to test | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 | A separate agent writes the behaviour tests, and agents aren't told to work test-first | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
-| The first run may do without Temporal, which comes in right after it, minimally scoped | This page, 2026-12-22 |
+| Every step runs in a Temporal flow | [ADR 0030](decisions/0030-every-step-runs-in-a-flow/adr.md) |
 | The issue names the OpenSpec change, and the agent is told that change | [ADR 0029](decisions/0029-provisional-the-agent-can-run-its-scenarios/adr.md) |
 | One run at a time per repo: running several adds more pain than value for now | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
 

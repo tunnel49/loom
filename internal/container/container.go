@@ -73,7 +73,7 @@ func (a Agent) Args(command ...string) []string {
 		// Both allow exec: go test runs what it builds in /tmp, and go run what it kept in its cache in
 		// the home folder. The agent can run what it puts in the workspace anyway.
 		"--tmpfs", "/tmp:rw,nosuid,size=1g",
-		"--tmpfs", "/home/agent:rw,nosuid,size=500m",
+		"--tmpfs", "/home/agent:rw,nosuid,size=2g",
 		"--env", "HOME=/home/agent",
 		// No network but a loopback of the container's own, made by gVisor: Podman's none alone
 		// leaves it without a usable one.
