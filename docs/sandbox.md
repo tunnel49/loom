@@ -117,6 +117,15 @@ repo and the commit.
   nothing, and signs in as the App only to comment what was found on the pull request. The run's artifact `review` holds `review.json`: the `repository`, the `commit`, and the
   number of `block`, `soon` and `note`.
 
+Three reviewers look at the same commit, each a file in `config/sandbox/` (loom#612):
+
+- `review` is asked the question above, on Opus 5.6.
+- `review-second-model` is asked the same, word for word, on `claude-fable-5-2`.
+- `review-general` is asked for any problem that matters (bugs, wrong logic, security, broken error handling), on Opus 5.6,
+  and is told a few facts about the live setup that no file shows. `review` is not told them.
+
+All three have the effort `high`, hand back findings and read the same files.
+
 The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom's and loom-e2e's
 changes until it is settled where other repos' findings go ([#169](https://github.com/tunnel49/loom/issues/169)).
 
