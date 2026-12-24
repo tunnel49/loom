@@ -2,13 +2,13 @@
 
 ### Requirement: A review's findings are a comment on the pull request
 Once a review's findings have passed the check, each open pull request whose newest commit is the reviewed one SHALL get
-one comment. It SHALL name the step, link its definition and the review's run, give the count of each weight, and hold the
+one comment. It SHALL name the step, link its definition as the review ran with it and the review's run, give the count of each weight, and hold the
 place and text of each finding that weighs `block` or `soon`, in a code fence they can't close. A comment that isn't made
 SHALL NOT make the job fail.
 
 #### Scenario: A review with findings
 - **WHEN** the step `review` hands back one finding of each weight for the newest commit of the open pull request 42
-- **THEN** pull request 42 gets one comment, which names `review`, links `config/sandbox/review.yaml` and the run, counts all three, and holds the place and text of `block` and `soon` and not those of `note`
+- **THEN** pull request 42 gets one comment, which names `review`, links `config/sandbox/review.yaml` at the commit of loom that the review ran with, links the run, counts all three, and holds the place and text of `block` and `soon` and not those of `note`
 
 #### Scenario: A review that found nothing
 - **WHEN** the review hands back an empty list

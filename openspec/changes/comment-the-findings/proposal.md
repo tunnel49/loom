@@ -27,8 +27,10 @@ None.
 - `internal/finalize`, `internal/result`, `cmd/finalize` and `docs/sandbox.md`.
 - The comment is a second part of the job, as opening the pull request is: `cmd/finalize comment-findings`, run after the
   first part has passed the findings. It gets `STEP`, `REPOSITORY`, `COMMIT`, `RUNNER_TEMP` and `GH_TOKEN`, and GitHub's own
-  `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY` and `GITHUB_RUN_ID`, but no key to decrypt with. So the first part leaves the
+  `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ID` and `GITHUB_SHA`, but no key to decrypt with. So the first part leaves the
   findings for it in `RUNNER_TEMP`, as it leaves the agent's report.
+- The definition holds the reviewer's question and model, and changes over time. `GITHUB_SHA` is the commit of loom that the
+  run's jobs check out, so a link to the file at that commit shows what this review was asked.
 - The lines in `.github/workflows/finalize.yaml` that sign in and call it are a small pull request by hand after this one,
   since the factory can't change workflow files. The token may write to the pull requests of that one repository, and not
   to its code. Until then nothing changes for a review.
