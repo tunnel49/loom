@@ -46,17 +46,11 @@ SHALL go on with it where it was, whichever issue or flow that job is for.
 - **WHEN** the job is lost after it started a build of issue 41 and before that build held the lock, and the next job is for issue 42
 - **THEN** that job first finishes the build of issue 41 and then builds issue 42, and ends as its own build did
 
-#### Scenario: The build that was left has the old name
-- **WHEN** a build of issue 41 in loom-e2e that is named `loom-e2e` was left while its step runs, and the next job is for issue 42
-- **THEN** that job first finishes the build of issue 41, with no second run of its step, and then builds issue 42
-
 ### Requirement: Temporal's page says what a build does
 In Temporal, a build SHALL be named after its repository and issue, both in the list of workflows and on its own page.
 Another flow SHALL have the flow's name before that. The lock that a flow holds SHALL be named after the repository alone.
-Each thing a build does SHALL be labelled with what that is in words.
-While it runs, it SHALL say which step it is at, with links to that step's run and to the pull request once there is one.
-The name of a bar in the timeline of a build, or of another flow, SHALL be in plain words: no function's name, and not
-the word "step".
+While a build runs, it SHALL say which step it is at, with links to that step's run and to the pull request once there is
+one. The name of a bar in a flow's timeline SHALL be in plain words: no function's name, and not the word "step".
 
 #### Scenario: The list of workflows
 - **WHEN** someone opens Temporal's list of workflows after a build of issue 41 in loom-e2e and a flow `review` for the same issue

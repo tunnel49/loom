@@ -61,13 +61,8 @@ Finding a build that was left:
 - Two flows `review` for one issue have the same name, also when their commits differ. As today, a job takes an open one
   for its own only when the commit is the same too.
 
-A build that is open when this is merged:
-
-- It has the repository's name, which is also the lock's. A lock has a parent and a type of its own, and such a build
-  hasn't. It keeps others out by its name, as before, and must not take a lock: its history has none, so Temporal
-  couldn't go on with it.
-- It can stay open for 6 hours at most. The report still meets builds with the old name for the 90 days that Temporal
-  keeps them.
+It is merged while no build is open, so no code is needed for a build that is open under the old name. The report still
+meets builds with the old name for the 90 days that Temporal keeps them.
 
 Cost and tests:
 
