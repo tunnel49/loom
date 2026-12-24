@@ -20,7 +20,8 @@ None.
 
 ### Modified Capabilities
 
-- `step-result`: adds "A review's findings are a comment on the pull request".
+- `step-result`: adds "A review's findings are a comment on the pull request", and modifies "Findings are checked and
+  shown", which allowed no token that can write.
 
 ## Impact
 

@@ -3,6 +3,7 @@
 package settings_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 type step struct {
 	Name string
+	If   string
 	Uses string
 	Run  string
 	With map[string]string
@@ -101,9 +103,32 @@ func TestTheAppThatOpensPullRequests(t *testing.T) {
 	var w workflow
 	read(t, "workflows/finalize.yaml", &w)
 	steps := w.Jobs["finalize"].Steps
-	token := find(steps, using("actions/create-github-app-token"))
+	token := find(steps, func(s step) bool {
+		return using("actions/create-github-app-token")(s) && s.With["permission-contents"] == "write"
+	})
 	if token < 0 || steps[token].With["client-id"] != "${{ env.FINALIZE_CLIENT_ID }}" {
 		t.Errorf("finalize doesn't sign in with the settings' FINALIZE_CLIENT_ID (step %d)", token)
+	}
+}
+
+// Scenario: The token for the comment (spec step-result).
+func TestTheTokenForTheComment(t *testing.T) {
+	var w workflow
+	read(t, "workflows/finalize.yaml", &w)
+	tokens := 0
+	for _, s := range w.Jobs["finalize"].Steps {
+		if !using("actions/create-github-app-token")(s) || s.If != "steps.check.outputs.result == 'findings'" {
+			continue
+		}
+		tokens++
+		want := map[string]string{"client-id": "${{ env.FINALIZE_CLIENT_ID }}", "owner": "tunnel49",
+			"repositories": "${{ inputs.repository }}", "permission-pull-requests": "write"}
+		if !maps.Equal(s.With, want) {
+			t.Errorf("after a review the App signs in with %v, want %v", s.With, want)
+		}
+	}
+	if tokens != 1 {
+		t.Errorf("%d tokens for a review's comment, want 1", tokens)
 	}
 }
 

@@ -33,3 +33,31 @@ SHALL NOT make the job fail.
 #### Scenario: GitHub refuses
 - **WHEN** GitHub refuses to list the pull requests or to make the comment
 - **THEN** the job succeeds, and the run page has the findings and a warning with GitHub's own message
+
+## MODIFIED Requirements
+
+### Requirement: Findings are checked and shown
+When a step's result is findings, the finalize job SHALL check their form, and SHALL show on the run page how many
+there are of each weight and each one that weighs `block` or `soon`. It SHALL fail when the form is wrong. It SHALL
+get no token that can write to a repository's code, push nothing and open no pull request, whether the step works on
+an issue or not. No line of a finding SHALL act as a workflow command.
+
+#### Scenario: Findings on the run page
+- **WHEN** a review of a loom-e2e commit hands back one finding of each weight
+- **THEN** the job passes, and the run page counts all three and shows the place and text of `block` and `soon`
+
+#### Scenario: Nothing found
+- **WHEN** a review hands back an empty list
+- **THEN** the job passes, and the run page says that the review found nothing
+
+#### Scenario: Findings in the wrong form
+- **WHEN** what the act job handed back isn't a list of findings, or one of them lacks its place or has another weight
+- **THEN** the job fails, and the run page says what is wrong
+
+#### Scenario: A finding that holds a workflow command
+- **WHEN** a finding's text holds a line that is a GitHub workflow command
+- **THEN** the run page shows the line, and the command doesn't act
+
+#### Scenario: The token for the comment
+- **WHEN** a review's findings have passed the check
+- **THEN** the App's token that the job gets can write to the pull requests of the reviewed repository and to nothing else
