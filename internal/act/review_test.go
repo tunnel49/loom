@@ -65,6 +65,31 @@ func TestReview(t *testing.T) {
 	}
 }
 
+// Scenario: The review's effort (spec review-step).
+func TestReviewEffort(t *testing.T) {
+	t.Setenv("ANSWER", `,"structured_output":`+handed)
+	j := runStep(t, review(t), onGreetIssue(t), nil)
+	if !strings.Contains(j.log, "effort: high\n") {
+		t.Errorf("want the agent started with the effort high:\n%s", j.log)
+	}
+}
+
+// Scenario: A definition with an effort (spec agent-sandbox).
+func TestDefinitionWithAnEffort(t *testing.T) {
+	s := trial
+	s.definition = "effort: xhigh\n" + trialFile
+	if j := runStep(t, s, nil, nil); !strings.Contains(j.log, "effort: xhigh\n") {
+		t.Errorf("want the agent started with the effort xhigh:\n%s", j.log)
+	}
+}
+
+// Scenario: A definition without one (spec agent-sandbox).
+func TestDefinitionWithoutAnEffort(t *testing.T) {
+	if j := run(t, nil); strings.Contains(j.log, "effort:") {
+		t.Errorf("want the agent started without a level:\n%s", j.log)
+	}
+}
+
 // Scenario: Another step's model (spec review-step).
 func TestAnotherStepsModel(t *testing.T) {
 	if j := run(t, nil); !strings.Contains(j.log, "model: sonnet\n") {

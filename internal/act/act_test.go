@@ -134,6 +134,7 @@ last= form=
 for arg; do
 	[ "$last" != --model ] || echo "model: $arg"
 	[ "$last" != --tools ] || echo "tools: $arg"
+	[ "$last" != --effort ] || echo "effort: $arg"
 	[ "$last" != --json-schema ] || form=1
 	last=$arg
 done

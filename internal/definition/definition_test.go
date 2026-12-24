@@ -261,3 +261,21 @@ func TestDefinitionWithoutChecks(t *testing.T) {
 		t.Errorf("Parse = %v, %v", d, err)
 	}
 }
+
+// Scenario: A level that doesn't exist (spec agent-sandbox): the error has the word and the levels there are.
+func TestUnknownEffort(t *testing.T) {
+	_, err := definition.Parse([]byte("effort: hgih\n"))
+	if err == nil {
+		t.Fatal("effort hgih was accepted")
+	}
+	for _, want := range []string{"hgih", "low", "medium", "high", "xhigh", "max"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q lacks %q", err, want)
+		}
+	}
+	for _, level := range definition.Efforts {
+		if d, err := definition.Parse([]byte("effort: " + level + "\n")); err != nil || d.Effort != level {
+			t.Errorf("effort %s: %q, %v", level, d.Effort, err)
+		}
+	}
+}

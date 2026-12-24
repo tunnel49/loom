@@ -13,6 +13,8 @@ instructions: |
   - place: the file and line
   - problem: what goes wrong, under what condition, with what result, and the fact you rely on, in at most 60 words
 model: claude-opus-5-6
+# Claude Code picks the effort by the model it knows, so an update of its image could lower it: it is named here.
+effort: high
 result: findings
 permissions:
   readable: ["/"]

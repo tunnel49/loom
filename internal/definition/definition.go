@@ -22,6 +22,8 @@ type Definition struct {
 	Instructions string `yaml:"instructions"`
 	// Model is the model the agent runs on, by its ID; empty: Sonnet.
 	Model string `yaml:"model"`
+	// Effort is the effort the agent makes, one of Efforts; empty: what Claude Code picks.
+	Effort string `yaml:"effort"`
 	// Result is what the agent hands back: a patch of what it changed, when empty, or Findings.
 	Result      string `yaml:"result"`
 	Permissions struct {
@@ -58,6 +60,9 @@ var ChangeName = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 // Findings is the Result of a step whose agent reviews: a list of what it found (internal/findings).
 const Findings = "findings"
 
+// Efforts are the levels of effort that Claude Code takes as --effort.
+var Efforts = []string{"low", "medium", "high", "xhigh", "max"}
+
 // ScratchBytes is the scratch volume's size in bytes, 0 when there is none.
 func (d Definition) ScratchBytes() int64 {
 	n, _ := scratchBytes(d.Scratch)
@@ -88,6 +93,9 @@ func Parse(data []byte) (Definition, error) {
 	}
 	if _, err := scratchBytes(d.Scratch); err != nil {
 		return Definition{}, err
+	}
+	if d.Effort != "" && !slices.Contains(Efforts, d.Effort) {
+		return Definition{}, fmt.Errorf("sandbox definition: effort %q is not one of %s", d.Effort, strings.Join(Efforts, ", "))
 	}
 	if d.Result != "" && d.Result != Findings {
 		return Definition{}, fmt.Errorf("sandbox definition: result %q is not %s, the only one to name", d.Result, Findings)
