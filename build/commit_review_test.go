@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"go.temporal.io/sdk/temporal"
@@ -18,7 +19,9 @@ func runReview(t *testing.T, repository, commit string, f *fakeGitHub, prepare .
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
-	activities(server).Register(env)
+	a := activities(server)
+	a.Definitions = f.definitions
+	a.Register(env)
 	for _, p := range prepare {
 		p(env)
 	}
@@ -43,13 +46,13 @@ func TestACommitWithKnownFaults(t *testing.T) {
 	f := &fakeGitHub{review: &fakeReview{counts: `{"commit":"c0ff33","block":2,"soon":1,"note":5}`}}
 	temporal, github := servers(t, f)
 	code, out := jobAt(t.Context(), build.Flows, "review", "c0ff33", temporal, github, "41")
-	ends(t, code, 0, out, "::notice::", "The review found 2 block and 1 soon: "+runURL(101))
+	ends(t, code, 0, out, "::notice::", "The review by review found 2 block and 1 soon: "+runURL(101))
 	if len(f.starts) != 1 || !maps.Equal(f.starts[0], reviewStarted("c0ff33")) {
 		t.Errorf("started %v, want one %v", f.starts, reviewStarted("c0ff33"))
 	}
 	got, err := runReview(t, "loom-e2e", "c0ff33", &fakeGitHub{review: &fakeReview{counts: `{"block":2,"soon":1}`}})
-	want := build.Built{Run: runURL(101), Review: runURL(101), Findings: build.Count{Block: 2, Soon: 1}}
-	if err != nil || got != want {
+	want := []build.Review{{Name: "review", Run: runURL(101), Findings: build.Count{Block: 2, Soon: 1}}}
+	if err != nil || got.Run != runURL(101) || !slices.Equal(got.Reviews, want) {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
 	}
 }
@@ -101,7 +104,7 @@ func TestNoCommit(t *testing.T) {
 func TestTheCommitReviewTakesLoom(t *testing.T) {
 	f := &fakeGitHub{review: &fakeReview{counts: `{"block":1,"soon":2}`}}
 	got, err := runReview(t, "loom", "c0ff33", f)
-	if err != nil || got.Review != runURL(101) || got.Findings != (build.Count{Block: 1, Soon: 2}) || len(f.starts) != 1 {
+	if err != nil || len(got.Reviews) != 1 || got.Reviews[0].Run != runURL(101) || got.Reviews[0].Findings != (build.Count{Block: 1, Soon: 2}) || len(f.starts) != 1 {
 		t.Errorf("got %+v, %v after %v; want one review of the commit", got, err, f.starts)
 	}
 }

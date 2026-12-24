@@ -73,11 +73,15 @@ func (b Built) show(out io.Writer, what string) {
 		text = what + ": " + b.PullRequest + "\nThe step's run: " + b.Run
 	}
 	annotate(out, "notice", text)
-	switch {
-	case b.NoReview != "":
+	if b.NoReview != "" {
 		annotate(out, "warning", b.NoReview)
-	case b.Review != "":
-		annotate(out, "notice", fmt.Sprintf("The review found %d block and %d soon: %s", b.Findings.Block, b.Findings.Soon, b.Review))
+	}
+	for _, r := range b.Reviews {
+		if r.Missing != "" {
+			annotate(out, "warning", fmt.Sprintf("The review by %s has no result: %s", r.Name, r.Missing))
+			continue
+		}
+		annotate(out, "notice", fmt.Sprintf("The review by %s found %d block and %d soon: %s", r.Name, r.Findings.Block, r.Findings.Soon, r.Run))
 	}
 }
 
@@ -108,7 +112,8 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 		w.RegisterWorkflowWithOptions(flow, workflow.RegisterOptions{Name: typeOf(name)})
 	}
 	(&Activities{GitHub: GitHub{URL: getenv("GITHUB_API_URL"),
-		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")}}).Register(w)
+		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")},
+		Definitions: getenv("DEFINITIONS")}).Register(w)
 	if err := w.Start(); err != nil {
 		return Built{}, err
 	}
