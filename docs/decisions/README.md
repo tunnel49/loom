@@ -21,13 +21,14 @@ any other, but nobody has checked that it is the best one.
 - **Merging a factory pull request without an approval, or adding a repo where that happens:** an App that only merges does it, in the repos on loom's list. [0026](0026-an-app-merges-in-factory-repos/adr.md)
 - **Writing a pull request, or changing how merges work:** squash merges, with a Conventional Commit title and description. [0011](0011-conventional-squash-merges/adr.md)
 - **Changing issue types or the GitHub Project:** issue types are declared in loom, the Project's settings in Tackler. [0008](0008-planning-as-code/adr.md)
-- **Getting issues onto the Project:** intake adds them without approval, and sets Backlog where there is no Status. [0013](0013-intake/adr.md)
+- **Getting issues or pull requests onto the Project:** intake adds them without approval. An issue without a Status gets Backlog, and a pull request's follows its draft state. [0013](0013-intake/adr.md)
 - **Naming a workflow, script, environment, App or label:** after its role; only Loom is a product name. [0010](0010-role-names/adr.md)
 - **Adding a YAML file:** it ends in `.yaml`. [0014](0014-yaml-extension/adr.md)
 
 ## How the factory works
 - **Choosing what starts and connects the factory's steps, or waiting for something:** Temporal keeps track of a change, and GitHub stays the record. The agents that run today still go through GitHub alone. [0022](0022-temporal-runs-the-factory/adr.md)
 - **Adding a step, or a way to start one:** a Temporal flow runs it, and a form or a label starts the flow, never the step. [0030](0030-every-step-runs-in-a-flow/adr.md)
+- **Naming a Temporal workflow, or keeping two from working in one repo at once:** a build is named after its issue, and holds a lock named after its repo. [0035](0035-a-lock-in-temporal-keeps-one-build-per-repo/adr.md)
 - **Provisional. Giving product repos an agent workflow:** they call loom's, and don't copy it. [0004](0004-reusable-workflows/adr.md)
 - **Provisional. Splitting a run into steps, writing its tests, or running several at once:** one run is one Task, built in one implement step as a start, with tests by a separate agent, and one run at a time per repo. [0021](0021-one-step-per-task/adr.md)
 - **Running a container in the sandbox:** gVisor with DirectFS off. [0015](0015-gvisor-directfs-off/adr.md)

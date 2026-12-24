@@ -17,18 +17,24 @@ import (
 // the review.json it left to upload, empty when there is none.
 func runFindings(t *testing.T, handed string) (j job, review string) {
 	t.Helper()
+	return runFindingsAs(t, "review", handed, t.TempDir())
+}
+
+// runFindingsAs is runFindings for step, with runnerTemp as the job's RUNNER_TEMP.
+func runFindingsAs(t *testing.T, step, handed, runnerTemp string) (j job, review string) {
+	t.Helper()
 	kms := envelopetest.CloudKMS(t, "", 0)
 	sealed, err := envelope.Seal(context.Background(), kms, []byte(handed))
 	if err != nil {
 		t.Fatal(err)
 	}
 	loom, artifact, upload := t.TempDir(), t.TempDir(), t.TempDir()
-	write(t, loom, map[string]string{"config/sandbox/review.yaml": "instructions: Review it.\nresult: findings\n"})
+	write(t, loom, map[string]string{"config/sandbox/" + step + ".yaml": "instructions: Review it.\nresult: findings\n"})
 	write(t, artifact, map[string]string{"findings.sealed": string(sealed)})
 	env := map[string]string{
-		"STEP": "review", "REPOSITORY": "tunnel49/loom-e2e", "COMMIT": "c0ff33", "ARTIFACT_DIR": artifact, "UPLOAD_DIR": upload,
-		"GITHUB_OUTPUT": filepath.Join(t.TempDir(), "outputs"),
-		"ARTIFACT_KEY":  kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
+		"STEP": step, "REPOSITORY": "tunnel49/loom-e2e", "COMMIT": "c0ff33", "ARTIFACT_DIR": artifact, "UPLOAD_DIR": upload,
+		"GITHUB_OUTPUT": filepath.Join(t.TempDir(), "outputs"), "RUNNER_TEMP": runnerTemp,
+		"ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}
 	var log bytes.Buffer
 	code := finalize.Main(loom, func(name string) string { return env[name] }, &log)

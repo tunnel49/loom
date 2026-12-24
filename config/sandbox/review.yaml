@@ -1,6 +1,6 @@
 # The factory's review step: an agent reads one commit and what it changed, and hands back findings (loom#448).
 # The question and the model are those of the trial on our own pull requests. Its findings are in the public log and
-# on the public run page, so it is for loom-e2e's changes only until it is settled where other repos' go.
+# on the public run page, so it is for loom's and loom-e2e's changes only until it is settled where other repos' go.
 instructions: |
   Review the change in change.diff before it is merged, and answer one question: when this change first runs for real, what will fail or behave differently from what was intended?
 
@@ -13,6 +13,8 @@ instructions: |
   - place: the file and line
   - problem: what goes wrong, under what condition, with what result, and the fact you rely on, in at most 60 words
 model: claude-opus-5-6
+# Claude Code picks the effort by the model it knows, so an update of its image could lower it: it is named here.
+effort: high
 result: findings
 permissions:
   readable: ["/"]

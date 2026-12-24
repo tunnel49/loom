@@ -23,7 +23,7 @@ import (
 type Flow func(workflow.Context, Change) (Built, error)
 
 // Flows are the flows by the name that the form takes. A flow added here needs no change to build.yaml.
-var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit}
+var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit, "propose": ProposeChange}
 
 // building is the flow that runs when the form names none.
 const building = "build"
@@ -107,8 +107,8 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 	for name, flow := range flows {
 		w.RegisterWorkflowWithOptions(flow, workflow.RegisterOptions{Name: typeOf(name)})
 	}
-	w.RegisterActivity(&Activities{GitHub: GitHub{URL: getenv("GITHUB_API_URL"),
-		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")}})
+	(&Activities{GitHub: GitHub{URL: getenv("GITHUB_API_URL"),
+		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")}}).Register(w)
 	if err := w.Start(); err != nil {
 		return Built{}, err
 	}

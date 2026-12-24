@@ -3,8 +3,8 @@
 ### Requirement: Findings are checked and shown
 When a step's result is findings, the finalize job SHALL check their form, and SHALL show on the run page how many
 there are of each weight, each one that weighs `block` or `soon`, and whether the agent was given the Task's discussion.
-It SHALL fail when the form is wrong. It SHALL get no token that can write to a repository, push nothing and open no pull
-request, whether the step works on an issue or not. No line of a finding SHALL act as a workflow command.
+It SHALL fail when the form is wrong. It SHALL get no token that can write to a repository's code, push nothing and open no
+pull request, whether the step works on an issue or not. No line of a finding SHALL act as a workflow command.
 
 #### Scenario: Findings on the run page
 - **WHEN** a review of a loom-e2e commit hands back one finding of each weight
@@ -25,6 +25,10 @@ request, whether the step works on an issue or not. No line of a finding SHALL a
 #### Scenario: A finding that holds a workflow command
 - **WHEN** a finding's text holds a line that is a GitHub workflow command
 - **THEN** the run page shows the line, and the command doesn't act
+
+#### Scenario: The token for the comment
+- **WHEN** a review's findings have passed the check
+- **THEN** the App's token that the job gets can write to the pull requests of the reviewed repository and to nothing else
 
 ### Requirement: A run hands on what its review counted
 A run whose result is findings SHALL hand on, for a later workflow, the step, the commit it reviewed, whether its agent

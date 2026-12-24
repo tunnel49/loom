@@ -66,6 +66,8 @@ count-words
 
 prepare then takes the proposal, specs and task list of `openspec/changes/count-words/` from the commit the run
 works on, and the agent gets them word for word in place of the issue's text. The act job's log shows it all.
+The agent also finds the change's specs as files at their paths, to read and run, and not to change. Its workspace
+holds nothing else under `openspec/changes/`: neither the proposal, design and task list nor any other change.
 
 - **The change is merged to `main` first,** in a pull request of its own. The run stops before the agent starts
   when the commit lacks it. A person writes it, or the step `propose` does for a Task that names it: its agent is
@@ -75,6 +77,14 @@ works on, and the agent gets them word for word in place of the issue's text. Th
   for tasks.
 - **After the factory's pull request has merged,** the change is archived in another one.
 - **An issue without `## Change`** is given to the agent as it is, title and text.
+
+### A pull request that is wrong
+
+When something is wrong with a pull request the factory opened, the step `fix` goes on with it instead of a person
+starting over. It works on the pull request's newest commit, and its agent is told, after what `implement` is told, what
+people with Write in loom have written on the pull request since that commit. Its patch is one more commit on the same
+pull request, with the agent's report as a comment; no new pull request is opened. A person still merges it
+([sandbox.md](sandbox.md#a-step-that-fixes)).
 
 ### What comes out
 The agent has no GitHub access and no credential. A patch that breaks a rule is rejected whole.
@@ -105,13 +115,32 @@ is Go code in `build/` alone.
 **The flow `review`** has a commit that already exists reviewed, for the issue it is told, by the same review that a
 build runs. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page links
 the review's run and counts the `block` and `soon` findings. It fails when it is given no commit, for a repository whose
-changes aren't reviewed (today only loom-e2e), or when the review fails, takes over 30 minutes or can't be read. The review
+changes aren't reviewed (only loom and loom-e2e are reviewed), or when the review fails, takes over 30 minutes or can't be read. The review
 sees what the commit changed from its parent. To start it, give the form the flow `review`, the repository, the issue and the
 commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
 [commit-review](../openspec/specs/commit-review/spec.md)). The same commit can be reviewed again.
 
-To follow a build, open it in Temporal's UI under the repo's name: its timeline names each step, and while it runs, its
-current details say where it is, with links.
+**The flow `propose`** writes a Task's change: it runs the step `propose` ([sandbox.md](sandbox.md#a-step-that-proposes))
+once, on the repository and issue it is told, and ends with links to the pull request that the step opened and to the
+step's run. It runs no other step and waits for no person. It keeps a build's rules for its step: it starts it at most once,
+stops its run after 2 hours or when the flow is cancelled, and goes on where it was when the job is lost. When the step
+doesn't succeed, which is how the agent's writing nothing shows (it does so when the Task takes more than one change, or
+rests on a choice that nobody has made), the flow fails and says that no change was written. GitHub says only that the run
+failed: the agent's reason is at the end of the log of the run's job `act`, which the flow links. When the pull request can't
+be read, the flow still succeeds, with the run's link and a warning. The flow doesn't check whether the change is already on
+`main` or in an open pull request: a step can't push to a branch that exists, so a second run opens nothing. To start it, give
+the form the flow `propose`, the repository and the issue (spec
+[change-writing](../openspec/changes/propose-in-a-flow/specs/change-writing/spec.md)).
+
+To follow a build, open it in Temporal's UI under the repo's name: its timeline has a bar for each thing it does, named in
+plain words ("Start the GitHub run", "Implement", "Find the pull request", "Review", "Count the review's findings"), and
+while it runs, its current details say where it is, with links. The bar that starts a step's run links what the run works
+on (the issue, or the pull request for the review). The bar that lasts as long as the run has the step's name and links
+the run, also while it runs, and is a single try: only something that went wrong shows as a retry. When the step fails, that
+bar is red and holds how the run ended, the job that failed and the job's own message (the one GitHub shows as the job's
+error, not "Process completed with exit code 1."), with a link to the run. A run that was cancelled in GitHub has no job
+to name, and one whose reason GitHub doesn't give says so with GitHub's answer. The build's own result says the same. The
+build's token reads the jobs and their annotations with the permission `checks: read`.
 
 The behaviour test step, and Tasks with several scenarios, come after that.
 

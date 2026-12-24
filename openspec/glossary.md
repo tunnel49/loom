@@ -10,7 +10,8 @@ The spec `spec-runner` has sentences of its own, about specs that are run. They 
 - **issue**: the GitHub issue that the step works on. Someone with Write in loom wrote it
 - **commit**: the state of the repository that the step works on
 - **agent**: the program that carries out the step in its workspace. In a test it is a stand-in with no model
-- **patch**: what the step hands back: the changes that the agent made
+- **finding**: one problem that a review found: its weight, its place and what goes wrong
+- **patch**: what a step hands back that has no findings to give: the changes that the agent made
 
 ## Sentences
 `{}` stands for a value in backticks. A sentence that ends in a colon has a block under it.
@@ -20,8 +21,16 @@ The spec `spec-runner` has sentences of its own, about specs that are run. They 
   it names none.
 - `the commit holds only the files:`: the commit has these files, one path on each line. Without this sentence it has a
   few files that the scenario doesn't depend on.
+- `the commit changed only the file {}`: every other file was the same in the commit's parent. Without this sentence the
+  commit has a parent, and what it changed doesn't matter to the scenario.
+- `the commit has no parent`: it is the first commit of its repository.
+- `the step {} is defined as:`: loom's `main` has this definition for that step. Without this sentence it has the one in
+  `config/sandbox/`.
 - `the agent will try to write the files:`: the agent tries to change each of these files, or to add it if it isn't
   there. One that it isn't allowed to write stays as it was, and it goes on.
+- `the agent will hand back the findings:`: they are a JSON list. Without this sentence, an agent that is asked for
+  findings hands back an empty list.
+- `the agent will hand back no list of findings`: it ends well, but with words instead of a list.
 
 ### The run
 - `the step {} runs for the issue`: that step runs from its start until it has handed back its result or has failed.
@@ -31,5 +40,11 @@ The spec `spec-runner` has sentences of its own, about specs that are run. They 
 - `the agent is told the issue's title and text`: both are in that message, word for word.
 - `the agent runs on the model {}`: the model with that ID is asked for.
 - `the agent finds these files and no others:`: the workspace holds exactly these files when the agent starts.
+- `the agent finds in {} what the commit changed`: that file is the diff from the commit's parent, whole and with
+  nothing more.
+- `the agent changed no file`: the workspace holds the same files with the same content as when the agent started.
 - `the patch changes these files and no others:`: the step succeeded, and its patch changes, adds or deletes exactly
   these files.
+- `the step hands back these findings and nothing else:`: the step succeeded, and gave this JSON list and no patch.
+- `what the step hands back can be read only with the key`: what it uploads is encrypted, and the key opens it.
+- `the step fails, hands back nothing and says {}`: it uploads nothing, and those words are in its log.

@@ -5,7 +5,6 @@ import (
 	"maps"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
@@ -19,7 +18,7 @@ func runReview(t *testing.T, repository, commit string, f *fakeGitHub, prepare .
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
-	env.RegisterActivity(activities(server))
+	activities(server).Register(env)
 	for _, p := range prepare {
 		p(env)
 	}
@@ -98,6 +97,15 @@ func TestNoCommit(t *testing.T) {
 	}
 }
 
+// The flow review takes a commit of loom.
+func TestTheCommitReviewTakesLoom(t *testing.T) {
+	f := &fakeGitHub{review: &fakeReview{counts: `{"block":1,"soon":2}`}}
+	got, err := runReview(t, "loom", "c0ff33", f)
+	if err != nil || got.Review != runURL(101) || got.Findings != (build.Count{Block: 1, Soon: 2}) || len(f.starts) != 1 {
+		t.Errorf("got %+v, %v after %v; want one review of the commit", got, err, f.starts)
+	}
+}
+
 // Scenario: A repository whose changes aren't reviewed (spec commit-review).
 func TestARepositoryWhoseChangesArentReviewed(t *testing.T) {
 	f := &fakeGitHub{}
@@ -147,7 +155,7 @@ func TestTheNextJobIsForAnotherCommit(t *testing.T) {
 func TestTheCommitReviewIsCancelled(t *testing.T) {
 	f := &fakeGitHub{review: &fakeReview{neverEnds: true}}
 	_, err := runReview(t, "loom-e2e", "c0ff33", f, func(env *testsuite.TestWorkflowEnvironment) {
-		env.RegisterDelayedCallback(env.CancelWorkflow, 10*time.Minute)
+		f.duringReads("review", 20, env.CancelWorkflow)
 	})
 	if !temporal.IsCanceledError(err) || len(f.starts) != 1 {
 		t.Errorf("got %v after %v, want cancelled during the review", err, f.starts)
