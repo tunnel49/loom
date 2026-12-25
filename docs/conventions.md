@@ -34,8 +34,9 @@ investigations and rules that every repo follows
   closes it, and work that needs several changes is several Tasks. Where the repo uses
   OpenSpec, the change is one OpenSpec change. The PR to `main` is the unit that ships, so an
   OpenSpec change is shipped, and archived, by its one PR. A change that the factory builds is on `main`
-  before its Task's PR, and is archived after it, each in a `docs` PR
-  ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
+  before its Task's PR, in a `docs` PR, and the Task's PR archives it itself. When the PR says under "Not archived"
+  that it didn't (a task isn't ticked, or OpenSpec refused), a person archives the change in a `docs` PR after the
+  merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
 - **Keep changes small** ([OpenSpec: right-size the
   change](https://openspec.dev/docs/writing-specs)). A change has one intent you can say in a
   sentence; needing "and also" to describe it means split it. It is too big when its scope

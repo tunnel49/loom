@@ -47,10 +47,25 @@ func claude(d definition.Definition, system string) []string {
 	command := []string{"claude", "-p", "--system-prompt", system, "--model", model, "--max-turns", "60",
 		"--tools", tools, "--dangerously-skip-permissions",
 		"--output-format", "stream-json", "--verbose"}
+	if d.Result == definition.Findings {
+		// A refusal then ends the run, instead of Claude Code going on with another model.
+		command = append(command, "--settings", `{"switchModelsOnFlag":false}`)
+	}
 	if d.Effort != "" {
 		command = append(command, "--effort", d.Effort)
 	}
 	return append(command, form...)
+}
+
+// refused says whether output, what Claude Code printed, ends with a refusal of the model: its last line has the
+// stop_reason refusal.
+func refused(output []byte) bool {
+	lines := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
+	var last struct {
+		Type       string
+		StopReason string `json:"stop_reason"`
+	}
+	return json.Unmarshal(lines[len(lines)-1], &last) == nil && last.Type == "result" && last.StopReason == "refusal"
 }
 
 // handedBack gives the findings in output, what Claude Code printed: they are in its last line, which says how
@@ -192,9 +207,14 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		told := prompt(d.Instructions, string(factory), string(issue))
 		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
 		agent.Stdin = told
-		if err := runAgent(agent, claude(d, string(system)), proxy, &output, out); err != nil {
-			agentErr = err
-			return err
+		runErr := runAgent(agent, claude(d, string(system)), proxy, &output, out)
+		if d.Result == definition.Findings && refused(output.Bytes()) {
+			agentErr = errors.New("refused")
+			return fmt.Errorf("act: the model %s refused the request: the review is not handed back by another model", d.Model)
+		}
+		if runErr != nil {
+			agentErr = runErr
+			return runErr
 		}
 		if d.Result == definition.Findings {
 			handOn, err = handedBack(output.Bytes())
@@ -230,6 +250,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	// So does the name of the change that the step builds, for finalize.
+	change, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "change.md.sealed"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	// Both are encrypted before either is written: when one can't be, nothing is uploaded.
 	var sealedReport []byte
 	if said := report(output.Bytes()); said != nil && d.Result != definition.Findings {
@@ -244,6 +269,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	if reason != nil {
 		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "reason.md.sealed"), reason, 0o644); err != nil {
+			return err
+		}
+	}
+	if change != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "change.md.sealed"), change, 0o644); err != nil {
 			return err
 		}
 	}

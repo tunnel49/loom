@@ -2,7 +2,12 @@
 
 Design for running one agent step in isolation ([#206](https://github.com/tunnel49/loom/issues/206),
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
-Status: being built, one Task of #206 at a time. An agent runs in it, its patch is checked, and
+
+**Not built, or not used:** the scratch volume, proxies chosen by name and `run-tests` ([#701](https://github.com/tunnel49/loom/issues/701) takes them out), the
+verify job and its collectors, the hook that refuses edits, the managed settings, limits on memory, processors
+and processes, and steps that read something private. The text below still describes them.
+
+Status: an agent runs in it, its patch is checked, and
 for an issue it becomes a pull request: `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted
 workspace, then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
 runs Claude Code on the step's instructions in the agent's container, makes the patch of its changes
@@ -148,6 +153,12 @@ Four reviewers look at the same commit, each a file in `config/sandbox/` (loom#6
   against something settled there that the change doesn't mention is a finding (loom#487). `review` is not given it.
 
 All four have the effort `high`, hand back findings and read the same files.
+
+A review stays on the model its definition names. Claude Code is started with the setting `switchModelsOnFlag` as `false`
+(`--settings`), so that when the API refuses a request for safety, it doesn't go on with another model and the findings
+aren't commented as those of the reviewer that refused. The act job then fails, says which model refused, and uploads
+nothing; a build goes on without that reviewer, with the warning it gives for any review that failed. The steps that hand
+back a patch start with no such setting.
 
 The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom's and loom-e2e's
 changes until it is settled where other repos' findings go ([#169](https://github.com/tunnel49/loom/issues/169)).
@@ -333,6 +344,19 @@ and uploads it encrypted as `reason.md.sealed`; the act job passes the file on u
 to `reason.md` in `RUNNER_TEMP`, as it does the report, for the second. It never comes from the issue's text or from the
 agent. When the issue names no change, for the step `propose`, or when the proposal has no reason, the file isn't
 there and the Why only links the issue and says that it asks for it.
+
+**How the pull request archives its change.** When the issue names an OpenSpec change and the step isn't `propose`,
+prepare hands the change's name on as `change.md.sealed`, which the act job passes on unchanged. Finalize's first run, once
+the patch has passed, archives the change in the commit it pushes, if the change is still beside the archive and every
+task in its `tasks.md` is ticked. No agent takes part, and the files that the patch may change stay as they are. It
+installs OpenSpec with `npm ci --ignore-scripts` from `config/openspec/` (the version that ci validates with, pinned with
+integrity hashes, `OpenSpecVersion` in `internal/finalize`), on an export of the index's `openspec/` folder, and runs
+`openspec archive <change> -y` from the image of `images/agent/Containerfile`'s node stage, with Podman or Docker, with no
+network, none of the job's environment and only that folder to write to; it all may take three minutes; `OPENSPEC_TELEMETRY` is `0`. When a task isn't
+ticked, when OpenSpec exits with an error or when it can't be run, the change stays and the commit holds the patch's changes
+alone. The reason, with each unticked task or the message of the failed command, is cut at 4 KiB, has its `#<number>`, `@`
+and `://` broken so that it links and closes nothing, goes on the run page, and goes in `not-archived.md` in `RUNNER_TEMP`
+for the second run, which puts it under "Not archived" in the pull request's description, in a code fence.
 
 **What crosses as text.** The act job sets no job output derived from the agent. The agent's report, the `result` of Claude Code's last line,
 travels in the encrypted artifact as `report.sealed`, beside the patch; the act job uploads nothing if it can't
