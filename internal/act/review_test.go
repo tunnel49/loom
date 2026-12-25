@@ -28,41 +28,17 @@ func review(t *testing.T) step {
 
 const handed = `{"findings":[{"weight":"block","place":"internal/greet/greet.go:3","problem":"It greets nobody."}]}`
 
-// Scenarios: What the review agent finds, The review's model, A review that finds something (spec
-// review-step), The prompt of a step that hands back findings (spec agent-sandbox). The stand-in for
-// Claude Code changes every file it can.
+// Scenario: The prompt of a step that hands back findings (spec agent-sandbox). The scenarios of review-step that
+// this once showed run in TestReviewSpec.
 func TestReview(t *testing.T) {
 	t.Setenv("ANSWER", `,"structured_output":`+handed)
 	j := runStep(t, review(t), onGreetIssue(t), nil)
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	if got := handedBackAs(t, j, "findings.sealed"); got != handed {
-		t.Errorf("findings = %s, want %s", got, handed)
-	}
-	for _, want := range []string{"./docs/notes.md\n", "./internal/greet/greet.go\n", "./change.diff\n", greetIssue.Body,
-		"model: claude-opus-5-6\n", "tools: Bash,Read\n", "system prompt: " + findingsPrompt} {
+	for _, want := range []string{"tools: Bash,Read\n", "system prompt: " + findingsPrompt} {
 		if !strings.Contains(j.log, want) {
 			t.Errorf("the log lacks %q:\n%s", want, j.log)
-		}
-	}
-	diff, err := os.ReadFile(filepath.Join(j.workspace, "change.diff"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var lines []string
-	for line := range strings.Lines(string(diff)) {
-		if strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") {
-			lines = append(lines, strings.TrimSpace(line))
-		}
-	}
-	want := []string{"--- a/internal/greet/greet.go", "+++ b/internal/greet/greet.go", `-const Name = "warp"`, `+const Name = "weft"`}
-	if !slices.Equal(lines, want) {
-		t.Errorf("change.diff has the lines %q, want %q", lines, want)
-	}
-	for name, content := range review(t).commit {
-		if got, err := os.ReadFile(filepath.Join(j.workspace, name)); err != nil || string(got) != content {
-			t.Errorf("%s = %q, %v; want it as it was", name, got, err)
 		}
 	}
 }
@@ -89,25 +65,6 @@ func TestDefinitionWithAnEffort(t *testing.T) {
 func TestDefinitionWithoutAnEffort(t *testing.T) {
 	if j := run(t, nil); strings.Contains(j.log, "effort:") {
 		t.Errorf("want the agent started without a level:\n%s", j.log)
-	}
-}
-
-// Scenario: Another step's model (spec review-step).
-func TestAnotherStepsModel(t *testing.T) {
-	if j := run(t, nil); !strings.Contains(j.log, "model: sonnet\n") {
-		t.Errorf("want the agent on Sonnet:\n%s", j.log)
-	}
-}
-
-// Scenario: No findings handed back (spec review-step).
-func TestNoFindingsHandedBack(t *testing.T) {
-	t.Setenv("ANSWER", `,"result":"All is well."`)
-	j := runStep(t, review(t), onGreetIssue(t), nil)
-	if j.code == 0 || !strings.Contains(j.log, "::error::act: the agent stopped without handing back a list of findings") {
-		t.Errorf("exit code %d; want a failure that says there are no findings:\n%s", j.code, j.log)
-	}
-	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
-		t.Errorf("the job uploads %v, %v", files, err)
 	}
 }
 
