@@ -97,7 +97,8 @@ type pullLists struct {
 }
 
 type thread struct {
-	Comments connection[written]
+	IsResolved bool
+	Comments   connection[written]
 }
 
 const written_ = `body createdAt author { __typename login } lastEditedAt editor { __typename login }`
@@ -124,7 +125,7 @@ var (
 }`
 	commentsQuery = pullQuery("comments", written_)
 	reviewsQuery  = pullQuery("reviews", written_)
-	threadsQuery  = pullQuery("reviewThreads", "comments(first: 100) { nodes { "+written_+" path line originalLine } pageInfo { hasNextPage endCursor } }")
+	threadsQuery  = pullQuery("reviewThreads", "isResolved comments(first: 100) { nodes { "+written_+" path line originalLine } pageInfo { hasNextPage endCursor } }")
 )
 
 // pages reads every page of the list that query asks for.
@@ -158,7 +159,8 @@ func pages[T any](getenv func(string) string, query string, vars map[string]any,
 	}
 }
 
-// readPullRequest gives what the step fix's agent is told of pull request p: first each comment on it, each comment on a line
+// readPullRequest gives what the step fix's agent is told of pull request p: first what stands in each open review thread
+// that the factory's App started, then each comment on it, each comment on a line
 // of it and each review's text that someone with Write in GITHUB_REPOSITORY was the last to write after its newest
 // commit, oldest first. A text that someone else was the last to write is left out, and the log, out, names who.
 // After them come the checks of its newest commit that failed (checks.go).
@@ -172,7 +174,7 @@ func readPullRequest(getenv func(string) string, out io.Writer, p github.PullReq
 		return "", err
 	}
 	if said == "" && failed == "" {
-		msg := fmt.Sprintf("prepare: nothing on %s says what to fix: nobody with Write in %s has written on it since its newest commit, and none of that commit's checks has failed", p.HTMLURL, getenv("GITHUB_REPOSITORY"))
+		msg := fmt.Sprintf("prepare: nothing on %s says what to fix: nobody with Write in %s has written on it since its newest commit, %s has no open thread there, and none of that commit's checks has failed", p.HTMLURL, getenv("GITHUB_REPOSITORY"), FactoryApp)
 		if len(running) > 0 {
 			msg += "; still running: " + strings.Join(running, ", ")
 		}
@@ -181,7 +183,8 @@ func readPullRequest(getenv func(string) string, out io.Writer, p github.PullReq
 	return said + failed, nil
 }
 
-// readTexts gives what people wrote, as readPullRequest does, and nothing if no one wrote.
+// readTexts gives what the reviewers' open threads say, then what people wrote, as readPullRequest does, and nothing if
+// there is neither.
 func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) (string, error) {
 	repo := getenv("REPOSITORY")
 	owner, name, _ := strings.Cut(repo, "/")
@@ -212,16 +215,7 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 	since := pr.Commits.Nodes[0].Commit.CommittedDate
 
 	var texts []text
-	add := func(kind string, w written) {
-		t := text{kind: kind, body: w.Body, path: w.Path, createdAt: w.CreatedAt, author: w.Author, lastEditedAt: w.LastEditedAt, editor: w.Editor}
-		if w.Line != nil {
-			t.line = *w.Line
-		} else if w.OriginalLine != nil {
-			t.line = *w.OriginalLine
-		}
-		t.last()
-		texts = append(texts, t)
-	}
+	add := func(kind string, w written) { texts = append(texts, toText(kind, w)) }
 	comments, err := pages(getenv, commentsQuery, vars, func(p pullLists) connection[written] {
 		return p.Comments
 	})
@@ -249,9 +243,16 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 	if err != nil {
 		return fail("comments on lines", err)
 	}
+	var reviewers []text // what stands in the open threads that the factory's App started, thread by thread
 	for _, th := range threads {
 		if th.Comments.PageInfo.HasNextPage {
 			return fail("comments on lines", fmt.Errorf("a thread has more than %d comments, which the step doesn't read", 100))
+		}
+		if !th.IsResolved && len(th.Comments.Nodes) > 0 && th.Comments.Nodes[0].Author.restLogin() == FactoryApp {
+			for _, w := range th.Comments.Nodes {
+				reviewers = append(reviewers, toText("line comment", w))
+			}
+			continue
 		}
 		for _, w := range th.Comments.Nodes {
 			add("line comment", w)
@@ -260,16 +261,17 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 
 	slices.SortStableFunc(texts, func(a, b text) int { return strings.Compare(a.at, b.at) })
 	roles := map[string]string{}
-	told := ""
-	for _, t := range texts {
-		if t.at <= since {
-			continue
+	// allowed says whether t may be told, and if not, logs whose it was and none of its text. inThread is whether the
+	// factory's App may be its writer.
+	allowed := func(t text, inThread bool) (bool, error) {
+		if inThread && t.writer == FactoryApp {
+			return true, nil
 		}
 		role, known := roles[t.writer]
 		if !known && t.writer != "" {
 			var err error
 			if role, err = roleOf(getenv, t.writer); err != nil {
-				return fail("roles of the writers", err)
+				return false, err
 			}
 		}
 		roles[t.writer] = role
@@ -279,6 +281,35 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 				who = "a user GitHub no longer knows"
 			}
 			fmt.Fprintf(out, "::notice::%s\n", annotation.Replace(fmt.Sprintf("prepare: left out a %s on %s#%d, last written by %s", t.kind, repo, p.Number, who)))
+			return false, nil
+		}
+		return true, nil
+	}
+	inThreads := ""
+	for _, t := range reviewers {
+		ok, err := allowed(t, true)
+		if err != nil {
+			return fail("roles of the writers", err)
+		}
+		if !ok {
+			continue
+		}
+		where := fmt.Sprintf("%s, on no line", t.path)
+		if t.line != 0 {
+			where = fmt.Sprintf("%s, line %d", t.path, t.line)
+		}
+		inThreads += fmt.Sprintf("\n%s wrote this in a thread on %s:\n\n%s\n", t.writer, where, t.body)
+	}
+	told := ""
+	for _, t := range texts {
+		if t.at <= since {
+			continue
+		}
+		ok, err := allowed(t, false)
+		if err != nil {
+			return fail("roles of the writers", err)
+		}
+		if !ok {
 			continue
 		}
 		who := t.writer
@@ -291,8 +322,24 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 			told += fmt.Sprintf("\n%s wrote this comment:\n\n%s\n", who, t.body)
 		}
 	}
-	if told == "" {
-		return "", nil
+	result := ""
+	if inThreads != "" {
+		result = fmt.Sprintf("\nThe open threads of the reviewers on the pull request %s, each with what was written in it, oldest first:\n%s", p.HTMLURL, inThreads)
 	}
-	return fmt.Sprintf("\nWhat was written on the pull request %s since its newest commit, oldest first:\n%s", p.HTMLURL, told), nil
+	if told != "" {
+		result += fmt.Sprintf("\nWhat was written on the pull request %s since its newest commit, oldest first:\n%s", p.HTMLURL, told)
+	}
+	return result, nil
+}
+
+// toText gives what w says as a text of kind, with who wrote it last and when.
+func toText(kind string, w written) text {
+	t := text{kind: kind, body: w.Body, path: w.Path, createdAt: w.CreatedAt, author: w.Author, lastEditedAt: w.LastEditedAt, editor: w.Editor}
+	if w.Line != nil {
+		t.line = *w.Line
+	} else if w.OriginalLine != nil {
+		t.line = *w.OriginalLine
+	}
+	t.last()
+	return t
 }

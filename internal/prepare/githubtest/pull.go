@@ -152,7 +152,10 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 		}
 		n := map[string]any{"body": t.Body, "createdAt": t.At, "author": user(t.Author), "lastEditedAt": edited, "editor": user(t.Editor)}
 		if t.Path != "" {
-			n["path"], n["line"], n["originalLine"] = t.Path, t.Line, t.Line
+			n["path"] = t.Path
+			if t.Line != 0 {
+				n["line"], n["originalLine"] = t.Line, t.Line
+			}
 		}
 		return n
 	}
@@ -171,10 +174,25 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 	case strings.Contains(query, "commits(last"):
 		pullRequest(map[string]any{"commits": map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{"committedDate": p.CommittedAt}}}}})
 	case strings.Contains(query, "reviewThreads"):
-		// Each comment on a line is a thread of its own.
-		pullRequest(map[string]any{"reviewThreads": page(p.OnLines, func(n map[string]any) map[string]any {
-			return map[string]any{"comments": map[string]any{"nodes": []any{n}, "pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""}}}
-		})})
+		// Each comment on a line is a thread of its own, and so open; then come the threads.
+		threads := []Thread{}
+		for _, t := range p.OnLines {
+			threads = append(threads, Thread{Comments: []Text{t}})
+		}
+		threads = append(threads, p.Threads...)
+		start, _ := strconv.Atoi(after)
+		end := min(start+PageSize, len(threads))
+		nodes := []any{}
+		for _, th := range threads[start:end] {
+			comments := []any{}
+			for _, t := range th.Comments {
+				comments = append(comments, node(t))
+			}
+			nodes = append(nodes, map[string]any{"isResolved": th.Resolved,
+				"comments": map[string]any{"nodes": comments, "pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""}}})
+		}
+		pullRequest(map[string]any{"reviewThreads": map[string]any{"nodes": nodes,
+			"pageInfo": map[string]any{"hasNextPage": end < len(threads), "endCursor": strconv.Itoa(end)}}})
 	case strings.Contains(query, "reviews("):
 		pullRequest(map[string]any{"reviews": page(p.Reviews, same)})
 	default:

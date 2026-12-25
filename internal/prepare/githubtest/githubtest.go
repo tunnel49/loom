@@ -50,11 +50,19 @@ type Pull struct {
 	Head, CommittedAt           string
 	Older                       []string
 	Comments, Reviews, OnLines  []Text
+	// Threads are review threads of several comments each, oldest first; OnLines are threads of one comment.
+	Threads []Thread
 	// Refusal is why GitHub gives none of its texts; empty: it does. Refused names the list it refuses alone: comments.
 	Refusal, Refused string
 	// Checks are the check runs of the newest commit, as GitHub lists them. ChecksRefusal is why it lists none.
 	Checks        []Check
 	ChecksRefusal string
+}
+
+// Thread is a review thread. Its path and line are those of its comments; a line of 0 is none, a thread on a whole file.
+type Thread struct {
+	Resolved bool
+	Comments []Text
 }
 
 // Check is a check run. Its log, if it ran in GitHub Actions (App is github-actions), GitHub gives with a redirect to
