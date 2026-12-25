@@ -2,6 +2,7 @@
 # issue itself asks for, in a Go repository (loom#356). It has the specs to read and can't change them.
 instructions: |
   Build what is asked for below, and write tests that show its scenarios.
+  When a task list comes with it, turn `[ ]` into `[x]` in that tasks.md for each task you did. Use the Edit tool: sed -i fails in its folder.
 permissions:
   # vendor/ and build/vendor/ are what prepare adds: the modules the go.mod files name. loom's own tests read .github/.
   readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/build/go.mod", "/build/go.sum", "/build/vendor/", "/openspec/specs/", "/.github/"]
