@@ -19,7 +19,9 @@ func runRecord(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWorkf
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
-	activities(server).Register(env)
+	a := activities(server)
+	a.Grafana = f.grafana.settings()
+	a.Register(env)
 	for _, p := range prepare {
 		p(env)
 	}

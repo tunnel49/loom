@@ -311,6 +311,21 @@ func TestAProposalIsInGrafana(t *testing.T) {
 	}
 }
 
+// Scenario: The other flows (spec runs-in-grafana): record.
+func TestARecordIsInGrafana(t *testing.T) {
+	g := newGrafana(t)
+	if _, err := runRecord(t, &fakeGitHub{grafana: g}); err != nil {
+		t.Fatal(err)
+	}
+	g.wellFormed(t)
+	if want := []string{"PR 8 opened", "record", "record loom-e2e#9"}; !slices.Equal(g.names(), want) {
+		t.Errorf("Grafana has %q, want %q", g.names(), want)
+	}
+	if flow := g.span(t, "record loom-e2e#9"); g.span(t, "record").Parent != flow.ID || flow.Service != "flow" {
+		t.Errorf("the step isn't under the flow %+v", flow)
+	}
+}
+
 // Scenario: The other flows (spec runs-in-grafana): review.
 func TestAReviewIsInGrafana(t *testing.T) {
 	g := newGrafana(t)
