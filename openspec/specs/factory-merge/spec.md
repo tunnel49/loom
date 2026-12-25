@@ -175,3 +175,10 @@ When GitHub refuses, or gives no answer within 5 minutes, it SHALL fail.
 #### Scenario: The rules can't be read
 - **WHEN** GitHub doesn't say which rules hold for the repository's `main`
 - **THEN** nothing is merged or put in the queue, and the run page holds GitHub's own message
+
+### Requirement: A decision record waits for a person
+The workflow SHALL NOT merge a pull request that the step `record` opened, whatever repository it is in.
+
+#### Scenario: A run of the record step
+- **WHEN** the workflow is started with a run of the step `record`, and every other condition holds
+- **THEN** nothing is merged, and the run page says that a person has to approve a decision

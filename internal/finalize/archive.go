@@ -44,7 +44,7 @@ var runOpenSpec = containerOpenSpec
 // has nothing to do with the change fails the job.
 func archiveBuilt(loom string, getenv func(string) string) (notArchived string, err error) {
 	name, err := changeBuilt(getenv)
-	if err != nil || name == "" || getenv("STEP") == definition.Propose {
+	if err != nil || name == "" || getenv("STEP") == definition.Propose || getenv("STEP") == definition.Record {
 		return "", err
 	}
 	if !changeName.MatchString(name) {

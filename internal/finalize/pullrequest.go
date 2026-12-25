@@ -173,6 +173,9 @@ func title(step, issue string) string {
 	if step == definition.Propose {
 		prefix = "docs: propose "
 	}
+	if step == definition.Record {
+		prefix = "docs: record "
+	}
 	title := []rune(prefix + issue)
 	if len(title) <= titleLimit {
 		return string(title)
@@ -208,6 +211,22 @@ An agent wrote the change, in the step %s of [this run](%s). Its report, if it l
 The agent can't run OpenSpec's validation. This repository's ci runs it on the pull request.
 
 Refs %s#%s
+`, getenv("ISSUE_TITLE"), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
+	}
+	if getenv("STEP") == definition.Record {
+		return fmt.Sprintf(`## What
+The decision record for what %s settles.
+
+## Why
+[%s#%s](%s/%s/issues/%s) settles a decision, and a record of it is wanted. Merging this pull request makes the decision.
+
+## How
+An agent wrote the record, in the step %s of [this run](%s). Its report, if it left one, is in a comment on this pull request; it is also at the end of its output in the log of the job act.
+
+## Testing
+Nothing of it is run. A person reads the record against the issue before approving it.
+
+Closes %s#%s
 `, getenv("ISSUE_TITLE"), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
 	}
 	why := fmt.Sprintf("[%s#%s](%s/%s/issues/%s) asks for it.", repo, issue, server, repo, issue)

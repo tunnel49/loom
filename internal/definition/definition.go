@@ -57,6 +57,10 @@ type Rule struct {
 // request is never merged by the factory, and refers to its issue without closing it.
 const Propose = "propose"
 
+// Record is the name of the step whose agent writes the decision record that an issue settles (spec record-step). Its
+// pull request closes the issue, and is never merged by the factory: merging it makes the decision.
+const Record = "record"
+
 // Fix is the name of the step whose agent puts right a pull request that the step implement opened (spec fix-step). Its
 // patch becomes one more commit on that pull request, which it opens none of its own for.
 const Fix = "fix"
