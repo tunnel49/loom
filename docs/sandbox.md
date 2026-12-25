@@ -363,6 +363,16 @@ alone. The reason, with each unticked task or the message of the failed command,
 and `://` broken so that it links and closes nothing, goes on the run page, and goes in `not-archived.md` in `RUNNER_TEMP`
 for the second run, which puts it under "Not archived" in the pull request's description, in a code fence.
 
+**Which models answered.** When the agent has stopped, the act job names on the run page, in a notice, each model in
+the `modelUsage` of Claude Code's last line (more than one is no sign of a switch: Claude Code can ask a small model
+for something of its own). When Claude Code printed a `model_refusal_fallback` line, which means another model went on
+after a refusal, the run page also has a warning for each, and the report starts with the sentence
+`After a refusal, <the other model> went on with the work of <the first model>.`, one for each switch, then the agent's own
+words, or is that sentence alone when the agent left none. The sentence is the same each time but for the models, so that a
+search on GitHub finds each such pull request. When Claude Code fails after that, the job fails as before and the warning
+is on the run page. A refusal without a switch (`model_refusal_no_fallback`) is none of this, and a review never switches
+(see above). Names that aren't made of letters, digits, `.`, `_` and `-` are left out.
+
 **What crosses as text.** The act job sets no job output derived from the agent. The agent's report, the `result` of Claude Code's last line,
 travels in the encrypted artifact as `report.sealed`, beside the patch; the act job uploads nothing if it can't
 encrypt either. Finalize's first run, which has the key, decrypts it to `agent-report.md` in `RUNNER_TEMP`; the second,
