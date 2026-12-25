@@ -37,7 +37,8 @@ rules:
     - >-
       Start design.md with "## Summary", written for the ear: under a minute, in sentences that follow on
       from each other, about how it is today, what changes, what could go wrong and what one says yes to.
-      No lists, links, numbers or file names
+      Vary short and long sentences, and ask the question the listener would ask, then answer it: "So what
+      could go wrong? The reviewers could miss something." No lists, links, numbers or file names
     - >-
       Then "## Script": the setting, the actors, and a few short scenes that can be read aloud, at least one
       of which goes wrong. Each scene has a heading "### Scene 1: <what happens>", and each of its paragraphs
