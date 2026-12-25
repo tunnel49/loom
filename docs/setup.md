@@ -145,7 +145,9 @@ the organization:
    claim `job_workflow_ref`, equal to
    `tunnel49/loom/.github/workflows/finalize.yaml@refs/heads/main`: without it, the job the agent runs in
    could sign in as the App too. (The form refuses `environment` and takes `environment_node_id` instead: loom#387.) **Create policy**.
-3. **Install it:** **Install App** → `tunnel49` → only the repos whose issues the sandbox works on.
+3. **Install it:** **Install App** → `tunnel49` → **All repositories**, so a new repo has it from the start. It
+   skips no rule: its pull requests need their approval as any other
+   ([decision 0009 in tackler](https://github.com/tunnel49/tackler/blob/main/docs/decisions/0009-apps-on-all-repositories/adr.md)).
 4. **Name it here:** its client ID, on the App's page, goes in `settings.env` on the branch
    `environment` as `FINALIZE_CLIENT_ID` ([Settings](#settings)).
 
@@ -213,7 +215,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Weave Project, with Status Backlog, and open pull requests (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
 | App `tunnel49-loom-audit-dispatch` + environment `audit-dispatch`, no reviewer: starts audits in temple; installed on `temple` only (Proposal #110) | org + `loom` | `app-setup` from `apps/audit-dispatch.json` (ADR 0009) | any |
 | App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check and comments its findings (Checks, Pull requests: read and write); installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
-| App `tunnel49-loom-finalize`, no private key: pushes a sandboxed step's patch and opens its pull request; installed on `loom` and `loom-e2e` ([loom#358](https://github.com/tunnel49/loom/issues/358)) | org | manual, once: [The App of finalize](#the-app-of-finalize) | any |
+| App `tunnel49-loom-finalize`, no private key: pushes a sandboxed step's patch and opens its pull request; installed on all repositories ([loom#358](https://github.com/tunnel49/loom/issues/358)) | org | manual, once: [The App of finalize](#the-app-of-finalize) | any |
 | App `tunnel49-loom-merge`, no private key: merges the factory's checked pull requests without an approval; installed on selected repositories only ([loom#428](https://github.com/tunnel49/loom/issues/428)) | org | manual, once: [The App that merges](#the-app-that-merges) | any |
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
