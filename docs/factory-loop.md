@@ -158,6 +158,17 @@ be read, the flow still succeeds, with the run's link and a warning. The flow do
 the form the flow `propose`, the repository and the issue (spec
 [change-writing](../openspec/specs/change-writing/spec.md)).
 
+**The flow `record`** has a decision that an issue has settled recorded: it runs the step `record` once, on the repository and
+issue it is told, and ends with links to the pull request that the step opened and to the step's run. It runs no other step
+and waits for no person; a person merges the pull request, which makes the decision. It keeps a build's rules for its step: it
+starts it at most once, stops its run after 2 hours or when the flow is cancelled, and goes on where it was when the job is
+lost. When the step doesn't succeed, which is how the agent's writing nothing shows (it does so when the issue doesn't settle
+the choice, or settles more than one), the flow fails and says that no record was written; the agent's reason is at the end of
+the log of the run's job `act`, which the flow links. When the pull request can't be read, the flow still succeeds, with the
+run's link and a warning. The flow doesn't check whether the decision has a record or an open pull request with one: a step
+can't push to a branch that exists, so a second run opens nothing. To start it, give the form the flow `record`, the
+repository and the issue (spec [decision-recording](../openspec/specs/decision-recording/spec.md)).
+
 **The flow `fix`** has a pull request of the factory's fixed: it runs the step `fix` once, on the repository and issue it is
 told and on the newest commit of the open pull request to `main` that the factory opened for that issue (by
 `tunnel49-loom-finalize[bot]`, from a branch `implement/<issue>-…` of the repository itself), and ends with links to the pull

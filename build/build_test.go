@@ -184,7 +184,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// The artifact's ID is the run's.
 		list := []any{map[string]any{"id": f.runs[0]["id"]}}
 		wanted := "review"
-		if step := f.starts[len(f.starts)-1]["step"]; step == "implement" || step == "propose" {
+		if step := f.starts[len(f.starts)-1]["step"]; step == "implement" || step == "propose" || step == "record" {
 			wanted = "pull-request"
 		}
 		if r.URL.Query().Get("name") != wanted || f.noArtifact {
@@ -196,7 +196,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && path == "/stored":
 		last := f.starts[len(f.starts)-1]
 		name, content := "pull-request.json", fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"c0ff33","step":"implement","issue":41}`, last["repository"])
-		if last["step"] != "implement" && last["step"] != "propose" {
+		if last["step"] != "implement" && last["step"] != "propose" && last["step"] != "record" {
 			name, content = "review.json", `{"commit":"c0ff33","block":0,"soon":0,"note":0}`
 			rv := f.reviews[last["step"]]
 			if last["step"] == "review" && f.review != nil {
