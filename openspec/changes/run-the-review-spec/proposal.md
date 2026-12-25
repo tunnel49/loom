@@ -39,7 +39,7 @@ None.
 ## Impact
 
 - The tests in `internal/act`. They use the step definitions that the change `run-the-propose-spec` brings, so that one is
-  built first. `openspec/glossary.md` says what each sentence means.
+  built first. `openspec/specs/glossary.md` says what each sentence means.
 - `runStep` fails the test when the prepare job fails. "A commit with nothing before it" is about that failure, so the
   definitions need its log and what it left to upload.
 - `runStep` sets `TMPDIR` to a new folder inside the last one. All scenarios of a spec run in one test, so the folders

@@ -38,7 +38,7 @@ None.
 
 - The tests in `internal/act`. `specrun.Test` in `internal/specrun` runs a spec with a named change, as `TestSpec` there
   does. The definitions of the steps fit beside `runStep`, which runs the prepare and the act job with stand-ins.
-- `openspec/glossary.md` says what each sentence means. The definitions have to do what it says. Other specs will use the
+- `openspec/specs/glossary.md` says what each sentence means. The definitions have to do what it says. Other specs will use the
   same sentences, so nothing in a definition is about the step `propose` alone.
 - The stand-in for Claude Code changes every file it may. It also has to try to write named files, new ones and
   existing ones. The test's user owns the workspace, so the stand-in goes by whether the group may write, as it does
