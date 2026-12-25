@@ -59,5 +59,6 @@ By hand, not in the task list, in this order:
    separately.
 
 The organization secret itself stays for the older agents in `implement.yaml`, `fix.yaml` and `chat.yaml`. Until they are
-gone the token is in two places, and a new one has to be put in both. Loom's decision 0003 says that it is stored once, as
-an organization secret, and names loom#210 as what changes that. A person replaces that record together with this proposal.
+gone the token is in two places, and a new one has to be put in both. Loom's decision 0003 says that it is stored
+once, as an organization secret. weave/ADR-0012 has settled the move, so the two places hold only until the older agents
+are gone. A new record then replaces 0003, in a pull request of its own.
