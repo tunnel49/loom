@@ -1,5 +1,5 @@
 // Package checks evaluates a step's rules, written in CEL, over facts about its result
-// (openspec/changes/check-results-with-rules, spec step-checks). The rules see two values, before and after, each
+// (spec step-checks). The rules see two values, before and after, each
 // a map of the facts that the step's collectors gathered.
 package checks
 

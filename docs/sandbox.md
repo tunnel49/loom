@@ -432,6 +432,8 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   or need the web. The log gets each thing the agent does, as a line of JSON.
   When Claude Code has ended, a notice on the run page gives its turns, time, tokens and cost at list price, and if it
   failed, the job's error gives its reason. The figures come from the last line of its output (`internal/act`).
+  A notice of its own says how much of the subscription's 5-hour and weekly limits is used, and when each resets (UTC),
+  as the last `rate_limit_event` line of its output gives them, also when it failed. When there is none, the log says so.
   A command that passes its time limit is stopped (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`); otherwise
   Claude Code moves it to the background and waits for it, up to 10 minutes, before it exits.
 - **Environment:** no secrets. The model credential stays with the model proxy.
