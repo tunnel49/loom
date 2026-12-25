@@ -36,6 +36,9 @@ investigations and rules that every repo follows
   OpenSpec change is shipped, and archived, by its one PR. A change that the factory builds is on `main`
   before its Task's PR, and is archived after it, each in a `docs` PR
   ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
+- **A Story, Bug or Proposal says where it came from** ([weave/ADR-0025](https://github.com/tunnel49/weave/blob/main/docs/decisions/0025-every-change-leads-to-its-idea/adr.md)):
+  it links the idea or signal behind it. If there is none, such as after a conversation, its text says what need it
+  came from.
 - **Keep changes small** ([OpenSpec: right-size the
   change](https://openspec.dev/docs/writing-specs)). A change has one intent you can say in a
   sentence; needing "and also" to describe it means split it. It is too big when its scope
