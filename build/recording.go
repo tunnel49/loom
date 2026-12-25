@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strings"
 	"time"
 
 	"go.temporal.io/sdk/temporal"
@@ -37,6 +38,7 @@ type Recording struct {
 	Run   string // the run's address; empty when none showed up
 	Ended bool
 	Done  string // how it ended
+	Why   string // why the last look at GitHub failed, if it did
 }
 
 // pageOf is where the recording of the Task's design is played.
@@ -66,7 +68,12 @@ func (b Built) recorded(ctx workflow.Context, c Change, step run) (Built, error)
 	summary := link("Recording of "+c.String(), pageOf(c))
 	workflow.SetCurrentDetails(ctx, fmt.Sprintf("The design is recorded: [the page](%s) will be there.", pageOf(c)))
 	var r Recording
-	err := workflow.ExecuteActivity(labelled(single(ctx, recordingLimit+time.Minute), summary), recordedType, c, step.Created).Get(ctx, &r)
+	err := workflow.ExecuteActivity(labelled(single(ctx, recordingLimit+time.Minute), summary), recordedType, c, step.Created, recordingLimit).Get(ctx, &r)
+	var late *temporal.TimeoutError
+	if errors.As(err, &late) && ctx.Err() == nil {
+		// The time also passes while no job runs the flow, so the recording may be there: one more look.
+		err = workflow.ExecuteActivity(labelled(single(ctx, 2*time.Minute), summary), recordedType, c, step.Created, time.Duration(0)).Get(ctx, &r)
+	}
 	if err != nil {
 		if ctx.Err() != nil || temporal.IsCanceledError(err) {
 			return Built{}, err
@@ -75,6 +82,9 @@ func (b Built) recorded(ctx workflow.Context, c Change, step run) (Built, error)
 		return b, nil
 	}
 	switch {
+	case r.Why != "" && !r.Ended:
+		b.NoRecording = strings.TrimSpace(fmt.Sprintf("it can't be told whether the design was recorded: after %d minutes the last look at the runs of %s failed: %s %s",
+			int(recordingLimit.Minutes()), recordingRepository, r.Why, r.Run))
 	case r.Run == "":
 		b.NoRecording = fmt.Sprintf("the design wasn't recorded: after %d minutes there is no run of %s for it", int(recordingLimit.Minutes()), recordingRepository)
 	case !r.Ended:
@@ -102,14 +112,17 @@ func (a *Activities) AskedRecording(ctx context.Context, id int64) (Asked, error
 }
 
 // Recorded waits for the run of tunnel49/starling that records the design of c, which was created after since, for up to
-// recordingLimit. It gives the run it found, if any, and how it stands.
-func (a *Activities) Recorded(ctx context.Context, c Change, since time.Time) (Recording, error) {
+// limit. It gives the run it found, if any, and how it stands.
+func (a *Activities) Recorded(ctx context.Context, c Change, since time.Time, limit time.Duration) (Recording, error) {
 	title := c.String()
 	began := a.Clock.now()
 	var found Recording
 	err := a.wait(ctx, func() (bool, error) {
 		runs, err := a.GitHub.listRecordings(ctx, recordingRepository)
-		if err == nil {
+		found.Why = ""
+		if err != nil {
+			found.Why = err.Error()
+		} else {
 			for _, r := range runs {
 				if r.Title == title && !r.Created.Before(since) {
 					found = Recording{Run: r.URL, Ended: r.Status == "completed", Done: r.Conclusion}
@@ -117,7 +130,7 @@ func (a *Activities) Recorded(ctx context.Context, c Change, since time.Time) (R
 				}
 			}
 		}
-		if found.Ended || a.Clock.now().Sub(began) >= recordingLimit {
+		if found.Ended || a.Clock.now().Sub(began) >= limit {
 			return true, nil
 		}
 		return false, err

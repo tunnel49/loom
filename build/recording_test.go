@@ -1,11 +1,15 @@
 package build_test
 
 import (
+	"context"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/mock"
+	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 
@@ -26,7 +30,10 @@ func TestTheDesignIsRecorded(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
 	}
-	temporal, github := servers(t, &fakeGitHub{recording: asked, starling: f.starling})
+	// The run is made after the server has started, which can take longer than a minute, or it would be older than the step's.
+	f = &fakeGitHub{recording: asked}
+	temporal, github := servers(t, f)
+	f.starling = []map[string]any{recordingRun(9, "loom-e2e#7", soon(), "completed", "success")}
 	code, out := jobOf(t.Context(), build.Flows, "propose", temporal, github, "7")
 	ends(t, code, 0, out, pullRequest, runURL(101), recordingPage)
 	if strings.Contains(out, "::warning::") {
@@ -56,7 +63,10 @@ func TestTheRecordingFails(t *testing.T) {
 		!strings.Contains(got.NoRecording, "wasn't recorded") || !strings.Contains(got.NoRecording, recordingURL) {
 		t.Errorf("got %+v, %v; want the pull request and a warning with the run", got, err)
 	}
-	temporal, github := servers(t, &fakeGitHub{recording: asked, starling: f.starling})
+	// The run is made after the server has started, which can take longer than a minute, or it would be older than the step's.
+	f = &fakeGitHub{recording: asked}
+	temporal, github := servers(t, f)
+	f.starling = []map[string]any{recordingRun(9, "loom-e2e#7", soon(), "completed", "failure")}
 	code, out := jobOf(t.Context(), build.Flows, "propose", temporal, github, "7")
 	ends(t, code, 0, out, "::notice::Built: "+pullRequest, "::warning::the design wasn't recorded", recordingURL)
 }
@@ -89,6 +99,34 @@ func TestNoRunShowsUp(t *testing.T) {
 				t.Errorf("looked %d times, want about every 30 seconds for 30 minutes", f.starlingReads)
 			}
 		})
+	}
+}
+
+// Scenario: No run shows up (spec change-writing), case: GitHub refuses every look, so the warning says that instead.
+func TestTheRecordingsCantBeListed(t *testing.T) {
+	f := &fakeGitHub{recording: asked, starlingRefuse: "API rate limit exceeded"}
+	got, err := runPropose(t, f)
+	if err != nil || got.PullRequest != pullRequest || !strings.Contains(got.NoRecording, "API rate limit exceeded") || strings.Contains(got.NoRecording, "no run") {
+		t.Errorf("got %+v, %v; want a success with GitHub's message in the warning", got, err)
+	}
+}
+
+// Scenario: The design is recorded (spec change-writing), case: no job ran the flow until the time was up.
+func TestTheRecordingEndsWhileNoJobRuns(t *testing.T) {
+	f := &fakeGitHub{recording: asked, starling: []map[string]any{recordingRun(9, "loom-e2e#7", soon(), "completed", "success")}}
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	got, err := runPropose(t, f, func(env *testsuite.TestWorkflowEnvironment) {
+		env.OnActivity("Wait for the recording", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(
+			func(ctx context.Context, c build.Change, since time.Time, limit time.Duration) (build.Recording, error) {
+				if limit > 0 {
+					return build.Recording{}, temporal.NewTimeoutError(enums.TIMEOUT_TYPE_SCHEDULE_TO_CLOSE, nil)
+				}
+				return activities(server).Recorded(ctx, c, since, limit)
+			})
+	})
+	if err != nil || got.Recording != recordingPage || got.NoRecording != "" || f.starlingReads != 1 {
+		t.Errorf("got %+v, %v after %d looks; want the page, by one more look", got, err, f.starlingReads)
 	}
 }
 
