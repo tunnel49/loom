@@ -20,12 +20,14 @@ import (
 const (
 	inProgress = "In progress"
 	inReview   = "In review"
+	backlog    = "Backlog"
 	pageSize   = 100
 	kindField  = "PR kind"
 )
 
 const (
 	projectQuery = `query($org: String!, $n: Int!) { organization(login: $org) { projectV2(number: $n) { id closed field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } kind: field(name: "PR kind") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }`
+	issuesQuery  = `query($org: String!, $n: Int!, $after: String) { organization(login: $org) { projectV2(number: $n) { items(first: 100, after: $after, query: "is:issue is:open") { pageInfo { hasNextPage endCursor } nodes { id fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } content { ... on Issue { number state repository { name } closedByPullRequestsReferences(first: 1) { totalCount } } } } } } } }`
 	addMutation  = `mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id isArchived fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } kind: fieldValueByName(name: "PR kind") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } } }`
 	setMutation  = `mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) { updateProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f, value: {singleSelectOptionId: $o}}) { projectV2Item { id } } }`
 )
@@ -147,6 +149,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 			}
 		}
 	}
+	refused = append(refused, handleIssues(getenv, out, proj, cfg.Project.Number)...)
 	if len(refused) > 0 {
 		return fmt.Errorf("GitHub refused:\n  %s", strings.Join(refused, "\n  "))
 	}
@@ -200,7 +203,7 @@ func openProject(getenv func(string) string, org string, number int) (*project, 
 		}
 	}
 	var missing []string
-	for _, name := range []string{inProgress, inReview} {
+	for _, name := range []string{inProgress, inReview, backlog} {
 		if proj.options[name] == "" {
 			missing = append(missing, name)
 		}
@@ -330,4 +333,82 @@ func setKind(getenv func(string) string, out io.Writer, proj *project, repo stri
 	}
 	fmt.Fprintf(out, "%s#%d has the PR kind %s\n", repo, p.Number, want)
 	return nil
+}
+
+// handleIssues goes through the open issues on the project: one that an open pull request closes gets In
+// progress, one that is In progress or In review without such a pull request gets Backlog. Whether a pull
+// request closes an issue is GitHub's answer. It gives what GitHub refused.
+func handleIssues(getenv func(string) string, out io.Writer, proj *project, number int) []string {
+	var refused []string
+	after := ""
+	for {
+		var res struct {
+			Data struct {
+				Organization struct {
+					ProjectV2 *struct {
+						Items struct {
+							PageInfo struct {
+								HasNextPage bool
+								EndCursor   string
+							}
+							Nodes []struct {
+								ID               string
+								FieldValueByName *struct{ Name string }
+								Content          *struct {
+									Number     int
+									State      string
+									Repository struct{ Name string }
+									Closed     struct{ TotalCount int } `json:"closedByPullRequestsReferences"`
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		vars := map[string]any{"org": getenv("GITHUB_REPOSITORY_OWNER"), "n": number, "after": nil}
+		if after != "" {
+			vars["after"] = after
+		}
+		if err := graphQL(getenv, issuesQuery, vars, &res); err != nil {
+			return append(refused, fmt.Sprintf("issues on project %d: %v", number, err))
+		}
+		p := res.Data.Organization.ProjectV2
+		if p == nil {
+			return append(refused, fmt.Sprintf("issues on project %d: GitHub gave none", number))
+		}
+		for _, n := range p.Items.Nodes {
+			c := n.Content
+			if c == nil || c.Number == 0 || c.State != "OPEN" {
+				continue
+			}
+			has := ""
+			if n.FieldValueByName != nil {
+				has = n.FieldValueByName.Name
+			}
+			want := ""
+			switch {
+			case c.Closed.TotalCount > 0:
+				if has != inProgress {
+					want = inProgress
+				}
+			case has == inProgress || has == inReview:
+				want = backlog
+			}
+			if want == "" {
+				continue
+			}
+			var set struct{}
+			vars := map[string]any{"p": proj.id, "i": n.ID, "f": proj.statusField, "o": proj.options[want]}
+			if err := graphQL(getenv, setMutation, vars, &set); err != nil {
+				refused = append(refused, fmt.Sprintf("%s#%d: %v", c.Repository.Name, c.Number, err))
+				continue
+			}
+			fmt.Fprintf(out, "%s#%d has the Status %s\n", c.Repository.Name, c.Number, want)
+		}
+		if !p.Items.PageInfo.HasNextPage {
+			return refused
+		}
+		after = p.Items.PageInfo.EndCursor
+	}
 }
