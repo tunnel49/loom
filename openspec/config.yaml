@@ -31,6 +31,12 @@ rules:
       the ones we have are solved
   specs:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
+    - >-
+      Two kinds of specs get scenarios that run as tests: one whose scenarios are steps already, such as
+      propose-step, and a new one for code in internal/. There, write each step on one line, as GIVEN, WHEN,
+      THEN or AND, with its values in backticks, in the sentences of openspec/specs/glossary.md. Reword a
+      scenario before you make up a sentence. The proposal lists each new sentence with its meaning, since a
+      person decides on it. Other specs stay in prose until they are rewritten
     - Describe outcomes seen from outside (workflows, jobs, files, artifacts, requests, the pull
       request), not code structure or mechanics; mechanics go in design.md and unit tests
   design:
