@@ -23,7 +23,7 @@ const (
 	phaseBuild   = "build"
 )
 
-// Phase says which phase of a Task is due and, when none is, why, as Markdown with the links of what the Task waits for.
+// Phase says which phase of a Task is due and, when none is, why, with the addresses of what the Task waits for.
 type Phase struct {
 	Due string // phasePropose, phaseBuild or empty
 	Why string // set when Due is empty
@@ -143,7 +143,7 @@ func (a *Activities) FindPhase(ctx context.Context, c Change) (Phase, error) {
 		for _, p := range pulls {
 			for _, step := range []string{"propose", "implement"} {
 				if p.User.Login == finalizeBot && strings.HasPrefix(p.Head.Ref, fmt.Sprintf("%s/%d-", step, c.Issue)) {
-					return Phase{Why: fmt.Sprintf("the [pull request](%s) of the step %s is open and waits for approval", p.URL, step)}, nil
+					return Phase{Why: fmt.Sprintf("the pull request of the step %s is open: %s", step, p.URL)}, nil
 				}
 			}
 		}
