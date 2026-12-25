@@ -233,3 +233,37 @@ func TestGeneralReviewIsGiven(t *testing.T) {
 		}
 	}
 }
+
+// refusal is the last line of Claude Code when the model refused: the exit code is 1.
+const refusal = `{"type":"result","subtype":"success","is_error":true,"stop_reason":"refusal","result":"refused"}`
+
+// Scenario: The reviewer's model refuses (spec review-step).
+func TestReviewerModelRefuses(t *testing.T) {
+	t.Setenv("ANSWER", `,"structured_output":`+handed)
+	t.Setenv("LAST_LINE", refusal)
+	t.Setenv("EXIT", "1")
+	j := runStep(t, review(t), onGreetIssue(t), nil)
+	if j.code == 0 || !strings.Contains(j.log, "::error::act: the model claude-opus-5-6 refused the request") {
+		t.Errorf("exit code %d; want a failure that names the model and says it refused:\n%s", j.code, j.log)
+	}
+	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
+		t.Errorf("the job uploads %v, %v", files, err)
+	}
+}
+
+// Scenario: No other model for a review (spec review-step).
+func TestReviewStaysOnItsModel(t *testing.T) {
+	t.Setenv("ANSWER", `,"structured_output":`+handed)
+	j := runStep(t, review(t), onGreetIssue(t), nil)
+	if !strings.Contains(j.log, `settings: {"switchModelsOnFlag":false}`+"\n") {
+		t.Errorf("want Claude Code told not to switch models:\n%s", j.log)
+	}
+}
+
+// Scenario: A step that isn't a review (spec review-step).
+func TestPatchStepToldNothingOfRefusals(t *testing.T) {
+	j := run(t, nil)
+	if strings.Contains(j.log, "settings:") {
+		t.Errorf("want Claude Code told nothing about refusals:\n%s", j.log)
+	}
+}
