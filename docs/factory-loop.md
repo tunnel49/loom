@@ -154,7 +154,7 @@ of the factory for the Task (a branch `propose/<issue>-…` or `implement/<issue
 is open, when open issues block it, or when its change is archived. It fails, and starts nothing, when the Task names no
 change or when GitHub doesn't say what the flow has to know. A phase runs within the flow, since the
 lock keeps a repository to one flow at a time. To start it, give the form the flow `task`, the repository and the issue. The form is the only start
-so far (spec [active-tasks](../openspec/changes/active-tasks-move-on/specs/active-tasks/spec.md)).
+so far (spec [active-tasks](../openspec/specs/active-tasks/spec.md)).
 
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
 name before that, such as `review loom-e2e#41`. Beside each in the list is a second entry, the lock, of the type "Lock the
