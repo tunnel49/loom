@@ -35,8 +35,9 @@ rules:
       Two kinds of specs get scenarios that run as tests: one whose scenarios are steps already, such as
       propose-step, and a new one for code in internal/. There, write each step on one line, as GIVEN, WHEN,
       THEN or AND, with its values in backticks, in the sentences of openspec/specs/glossary.md. Reword a
-      scenario before you make up a sentence. The proposal lists each new sentence with its meaning, since a
-      person decides on it. Other specs stay in prose until they are rewritten
+      scenario before you make up a sentence. The proposal lists each new sentence with its meaning: a person
+      decides on it, and it gets its place in the glossary and its code before the change is built. Other
+      specs stay in prose until they are rewritten
     - A requirement's own text, without its scenarios, has at most 500 characters. OpenSpec refuses a longer
       one, and the factory's agent can't run that check
     - A new spec's delta begins with "## Purpose" and a sentence of at least 50 characters on what the spec is about.
