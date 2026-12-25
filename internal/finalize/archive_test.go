@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -268,6 +269,20 @@ func TestOpenSpecCannotBeRun(t *testing.T) {
 	}
 }
 
+// Scenario: OpenSpec can't be run (spec step-result), the case of a registry that stalls instead of refusing.
+func TestRegistryThatStalls(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "npm"), []byte("#!/bin/sh\necho waiting for the registry\nexec sleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	defer finalize.SetOpenSpecLimit(200 * time.Millisecond)()
+	out, err := finalize.ContainerOpenSpec("../..", t.TempDir(), "count-words")
+	if err == nil || !strings.Contains(err.Error(), "npm ci: stopped after the limit of 200ms") || !strings.Contains(out, "waiting for the registry") {
+		t.Errorf("ContainerOpenSpec = %q, %v; want it stopped at the limit, with npm's message", out, err)
+	}
+}
+
 // Case (spec step-result, "A change that can't be archived stays"): a task, or a message of OpenSpec's, that holds
 // `Closes #1` closes and links nothing.
 func TestNothingFromTheChangeClosesOrLinks(t *testing.T) {
@@ -349,15 +364,19 @@ func TestOpenSpecVersionIsCis(t *testing.T) {
 }
 
 // Scenario: A change that is done (spec step-result), run by OpenSpec itself in its container on a change of the
-// test's own. It skips where there is no Podman or Docker, or no npm, as the sandbox has.
+// test's own. It skips where Podman and Docker, or npm, are missing, as in the sandbox, or where npm needs a proxy that
+// finalize doesn't hand it, unless LOOM_CONTAINER_TESTS is set, as in ci, where it fails.
 func TestOpenSpecRunsInItsContainer(t *testing.T) {
-	if _, err := exec.LookPath("npm"); err != nil {
-		t.Skip("no npm")
-	}
-	_, p := exec.LookPath("podman")
-	_, d := exec.LookPath("docker")
-	if p != nil && d != nil {
-		t.Skip("no Podman or Docker")
+	_, npm := exec.LookPath("npm")
+	_, podman := exec.LookPath("podman")
+	_, docker := exec.LookPath("docker")
+	if missing := npm != nil || podman != nil && docker != nil; missing || os.Getenv("HTTPS_PROXY") != "" {
+		if os.Getenv("LOOM_CONTAINER_TESTS") == "" {
+			t.Skip("no npm, no Podman or Docker, or a proxy in between")
+		}
+		if missing {
+			t.Fatal("LOOM_CONTAINER_TESTS is set but npm, or both Podman and Docker, are missing")
+		}
 	}
 	work := t.TempDir()
 	files := built(ticked3, addsRequirement)

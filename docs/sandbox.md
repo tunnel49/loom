@@ -332,7 +332,7 @@ task in its `tasks.md` is ticked. No agent takes part, and the files that the pa
 installs OpenSpec with `npm ci --ignore-scripts` from `config/openspec/` (the version that ci validates with, pinned with
 integrity hashes, `OpenSpecVersion` in `internal/finalize`), on an export of the index's `openspec/` folder, and runs
 `openspec archive <change> -y` from the image of `images/agent/Containerfile`'s node stage, with Podman or Docker, with no
-network, none of the job's environment and only that folder to write to; `OPENSPEC_TELEMETRY` is `0`. When a task isn't
+network, none of the job's environment and only that folder to write to; it all may take three minutes; `OPENSPEC_TELEMETRY` is `0`. When a task isn't
 ticked, when OpenSpec exits with an error or when it can't be run, the change stays and the commit holds the patch's changes
 alone. The reason, with each unticked task or the message of the failed command, is cut at 4 KiB, has its `#<number>`, `@`
 and `://` broken so that it links and closes nothing, goes on the run page, and goes in `not-archived.md` in `RUNNER_TEMP`

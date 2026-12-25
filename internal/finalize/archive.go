@@ -2,6 +2,7 @@ package finalize
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/tunnel49/loom/internal/definition"
 )
@@ -145,7 +147,7 @@ func notArchivedSection(getenv func(string) string) string {
 	}
 	text := strings.TrimSpace(string(data))
 	fence := strings.Repeat("`", max(3, longestBackticks(text)+1))
-	return "\n## Not archived\nThe change that this pull request builds is not archived in it. A person archives it after the merge (docs/conventions.md). Why:\n" +
+	return "\n## Not archived\nThe change that this pull request builds wasn't archived when it was opened. Unless a later commit here archived it, a person does after the merge (docs/conventions.md). Why:\n" +
 		fence + "text\n" + text + "\n" + fence + "\n"
 }
 
@@ -180,6 +182,20 @@ func gitOut(dir string, stdin []byte, args ...string) ([]byte, error) {
 	return out, nil
 }
 
+// openSpecLimit is the longest that installing and running OpenSpec may take together, image pull included. The job
+// has ten minutes, and a registry that stalls must not cost the pull request. It is a variable for the tests.
+var openSpecLimit = 3 * time.Minute
+
+// limited runs cmd, made with ctx, and gives its output; its error says when it was the limit that ended it.
+func limited(ctx context.Context, cmd *exec.Cmd) (string, error) {
+	cmd.WaitDelay = time.Second
+	out, err := cmd.CombinedOutput()
+	if err != nil && ctx.Err() != nil {
+		err = fmt.Errorf("stopped after the limit of %s: %w", openSpecLimit, err)
+	}
+	return string(out), err
+}
+
 var nodeImage = regexp.MustCompile(`(?m)^FROM (docker\.io/library/node:\S+@sha256:[0-9a-f]{64})\b`)
 
 // containerOpenSpec runs `openspec archive <change> -y` on the folder openspec of work, in a container with no
@@ -208,11 +224,13 @@ func containerOpenSpec(loom, work, change string) (string, error) {
 			return "", err
 		}
 	}
-	npm := exec.Command("npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+	ctx, cancel := context.WithTimeout(context.Background(), openSpecLimit)
+	defer cancel()
+	npm := exec.CommandContext(ctx, "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
 	npm.Dir = install
 	npm.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + install}
-	if out, err := npm.CombinedOutput(); err != nil {
-		return string(out), fmt.Errorf("npm ci: %w", err)
+	if out, err := limited(ctx, npm); err != nil {
+		return out, fmt.Errorf("npm ci: %w", err)
 	}
 	engine := "podman"
 	if _, err := exec.LookPath(engine); err != nil {
@@ -229,11 +247,11 @@ func containerOpenSpec(loom, work, change string) (string, error) {
 		"--volume", filepath.Join(install, "node_modules")+":/opt/openspec/node_modules:ro",
 		"--volume", filepath.Join(work, "openspec")+":/work/openspec",
 		string(m[1]), "/opt/openspec/node_modules/.bin/openspec", "archive", change, "-y")
-	cmd := exec.Command(engine, args...)
+	cmd := exec.CommandContext(ctx, engine, args...)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "XDG_RUNTIME_DIR=" + os.Getenv("XDG_RUNTIME_DIR")}
-	out, err := cmd.CombinedOutput()
+	out, err := limited(ctx, cmd)
 	if err != nil {
-		return string(out), fmt.Errorf("%s run: %w", engine, err)
+		return out, fmt.Errorf("%s run: %w", engine, err)
 	}
-	return string(out), nil
+	return out, nil
 }
