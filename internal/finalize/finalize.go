@@ -69,7 +69,7 @@ func check(loom string, getenv func(string) string) (string, error) {
 		}
 	}
 	if d.Result == definition.Findings {
-		shown, err = checkFindings(getenv, handed)
+		shown, err = checkFindings(getenv, handed, d.Discussion)
 	} else {
 		shown, err = checkPatch(d, getenv, handed)
 	}
@@ -217,7 +217,7 @@ func linesFact(lines map[string][]string) map[string]any {
 
 // checkFindings gives the findings of a review of COMMIT that need a person, and leaves the count of all of them
 // for a later workflow.
-func checkFindings(getenv func(string) string, handed []byte) (string, error) {
+func checkFindings(getenv func(string) string, handed []byte, discussion bool) (string, error) {
 	found, err := findings.Parse(handed)
 	if err != nil {
 		return "", err
@@ -225,9 +225,11 @@ func checkFindings(getenv func(string) string, handed []byte) (string, error) {
 	count := findings.CountOf(found)
 	handOn, err := json.Marshal(struct {
 		Repository string `json:"repository"`
+		Step       string `json:"step"`
 		Commit     string `json:"commit"`
+		Discussion bool   `json:"discussion"`
 		findings.Count
-	}{getenv("REPOSITORY"), getenv("COMMIT"), count})
+	}{getenv("REPOSITORY"), getenv("STEP"), getenv("COMMIT"), discussion, count})
 	if err != nil {
 		return "", err
 	}
@@ -243,10 +245,14 @@ func checkFindings(getenv func(string) string, handed []byte) (string, error) {
 			return "", err
 		}
 	}
-	if len(found) == 0 {
-		return "The review found nothing.", nil
+	had := "The reviewer had not been given the Task's discussion."
+	if discussion {
+		had = "The reviewer had the Task's discussion."
 	}
-	shown := fmt.Sprintf("The review found %d block, %d soon and %d note.", count.Block, count.Soon, count.Note)
+	if len(found) == 0 {
+		return "The review found nothing. " + had, nil
+	}
+	shown := fmt.Sprintf("The review found %d block, %d soon and %d note. %s", count.Block, count.Soon, count.Note, had)
 	for _, f := range found {
 		if f.Weight != "note" {
 			shown += fmt.Sprintf("\n\n%s: %s\n%s", f.Weight, f.Place, f.Problem)

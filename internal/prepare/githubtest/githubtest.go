@@ -21,6 +21,9 @@ type Issue struct {
 	Author              string
 	Editor, Renamer     string
 	EditedOn, RenamedOn string // as 2026-12-02; empty: never
+	// Comments are the comments on it, oldest first. CommentsRefusal is why GitHub gives none of them; empty: it does.
+	Comments        []Text
+	CommentsRefusal string
 }
 
 // GitHub serves issue, and the role in tunnel49/loom of each user in roles; it doesn't know another.
@@ -136,6 +139,15 @@ func GitHubWithHistory(t *testing.T, issue Issue, roles map[string]string, pull 
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || !strings.HasPrefix(in.Query, "query") {
 			answer(w, http.StatusBadRequest, map[string]string{"message": "Problems parsing JSON"})
+			return
+		}
+		if strings.Contains(in.Query, "comments(") && !strings.Contains(in.Query, "pullRequest(") {
+			if issue.CommentsRefusal != "" {
+				answer(w, http.StatusOK, map[string]any{"data": map[string]any{"repository": map[string]any{"issue": nil}},
+					"errors": []any{map[string]string{"type": "FORBIDDEN", "message": issue.CommentsRefusal}}})
+				return
+			}
+			answerComments(w, answer, issue.Comments, in.Variables.After)
 			return
 		}
 		if strings.Contains(in.Query, "pullRequest(") {

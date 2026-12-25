@@ -52,7 +52,15 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	title, issue, change, err := readIssue(getenv)
+	data, err := os.ReadFile(filepath.Join(plain, "definition.yaml"))
+	if err != nil {
+		return err
+	}
+	asked, err := definition.Parse(data)
+	if err != nil {
+		return err
+	}
+	title, issue, change, err := readIssue(getenv, out, asked.Discussion)
 	if err != nil {
 		return err
 	}

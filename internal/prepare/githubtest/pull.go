@@ -185,3 +185,28 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 		pullRequest(map[string]any{"comments": page(p.Comments, same)})
 	}
 }
+
+// answerComments gives a page of an issue's comments.
+func answerComments(w http.ResponseWriter, answer func(http.ResponseWriter, int, any), texts []Text, after string) {
+	user := func(login string) any {
+		if login == "" {
+			return nil
+		}
+		if name, bot := strings.CutSuffix(login, "[bot]"); bot {
+			return map[string]string{"__typename": "Bot", "login": name}
+		}
+		return map[string]string{"__typename": "User", "login": login}
+	}
+	start, _ := strconv.Atoi(after)
+	end := min(start+PageSize, len(texts))
+	nodes := []any{}
+	for _, t := range texts[start:end] {
+		var edited any
+		if t.EditedAt != "" {
+			edited = t.EditedAt
+		}
+		nodes = append(nodes, map[string]any{"body": t.Body, "createdAt": t.At, "author": user(t.Author), "lastEditedAt": edited, "editor": user(t.Editor)})
+	}
+	comments := map[string]any{"nodes": nodes, "pageInfo": map[string]any{"hasNextPage": end < len(texts), "endCursor": strconv.Itoa(end)}}
+	answer(w, http.StatusOK, map[string]any{"data": map[string]any{"repository": map[string]any{"issue": map[string]any{"comments": comments}}}})
+}
