@@ -81,6 +81,10 @@ func sections(md string) map[string]*[]item {
 			flush()
 			continue
 		}
+		// An actor's line is a paragraph of its own, also right under another's.
+		if nameRe.MatchString(strings.TrimSpace(line)) {
+			flush()
+		}
 		para = append(para, strings.TrimSpace(line))
 	}
 	flush()
@@ -89,7 +93,9 @@ func sections(md string) map[string]*[]item {
 
 // clean removes what isn't heard from a text: code, images, the markup of links, bold and italics.
 func clean(s string) string {
-	s = codeRe.ReplaceAllString(s, " ")
+	// Code goes last: italics that start or end with it are found by what stands next to their markers.
+	const code = "\x00"
+	s = codeRe.ReplaceAllString(strings.ReplaceAll(s, code, " "), code)
 	s = imageRe.ReplaceAllString(s, " ")
 	s = linkRe.ReplaceAllString(s, "$1")
 	s = boldRe.ReplaceAllString(s, "$1")
@@ -101,7 +107,7 @@ func clean(s string) string {
 		}
 		s = n
 	}
-	return strings.Join(strings.Fields(s), " ")
+	return strings.Join(strings.Fields(strings.ReplaceAll(s, code, " ")), " ")
 }
 
 func hasWord(s string) bool {
@@ -120,9 +126,9 @@ func Split(s string) []string {
 	var out []string
 	start := 0
 	add := func(end int) {
-		t := strings.TrimSpace(string(rs[start:end]))
-		// A sentence that starts with hyphens would be taken for an option by the speech program.
-		t = strings.TrimSpace(strings.TrimLeft(t, "-"))
+		// A sentence that starts with hyphens would be taken for an option by the speech program. In a list there can
+		// be more after a space.
+		t := strings.TrimLeftFunc(strings.TrimSpace(string(rs[start:end])), func(r rune) bool { return r == '-' || unicode.IsSpace(r) })
 		if hasWord(t) {
 			out = append(out, t)
 		}

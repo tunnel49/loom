@@ -237,6 +237,37 @@ func TestASentenceThatLooksLikeAnOption(t *testing.T) {
 	}
 }
 
+// Case (spec design-page, "A sentence that looks like an option"): in a list.
+func TestAnOptionInAList(t *testing.T) {
+	e := newEnv(t, defaultSettings)
+	if err := e.run("## Summary\n- --output-filename=elsewhere.wav\n\n## Script\n### Scene 1: A\nB.\n"); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, e.texts()[:1], []string{"output-filename=elsewhere.wav"})
+}
+
+// Case (spec design-page, "Parts that aren't heard"): italics that start or end with code.
+func TestCodeInItalicsIsNotHeard(t *testing.T) {
+	e := newEnv(t, defaultSettings)
+	if err := e.run("## Summary\nSum.\n\n## Script\n### Scene 1: A\nB.\n\n*A review that uses `gh`*\n\n_`gh` and more_\n"); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, e.texts(), []string{"Sum.", "Scene 1: A", "B."})
+}
+
+// Case (spec design-page, "Actors in two scenes"): two actors without an empty line between them.
+func TestActorsOnLinesNextToEachOther(t *testing.T) {
+	e := newEnv(t, defaultSettings)
+	if err := e.run("## Summary\nSum.\n\n## Script\n### Scene 1: A\n**Agent:** One\nand more.\n**Reviewer:** Two.\n"); err != nil {
+		t.Fatal(err)
+	}
+	c := e.calls()
+	eq(t, e.texts()[2:], []string{"One and more.", "Two."})
+	if c[2].sid != "16" || c[3].sid != "26" {
+		t.Errorf("voices %s and %s, want 16 and 26", c[2].sid, c[3].sid)
+	}
+}
+
 // Scenario: Two short sentences (spec design-page): and 0.7 seconds before the next paragraph.
 func TestTwoShortSentences(t *testing.T) {
 	e := newEnv(t, defaultSettings)
