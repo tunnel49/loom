@@ -12,6 +12,10 @@ for records, and for nothing that the issue doesn't say. It SHALL run on Opus 5.
 - **WHEN** the step `record` runs for an issue
 - **THEN** its agent is given the step's instructions and the issue's title and text, and the model asked is `claude-opus-5-6`
 
+#### Scenario: An issue that names a change too
+- **WHEN** the step `record` runs for an issue that names an OpenSpec change, whether the repository has that change or not
+- **THEN** its agent is given the issue's title and text, and nothing of the change
+
 #### Scenario: An issue gets its record
 - **WHEN** the step `record` runs for an issue, and its agent adds a folder with a record under `docs/decisions/` and a line to the list there
 - **THEN** the patch handed back holds those two files and nothing else

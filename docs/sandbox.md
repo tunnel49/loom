@@ -191,7 +191,7 @@ The repository's own ci runs OpenSpec's validation on the pull request. The agen
 `record` writes the decision record for the decision that an issue settles, so that a person can approve it: merging its
 pull request makes the decision. Its definition is `config/sandbox/record.yaml`, spec `record-step`.
 
-- **What the agent is told:** the issue's title and text, as for any step on an issue that names no change. Comments
+- **What the agent is told:** the issue's title and text, also when the issue names an OpenSpec change. Comments
   aren't read, so the outcome of the discussion has to be in the text.
 - **What the agent sees and can change:** the whole repository. It can change what is under `docs/decisions/` and
   nothing else, and the step's policy allows the same. That holds the record, the line in the list of

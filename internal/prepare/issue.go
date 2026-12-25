@@ -65,7 +65,8 @@ func readIssue(getenv func(string) string, out io.Writer, discussion bool) (titl
 		}
 		return i.Title, fmt.Sprintf("The Task to write the OpenSpec change %s for, %s#%d:\n\n# %s\n\n%s\n", change, repo, number, i.Title, i.Body) + said, "", nil
 	}
-	if change, ok := changeNamed(i.Body); ok {
+	// The step record needs the issue's own text: the decision is settled there, not in a change it may name.
+	if change, ok := changeNamed(i.Body); ok && getenv("STEP") != definition.Record {
 		if !definition.ChangeName.MatchString(change) {
 			return "", "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name", repo, number, change)
 		}
