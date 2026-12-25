@@ -299,6 +299,10 @@ func TestReasonIsHandedOn(t *testing.T) {
 	if got := handedBackFile(t, j, "reason.md.sealed"); got != "It greets nobody by name." {
 		t.Errorf("reason = %q", got)
 	}
+	// Scenario: A change that is done (spec step-result): the name of the change goes on too, for finalize.
+	if got := handedBackFile(t, j, "change.md.sealed"); got != "greet-by-name" {
+		t.Errorf("change = %q", got)
+	}
 	handedBackFile(t, j, "patch.sealed")
 }
 

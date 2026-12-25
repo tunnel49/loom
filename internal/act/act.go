@@ -228,6 +228,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	// So does the name of the change that the step builds, for finalize.
+	change, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "change.md.sealed"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	// Both are encrypted before either is written: when one can't be, nothing is uploaded.
 	var sealedReport []byte
 	if said := report(output.Bytes()); said != nil && d.Result != definition.Findings {
@@ -242,6 +247,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	if reason != nil {
 		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "reason.md.sealed"), reason, 0o644); err != nil {
+			return err
+		}
+	}
+	if change != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "change.md.sealed"), change, 0o644); err != nil {
 			return err
 		}
 	}

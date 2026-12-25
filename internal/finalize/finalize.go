@@ -76,6 +76,18 @@ func check(loom string, getenv func(string) string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if d.Result != definition.Findings {
+		why, err := archiveBuilt(loom, getenv)
+		if err != nil {
+			return "", err
+		}
+		if err := keepNotArchived(getenv, why); err != nil {
+			return "", err
+		}
+		if why != "" {
+			shown += "\n\n" + defang(why)
+		}
+	}
 	outputs, err := os.OpenFile(getenv("GITHUB_OUTPUT"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return "", err
