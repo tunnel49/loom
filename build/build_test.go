@@ -115,7 +115,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]any{"workflow_run_id": id})
-	case r.Method == "GET" && path == "/repos/tunnel49/loom-e2e/pulls":
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/pulls"):
 		if f.pullsRefuse != "" {
 			answer(w, 403, map[string]any{"message": f.pullsRefuse})
 			return
@@ -184,7 +184,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// The artifact's ID is the run's.
 		list := []any{map[string]any{"id": f.runs[0]["id"]}}
 		wanted := "review"
-		if step := f.starts[len(f.starts)-1]["step"]; step == "implement" || step == "propose" {
+		if step := f.starts[len(f.starts)-1]["step"]; step == "implement" || step == "propose" || step == "fix" {
 			wanted = "pull-request"
 		}
 		if r.URL.Query().Get("name") != wanted || f.noArtifact {
@@ -196,7 +196,10 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && path == "/stored":
 		last := f.starts[len(f.starts)-1]
 		name, content := "pull-request.json", fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"c0ff33","step":"implement","issue":41}`, last["repository"])
-		if last["step"] != "implement" && last["step"] != "propose" {
+		if last["step"] == "fix" {
+			content = fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"beef42","step":"fix","issue":7}`, last["repository"])
+		}
+		if last["step"] != "implement" && last["step"] != "propose" && last["step"] != "fix" {
 			name, content = "review.json", `{"commit":"c0ff33","block":0,"soon":0,"note":0}`
 			rv := f.reviews[last["step"]]
 			if last["step"] == "review" && f.review != nil {

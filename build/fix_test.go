@@ -1,8 +1,10 @@
 package build_test
 
 import (
+	"cmp"
 	"maps"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -31,14 +33,22 @@ var fixStarted = map[string]string{"step": "fix", "repository": "loom-e2e", "iss
 // runFix has the flow fix run for issue 7 of loom-e2e in Temporal's test environment.
 func runFix(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnvironment)) (build.Built, error) {
 	t.Helper()
+	return runFixIn(t, "loom-e2e", f, prepare...)
+}
+
+// runFixIn is runFix for a repository.
+func runFixIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnvironment)) (build.Built, error) {
+	t.Helper()
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
-	activities(server).Register(env)
+	a := activities(server)
+	a.Definitions = cmp.Or(f.definitions, oneReviewer)
+	a.Register(env)
 	for _, p := range prepare {
 		p(env)
 	}
-	env.ExecuteWorkflow(build.FixPullRequest, build.Change{Repository: "loom-e2e", Issue: 7})
+	env.ExecuteWorkflow(build.FixPullRequest, build.Change{Repository: repository, Issue: 7})
 	if err := env.GetWorkflowError(); err != nil {
 		return build.Built{}, err
 	}
@@ -56,8 +66,8 @@ func TestAPullRequestIsFixed(t *testing.T) {
 	if err != nil || got.Run != runURL(101) || got.PullRequest != fixPull {
 		t.Errorf("got %+v, %v; want links to %s and run 101", got, err, fixPull)
 	}
-	if len(f.starts) != 1 || !maps.Equal(f.starts[0], fixStarted) {
-		t.Errorf("started %v, want once %v", f.starts, fixStarted)
+	if fixes := f.startsOf("fix"); len(fixes) != 1 || !maps.Equal(fixes[0], fixStarted) {
+		t.Errorf("started %v, want the fix once, %v", f.starts, fixStarted)
 	}
 }
 
@@ -67,8 +77,8 @@ func TestAFixIsStartedByItsName(t *testing.T) {
 	temporal, github := servers(t, f)
 	code, out := jobOf(t.Context(), build.Flows, "fix", temporal, github, "7")
 	ends(t, code, 0, out, "::notice::Built: "+fixPull, runURL(101))
-	if len(f.starts) != 1 || !maps.Equal(f.starts[0], fixStarted) {
-		t.Errorf("started %v, want once %v", f.starts, fixStarted)
+	if fixes := f.startsOf("fix"); len(fixes) != 1 || !maps.Equal(fixes[0], fixStarted) {
+		t.Errorf("started %v, want the fix once, %v", f.starts, fixStarted)
 	}
 }
 
@@ -93,7 +103,7 @@ func TestOtherPullRequestsAreOpen(t *testing.T) {
 			// Beside the factory's own, it isn't touched, and doesn't make two.
 			f = &fakeGitHub{pulls: []map[string]any{other, factoryPull(8, "c0ff33")}}
 			got, err := runFix(t, f)
-			if err != nil || got.PullRequest != fixPull || len(f.starts) != 1 || !maps.Equal(f.starts[0], fixStarted) {
+			if err != nil || got.PullRequest != fixPull || len(f.startsOf("fix")) != 1 || !maps.Equal(f.startsOf("fix")[0], fixStarted) {
 				t.Errorf("got %+v, %v after %v, want only pull request 8", got, err, f.starts)
 			}
 		})
@@ -151,8 +161,8 @@ func TestTheFixJobIsRunAgain(t *testing.T) {
 	f.onRead = nil
 	code, out := jobOf(t.Context(), build.Flows, "fix", temporal, github, "7")
 	ends(t, code, 0, out, runURL(101), fixPull)
-	if len(f.starts) != 1 || !maps.Equal(f.starts[0], fixStarted) {
-		t.Errorf("started %v, want once %v", f.starts, fixStarted)
+	if fixes := f.startsOf("fix"); len(fixes) != 1 || !maps.Equal(fixes[0], fixStarted) {
+		t.Errorf("started %v, want the fix once, %v", f.starts, fixStarted)
 	}
 }
 
@@ -176,4 +186,132 @@ func TestTheFixTakesTooLong(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 	stopped(t, f)
+}
+
+// reviewOf is what a review of the fix's pushed commit started with.
+func reviewOf(commit string) map[string]string {
+	return map[string]string{"step": "review", "repository": "loom-e2e", "issue": "7", "commit": commit}
+}
+
+// Scenario: A fix is reviewed (spec pull-request-fix): the pushed commit, and not the one the fix began with.
+func TestAFixIsReviewed(t *testing.T) {
+	f := &fakeGitHub{definitions: two(t), pulls: []map[string]any{factoryPull(8, "c0ff33")},
+		review:  &fakeReview{counts: `{"block":1,"soon":0}`},
+		reviews: map[string]*fakeReview{"review-two": {counts: `{"block":0,"soon":3}`}}}
+	got, err := runFix(t, f)
+	want := build.Built{Run: runURL(101), PullRequest: fixPull, Reviews: []build.Review{
+		{Name: "review", Run: runURL(102), Findings: build.Count{Block: 1}},
+		{Name: "review-two", Run: runURL(103), Findings: build.Count{Soon: 3}},
+	}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v; want %+v", got, err, want)
+	}
+	second := reviewOf("beef42")
+	second["step"] = "review-two"
+	if len(f.starts) != 3 || !maps.Equal(f.starts[0], fixStarted) || !maps.Equal(f.starts[1], reviewOf("beef42")) ||
+		!maps.Equal(f.starts[2], second) || f.together {
+		t.Errorf("started %v (together: %v), want the fix and then both reviews of beef42, one after the other", f.starts, f.together)
+	}
+}
+
+// Scenario: A fix is reviewed (spec pull-request-fix): the run page.
+func TestTheRunPageOfAReviewedFix(t *testing.T) {
+	f := &fakeGitHub{pulls: []map[string]any{factoryPull(8, "c0ff33")}, review: &fakeReview{counts: `{"block":1,"soon":2}`}}
+	temporal, github := servers(t, f)
+	code, out := jobOf(t.Context(), build.Flows, "fix", temporal, github, "7")
+	ends(t, code, 0, out, "::notice::Built: "+fixPull, runURL(101),
+		"::notice::The review by review found 1 block and 2 soon: "+runURL(102))
+}
+
+// Scenario: A review of the fix fails (spec pull-request-fix).
+func TestAReviewOfTheFixFails(t *testing.T) {
+	f := &fakeGitHub{definitions: two(t), pulls: []map[string]any{factoryPull(8, "c0ff33")},
+		review:  &fakeReview{conclusion: "failure"},
+		reviews: map[string]*fakeReview{"review-two": {counts: `{"block":0,"soon":4}`}}}
+	got, err := runFix(t, f)
+	if err != nil || got.PullRequest != fixPull || len(got.Reviews) != 2 {
+		t.Fatalf("got %+v, %v; want a flow that succeeds with two reviews", got, err)
+	}
+	if r := got.Reviews[0]; r.Name != "review" || r.Run != "" || !strings.Contains(r.Missing, "ended as failure") {
+		t.Errorf("the first is %+v, want one with a reason", r)
+	}
+	if r := got.Reviews[1]; r.Name != "review-two" || r.Missing != "" || r.Findings.Soon != 4 {
+		t.Errorf("the second is %+v, want its result", r)
+	}
+	if len(f.startsOf("review-two")) != 1 {
+		t.Errorf("started %v, want the second all the same", f.starts)
+	}
+	temporal, github := servers(t, &fakeGitHub{pulls: f.pulls, review: &fakeReview{conclusion: "failure"}})
+	code, out := jobOf(t.Context(), build.Flows, "fix", temporal, github, "7")
+	ends(t, code, 0, out, "::warning::The review by review has no result: the step ended as failure")
+}
+
+// Scenario: The pushed commit can't be read (spec pull-request-fix).
+func TestThePushedCommitCantBeRead(t *testing.T) {
+	f := &fakeGitHub{noArtifact: true, pulls: []map[string]any{factoryPull(8, "c0ff33")}}
+	got, err := runFix(t, f)
+	if err != nil || got.Run != runURL(101) || got.PullRequest != fixPull || len(got.Reviews) != 0 ||
+		!strings.Contains(got.NoReview, "run 101 has no artifact pull-request") {
+		t.Errorf("got %+v, %v; want a flow that says why there is no review", got, err)
+	}
+	if len(f.starts) != 1 {
+		t.Errorf("started %v, want no review", f.starts)
+	}
+}
+
+// Scenario: Nothing was fixed (spec pull-request-fix).
+func TestNothingWasFixed(t *testing.T) {
+	f := &fakeGitHub{conclusion: "failure", failedJob: "act", pulls: []map[string]any{factoryPull(8, "c0ff33")}}
+	_, err := runFix(t, f)
+	failsWith(t, err, "nothing was fixed", runURL(101))
+	if len(f.starts) != 1 || len(f.startsOf("review")) != 0 {
+		t.Errorf("started %v, want only the fix", f.starts)
+	}
+}
+
+// Scenario: A fix in another repository (spec pull-request-fix).
+func TestAFixInAnotherRepository(t *testing.T) {
+	for _, repository := range []string{"tackler", "temple"} {
+		t.Run(repository, func(t *testing.T) {
+			full := "tunnel49/" + repository
+			f := &fakeGitHub{pulls: []map[string]any{
+				pull(8, "tunnel49-loom-finalize[bot]", "main", "implement/7-a-title", full, "c0ff33")}}
+			got, err := runFixIn(t, repository, f)
+			want := build.Built{Run: runURL(101), PullRequest: "https://github.com/" + full + "/pull/8"}
+			if err != nil || !reflect.DeepEqual(got, want) || len(f.starts) != 1 {
+				t.Errorf("got %+v, %v after %v; want %+v and no review", got, err, f.starts, want)
+			}
+		})
+	}
+}
+
+// Scenario: The flow is cancelled during a review (spec pull-request-fix).
+func TestTheFixIsCancelledDuringAReview(t *testing.T) {
+	f := &fakeGitHub{review: &fakeReview{neverEnds: true}, pulls: []map[string]any{factoryPull(8, "c0ff33")}}
+	_, err := runFix(t, f, func(env *testsuite.TestWorkflowEnvironment) {
+		f.duringReads("review", 20, env.CancelWorkflow)
+	})
+	if !temporal.IsCanceledError(err) || len(f.startsOf("review")) != 1 {
+		t.Errorf("got %v after %v, want cancelled during the review", err, f.starts)
+	}
+	stopped(t, f)
+}
+
+// Scenario: The job is lost during a review (spec pull-request-fix).
+func TestTheJobIsLostDuringAReviewOfTheFix(t *testing.T) {
+	f := &fakeGitHub{pulls: []map[string]any{factoryPull(8, "c0ff33")}}
+	temporal, github := servers(t, f)
+	ctx, lost := contextWith(t)
+	f.endsAfter = 5
+	f.duringReads("review", 1, lost)
+	jobOf(ctx, build.Flows, "fix", temporal, github, "7")
+	if len(f.startsOf("review")) != 1 {
+		t.Fatalf("started %v, want the fix and one review", f.starts)
+	}
+	f.onRead = nil
+	code, out := jobOf(t.Context(), build.Flows, "fix", temporal, github, "7")
+	ends(t, code, 0, out, fixPull, "The review by review found 0 block and 0 soon: "+runURL(102))
+	if len(f.starts) != 2 || len(f.startsOf("fix")) != 1 || len(f.startsOf("review")) != 1 {
+		t.Errorf("started %v, want neither started a second time", f.starts)
+	}
 }

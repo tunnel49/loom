@@ -161,12 +161,15 @@ the form the flow `propose`, the repository and the issue (spec
 **The flow `fix`** has a pull request of the factory's fixed: it runs the step `fix` once, on the repository and issue it is
 told and on the newest commit of the open pull request to `main` that the factory opened for that issue (by
 `tunnel49-loom-finalize[bot]`, from a branch `implement/<issue>-…` of the repository itself), and ends with links to the pull
-request and to the step's run. It runs no other step. It fails, and says why, when the issue has no such open pull request,
+request and to the step's run. In loom and loom-e2e it then has the commit the step pushed reviewed, as a build has
+its commit reviewed: by the same reviewers, one after the other, with the same limit and the same lines on the run page; a fix
+in another repository isn't reviewed. A review that finds something, fails or takes too long doesn't make the flow fail, and
+starts no other fix; when the pushed commit can't be read from the step's run, the flow warns and starts no review. It runs
+no other step but the reviewers. It fails, and says why, when the issue has no such open pull request,
 when it has two (one has to be closed first; the message links both), when GitHub refuses to list the pull requests, and when
 the step doesn't succeed: when nothing on the pull request says what to fix, its job `prepare` fails and the flow gives that
 job's message. In every case but the last no run is started. It keeps a build's rules for its step: it stops its run after
-2 hours or when the flow is cancelled, and goes on where it was when the job is lost. It doesn't wait for ci or for a review
-of the fixed commit. To start it, give the form the flow `fix`, the repository and the issue (spec
+2 hours or when the flow is cancelled, and goes on where it was when the job is lost. It doesn't wait for ci. The flow takes longer by the reviews, and the repository's next flow waits for them. To start it, give the form the flow `fix`, the repository and the issue (spec
 [pull-request-fix](../openspec/specs/pull-request-fix/spec.md)).
 
 **The flow `task`** works on a Task that has the label `loom:active`, and finds out which phase is due. The label says that

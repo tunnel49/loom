@@ -3,6 +3,7 @@ package build
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,7 +18,8 @@ const fixLimit = 2 * time.Hour
 const fixType = "Find the pull request to fix"
 
 // FixPullRequest runs the step fix on the newest commit of the open pull request that the factory opened for a Task, and
-// ends with links to the pull request and to the step's run. It runs no other step. It fails when there isn't exactly one
+// ends with links to the pull request and to the step's run. In a repository whose changes are reviewed, the reviewers then
+// review the commit the step pushed, as they do in a build; what they find, or fail to, doesn't make it fail. It runs no other step. It fails when there isn't exactly one
 // such pull request, and when the step doesn't succeed.
 func FixPullRequest(ctx workflow.Context, c Change) (Built, error) {
 	var a *Activities
@@ -57,7 +59,18 @@ func FixPullRequest(ctx workflow.Context, c Change) (Built, error) {
 		return Built{}, temporal.NewNonRetryableApplicationError(
 			fmt.Sprintf("nothing was fixed in %s: %s", pr.url(), Reason(err)), "NothingFixed", nil)
 	}
-	return Built{Run: step.URL, PullRequest: pr.url()}, nil
+	built := Built{Run: step.URL, PullRequest: pr.url()}
+	if !slices.Contains(reviewed, c.Repository) {
+		return built, nil
+	}
+	// The commit the step pushed, which its run hands on: not the one it began with.
+	var pushed PullRequest
+	reading := labelled(every(ctx, 15*time.Second, 2*time.Minute), "Read which commit the fix pushed")
+	if err := workflow.ExecuteActivity(reading, a.OpenedPullRequest, step.ID).Get(ctx, &pushed); err != nil {
+		return built.without(ctx, "the fix isn't reviewed, since the commit it pushed can't be read from the step's run", err)
+	}
+	pr.Commit = pushed.Commit
+	return built.reviewed(ctx, c, pr)
 }
 
 // FactoryPullRequests gives the open pull requests to main that the factory opened for the issue, from a branch of the
