@@ -106,6 +106,20 @@ We wrote them; no source lists them. Closest support for each:
 | 6. Once, without contradictions | Anthropic's context engineering post |
 | 7. Say when to stop | Our own: nobody can answer the agent during a run |
 
+## Instructions tested on cases (ADR 0037)
+
+### [Rewriting Their Own Rules](https://arxiv.org/abs/2612.36177) (Xiangdong Zhang, Carnegie Mellon, December 2026)
+- **Read:** page, through a tool that answers questions about it, and not the supplement.
+- **Took:** a flawed test favours removing a good rule. Agents rewrote their own prompts, and half of the
+  problems had a wrong test. With the rule against code that only fits a test taken out, those tests kept the
+  shorter prompt 40 times of 40, and correct ones 8 of 40. Its advice: delete a rule and score again. If the
+  score doesn't fall, the tests won't protect that rule.
+- **Also:** with one problem in ten flawed, by recalculation, correct tests kept the shorter prompt 57.8% of the
+  time. We read that as: a rule that few cases touch isn't protected by correct cases either.
+- **Limits:** shown on one model, gpt-5.6-luna. Claude Haiku 4.5 didn't show it, since it never proposed
+  the rule. Short problems, planted flaws, and no person reviewing.
+- **Ours, not the study's:** that a case must have failed a bad answer before it counts.
+
 ## Splitting the work and testing it (ADRs 0018 and 0021)
 
 ### [TDD inside the agent loop: theater or actual value?](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) (Birgitta Böckeler, Thoughtworks, 2026)

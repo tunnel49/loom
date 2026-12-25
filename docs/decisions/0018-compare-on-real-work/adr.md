@@ -6,7 +6,7 @@ between diffs by hand.
 **For your change**
 - A variant is one combination of prompt, model and tool version. Score it without knowing which is older.
 - Measure hidden acceptance tests, lines changed, tokens and minutes. A shorter prompt gets a small
-  advantage.
+  advantage, but not for leaving out a rule ([0037](../0037-removing-an-instruction-takes-a-case/adr.md)).
 - Nothing writes hidden tests yet, so whether the code is right can't be scored so far.
 - Archive every run, and don't run again what was already run.
 - One result says little: Tasks differ, so it takes many.
