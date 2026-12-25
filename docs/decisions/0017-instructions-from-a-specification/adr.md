@@ -13,7 +13,7 @@ and how anyone could see it.
   6. Say each thing once, without contradictions.
   7. Say when to stop: "I couldn't, because…" is a valid result.
 - Choose the test cases before the first draft.
-- A line that serves nothing in the specification goes.
+- A line that serves nothing in the specification goes, once that is shown ([0037](../0037-removing-an-instruction-takes-a-case/adr.md)).
 
 **Turned down**
 - A list of rules: nothing says what it should achieve, so it can't be judged and only grows.
