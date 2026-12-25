@@ -8,8 +8,7 @@ Says how a change's `design.md` becomes a web page that plays its summary and it
 The recording SHALL hold the text under `## Summary`, and then each scene under `## Script`, in the design's order. A
 scene SHALL start with its heading, `### Scene <number>: <what happens>`, and go on with its paragraphs. What stands in
 italics, in code or in a fenced block SHALL NOT be heard, nor the name that a paragraph starts with, nor anything else in
-the design, such as what the script says before its first scene. There SHALL be 0.3 seconds of silence between two
-sentences of a paragraph, and 0.7 seconds between a paragraph or heading and the next.
+the design, such as what the script says before its first scene.
 
 #### Scenario: A whole design
 - **WHEN** a design has a summary of two paragraphs, a script with a setting, a list of actors and two scenes, and a section `## Decisions` after it
@@ -23,13 +22,17 @@ sentences of a paragraph, and 0.7 seconds between a paragraph or heading and the
 - **WHEN** a paragraph holds words in bold, a link and the word `snake_case_name` outside code
 - **THEN** the words in bold, the link's words and that whole word are heard, without the markup and the link's address
 
-#### Scenario: Two short sentences
-- **WHEN** an actor's paragraph is "No. A second run took 2.5 minutes."
-- **THEN** "No." and "A second run took 2.5 minutes." are spoken as two sentences, with 0.3 seconds of silence between them
-
 #### Scenario: A sentence that looks like an option
 - **WHEN** a sentence in the design starts with `--output-filename=elsewhere.wav`
 - **THEN** the speech program gets it as text to speak, without the hyphens at its start, and not as an option
+
+### Requirement: Sentences are heard apart
+There SHALL be 0.3 seconds of silence between two sentences of a paragraph, and 0.7 seconds between a paragraph or
+heading and the next.
+
+#### Scenario: Two short sentences
+- **WHEN** an actor's paragraph is "No. A second run took 2.5 minutes."
+- **THEN** "No." and "A second run took 2.5 minutes." are spoken as two sentences, with 0.3 seconds of silence between them
 
 ### Requirement: An actor keeps one voice
 A scene's paragraph SHALL be spoken by the actor that it names at its start, as in `**Reviewer:**`. The summary, the

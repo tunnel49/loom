@@ -23,9 +23,9 @@ KOKORO_MODEL=<the model's folder> go run ./cmd/design-page <design.md> <the pull
 
 ### New Capabilities
 
-- `design-page`: adds "The summary and the scenes are heard", "An actor keeps one voice", "Voices and pace are
-  settings", "The page is one file that plays the recording", "The design's text is only text" and "Without a whole
-  recording there is no page".
+- `design-page`: adds "The summary and the scenes are heard", "Sentences are heard apart", "An actor keeps one
+  voice", "Voices and pace are settings", "The page is one file that plays the recording", "The design's text is only
+  text" and "Without a whole recording there is no page".
 
 ### Modified Capabilities
 

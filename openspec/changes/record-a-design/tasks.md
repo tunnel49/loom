@@ -35,6 +35,5 @@ The test list, from the scenarios of the spec `design-page`, in the order they w
 
 ## 5. Documentation
 
-- [ ] 5.1 `docs/usage.md` says how to make a page of a design: what to install and where from, why the
-  speech program has to be that release, how to start the command, and
-  where the voices and the pace are set
+- [ ] 5.1 `docs/usage.md` says how to make a page of a design: what to install and where from, why the speech program has
+  to be that release, how to start the command, and where the voices and the pace are set
