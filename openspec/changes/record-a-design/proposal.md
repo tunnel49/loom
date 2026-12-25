@@ -60,15 +60,15 @@ listening.
 
 ```yaml
 narrator: {voice: af_heart, pace: 1.0}
-# By the name in the script, such as "Reviewer: {voice: bf_emma, pace: 1.1}". A higher pace is faster.
+# By the name in the script, such as "Reviewer: {voice: am_michael, pace: 1.1}". A higher pace is faster.
 actors: {}
 # For the actors not named above, in the order in which they first speak.
 others:
   - {voice: am_michael, pace: 1.0}
-  - {voice: bf_emma, pace: 1.0}
-  - {voice: am_fenrir, pace: 1.0}
-  - {voice: af_bella, pace: 1.0}
   - {voice: bm_george, pace: 1.0}
+  - {voice: af_bella, pace: 1.0}
+  - {voice: am_fenrir, pace: 1.0}
+  - {voice: bm_fable, pace: 1.0}
 ```
 
 A voice is given by its name in the model. Its number is its place in this list, which starts at 0: `af_alloy`,
@@ -81,7 +81,7 @@ A voice is given by its name in the model. Its number is its place in this list,
 
 Both are found on the `PATH`, and neither is in the agent's sandbox. Tests pass stand-ins for them.
 
-- **Speech:** `sherpa-onnx-offline-tts`, [release 2.0.4](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.4),
+- **Speech:** `sherpa-onnx-offline-tts`, [release 1.13.8](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.13.8),
   with the model [`kokoro-multi-lang-v1_0`](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2),
   whose folder is in `KOKORO_MODEL`. It is started once for each sentence, and writes a WAV file (one channel, 16 bits,
   24,000 samples a second). A length scale is 1 divided by the pace.
@@ -92,6 +92,9 @@ Both are found on the `PATH`, and neither is in the agent's sandbox. Tests pass 
     --kokoro-lexicon=<folder>/lexicon-us-en.txt --kokoro-length-scale=<length scale>
     --sid=<the voice's number> --output-filename=<file>.wav <the sentence>
   ```
+
+  A newer release doesn't do. From 2.0.0 on the program ignores `--kokoro-data-dir`, and then 2.0.4 leaves out every
+  word that its own list lacks, such as "decides", while it still ends without an error. `docs/usage.md` says so too.
 
 - **MP3:** `ffmpeg`, started once for the whole recording, at 64 kbit/s. That makes a page of about 400 KB for 37 seconds,
   where WAV would make one of over 2 MB.
@@ -113,7 +116,8 @@ Both are found on the `PATH`, and neither is in the agent's sandbox. Tests pass 
 
 - New: `cmd/design-page`, a package under `internal/`, `config/design-page.yaml`, and a section in `docs/usage.md`.
 - It is a tool for a person at their own machine. No step, flow or workflow runs it, and it publishes nothing.
-- The two calls above, the voices' numbers and the model's address were written without the programs at hand. Before the
-  merge, a person makes a page of a real design with them, listens whether each voice is the one that the settings name,
-  and plays it on an iPhone with the button and the bar. The tests can't show any of that.
-- One start for each sentence loads the model each time, so a recording takes longer to make than with one for each line.
+- The two calls above, the voices' numbers and the model's address were tried with the programs on 2026-12-25, with this
+  change's own design, and are right. The tests use stand-ins, so before the merge a person makes a page with the command
+  itself, and plays it on an iPhone with the button and the bar.
+- One start for each sentence loads the model each time. The 45 sentences of this change's design, 127 seconds of sound,
+  took about a minute with four at a time on four cores, and longer one by one. The page was 1.4 MB.

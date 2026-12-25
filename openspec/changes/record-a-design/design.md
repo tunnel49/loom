@@ -85,7 +85,8 @@ flowchart LR
 
 ## Risks
 
-- The calls of the two programs and the voices' numbers couldn't be tried where this was written. → A person makes a real
-  page before the merge.
+- A newer release of the speech program leaves out words without an error. → The release is fixed, and `docs/usage.md`
+  says why.
+- The tests use stand-ins for both programs. → A person makes a real page before the merge.
 - The design is written by an agent and played before anyone has read it. → Its text is shown as text only, and never
   reaches a program as an option.
