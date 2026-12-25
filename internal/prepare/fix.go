@@ -158,10 +158,31 @@ func pages[T any](getenv func(string) string, query string, vars map[string]any,
 	}
 }
 
-// readPullRequest gives what the step fix's agent is told of pull request p: each comment on it, each comment on a line
+// readPullRequest gives what the step fix's agent is told of pull request p: first each comment on it, each comment on a line
 // of it and each review's text that someone with Write in GITHUB_REPOSITORY was the last to write after its newest
 // commit, oldest first. A text that someone else was the last to write is left out, and the log, out, names who.
+// After them come the checks of its newest commit that failed (checks.go).
 func readPullRequest(getenv func(string) string, out io.Writer, p github.PullRequest) (string, error) {
+	said, err := readTexts(getenv, out, p)
+	if err != nil {
+		return "", err
+	}
+	failed, running, err := readChecks(getenv, getenv("REPOSITORY"), p.Head.SHA)
+	if err != nil {
+		return "", err
+	}
+	if said == "" && failed == "" {
+		msg := fmt.Sprintf("prepare: nothing on %s says what to fix: nobody with Write in %s has written on it since its newest commit, and none of that commit's checks has failed", p.HTMLURL, getenv("GITHUB_REPOSITORY"))
+		if len(running) > 0 {
+			msg += "; still running: " + strings.Join(running, ", ")
+		}
+		return "", errors.New(msg)
+	}
+	return said + failed, nil
+}
+
+// readTexts gives what people wrote, as readPullRequest does, and nothing if no one wrote.
+func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) (string, error) {
 	repo := getenv("REPOSITORY")
 	owner, name, _ := strings.Cut(repo, "/")
 	vars := map[string]any{"owner": owner, "name": name, "number": p.Number}
@@ -271,7 +292,7 @@ func readPullRequest(getenv func(string) string, out io.Writer, p github.PullReq
 		}
 	}
 	if told == "" {
-		return "", fmt.Errorf("prepare: nothing on %s says what to fix: nobody with Write in %s has written on it since its newest commit", p.HTMLURL, getenv("GITHUB_REPOSITORY"))
+		return "", nil
 	}
 	return fmt.Sprintf("\nWhat was written on the pull request %s since its newest commit, oldest first:\n%s", p.HTMLURL, told), nil
 }

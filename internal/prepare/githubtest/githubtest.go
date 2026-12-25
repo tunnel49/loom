@@ -49,6 +49,20 @@ type Pull struct {
 	Comments, Reviews, OnLines  []Text
 	// Refusal is why GitHub gives none of its texts; empty: it does. Refused names the list it refuses alone: comments.
 	Refusal, Refused string
+	// Checks are the check runs of the newest commit, as GitHub lists them. ChecksRefusal is why it lists none.
+	Checks        []Check
+	ChecksRefusal string
+}
+
+// Check is a check run. Its log, if it ran in GitHub Actions (App is github-actions), GitHub gives with a redirect to
+// another host, which takes no token; LogRefusal is why it doesn't give it.
+type Check struct {
+	ID                 int64
+	Name, App          string
+	Status, Conclusion string // as completed and failure; Status empty is completed
+	Log, LogRefusal    string
+	Notes              []string // what GitHub noted on it, as why it was cancelled
+	NotesRefusal       string   // why it doesn't give them
 }
 
 // GitHubWith is GitHub with pull request 8 of loom-e2e as well, if pull isn't nil.
