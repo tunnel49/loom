@@ -113,8 +113,9 @@ The first version is the smallest loop that runs: one implement step for one sce
 3. **Every reviewer after it.** In loom and loom-e2e, the build then runs every step whose definition in
    `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), one after
    the other, each on the commit that finalize pushed and for up to 30 minutes. A new reviewer is a new file there and
-   nothing else. There are three: `review`, `review-second-model` (the same question on another model) and `review-general`
-   (any problem that matters, with facts about the live setup; [sandbox.md](sandbox.md#a-step-that-reviews)). The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
+   nothing else. There are four: `review`, `review-second-model` (the same question on another model), `review-general`
+   (any problem that matters, with facts about the live setup) and `review-with-history` (the question of `review`, and the
+   Task's discussion too; [sandbox.md](sandbox.md#a-step-that-reviews)). The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
    build's page links the pull request and has a line for each reviewer, with its run and its `block` and `soon`
    findings. A review that fails or takes too long gets a warning that names it, and the others run all the same.
    The reviews stop nothing, and don't wait for the pull request's ci. Other repos' changes aren't reviewed yet, since

@@ -3,6 +3,7 @@ package prepare
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -17,8 +18,14 @@ import (
 // title and text, and the name of that change, empty when it names none. For the step propose it is always the title and text, with the name of the change, and an issue
 // that names none is refused. Both are empty when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
 // one stands for all of it.
-func readIssue(getenv func(string) string) (title, text, change string, err error) {
+//
+// With discussion, the text ends with the Task's discussion (discussion.go), and an ISSUE is needed. What is left out
+// of it is named in out.
+func readIssue(getenv func(string) string, out io.Writer, discussion bool) (title, text, change string, err error) {
 	if getenv("ISSUE") == "" {
+		if discussion {
+			return "", "", "", errors.New("prepare: the step asks for the Task's discussion, and there is no issue to read it on")
+		}
 		return "", "", "", nil
 	}
 	repo := getenv("REPOSITORY")
@@ -45,12 +52,18 @@ func readIssue(getenv func(string) string) (title, text, change string, err erro
 	if err := checkWrite(getenv, i.lastWriter()); err != nil {
 		return "", "", "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
 	}
+	var said string
+	if discussion {
+		if said, err = readDiscussion(getenv, out, number); err != nil {
+			return "", "", "", err
+		}
+	}
 	if getenv("STEP") == definition.Propose {
 		change, _ := changeNamed(i.Body)
 		if !definition.ChangeName.MatchString(change) || change == "archive" {
 			return "", "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name, so the step %s has no change to write", repo, number, change, definition.Propose)
 		}
-		return i.Title, fmt.Sprintf("The Task to write the OpenSpec change %s for, %s#%d:\n\n# %s\n\n%s\n", change, repo, number, i.Title, i.Body), "", nil
+		return i.Title, fmt.Sprintf("The Task to write the OpenSpec change %s for, %s#%d:\n\n# %s\n\n%s\n", change, repo, number, i.Title, i.Body) + said, "", nil
 	}
 	if change, ok := changeNamed(i.Body); ok {
 		if !definition.ChangeName.MatchString(change) {
@@ -60,9 +73,18 @@ func readIssue(getenv func(string) string) (title, text, change string, err erro
 		if err != nil {
 			return "", "", "", fmt.Errorf("prepare: %s#%d names the change %s, which the commit lacks: %w", repo, number, change, err)
 		}
-		return i.Title, fmt.Sprintf("The OpenSpec change to build, %s, for %s#%d:\n%s", change, repo, number, told), change, nil
+		return i.Title, fmt.Sprintf("The OpenSpec change to build, %s, for %s#%d:\n%s", change, repo, number, told) + taskOf(repo, number, i, discussion) + said, change, nil
 	}
-	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body), "", nil
+	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body) + said, "", nil
+}
+
+// taskOf gives the issue's title and text as the last of what the agent is told, when it is given the discussion and
+// the text above holds the change in their place.
+func taskOf(repo string, number int, i issue, discussion bool) string {
+	if !discussion {
+		return ""
+	}
+	return fmt.Sprintf("\nThe Task's issue, %s#%d, which the change above was written for:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body)
 }
 
 // issueQuery asks for an issue's text and who wrote it at once, so that nobody can change the text in

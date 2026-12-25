@@ -40,6 +40,9 @@ type Definition struct {
 		Rules   []Rule                    `yaml:"rules"`
 	} `yaml:"checks"`
 	Proxies []string `yaml:"proxies"`
+	// Discussion asks for the Task's discussion: the agent is told the issue's title and text and what people with
+	// Write in loom wrote on it, after what else it is told (spec agent-sandbox).
+	Discussion bool `yaml:"discussion"`
 	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
 	Scratch string `yaml:"scratch"`
 }

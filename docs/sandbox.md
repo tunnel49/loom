@@ -94,7 +94,11 @@ pattern matches files.
 
 A step is started for a repo and, if it needs one, an issue there. prepare reads the issue's title and
 text and hands them on beside the definition, and the agent is told them after the step's
-instructions. An issue's comments are left out.
+instructions. An issue's comments are left out, unless the step's definition says `discussion: true`: the agent is
+then also told what people with Write in loom wrote on the issue, oldest first and each with its writer, after the
+change or the issue (all comments, 100 at a time; a comment that someone without Write in loom, or an App, was the
+last to write is left out, and the prepare job's log names whose it was, not what it said). The step then needs an
+issue. Only the Task's own issue is read, not the one above it, nor any pull request.
 
 An issue that names an OpenSpec change under `## Change` stands for that change (but see
 [the step that proposes](#a-step-that-proposes)): the agent is told the
@@ -134,16 +138,21 @@ repo and the commit.
   verdict: in the trial it said "merge" for more than half of the changes that later failed.
 - **What finalize does:** checks the form, and shows the count and each `block` and `soon` on the run page. It opens
   nothing, and signs in as the App only to comment what was found on the pull request. The run's artifact `review` holds `review.json`: the `repository`, the `commit`, and the
-  number of `block`, `soon` and `note`.
+  `step`, whether the reviewer was given the Task's discussion (`discussion`), and the
+  number of `block`, `soon` and `note`. The run page says too whether it was.
 
-Three reviewers look at the same commit, each a file in `config/sandbox/` (loom#612):
+Four reviewers look at the same commit, each a file in `config/sandbox/` (loom#612):
 
 - `review` is asked the question above, on Opus 5.6.
 - `review-second-model` is asked the same, word for word, on `claude-fable-5-2`.
 - `review-general` is asked for any problem that matters (bugs, wrong logic, security, broken error handling), on Opus 5.6,
   and is told a few facts about the live setup that no file shows. `review` is not told them.
 
-All three have the effort `high`, hand back findings and read the same files.
+- `review-with-history` is asked what `review` is, word for word, on the same model and files, with a paragraph more: it is
+  told the Task's discussion (`discussion: true`), which the agent that wrote the change never saw, and a commit that goes
+  against something settled there that the change doesn't mention is a finding (loom#487). `review` is not given it.
+
+All four have the effort `high`, hand back findings and read the same files.
 
 A review stays on the model its definition names. Claude Code is started with the setting `switchModelsOnFlag` as `false`
 (`--settings`), so that when the API refuses a request for safety, it doesn't go on with another model and the findings
