@@ -167,6 +167,16 @@ func TestOnlyAFailedStepsErrorCounts(t *testing.T) {
 	}
 }
 
+// Scenario: Another job's error has the words (spec change-build).
+func TestAnotherJobsErrorHasTheWords(t *testing.T) {
+	f := &fakeGitHub{failRuns: map[int]string{101: "the policy doesn't allow \"docs/" + twoH + "\""}, failedJob: "finalize"}
+	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) { env.SetStartTime(fiveAM) })
+	failsWith(t, err, "the policy doesn't allow")
+	if len(f.starts) != 1 {
+		t.Errorf("started %v", f.starts)
+	}
+}
+
 // Scenario: A build that is cancelled while it waits (spec change-build).
 func TestABuildCancelledWhileItWaits(t *testing.T) {
 	f := &fakeGitHub{failRuns: map[int]string{101: twoH}}

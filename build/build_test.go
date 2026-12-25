@@ -40,7 +40,7 @@ type fakeGitHub struct {
 	jobMessage  string // its message; "the patch changes nothing" if empty
 	noMessage   bool   // the job has only the annotation that GitHub adds to every failed job
 	noJobs      bool   // GitHub refuses to list the run's jobs
-	endedFirst  bool   // refuses to cancel the run, since it has ended
+	endedFirst  bool   // refuses to cancel the run, since it has succeeded
 	noArtifact  bool   // implement's run has no artifact
 	review      *fakeReview
 	reviews     map[string]*fakeReview // by step, for a reviewer that isn't named review
@@ -165,6 +165,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		name := cmp.Or(f.failedJob, "finalize")
+		if _, fails := f.failRuns[f.runs[0]["id"].(int)]; fails && f.failedJob == "" {
+			name = "act"
+		}
 		answer(w, 200, map[string]any{"jobs": []any{
 			map[string]any{"id": 7, "name": "prepare", "conclusion": "success"},
 			map[string]any{"id": 8, "name": name, "conclusion": "failure"},
@@ -211,6 +214,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.cancels++
 		f.neverEnds, f.endsAfter, f.conclusion = false, 1, "cancelled" // it takes a moment
 		if f.endedFirst {
+			f.conclusion = "" // as a run that nobody stopped
 			answer(w, 409, map[string]any{"message": "Cannot cancel a workflow run that is completed."})
 			return
 		}
@@ -501,10 +505,10 @@ func TestTheBuildIsCancelledWhileItsStepIsBeingStarted(t *testing.T) {
 
 // Scenario: The step ends just before it is stopped (spec change-build).
 func TestTheStepEndsJustBeforeItIsStopped(t *testing.T) {
-	_, err := run(t, &fakeGitHub{neverEnds: true, endedFirst: true})
-	failsWith(t, err, "took longer than 2h")
-	if strings.Contains(build.Reason(err), "Cannot cancel") {
-		t.Errorf("got %v", err)
+	f := &fakeGitHub{neverEnds: true, endedFirst: true}
+	got, err := run(t, f)
+	if err != nil || got.Run != runURL(101) || len(f.startsOf("implement")) != 1 {
+		t.Errorf("got %+v, %v; want the run that succeeded", got, err)
 	}
 }
 

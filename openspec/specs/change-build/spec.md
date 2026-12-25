@@ -66,7 +66,7 @@ and SHALL end only once that run has ended.
 
 #### Scenario: The step ends just before it is stopped
 - **WHEN** GitHub answers that a run to be cancelled has already ended
-- **THEN** the build says that the step took too long, or ends as cancelled, and nothing of GitHub's answer
+- **THEN** the build goes on with that run if it succeeded, and else says that the step took too long, or ends as cancelled, and nothing of GitHub's answer
 
 ### Requirement: A form starts a build
 Loom SHALL have a form that starts a build of an issue in a repository. Anyone with the role Write,
@@ -244,7 +244,7 @@ shown as failed, and SHALL hold the reason. Waiting for the run SHALL not be sho
 - **THEN** the bar `Implement` is shown as failed, and holds that job, that message and a link to the step's run
 
 ### Requirement: A build waits for Claude's limit to reset
-When the error of a step's failed job says that Claude's limit is used up until a time that is at most 5 hours away, the
+When the error of a step's failed job `act` says that Claude's limit is used up until a time that is at most 5 hours away, the
 build SHALL wait until then, SHALL run that step again on the same inputs, and SHALL go on with the new run as with a first
 one. It SHALL do so once for each step. While it waits, Temporal's page SHALL say for what and until when. Otherwise the
 build SHALL take the step as failed.
@@ -264,6 +264,10 @@ build SHALL take the step as failed.
 #### Scenario: A reset that is far off
 - **WHEN** the step's error says that the limit is used up until a time 6 hours away, or gives no time
 - **THEN** the build takes the step as failed at once, with that error as the reason, and starts no second run
+
+#### Scenario: Another job's error has the words
+- **WHEN** the step fails in its job `finalize`, whose error quotes the name of a file of the agent's that holds the sentence
+- **THEN** the build takes the step as failed at once, and starts no second run
 
 #### Scenario: A build that is cancelled while it waits
 - **WHEN** a build is cancelled while it waits for the reset

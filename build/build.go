@@ -275,8 +275,9 @@ func labelled(ctx workflow.Context, summary string) workflow.Context {
 }
 
 // limitSentence is the sentence that the act job's error holds when Claude's limit stopped its agent, with the time in
-// UTC at which the limit resets when Claude Code gave one (internal/act).
-var limitSentence = regexp.MustCompile(`Claude's limit is used up(?: until (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ))?\.`)
+// UTC at which the limit resets when Claude Code gave one (internal/act). Another job's error can quote what the agent
+// wrote, such as a file's name, so it doesn't count.
+var limitSentence = regexp.MustCompile(`(?s)its job act failed: .*?Claude's limit is used up(?: until (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ))?\.`)
 
 // limitWait is how far off a reset may be for a build to wait for it, and limitMargin how long after it the build
 // starts the step again: GitHub's clock, Temporal's and Anthropic's differ a little.
@@ -347,6 +348,12 @@ func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r
 		if stopErr := stop(uncancelled, s, id); stopErr != nil {
 			return run{}, temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("%s; stopping it failed: %s", Reason(err), Reason(stopErr)), "StillRunning", nil)
+		}
+		// The time also passes while no job runs the build, so the run may have succeeded before it was to be stopped.
+		if ctx.Err() == nil {
+			if r, followErr := follow(ctx, s, id, 2*time.Minute); followErr == nil {
+				return r, nil
+			}
 		}
 		return run{}, err
 	}
