@@ -3,8 +3,6 @@
 The words and sentences of the scenarios that run as tests, for all specs. The list is meant to stay short. A scenario
 that doesn't fit is reworded first, and a new sentence is added here in the pull request that needs it.
 
-The spec `spec-runner` has sentences of its own, about specs that are run. They aren't here yet.
-
 ## Words
 - **step**: one run of an agent, as defined in `config/sandbox/` on loom's `main`
 - **issue**: the GitHub issue that the step works on. Someone with Write in loom wrote it
@@ -48,3 +46,33 @@ The spec `spec-runner` has sentences of its own, about specs that are run. They 
 - `the step hands back these findings and nothing else:`: the step succeeded, and gave this JSON list and no patch.
 - `what the step hands back can be read only with the key`: what it uploads is encrypted, and the key opens it.
 - `the step fails, hands back nothing and says {}`: it uploads nothing, and those words are in its log.
+
+## Sentences about specs that are run
+Only the spec `spec-runner` uses these. In them, a **step** is one line of a scenario, not a run of an agent, and **the
+spec** is one that the scenario makes up.
+
+### Before the run
+- `the spec:`: the spec has this text. Without this sentence there is no spec yet, only a change that adds one.
+- `the glossary:`: the repository's glossary has this text. Without this sentence the repository has none.
+- `the list of old scenarios:`: the file `old-scenarios.md` beside the spec has this text. Without this sentence there is none.
+- `the change {} for the spec:`: an open change of that name has this text for the spec.
+- `the change {} is archived`: the repository's archive has a change of that name.
+- `the step {} is defined`: a test has a definition for that sentence, and it always succeeds.
+- `the step {} is defined to fail with {}`: a test has a definition for that sentence, and it always fails with that message.
+
+### The run
+- `the spec is run`: each of the spec's scenarios is run as a test, with no change named.
+- `the spec is run with the change {}`: the same, and the test names that change.
+
+### After the run
+- `the run passed`: the run could start, and no scenario failed.
+- `the run failed and says {}`: the run stopped before any scenario ran, and those words are in its message.
+- `the spec has 1 scenario`: the run reported on exactly one scenario.
+- `the scenario {} passed`: it ran to its end, and no step failed.
+- `the scenario {} failed`: it is reported as failed.
+- `the scenario {} was passed over`: it is reported as neither passed nor failed.
+- `its failure says {}`: those words are in the message of a scenario that failed.
+- `the steps ran in this order:`: exactly these definitions ran, in this order, one on each line.
+- `the step {} got the arguments:`: that definition was given these values, one on each line and no others.
+- `the step {} got the block:`: that definition was given exactly this block.
+- `the step {} did not run`: that definition was never called.
