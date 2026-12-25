@@ -78,7 +78,7 @@ Its cause of a mistake is one of five:
 
 ## Limits to hold to
 
-- Gherkin's own parser, `github.com/cucumber/gherkin/go/v42`, reads features. Only the part that reads a file knows it,
+- Gherkin's own parser, `github.com/cucumber/gherkin/go/v43`, reads features. Only the part that reads a file knows it,
   so that another form can take its place.
 - Gherkin takes an unknown first line of a scenario for a description, and says nothing. dialekt therefore refuses a
   description under a scenario or a background.
