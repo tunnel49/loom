@@ -2,7 +2,12 @@
 
 Design for running one agent step in isolation ([#206](https://github.com/tunnel49/loom/issues/206),
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
-Status: being built, one Task of #206 at a time. An agent runs in it, its patch is checked, and
+
+**Not built, or not used:** the scratch volume, proxies chosen by name and `run-tests` ([#701](https://github.com/tunnel49/loom/issues/701) takes them out), the
+verify job and its collectors, the hook that refuses edits, the managed settings, limits on memory, processors
+and processes, and steps that read something private. The text below still describes them.
+
+Status: an agent runs in it, its patch is checked, and
 for an issue it becomes a pull request: `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted
 workspace, then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
 runs Claude Code on the step's instructions in the agent's container, makes the patch of its changes
