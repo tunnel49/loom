@@ -107,3 +107,23 @@ func TestRefusedCommentIsAWarning(t *testing.T) {
 		t.Errorf("got %+v, %v; want a success with the links and a warning with %q", got, err, message)
 	}
 }
+
+// Scenario: The first recording (spec change-writing), case: GitHub has a short trouble when the comment is made.
+func TestTheCommentIsTriedAgain(t *testing.T) {
+	f := recordedLoom()
+	f.commentFails = 2
+	got, err := runProposeOf(t, loomTask, f)
+	if err != nil || got.NoComment != "" || len(f.comments) != 1 {
+		t.Errorf("got %+v, %v with comments %q; want one comment and no warning", got, err, f.comments)
+	}
+}
+
+// Scenario: GitHub refuses the comment (spec change-writing), case: GitHub's trouble lasts.
+func TestTroubleThatLastsIsAWarning(t *testing.T) {
+	f := recordedLoom()
+	f.commentFails = 1000
+	got, err := runProposeOf(t, loomTask, f)
+	if err != nil || got.Recording != loomPage || !strings.Contains(got.NoComment, "Bad Gateway") {
+		t.Errorf("got %+v, %v; want a success with the page and a warning with GitHub's message", got, err)
+	}
+}

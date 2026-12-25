@@ -124,8 +124,8 @@ func (b Built) commented(ctx workflow.Context, c Change) (Built, error) {
 const commentMark = "<!-- loom: the page of the recorded design -->"
 
 // CommentPage comments the page of the recorded design of c, a Task in loom, on its issue, unless the flow's comment
-// with that address is there already. It leaves the issue's title and text. It gives GitHub's message when it can't,
-// which is no failure of the Activity.
+// with that address is there already. It leaves the issue's title and text. It gives GitHub's message when GitHub refuses,
+// and fails when GitHub doesn't answer as it should, so that Temporal tries again: then it looks for the comment first.
 func (a *Activities) CommentPage(ctx context.Context, c Change, pullRequest string) (string, error) {
 	issue := fmt.Sprintf("/repos/%s/issues/%d/comments", a.GitHub.Repository, c.Issue)
 	page := pageOf(c)
@@ -134,7 +134,7 @@ func (a *Activities) CommentPage(ctx context.Context, c Change, pullRequest stri
 			Body string `json:"body"`
 		}
 		if err := a.GitHub.call(ctx, "GET", fmt.Sprintf("%s?per_page=100&page=%d", issue, n), nil, &comments); err != nil {
-			return err.Error(), nil
+			return refusal(err)
 		}
 		for _, m := range comments {
 			if strings.Contains(m.Body, commentMark) && strings.Contains(m.Body, page) {
@@ -147,9 +147,18 @@ func (a *Activities) CommentPage(ctx context.Context, c Change, pullRequest stri
 	}
 	body := fmt.Sprintf("The design is recorded: listen to it at %s\n\nIt is in %s.\n\n%s", page, pullRequest, commentMark)
 	if err := a.GitHub.call(ctx, "POST", issue, map[string]string{"body": body}, nil); err != nil {
-		return err.Error(), nil
+		return refusal(err)
 	}
 	return "", nil
+}
+
+// refusal gives GitHub's message when err is that it refused, and err itself when another try can go better.
+func refusal(err error) (string, error) {
+	var answer *badAnswer
+	if errors.As(err, &answer) && answer.status/100 == 4 {
+		return err.Error(), nil
+	}
+	return "", err
 }
 
 // AskedRecording reads what the run of a step says of the recording. A run that says nothing asked for none.

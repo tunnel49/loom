@@ -60,6 +60,7 @@ type fakeGitHub struct {
 	starlingRefuse string                 // refuses to list them, with this message
 	comments       []string               // the bodies of the comments on the issue of the Task in loom, oldest first
 	commentRefuse  string                 // refuses to make a comment, with this message
+	commentFails   int                    // how many times it answers 502 before a comment is made
 	writes         []string               // every request that wasn't a GET to an issue's comments, as "METHOD path"
 
 	mu      sync.Mutex
@@ -263,6 +264,11 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(w, 200, list)
 	case strings.HasPrefix(path, "/repos/tunnel49/loom/issues/") && strings.HasSuffix(path, "/comments") && r.Method == "POST":
 		f.writes = append(f.writes, r.Method+" "+path)
+		if f.commentFails > 0 {
+			f.commentFails--
+			answer(w, 502, map[string]any{"message": "Bad Gateway"})
+			return
+		}
 		if f.commentRefuse != "" {
 			answer(w, 403, map[string]any{"message": f.commentRefuse, "documentation_url": "https://docs.github.com/rest"})
 			return
