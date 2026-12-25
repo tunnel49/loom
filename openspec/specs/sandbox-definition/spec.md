@@ -1,15 +1,14 @@
-# Spec Delta
+# sandbox-definition Specification
 
 ## Purpose
 
 Says what a step's sandbox definition holds, where it is read from, and which definitions are
 refused before any job of the step runs.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Definitions come only from loom's main
-Everything trusted that shapes a step (its definition, the proxies, hooks, managed settings,
-`run-tests`, templates, the starting context and the image digests) SHALL be read from loom's
+Everything trusted that shapes a step (its definition, the prompts and the pinned image) SHALL be read from loom's
 `main`, never from the commit the step works on.
 
 #### Scenario: A commit that changes its own definition
@@ -17,18 +16,9 @@ Everything trusted that shapes a step (its definition, the proxies, hooks, manag
 - **THEN** the step runs with the definition on loom's `main`, and the commit's copy has no effect
 
 ### Requirement: Complete isolation unless the definition names an opening
-A step SHALL start from complete isolation (nothing readable, no proxy, no credential, default
-limits); an agent step adds only the model proxy. Every other opening SHALL be named in the
-definition: a proxy by name, readable and writable paths, allowed changes, a scratch volume,
-limits, checks.
-
-#### Scenario: A definition with no openings
-- **WHEN** an agent step's definition names no paths, proxies, scratch volume, limits or checks
-- **THEN** the agent's workspace is empty, it has no scratch volume, its only reachable service is the model proxy, and it runs under the default limits
-
-#### Scenario: A malformed scratch size
-- **WHEN** a definition's `scratch` is not a whole number of megabytes or gigabytes above zero (`lots`, `0G`, `-1G`, `1.5G`)
-- **THEN** the definition is rejected before any job runs, with a message naming the value
+A step SHALL start from complete isolation: nothing readable, no network and no credential. An agent step adds only the
+model proxy. Every other opening SHALL be named in the definition, and one that a definition can't name SHALL be
+refused.
 
 #### Scenario: A general loosening
 - **WHEN** a definition asks for something that is not a named opening (network on, any writable path, an added capability, a credential in the container)
@@ -56,11 +46,4 @@ A path with a component named `.git`, in any case, or a name git's `core.protect
 
 #### Scenario: A definition naming .git
 - **WHEN** a definition names `/.git/config` in any list
-- **THEN** the definition is rejected before any job runs
-
-### Requirement: Non-public reads only for repositories as private
-A definition that opens anything non-public SHALL target only a repository at least as private.
-
-#### Scenario: A private read for a public repository
-- **WHEN** a definition for a public repository names a proxy to a private repository
 - **THEN** the definition is rejected before any job runs

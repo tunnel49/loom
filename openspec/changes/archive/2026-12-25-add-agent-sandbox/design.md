@@ -1,5 +1,7 @@
 # Design
 
+Written for the whole sandbox, before it was built. Some of it wasn't built, or is no longer used: see proposal.md.
+
 ## Context
 
 See proposal.md for why. The full design, with its six security reviews folded in, is

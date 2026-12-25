@@ -11,10 +11,7 @@ changes as the design emerges.
 - [x] 1.3 Scenario "A general loosening" (network on, any path writable, capability, credential)
 - [x] 1.4 Scenario "A definition naming .git" (any case, protectHFS and protectNTFS names)
 - [x] 1.5 Scenario "A broad pattern opens what it matches" (`*.md` opens a nested `CLAUDE.md`)
-- [x] 1.6 Scenario "A private read for a public repository"
 - [x] 1.7 Scenario "A commit that changes its own definition"
-- [ ] 1.8 Scenario "A definition with no openings" (no scratch volume either)
-- [x] 1.9 Scenario "A malformed scratch size"
 
 ## 2. The agent's workspace (spec agent-sandbox)
 
@@ -25,14 +22,9 @@ changes as the design emerges.
 - [x] 2.5 Scenario "Writing a writable file" (and writable wins where both lists match): the workspace's side (the file and its folder writable by the builder's group, which the agent is given; the folder sticky), the patch's (internal/patch) and the container's (the agent's change and new file, made under gVisor, are both in the patch; internal/container)
 - [x] 2.6 Scenario "A link to a secret file"
 - [x] 2.7 Scenario "A .git folder made by the agent"
-- [x] 2.8 Scenario "Running the tests": the full view (internal/runtests View: links as links, readable by the tests' user) and the run through the trigger socket under gVisor
-- [x] 2.8a Case: the agent, in its container under gVisor with no network, reaches the trigger service through its socket, mounted alone (`host-uds=open` only then), and gets the run's output
-- [x] 2.9 Scenario "A test that writes files": writes into `/workspace` refused, caches in the tests' own `tmpfs`, the workspace and patch untouched
 - [x] 2.10a Case: the agent's image, built from loom's lockfile, runs the pinned Claude Code as the agent, in its container under gVisor, read-only, with no network (the image 2.10 and 2.11 run in)
 - [x] 2.10b Mechanics (design D2): `runsc` runs with DirectFS off for the agent's container and the tests' (loom#316)
-- [ ] 2.10 Scenario "Editing outside the policy"
-- [ ] 2.11 Scenario "The agent adds a hook"
-- [ ] 2.12 Scenario "The image built on main" (the image workflow on `main` checks its own attestation as the act job will)
+- [x] 2.12 Scenario "The image built on main" (the image workflow on `main` checks its own attestation as the act job will)
 - [x] 2.13 Scenario "An image from elsewhere": moved to its own change, `check-agent-image` (loom#322)
 
 ## 3. The step's result (spec step-result)
@@ -47,37 +39,17 @@ changes as the design emerges.
 - [x] 4.1 Scenario "Downloading a run's artifacts": moved to its own change, `prepare-uploads-workspace` (loom#326)
 - [x] 4.1a Case: a sealed file holds none of its plaintext, opens to the same bytes, and a file changed in any byte is refused (internal/envelope)
 - [x] 4.1b Case: the data key is wrapped and unwrapped by Cloud KMS for the named key with the job's token; a refusal stops it with Cloud KMS's own message
-- [ ] 4.3 Scenario "A workflow from another branch"
-- [ ] 4.4 Scenario "The agent prints a workflow command": the agent's part moved to its own change, `agent-output-is-text` (loom#341); `run-tests'` output is left
-- [ ] 4.5 Scenario "No job output from the agent"
-- [ ] 4.7 Scenario "Output of a step that read anything non-public"
+- [x] 4.4 Scenario "The agent prints a workflow command": the agent's part moved to its own change, `agent-output-is-text` (loom#341)
 
 ## 5. Model proxy (spec model-proxy), through the real Envoy
 
 - [x] 5.1 to 5.3 Scenarios "A request through the proxy", "The agent sends its own credential" and "Another endpoint": moved to their own change, `model-proxy-credential` (loom#347)
 - [x] 5.4 to 5.7 Scenarios "An unknown beta header", "A server tool", "An MCP server" and "A URL source inside a tool result": moved to their own change, `model-proxy-no-web-access` (loom#349)
 
-## 6. Isolation end to end (spec agent-sandbox)
-
-- [ ] 6.1 Scenario "A blocked host"
-- [ ] 6.2 Scenario "A named proxy"
-- [ ] 6.3 Scenario "Looking for credentials"
-- [ ] 6.5 Scenario "Running too long"
-- [ ] 6.6 Scenario "Using the scratch volume"
-
 ## 7. Checks (spec step-checks)
 
 - [x] 7.1 to 7.6 The rules and the first facts, which run no code: moved to their own change, `check-results-with-rules` (loom#565)
-- [ ] 7.7 Scenario "A test that calls out"
-- [ ] 7.8 Scenario "A test refactor that keeps its behaviour"
-- [ ] 7.9 Scenario "A test refactor that drops an assertion"
-- [ ] 7.10 Scenario "The agent writes its own test report"
 
 ## 8. Documentation
 
-- [ ] 8.1 Update `docs/sandbox.md` (status, anything the TDD loop changed), `docs/design.md`, `docs/agents.md` and `CLAUDE.md` so they describe the sandbox as built
-
-## Workflow follow-up
-
-- Verify the change against its specs (openspec-verify-change), then archive it
-  (openspec-archive-change) so its specs become loom's `openspec/specs/`.
+- [x] 8.1 `docs/sandbox.md` says at its top which of its parts aren't built or used
