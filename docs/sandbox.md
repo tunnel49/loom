@@ -300,6 +300,12 @@ handed on, and merges only when every condition of the spec
 commit finalize pushed, directly on the latest `main`, and that the repository's own ci passed on it. Otherwise
 it merges nothing and says why, and the pull request needs an approval as any other.
 
+Where the repository's `main` has a merge queue, the workflow doesn't merge: it puts the pull request in the queue
+(`merge-async`, skipping the approval) and passes once GitHub says that it is in the queue or merged, and fails when
+GitHub refuses or doesn't answer within 5 minutes. The commit may then sit on any commit of `main`, since the queue tests
+it on the latest, and the title and text on `main` are the pull request's own. The run page says that the pull request is
+in the queue, not that it is merged. Without a queue nothing changes.
+
 It signs in as the App `tunnel49-loom-merge`, whose bypass covers the approval alone
 ([weave#38](https://github.com/tunnel49/weave/issues/38)). GitHub's own rules still stop a merge with a red
 required check. The App isn't finalize's, since that job handles the agent's patch.

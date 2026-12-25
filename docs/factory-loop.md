@@ -36,7 +36,7 @@ flowchart TD
 6. **Merge.** Nothing merges without the operator's approval
    ([ADR 0005](decisions/0005-merge-approved-prs/adr.md)), except in the repositories on
    `config/factory-repositories.yaml`, none so far. There the workflow `factory-merge` merges a pull request on
-   which every condition holds ([ADR 0026](decisions/0026-an-app-merges-in-factory-repos/adr.md)).
+   which every condition holds, or puts it in the merge queue where `main` has one ([ADR 0026](decisions/0026-an-app-merges-in-factory-repos/adr.md)).
 
 **One run is one change:** one Task, one small OpenSpec change, one pull request
 ([conventions.md](conventions.md#issues)).
