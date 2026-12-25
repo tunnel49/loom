@@ -20,12 +20,18 @@ import (
 // workspace holds, built from it, under openspec/changes/ and openspec/specs/, and FACTORY.md.
 func implementing(t *testing.T, commit map[string]string, issue *githubtest.Issue) (definition.Definition, []string, string) {
 	t.Helper()
-	def, err := os.ReadFile("../../config/sandbox/implement.yaml")
+	return stepping(t, "implement", commit, issue)
+}
+
+// stepping is implementing for any step, with its definition in config/sandbox.
+func stepping(t *testing.T, step string, commit map[string]string, issue *githubtest.Issue) (definition.Definition, []string, string) {
+	t.Helper()
+	def, err := os.ReadFile("../../config/sandbox/" + step + ".yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	kms := envelopetest.CloudKMS(t, "", 0)
-	env := map[string]string{"STEP": "implement"}
+	env := map[string]string{"STEP": step}
 	if issue != nil {
 		maps.Copy(env, map[string]string{"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom",
 			"GH_TOKEN": githubtest.Token, "GITHUB_API_URL": githubtest.GitHub(t, *issue, map[string]string{"ada": "admin"})})
@@ -70,7 +76,8 @@ func TestAgentFindsItsChangesSpecs(t *testing.T) {
 	commit["openspec/specs/old/spec.md"] = "An old spec.\n"
 	issue := naming("count-words")
 	_, found, dst := implementing(t, commit, &issue)
-	want := []string{"openspec/changes/count-words/specs/lines/spec.md", "openspec/changes/count-words/specs/words/spec.md"}
+	want := []string{"openspec/changes/count-words/specs/lines/spec.md", "openspec/changes/count-words/specs/words/spec.md",
+		"openspec/changes/count-words/tasks.md"}
 	if got := under(found, "openspec/changes/"); !slices.Equal(got, want) {
 		t.Errorf("under openspec/changes/ the agent finds %v, want %v", got, want)
 	}
@@ -131,5 +138,46 @@ func TestAgentFindsNoChange(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Scenario: What the agent finds of its change (spec implement-step): its task list is there to change, and
+// nothing else of the change is.
+func TestAgentFindsAndChangesItsTaskList(t *testing.T) {
+	issue := naming("count-words")
+	d, found, dst := implementing(t, countWords, &issue)
+	const tasks = "openspec/changes/count-words/tasks.md"
+	if !slices.Contains(found, tasks) {
+		t.Fatalf("the agent finds %v, not %s", found, tasks)
+	}
+	if got, err := os.ReadFile(filepath.Join(dst, tasks)); err != nil || string(got) != countWords[tasks] {
+		t.Errorf("%s in the workspace = %q, %v", tasks, got, err)
+	}
+	if !d.Writable(tasks) || !d.Allowed(tasks) {
+		t.Errorf("%s is writable (%v) or allowed (%v), want both", tasks, d.Writable(tasks), d.Allowed(tasks))
+	}
+	for _, f := range []string{"openspec/changes/count-words/proposal.md", "openspec/changes/count-words/design.md",
+		"openspec/changes/other/tasks.md", "openspec/changes/count-words/specs/words/spec.md"} {
+		if d.Writable(f) {
+			t.Errorf("%s is writable", f)
+		}
+	}
+	for _, f := range []string{"openspec/changes/count-words/proposal.md", "openspec/changes/count-words/design.md", "openspec/changes/other/proposal.md"} {
+		if slices.Contains(found, f) {
+			t.Errorf("the agent finds %s", f)
+		}
+	}
+}
+
+// Scenario: Case: a step whose policy doesn't allow the task list, such as trial, doesn't open it for change
+// (spec implement-step).
+func TestStepWithoutPolicyForTaskListDoesNotOpenIt(t *testing.T) {
+	issue := naming("count-words")
+	d, _, _ := stepping(t, "trial", countWords, &issue)
+	if d.Writable("openspec/changes/count-words/tasks.md") {
+		t.Error("the task list is writable")
+	}
+	if d.Allowed("openspec/changes/count-words/tasks.md") {
+		t.Error("the task list is allowed")
 	}
 }

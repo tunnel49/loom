@@ -66,15 +66,18 @@ count-words
 
 prepare then takes the proposal, specs and task list of `openspec/changes/count-words/` from the commit the run
 works on, and the agent gets them word for word in place of the issue's text. The act job's log shows it all.
-The agent also finds the change's specs as files at their paths, to read and run, and not to change. Its workspace
-holds nothing else under `openspec/changes/`: neither the proposal, design and task list nor any other change.
+The agent also finds the change's specs as files at their paths, to read and run, and not to change, and the change's
+task list, to tick what it did. Its workspace holds nothing else under `openspec/changes/`: neither the proposal and
+design nor any other change.
 
 - **The change is merged to `main` first,** in a pull request of its own. The run stops before the agent starts
   when the commit lacks it. A person writes it, or the step `propose` does for a Task that names it: its agent is
   told the Task, and its pull request waits for a person's approval and leaves the Task open
   ([sandbox.md](sandbox.md#a-step-that-proposes)).
 - **The agent does the whole task list in one run.** How to write one for it: `openspec/config.yaml`, the rules
-  for tasks.
+  for tasks. It turns `[ ]` into `[x]` for each task it did, and finalize fails the step when its patch does
+  anything else to a `tasks.md`. A task that stays unticked wasn't done, or the agent couldn't tell; nothing in the
+  factory ticks it later, so the person who archives the change looks at it.
 - **After the factory's pull request has merged,** the change is archived in another one.
 - **An issue without `## Change`** is given to the agent as it is, title and text.
 

@@ -59,7 +59,8 @@ func specsOf(root *os.Root, name string) ([]string, error) {
 }
 
 // openSpecs adds the specs of the change name in commit to the readable files of the definition data, so that
-// the agent finds them in its workspace, and gives the definition. The rest of it stays as it is.
+// the agent finds them in its workspace, and gives the definition. Its task list is added to the writable files, when
+// the step's policy allows it. The rest of it stays as it is.
 func openSpecs(data []byte, commit, name string) ([]byte, error) {
 	d, err := definition.Parse(data)
 	if err != nil {
@@ -76,6 +77,13 @@ func openSpecs(data []byte, commit, name string) ([]byte, error) {
 	}
 	for _, spec := range specs {
 		d.Permissions.Readable = append(d.Permissions.Readable, "/"+spec)
+	}
+	tasks := "openspec/changes/" + name + "/tasks.md"
+	if d.Allowed(tasks) {
+		if _, err := root.Stat(tasks); err != nil {
+			return nil, err
+		}
+		d.Permissions.Writable = append(d.Permissions.Writable, "/"+tasks)
 	}
 	return yaml.Marshal(d)
 }
