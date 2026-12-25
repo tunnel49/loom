@@ -29,6 +29,7 @@ any other, but nobody has checked that it is the best one.
 - **Choosing what starts and connects the factory's steps, or waiting for something:** Temporal keeps track of a change, and GitHub stays the record. The agents that run today still go through GitHub alone. [0022](0022-temporal-runs-the-factory/adr.md)
 - **Adding a step, or a way to start one:** a Temporal flow runs it, and a form or a label starts the flow, never the step. [0030](0030-every-step-runs-in-a-flow/adr.md)
 - **Naming a Temporal workflow, or keeping two from working in one repo at once:** a build is named after its issue, and holds a lock named after its repo. [0035](0035-a-lock-in-temporal-keeps-one-build-per-repo/adr.md)
+- **Showing what the factory did, or adding a flow or step that should show:** its flows send it to Grafana Cloud as it ends. [0039](0039-runs-are-sent-to-grafana-cloud/adr.md)
 - **Provisional. Giving product repos an agent workflow:** they call loom's, and don't copy it. [0004](0004-reusable-workflows/adr.md)
 - **Provisional. Splitting a run into steps, writing its tests, or running several at once:** one run is one Task, built in one implement step as a start, with tests by a separate agent, and one run at a time per repo. [0021](0021-one-step-per-task/adr.md)
 - **Running a container in the sandbox:** gVisor with DirectFS off. [0015](0015-gvisor-directfs-off/adr.md)
