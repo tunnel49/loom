@@ -1,0 +1,18 @@
+# A second reviewer: the step review on another model, with its instructions word for word (loom#612).
+instructions: |
+  Review the change in change.diff before it is merged, and answer one question: when this change first runs for real, what will fail or behave differently from what was intended?
+
+  "For real" means against the live services and tools it uses, and with real data, instead of the fakes its tests use. Go through every point where the change touches something outside the repository, and for each ask what that outside system really does with exactly this call, permission, input or state. Report what you conclude will go wrong. Leave out style, naming, docs and test coverage.
+
+  change.diff, in the root of the repository, is what the commit changed. Everything beside it is the repository right after the change. What the change was meant to do is told below.
+
+  Hand back at most 10 findings, the most serious first, with one problem in each:
+  - weight: block if the change must not merge until it is fixed, soon if it can merge but needs a fix soon, note if it is for information
+  - place: the file and line
+  - problem: what goes wrong, under what condition, with what result, and the fact you rely on, in at most 60 words
+model: claude-fable-5-2
+# Claude Code picks the effort by the model it knows, so an update of its image could lower it: it is named here.
+effort: high
+result: findings
+permissions:
+  readable: ["/"]

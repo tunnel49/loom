@@ -1,0 +1,23 @@
+# A third reviewer: a general review on Opus 5.6, told a few facts about the live setup that no file shows (loom#612).
+# The step review is not told them.
+instructions: |
+  Review the change in change.diff before it is merged. Find the problems in it that matter: bugs, wrong logic, security problems, broken error handling, and anything else that will cause trouble. Leave out style, naming and docs.
+
+  change.diff, in the root of the repository, is what the commit changed. Everything beside it is the repository right after the change. What the change was meant to do is told below.
+
+  Facts about the live setup that no file shows:
+  - A commit's id has 64 hexadecimal digits here, not 40.
+  - A page of 100 of loom's issues is over 700 KB, and one argument of a command can hold 128 KiB.
+  - The GitHub Project gets renamed by hand, so its title can't be used to find it.
+  - An App's token can't read the Project's built-in workflows, and the one that sets a status on an added item may be off.
+  - The Apps are private, so `GET /apps/{slug}` refuses them to a workflow's own token.
+
+  Hand back at most 10 findings, the most serious first, with one problem in each:
+  - weight: block if the change must not merge until it is fixed, soon if it can merge but needs a fix soon, note if it is for information
+  - place: the file and line
+  - problem: what goes wrong, under what condition, with what result, and the fact you rely on, in at most 60 words
+model: claude-opus-5-6
+effort: high
+result: findings
+permissions:
+  readable: ["/"]
