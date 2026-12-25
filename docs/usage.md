@@ -225,3 +225,28 @@ intake also adds). Most also plan a second time and expect no changes.
   add it to `tests/fake-gh/gh`, the way GitHub answers it, and note where that was seen.
 - What the fake can't show: GitHub's own permission checks and validation beyond what it
   copies (see the top of `tests/fake-gh/gh`). A real run still has the last word.
+
+## Hear a change's design
+
+`go run ./cmd/design-page` turns the summary and script of a change's `design.md` into one web page that
+plays them, with a voice for each actor and the text underneath. It is for a person at their own machine;
+no step runs it, and it publishes nothing.
+
+Install two programs on the `PATH`:
+
+- `sherpa-onnx-offline-tts` from [sherpa-onnx **1.13.8**](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.13.8),
+  with the model [`kokoro-multi-lang-v1_0`](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2)
+  unpacked in a folder. It has to be that release: from 2.0.0 on the program ignores `--kokoro-data-dir`,
+  and 2.0.4 then leaves out every word that its own list lacks (such as "decides") without an error.
+- `ffmpeg` with `libmp3lame`.
+
+Start it from a checkout of loom:
+
+```
+KOKORO_MODEL=<the model's folder> go run ./cmd/design-page <design.md> <the pull request's address> <the page to write>
+```
+
+It speaks one sentence at a time (the model loads each time, so a long design takes minutes), and writes
+the page only when the whole recording is made. `config/design-page.yaml` sets the narrator's voice and
+pace, those of actors by name, and the voices `others` get in the order they first speak. A pace above 1 is
+faster. Voices are the model's English ones, by name (`af_heart`, `bm_lewis`, …).
