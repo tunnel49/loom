@@ -31,7 +31,8 @@ func Call(getenv func(string) string, method, path string, in, out any) error {
 		Errors  []struct{ Message string }
 	}
 	// A list answer has no message to refuse with.
-	if trimmed := bytes.TrimSpace(data); len(trimmed) == 0 || trimmed[0] != '[' {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] != '[' {
 		err = json.Unmarshal(data, &refusal)
 	}
 	if status[0] != '2' {
@@ -43,6 +44,9 @@ func Call(getenv func(string) string, method, path string, in, out any) error {
 	}
 	if err != nil {
 		return fmt.Errorf("unreadable answer from GitHub: %w", err)
+	}
+	if len(trimmed) == 0 { // such as the 204 of a dispatch
+		return nil
 	}
 	if len(refusal.Errors) > 0 {
 		return fmt.Errorf("GitHub answered: %s", refusal.Errors[0].Message)

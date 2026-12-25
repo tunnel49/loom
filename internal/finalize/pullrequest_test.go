@@ -37,6 +37,9 @@ type gitHub struct {
 	// containing are the open pull requests that GitHub lists for a commit that is on their branch, and closed the closed
 	// ones, as REST gives them.
 	containing, closed []map[string]any
+	// dispatches are the repository_dispatch requests that tunnel49/starling got; dispatchRefusal is why it takes none.
+	dispatches      []map[string]any
+	dispatchRefusal string
 }
 
 // newGitHub gives a GitHub whose repo has main at the commit that checkout has checked out.
@@ -87,6 +90,19 @@ func newGitHub(t *testing.T, checkout string) *gitHub {
 		g.opened = append(g.opened, p)
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"html_url": "https://github.com/tunnel49/loom-e2e/pull/8", "number": 8}`))
+	})
+	mux.HandleFunc("POST /repos/tunnel49/starling/dispatches", func(w http.ResponseWriter, r *http.Request) {
+		if g.dispatchRefusal != "" {
+			w.WriteHeader(http.StatusNotFound)
+			json.NewEncoder(w).Encode(map[string]string{"message": g.dispatchRefusal})
+			return
+		}
+		var d map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
+			t.Error(err)
+		}
+		g.dispatches = append(g.dispatches, d)
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /repos/tunnel49/loom-e2e/issues/8/comments", func(w http.ResponseWriter, r *http.Request) {
 		if g.commentRefusal != "" {

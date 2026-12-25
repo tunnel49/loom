@@ -100,6 +100,12 @@ func (b Built) show(out io.Writer, what string) {
 	if b.NoReview != "" {
 		annotate(out, "warning", b.NoReview)
 	}
+	if b.Recording != "" {
+		annotate(out, "notice", "The recording: "+b.Recording)
+	}
+	if b.NoRecording != "" {
+		annotate(out, "warning", b.NoRecording)
+	}
 	b.showReviews(out)
 }
 
