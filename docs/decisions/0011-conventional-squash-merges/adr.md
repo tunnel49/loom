@@ -5,7 +5,7 @@ description becomes the commit's body.
 
 **For your change**
 - Follow [conventions.md](../../conventions.md), the one place for the rules. Agents get the same file.
-- Every pull request except `chore` and `docs` closes an issue.
+- Every pull request except `chore`, `docs` and `spec` closes an issue.
 - The `pr-title` check enforces the title, the headings and the issue. Change the check and the
   conventions together.
 - Branches inside a flow may be merged in any way. Only `main` is limited.
