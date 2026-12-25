@@ -5,9 +5,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
+	"strings"
 	"time"
 )
 
@@ -51,6 +54,15 @@ func (g GitHub) list(ctx context.Context) ([]run, error) {
 		Runs []run `json:"workflow_runs"`
 	}
 	err := g.call(ctx, "GET", g.actions()+"workflows/sandbox.yaml/runs?event=workflow_dispatch", nil, &answer)
+	return answer.Runs, err
+}
+
+// listRecordings gives the latest runs of the repository's that were started by a repository_dispatch.
+func (g GitHub) listRecordings(ctx context.Context, repository string) ([]run, error) {
+	var answer struct {
+		Runs []run `json:"workflow_runs"`
+	}
+	err := g.call(ctx, "GET", "/repos/"+repository+"/actions/runs?event=repository_dispatch", nil, &answer)
 	return answer.Runs, err
 }
 
@@ -132,4 +144,49 @@ func (g GitHub) send(ctx context.Context, method, path string, body any) ([]byte
 		return nil, &badAnswer{resp.StatusCode, string(data)}
 	}
 	return data, nil
+}
+
+// exitCode is the annotation that GitHub adds to every job that fails, which is no reason.
+var exitCode = regexp.MustCompile(`^Process completed with exit code \d+\.$`)
+
+// reason gives the first failed job of a run, with the message that the job's own annotations of the level failure
+// give. It fails with GitHub's own message when GitHub gives none.
+func (g GitHub) reason(ctx context.Context, id int64) (job, message string, err error) {
+	var jobs struct {
+		Jobs []struct {
+			ID         int64  `json:"id"`
+			Name       string `json:"name"`
+			Conclusion string `json:"conclusion"`
+		} `json:"jobs"`
+	}
+	if err := g.call(ctx, "GET", g.actions()+fmt.Sprintf("runs/%d/jobs?per_page=100", id), nil, &jobs); err != nil {
+		return "", "", err
+	}
+	failed := false
+	for _, j := range jobs.Jobs {
+		if j.Conclusion != "failure" {
+			continue
+		}
+		failed = true
+		var notes []struct {
+			Level   string `json:"annotation_level"`
+			Message string `json:"message"`
+		}
+		path := "/repos/" + g.Repository + fmt.Sprintf("/check-runs/%d/annotations?per_page=100", j.ID)
+		if err := g.call(ctx, "GET", path, nil, &notes); err != nil {
+			return "", "", err
+		}
+		for _, n := range notes {
+			if m := strings.TrimSpace(n.Message); n.Level == "failure" && m != "" && !exitCode.MatchString(m) {
+				if len(m) > 1000 {
+					m = strings.ToValidUTF8(m[:1000], "") + "…"
+				}
+				return j.Name, m, nil
+			}
+		}
+	}
+	if failed {
+		return "", "", errors.New("GitHub gives no message of the failed job")
+	}
+	return "", "", errors.New("GitHub lists no failed job")
 }

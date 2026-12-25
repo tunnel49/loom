@@ -33,6 +33,9 @@ on:
       issue:
         description: The number of the issue there, last written by someone with Write in loom
         required: true
+      commit:
+        description: The commit there that the flow works on, by its full SHA (only review takes one)
+        required: false
 
 permissions: {}
 
@@ -62,6 +65,7 @@ jobs:
       FLOW: ${{ inputs.flow }}
       REPOSITORY: ${{ inputs.repository }}
       ISSUE: ${{ inputs.issue }}
+      COMMIT: ${{ inputs.commit }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -98,18 +102,38 @@ jobs:
           echo "::add-mask::$key"
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
+      # Without it the flow runs as well, and only Grafana lacks the run: so a refusal is a warning.
+      - name: Get Grafana's key
+        id: grafana
+        if: env.GRAFANA_KEY_SECRET != ''
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.auth_token }}
+        shell: bash # so that a pipe fails when any part of it does
+        run: |
+          answer=$(curl -sS --fail-with-body -H @- <<<"Authorization: Bearer $GOOGLE_TOKEN" \
+            "https://secretmanager.googleapis.com/v1/$GRAFANA_KEY_SECRET/versions/latest:access" 2>&1) ||
+            { echo "$answer"; echo "::warning title=Grafana::Google didn't give Grafana's key; the log says why."; exit 0; }
+          key=$(jq -r .payload.data <<<"$answer" | base64 -d)
+          echo "::add-mask::$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      # Grafana's address and user are among the settings: GRAFANA_OTLP_URL and GRAFANA_OTLP_USER.
       - name: Run the flow
         working-directory: build
-        env: &temporal
+        env:
           GH_TOKEN: ${{ github.token }}
           TEMPORAL_ADDRESS: ${{ env.TEMPORAL_NAMESPACE }}.tmprl.cloud:7233
           TEMPORAL_API_KEY: ${{ steps.temporal.outputs.key }}
+          GRAFANA_KEY: ${{ steps.grafana.outputs.key }}
         run: go run ./cmd/build
 
       # After a build that failed too: that is when something may have repeated itself.
       - name: Show what Temporal billed
         if: always() && steps.temporal.outcome == 'success'
         working-directory: build
-        env: *temporal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEMPORAL_ADDRESS: ${{ env.TEMPORAL_NAMESPACE }}.tmprl.cloud:7233
+          TEMPORAL_API_KEY: ${{ steps.temporal.outputs.key }}
         shell: bash
         run: go run ./cmd/use | tee -a "$GITHUB_STEP_SUMMARY"

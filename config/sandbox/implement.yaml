@@ -2,10 +2,22 @@
 # issue itself asks for, in a Go repository (loom#356). It has the specs to read and can't change them.
 instructions: |
   Build what is asked for below, and write tests that show its scenarios.
+  When a task list comes with it, turn `[ ]` into `[x]` in that tasks.md for each task you did. Use the Edit tool: sed -i fails in its folder.
 permissions:
   # vendor/ and build/vendor/ are what prepare adds: the modules the go.mod files name. loom's own tests read .github/.
   readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/build/go.mod", "/build/go.sum", "/build/vendor/", "/openspec/specs/", "/.github/"]
   # One list for every repository: a pattern that matches nothing in one opens nothing there.
-  writable: &open ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/build/*.go", "/build/cmd/", "/README.md", "/docs/*.md"]
+  writable: ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/build/*.go", "/build/cmd/", "/README.md", "/docs/*.md"]
 policy:
-  allow: *open
+  # Finalize isn't told which change was built, so the policy allows every task list, and the check holds for each of
+  # them. Prepare opens only the task list of the change the issue names, for change, because the policy allows it.
+  allow: ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/build/*.go", "/build/cmd/", "/README.md", "/docs/*.md", "/openspec/changes/*/tasks.md"]
+checks:
+  collect:
+    lines: {of: ["/openspec/changes/*/tasks.md"]}
+  rules:
+    - rule: >-
+        before.lines.all(path, old, path in after.lines && after.lines[path].size() == old.size()
+        && old.all(i, line, after.lines[path][i] in [line, line.replace("- [ ] ", "- [x] ", 1)]))
+        && after.lines.all(path, path in before.lines)
+      message: in a task list, only ticking a box is allowed

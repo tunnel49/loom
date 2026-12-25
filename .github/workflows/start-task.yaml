@@ -1,0 +1,66 @@
+# start-task — starts the flow `task` for one of loom's own Tasks, from an event: someone puts the label loom:active
+# on it, or the pull request with its change is merged. The flow then finds out which phase of the Task is due, and starts
+# nothing when none is (build/task.go, docs/factory-loop.md).
+#
+# This job only fills in the form of build.yaml. It checks out nothing, holds no secret and reads no text that someone
+# wrote. A run that a job's own token starts is let through for workflow_dispatch alone, and the flow's job signs in to
+# Google by itself.
+#
+# Who may start it (ADR 0007): someone with Write in loom. Triage is enough to set a label, so the job looks the role up.
+# A merge needs no look: nobody without Write can merge. Only the factory's own pull request counts, by its author
+# and its branch `propose/<issue>-<slug>`. After a change that a person wrote, set the label again or use the form.
+#
+# An `issues` event runs this file from main, and so does a merge to it.
+name: "Agent · Start an active Task"
+
+on:
+  issues:
+    types: [labeled]
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  start:
+    if: >-
+      (github.event_name == 'issues' &&
+       github.event.label.name == 'loom:active' &&
+       github.event.issue.state == 'open' &&
+       github.event.issue.type.name == 'Task') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.merged &&
+       github.event.pull_request.user.login == 'tunnel49-loom-finalize[bot]' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.event.pull_request.head.ref, 'propose/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # start build.yaml
+    steps:
+      - name: Check that who set the label has Write
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WHO: ${{ github.event.sender.login }}
+        run: |
+          role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$WHO/permission" --jq .role_name)
+          case "$role" in
+            write | maintain | admin) echo "$WHO has the role $role" ;;
+            *) echo "::error::$WHO set the label, and has the role $role in $GITHUB_REPOSITORY. It takes Write."; exit 1 ;;
+          esac
+
+      - name: Start the flow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if [ -z "$ISSUE" ]; then
+            [[ "$BRANCH" =~ ^propose/([0-9]+)- ]] || { echo "::error::The branch $BRANCH names no issue."; exit 1; }
+            ISSUE=${BASH_REMATCH[1]}
+          fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/build.yaml/dispatches" -f ref=main \
+            -f "inputs[flow]=task" -f "inputs[repository]=${GITHUB_REPOSITORY#*/}" -f "inputs[issue]=$ISSUE"
+          echo "::notice::Started the flow task for ${GITHUB_REPOSITORY#*/}#$ISSUE: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/build.yaml"

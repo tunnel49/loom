@@ -13,7 +13,9 @@ import (
 // image holds git: Docker's official buildpack-deps:trixie-scm, public, pinned by digest.
 const image = "docker.io/library/buildpack-deps@sha256:89616a31658cb4824ce7265ae639c9240d91662ac28a88538e644b5ae277e02f"
 
-// script writes the patch from the folder $1 to the folder $2 to its standard output: binary,
+// script writes the patch from the folder $1 to the folder $2 to its standard output, in a repository
+// of object format $3 (sha1 or sha256): git takes a binary change only when the patch's object IDs
+// have the format of the repository it is applied in. The patch is binary,
 // without rename detection, a link as a link, its target as text. It fails first if there is an
 // entry named .git anywhere in $2, which git would take for a repository of its own.
 //
@@ -29,11 +31,12 @@ fi
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 GIT_DIR=$(mktemp -d)
 export GIT_DIR
-git init --quiet --bare --template=
+git init --quiet --bare --template= --object-format="$3"
+empty=$(git hash-object -t tree --stdin </dev/null)
 in_folder() {
 	folder=$1
 	shift
-	git --work-tree="$folder" --attr-source=4b825dc642cb6eb5a25d68b35b5e4f2e04e53c62 \
+	git --work-tree="$folder" --attr-source="$empty" \
 		-c core.bare=false -c core.hooksPath=/dev/null -c core.excludesFile=/dev/null -c core.fsmonitor=false \
 		-c core.symlinks=true -c core.fileMode=true -c core.autocrlf=false "$@"
 }
@@ -57,9 +60,9 @@ func Pull(out io.Writer) error {
 	return nil
 }
 
-// args are podman's arguments that make the patch from view to workspace, under gVisor's runsc at
+// args are podman's arguments that make the patch from view to workspace in format, under gVisor's runsc at
 // runtime.
-func args(runtime, view, workspace string) []string {
+func args(runtime, format, view, workspace string) []string {
 	return []string{
 		"run", "--rm",
 		"--pull", "never",
@@ -76,15 +79,19 @@ func args(runtime, view, workspace string) []string {
 		"--mount", "type=bind,src=" + view + ",dst=/before,ro",
 		"--mount", "type=bind,src=" + workspace + ",dst=/after,ro",
 		image,
-		"sh", "-euc", script, "sh", "/before", "/after",
+		"sh", "-euc", script, "sh", "/before", "/after", format,
 	}
 }
 
 // Diff returns the patch from view, the workspace as the agent was given it, to workspace, as it
-// is now. The container's messages go to log.
-func Diff(runtime, view, workspace string, log io.Writer) ([]byte, error) {
+// is now, with object IDs of format, "sha1" or "sha256": the format of the repository the patch is
+// applied in. The container's messages go to log.
+func Diff(runtime, format, view, workspace string, log io.Writer) ([]byte, error) {
+	if format != "sha1" && format != "sha256" {
+		return nil, fmt.Errorf("making the patch: unknown object format %q", format)
+	}
 	var made bytes.Buffer
-	cmd := exec.Command("podman", args(runtime, view, workspace)...)
+	cmd := exec.Command("podman", args(runtime, format, view, workspace)...)
 	cmd.Stdout, cmd.Stderr = &made, log
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("making the patch: %w", err)

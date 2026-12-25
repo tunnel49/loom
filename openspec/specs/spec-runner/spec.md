@@ -208,3 +208,192 @@ heading of a higher level.
 - **WHEN** the spec is run
 - **THEN** the scenario `Empty` failed
 - **AND** its failure says `the scenario has no steps`
+
+### Requirement: A change's scenarios run with the spec's
+A test that runs a spec SHALL be able to name OpenSpec changes. The scenarios that a named change has for that
+spec SHALL run as the spec's own do, also when the spec isn't there yet. The spec's scenarios under a
+requirement that the change modifies or removes SHALL NOT run. A change that the test doesn't name SHALL have
+no effect.
+
+#### Scenario: A change adds a scenario
+- **GIVEN** the spec:
+  ```markdown
+  ### Requirement: Greeting
+  #### Scenario: Greet once
+  - **WHEN** I greet
+  ```
+- **AND** the change `wave` for the spec:
+  ```markdown
+  ## ADDED Requirements
+  ### Requirement: Waving
+  #### Scenario: Wave once
+  - **WHEN** I wave
+  ```
+- **AND** the step `I greet` is defined
+- **AND** the step `I wave` is defined
+- **WHEN** the spec is run with the change `wave`
+- **THEN** the scenario `Greet once` passed
+- **AND** the scenario `Wave once` passed
+
+#### Scenario: A change rewrites a requirement
+- **GIVEN** the spec:
+  ```markdown
+  ### Requirement: Greeting
+  #### Scenario: Greet once
+  - **WHEN** I greet
+  ### Requirement: Leaving
+  #### Scenario: Leave
+  - **WHEN** I leave
+  ```
+- **AND** the change `bow` for the spec:
+  ```markdown
+  ## MODIFIED Requirements
+  ### Requirement: Greeting
+  #### Scenario: Greet once
+  - **WHEN** I bow
+  ```
+- **AND** the step `I greet` is defined
+- **AND** the step `I leave` is defined
+- **AND** the step `I bow` is defined
+- **WHEN** the spec is run with the change `bow`
+- **THEN** the scenario `Greet once` passed
+- **AND** the scenario `Leave` passed
+- **AND** the step `I greet` did not run
+
+#### Scenario: A change removes a requirement
+- **GIVEN** the spec:
+  ```markdown
+  ### Requirement: Greeting
+  #### Scenario: Greet once
+  - **WHEN** I greet
+  ### Requirement: Leaving
+  #### Scenario: Leave
+  - **WHEN** I leave
+  ```
+- **AND** the change `stay` for the spec:
+  ```markdown
+  ## REMOVED Requirements
+  ### Requirement: Leaving
+  **Reason**: Nobody leaves.
+  ```
+- **AND** the step `I greet` is defined
+- **AND** the step `I leave` is defined
+- **WHEN** the spec is run with the change `stay`
+- **THEN** the scenario `Greet once` passed
+- **AND** the step `I leave` did not run
+
+#### Scenario: A spec that only the change has
+- **GIVEN** the change `wave` for the spec:
+  ```markdown
+  ## ADDED Requirements
+  ### Requirement: Waving
+  #### Scenario: Wave once
+  - **WHEN** I wave
+  ```
+- **AND** the step `I wave` is defined
+- **WHEN** the spec is run with the change `wave`
+- **THEN** the scenario `Wave once` passed
+
+#### Scenario: A change that no test names
+- **GIVEN** the spec:
+  ```markdown
+  ### Requirement: Greeting
+  #### Scenario: Greet once
+  - **WHEN** I greet
+  ```
+- **AND** the change `wave` for the spec:
+  ```markdown
+  ## ADDED Requirements
+  ### Requirement: Waving
+  #### Scenario: Wave once
+  - **WHEN** I wave
+  ```
+- **AND** the step `I greet` is defined
+- **AND** the step `I wave` is defined
+- **WHEN** the spec is run
+- **THEN** the scenario `Greet once` passed
+- **AND** the step `I wave` did not run
+
+### Requirement: A named change has to be there
+A named change that is archived SHALL add nothing, since the spec holds its scenarios by then. The run SHALL
+fail and name the change when it is neither open nor archived, or is open and has nothing for the spec. Where
+there is no archive to look in, the run SHALL go on without the change and say that it isn't there.
+
+#### Scenario: An archived change
+- **GIVEN** the spec:
+  ```markdown
+  ### Requirement: Greeting
+  #### Scenario: Greet once
+  - **WHEN** I greet
+  ```
+- **AND** the change `greet` is archived
+- **AND** the step `I greet` is defined
+- **WHEN** the spec is run with the change `greet`
+- **THEN** the scenario `Greet once` passed
+- **AND** the run passed
+
+#### Scenario: A change that is nowhere
+- **GIVEN** the spec:
+  ```markdown
+  ### Requirement: Greeting
+  #### Scenario: Greet once
+  - **WHEN** I greet
+  ```
+- **AND** the change `greet` is archived
+- **AND** the step `I greet` is defined
+- **WHEN** the spec is run with the change `great`
+- **THEN** the run failed and says `great`
+
+### Requirement: Old scenarios are passed over
+A file `old-scenarios.md` beside a spec SHALL name the spec's scenarios that aren't written to be run, one on each
+line that starts with `- `. The spec runner SHALL run none of their steps and SHALL report them as passed over,
+neither passed nor failed. It SHALL run every other scenario. The run SHALL fail when the list names a scenario
+that neither the spec nor a named change has, and say which.
+
+#### Scenario: A new scenario beside an old one
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Old
+  - **WHEN** it was said in some other way, and at length
+  #### Scenario: New
+  - **WHEN** I greet
+  ```
+- **AND** the list of old scenarios:
+  ```markdown
+  - Old
+  ```
+- **AND** the step `I greet` is defined
+- **WHEN** the spec is run
+- **THEN** the scenario `Old` was passed over
+- **AND** the scenario `New` passed
+- **AND** the run passed
+
+#### Scenario: A scenario in prose that isn't on the list
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Old
+  - **WHEN** it was said in some other way
+  #### Scenario: Newer
+  - **WHEN** it is said in yet another way
+  ```
+- **AND** the list of old scenarios:
+  ```markdown
+  - Old
+  ```
+- **WHEN** the spec is run
+- **THEN** the scenario `Old` was passed over
+- **AND** the scenario `Newer` failed
+
+#### Scenario: A name that the spec doesn't have
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: New
+  - **WHEN** I greet
+  ```
+- **AND** the list of old scenarios:
+  ```markdown
+  - Rewritten since
+  ```
+- **AND** the step `I greet` is defined
+- **WHEN** the spec is run
+- **THEN** the run failed and says `Rewritten since`

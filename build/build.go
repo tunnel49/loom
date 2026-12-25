@@ -1,19 +1,26 @@
 // Package build is the Temporal workflow that builds one change: it runs the step `implement` in the
-// sandbox (.github/workflows/sandbox.yaml) on the change's issue, then the step `review` on the commit that came of
-// it, and follows each to its end.
+// sandbox (.github/workflows/sandbox.yaml) on the change's issue, then every step whose definition has findings as its
+// result (the reviewers) on the commit that came of it, one after the other, and follows each to its end.
 package build
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+	"gopkg.in/yaml.v3"
 )
 
 // Change is what a flow works on: an issue of a repository, by its name in tunnel49, and for the flow
@@ -32,18 +39,78 @@ type Step struct {
 	Name   string
 	Change Change
 	Commit string
+	Pull   int    `json:",omitempty"` // the pull request the step works on, if there is one
+	Link   string `json:",omitempty"` // where that pull request is
+}
+
+// The names by which Temporal shows what a build does. They are in plain words, since they are what someone reads
+// who doesn't know the code: no function's name, and not the word "step".
+const (
+	startType = "Start the GitHub run"
+	findType  = "Look for the GitHub run"
+	stopType  = "Stop the GitHub run"
+	pullType  = "Find the pull request"
+	countType = "Count the review's findings"
+	// reviewersType is the Activity that reads which steps review, once in a build.
+	reviewersType = "Find the reviewers"
+)
+
+// steps are the steps that a flow runs besides the reviewers, which loom's definitions name. Each is waited for by an
+// Activity that has its name, capitalised.
+var steps = []string{"implement", "propose", "record", "fix"}
+
+// typeOfStep is the name of the Activity that lasts as long as the step's run.
+func typeOfStep(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
+
+// summaryLimit is how many bytes Temporal keeps of an Activity's summary.
+const summaryLimit = 200
+
+// link gives text as a Markdown link, or as it is when the link doesn't fit in a summary.
+func link(text, url string) string {
+	if l := "[" + text + "](" + url + ")"; len(l) <= summaryLimit {
+		return l
+	}
+	if len(text) > summaryLimit {
+		text = strings.ToValidUTF8(text[:summaryLimit], "")
+	}
+	return text
+}
+
+// about is what the bar that starts the step's run says: what the run works on, linked.
+func (s Step) about() string {
+	if s.Pull > 0 {
+		return link(fmt.Sprintf("%s %s PR %d", s.Name, s.Change.Repository, s.Pull), s.Link)
+	}
+	return link(s.title(), fmt.Sprintf("https://github.com/tunnel49/%s/issues/%d", s.Change.Repository, s.Change.Issue))
+}
+
+// running is what the bar that lasts as long as the step's run says: the change, with a link to the run.
+func (s Step) running(id int64) string { return link(s.Change.String()+", GitHub run", runURL(id)) }
+
+func runURL(id int64) string {
+	return fmt.Sprintf("https://github.com/tunnel49/loom/actions/runs/%d", id)
 }
 
 // title is the title of the step's run: sandbox.yaml's run-name.
 func (s Step) title() string { return s.Name + " " + s.Change.String() }
 
-// Built is what came of a build: links to the runs of its steps and to the pull request, and what the review found.
+// Built is what came of a build: links to the runs of its steps and to the pull request, and what each reviewer found.
 type Built struct {
 	Run         string
 	PullRequest string
-	Review      string
-	Findings    Count
-	NoReview    string // why a change that should have been reviewed wasn't, or why there is no link to its pull request
+	Reviews     []Review // one for each reviewer, in the order they ran
+	Nothing     string   `json:",omitempty"` // why a flow that works on a Task started no step
+	NoReview    string   // why a change that should have been reviewed wasn't, or why there is no link to its pull request
+	Recording   string   `json:",omitempty"` // the page that plays the design, when it was recorded
+	NoRecording string   `json:",omitempty"` // why a design that was to be recorded isn't, with the link to its run if there is one
+}
+
+// Review is what came of one reviewer: its run and what it found, or why it has no result.
+type Review struct {
+	Name     string
+	Run      string `json:",omitempty"`
+	Findings Count
+	Missing  string `json:",omitempty"` // why there is no result; empty when there is one
 }
 
 // Count is how many findings of a review there are of each weight that asks for something.
@@ -64,53 +131,119 @@ func (p PullRequest) url() string {
 }
 
 // reviewed are the repositories whose changes are reviewed. A review's findings are public (loom#169).
-var reviewed = []string{"loom-e2e"}
+var reviewed = []string{"loom", "loom-e2e"}
 
 // BuildChange builds one change, has it reviewed and gives what came of it. Once there is a pull request, nothing
 // but being cancelled makes it fail.
 func BuildChange(ctx workflow.Context, c Change) (Built, error) {
-	implement, err := runStep(ctx, Step{Name: "implement", Change: c}, 2*time.Hour, "")
+	return traced(buildChange, building)(ctx, c)
+}
+
+func buildChange(ctx workflow.Context, c Change) (Built, error) {
+	implement, err := runStepWaiting(ctx, Step{Name: "implement", Change: c}, 2*time.Hour, "")
 	if err != nil {
 		return Built{}, err
 	}
 	built := Built{Run: implement.URL}
-	var a *Activities
 	var pr PullRequest
-	reading := labelled(every(ctx, 15*time.Second, 2*time.Minute), "Read which pull request was opened")
-	if err := workflow.ExecuteActivity(reading, a.OpenedPullRequest, implement.ID).Get(ctx, &pr); err != nil {
+	reading := every(ctx, 15*time.Second, 2*time.Minute)
+	err = workflow.ExecuteActivity(reading, pullType, implement.ID).Get(ctx, &pr)
+	if err == nil {
+		trackerOf(ctx).opened(implement.ID, pr)
+	}
+	trackerOf(ctx).flush(ctx)
+	if err != nil {
 		return built.without(ctx, "the pull request can't be read from the step's run", err)
 	}
 	built.PullRequest = pr.url()
 	if !slices.Contains(reviewed, c.Repository) {
 		return built, nil
 	}
-	review, err := runStep(ctx, Step{Name: "review", Change: c, Commit: pr.Commit}, reviewLimit,
-		fmt.Sprintf("[Pull request %d](%s) is open. ", pr.Number, pr.url()))
+	return built.reviewed(ctx, c, pr)
+}
+
+// reviewed has the commit that a step pushed to the pull request pr reviewed, by each reviewer one after the other, and
+// gives the build with what each found. Nothing but being cancelled makes it fail.
+func (built Built) reviewed(ctx workflow.Context, c Change, pr PullRequest) (Built, error) {
+	names, err := reviewers(ctx)
 	if err != nil {
-		return built.without(ctx, "the change isn't reviewed", err)
+		return built.without(ctx, "the reviewers can't be read", err)
 	}
-	built.Review = review.URL
-	if built.Findings, err = findings(ctx, review.ID); err != nil {
-		return built.without(ctx, "what the review found can't be read", err)
+	if len(names) == 0 {
+		built.NoReview = "the change isn't reviewed: " + noReviewers
+		return built, nil
+	}
+	for _, name := range names {
+		r, err := review(ctx, Step{Name: name, Change: c, Commit: pr.Commit, Pull: pr.Number, Link: pr.url()},
+			fmt.Sprintf("[Pull request %d](%s) is open. ", pr.Number, pr.url()))
+		if err != nil {
+			return Built{}, err
+		}
+		built.Reviews = append(built.Reviews, r)
 	}
 	return built, nil
 }
 
+// noReviewers is what a build says when no definition has findings as its result.
+const noReviewers = "no step has findings as its result"
+
+// reviewers reads which steps review: those whose definition on loom's main has findings as its result.
+func reviewers(ctx workflow.Context) ([]string, error) {
+	var names []string
+	once := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 30 * time.Second,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 1},
+	})
+	err := workflow.ExecuteActivity(once, reviewersType).Get(ctx, &names)
+	return names, err
+}
+
+// review runs one reviewer and counts its findings. What goes wrong with it is in the Review it gives, since another
+// reviewer runs all the same; only a build that is cancelled gives an error.
+func review(ctx workflow.Context, s Step, sofar string) (Review, error) {
+	defer trackerOf(ctx).flush(ctx)
+	r := Review{Name: s.Name}
+	done, err := runStepWaiting(ctx, s, reviewLimit, sofar)
+	if err != nil {
+		if ctx.Err() != nil {
+			return r, err
+		}
+		r.Missing = Reason(err)
+		return r, nil
+	}
+	r.Run = done.URL
+	if r.Findings, err = findings(ctx, done.ID); err != nil {
+		if ctx.Err() != nil {
+			return r, err
+		}
+		r.Missing = fmt.Sprintf("what the review found can't be read: %s: %s", Reason(err), done.URL)
+		return r, nil
+	}
+	trackerOf(ctx).found(done.ID, r.Findings)
+	return r, nil
+}
+
 // findings reads what the review of a run found.
 func findings(ctx workflow.Context, id int64) (Count, error) {
-	var a *Activities
 	var c Count
-	reading := labelled(every(ctx, 15*time.Second, 2*time.Minute), "Read what the review found")
-	err := workflow.ExecuteActivity(reading, a.ReviewCount, id).Get(ctx, &c)
+	reading := every(ctx, 15*time.Second, 2*time.Minute)
+	err := workflow.ExecuteActivity(reading, countType, id).Get(ctx, &c)
 	return c, err
 }
 
 // reviewLimit is how long a review may take.
 const reviewLimit = 30 * time.Minute
 
-// ReviewCommit has a commit that exists reviewed for an issue, by the review that a build runs. It writes no code and
-// opens no pull request. What the review finds doesn't make it fail.
+// reviewFailed is the type of the error of a flow whose review failed. Its details are the Built with every review.
+const reviewFailed = "ReviewFailed"
+
+// ReviewCommit has a commit that exists reviewed for an issue, by the reviewers that a build runs. It writes no code and
+// opens no pull request. What they find doesn't make it fail, but a review that fails does, once the others have run.
 func ReviewCommit(ctx workflow.Context, c Change) (Built, error) {
+	return traced(reviewCommit, "review")(ctx, c)
+}
+
+func reviewCommit(ctx workflow.Context, c Change) (Built, error) {
 	switch {
 	case c.Commit == "":
 		return Built{}, temporal.NewNonRetryableApplicationError("the flow review needs a commit, and none is given", "NoCommit", nil)
@@ -118,19 +251,35 @@ func ReviewCommit(ctx workflow.Context, c Change) (Built, error) {
 		return Built{}, temporal.NewNonRetryableApplicationError(
 			fmt.Sprintf("%s's changes aren't reviewed", c.Repository), "NotReviewed", nil)
 	}
-	review, err := runStep(ctx, Step{Name: "review", Change: c, Commit: c.Commit}, reviewLimit, "")
-	if err != nil {
-		return Built{}, err
-	}
-	count, err := findings(ctx, review.ID)
+	names, err := reviewers(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return Built{}, err
 		}
-		return Built{}, temporal.NewNonRetryableApplicationError(
-			fmt.Sprintf("what the review found can't be read: %s: %s", Reason(err), review.URL), "ReviewUnread", nil)
+		return Built{}, temporal.NewNonRetryableApplicationError("the reviewers can't be read: "+Reason(err), "ReviewersUnread", nil)
 	}
-	return Built{Run: review.URL, Review: review.URL, Findings: count}, nil
+	if len(names) == 0 {
+		return Built{}, temporal.NewNonRetryableApplicationError(noReviewers, "NoReviewers", nil)
+	}
+	var built Built
+	var failed []string
+	for _, name := range names {
+		r, err := review(ctx, Step{Name: name, Change: c, Commit: c.Commit}, "")
+		if err != nil {
+			return Built{}, err
+		}
+		built.Reviews = append(built.Reviews, r)
+		if r.Missing != "" {
+			failed = append(failed, name+": "+r.Missing)
+		}
+		if built.Run == "" {
+			built.Run = r.Run
+		}
+	}
+	if len(failed) > 0 {
+		return Built{}, temporal.NewNonRetryableApplicationError(strings.Join(failed, "; "), reviewFailed, nil, built)
+	}
+	return built, nil
 }
 
 // without gives a build that goes without what failed, unless it failed because the build was cancelled.
@@ -149,19 +298,75 @@ func labelled(ctx workflow.Context, summary string) workflow.Context {
 	return workflow.WithActivityOptions(ctx, options)
 }
 
+// limitSentence is the sentence that the act job's error holds when Claude's limit stopped its agent, with the time in
+// UTC at which the limit resets when Claude Code gave one (internal/act). Another job's error can quote what the agent
+// wrote, such as a file's name, so it doesn't count.
+var limitSentence = regexp.MustCompile(`(?s)its job act failed: .*?Claude's limit is used up(?: until (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ))?\.`)
+
+// limitWait is how far off a reset may be for a build to wait for it, and limitMargin how long after it the build
+// starts the step again: GitHub's clock, Temporal's and Anthropic's differ a little.
+const (
+	limitWait   = 5 * time.Hour
+	limitMargin = time.Minute
+)
+
+// limitReset gives the time at which Claude's limit resets, when err is the failure of a step whose job's error says
+// that the limit is used up until then.
+func limitReset(err error) (time.Time, bool) {
+	var app *temporal.ApplicationError
+	if !errors.As(err, &app) || app.Type() != stepFailed {
+		return time.Time{}, false
+	}
+	m := limitSentence.FindStringSubmatch(app.Message())
+	if m == nil || m[1] == "" {
+		return time.Time{}, false
+	}
+	t, perr := time.Parse(time.RFC3339, m[1])
+	return t, perr == nil
+}
+
+// runStepWaiting is runStep, but when Claude's limit stopped the step's run and resets within 5 hours, it waits until
+// then and runs the step once more on the same inputs. A second run that fails fails the step, whatever the reason.
+func runStepWaiting(ctx workflow.Context, s Step, limit time.Duration, sofar string) (run, error) {
+	r, err := runStep(ctx, s, limit, sofar)
+	if err == nil || ctx.Err() != nil {
+		return r, err
+	}
+	reset, ok := limitReset(err)
+	now := workflow.Now(ctx)
+	if !ok || reset.Sub(now) > limitWait {
+		return r, err
+	}
+	if wait := reset.Add(limitMargin).Sub(now); wait > 0 {
+		trackerOf(ctx).flush(ctx) // Grafana mostly doesn't find what reaches it hours late
+		workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sClaude's limit is used up: the step %s waits until %s UTC to run again.",
+			sofar, s.Name, reset.Add(limitMargin).UTC().Format("2006-01-02 15:04")))
+		summary := fmt.Sprintf("%s waits for Claude's limit until %s UTC", s.title(), reset.Add(limitMargin).UTC().Format("2006-01-02 15:04"))
+		if err := workflow.NewTimerWithOptions(ctx, wait, workflow.TimerOptions{Summary: summary}).Get(ctx, nil); err != nil {
+			return run{}, err
+		}
+	}
+	return runStep(ctx, s, limit, sofar)
+}
+
 // runStep runs a step and gives its run once it has succeeded. Temporal's page says so meanwhile, after sofar.
-func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (run, error) {
+func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r run, err error) {
+	var id int64
+	began := workflow.Now(ctx)
+	defer func() { trackerOf(ctx).step(s, id, began, workflow.Now(ctx), err) }()
 	// A step doesn't outlive its build: these go on when the build is cancelled.
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
 	workflow.SetCurrentDetails(ctx, sofar+"Starting the step "+s.Name+".")
-	id, err := start(uncancelled, s)
-	if err != nil {
+	if id, err = start(uncancelled, s); err != nil {
 		return run{}, err
 	}
-	workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sThe step %s runs: [its run](https://github.com/tunnel49/loom/actions/runs/%d).", sofar, s.Name, id))
-	r, err := follow(ctx, s, id, limit)
-	if err != nil {
+	workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sThe step %s runs: [its run](%s).", sofar, s.Name, runURL(id)))
+	if r, err = follow(ctx, s, id, limit); err != nil {
+		var app *temporal.ApplicationError
+		if errors.As(err, &app) && app.Type() == stepFailed {
+			return run{}, err // the run has ended: there is nothing to stop
+		}
 		if !temporal.IsCanceledError(err) {
 			err = temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("the step took longer than %s and was stopped: %s", limit, Reason(err)), "TookTooLong", nil)
@@ -170,19 +375,23 @@ func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r
 			return run{}, temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("%s; stopping it failed: %s", Reason(err), Reason(stopErr)), "StillRunning", nil)
 		}
+		// The time also passes while no job runs the build, so the run may have succeeded before it was to be stopped.
+		if ctx.Err() == nil {
+			if r, followErr := follow(ctx, s, id, 2*time.Minute); followErr == nil {
+				return r, nil
+			}
+		}
 		return run{}, err
-	}
-	if r.Conclusion != "success" {
-		return run{}, temporal.NewNonRetryableApplicationError(
-			fmt.Sprintf("the step ended as %s: %s", r.Conclusion, r.URL), "StepFailed", nil)
 	}
 	return r, nil
 }
 
+// stepFailed is the type of the error when the step's run has ended without success.
+const stepFailed = "StepFailed"
+
 // start starts the step's run, once, and gives its ID. When GitHub's answer doesn't come, the run may
 // have been started all the same, so it looks for that run and never starts another.
 func start(ctx workflow.Context, s Step) (int64, error) {
-	var a *Activities
 	var id int64
 	// GitHub gives whole seconds, and its clock isn't Temporal's.
 	since := workflow.Now(ctx).Add(-10 * time.Second)
@@ -190,13 +399,13 @@ func start(ctx workflow.Context, s Step) (int64, error) {
 		StartToCloseTimeout: 30 * time.Second,
 		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 1},
 	})
-	err := workflow.ExecuteActivity(labelled(once, "Start "+s.title()), a.StartStep, s).Get(ctx, &id)
+	err := workflow.ExecuteActivity(labelled(once, s.about()), startType, s).Get(ctx, &id)
 	var app *temporal.ApplicationError
 	if err == nil || errors.As(err, &app) && app.Type() == refused {
 		return id, err
 	}
 	look := every(ctx, 15*time.Second, 5*time.Minute)
-	if notFound := workflow.ExecuteActivity(labelled(look, "Look for the run of "+s.title()), a.FindStep, s, since).Get(ctx, &id); notFound != nil {
+	if notFound := workflow.ExecuteActivity(labelled(look, s.title()), findType, s, since).Get(ctx, &id); notFound != nil {
 		return 0, temporal.NewNonRetryableApplicationError(fmt.Sprintf(
 			"the step may have been started, but no run of it showed up in 5 minutes: %s; %s",
 			Reason(err), Reason(notFound)), "StepLost", nil)
@@ -204,23 +413,33 @@ func start(ctx workflow.Context, s Step) (int64, error) {
 	return id, nil
 }
 
-// follow waits until the step's run has ended and gives it.
+// follow waits until the step's run has ended, in a single try, and gives it. The Activity fails when the run
+// didn't succeed, so that Temporal shows its bar as failed. Only a lost job makes it try again, which Temporal notices
+// by the heartbeats.
 func follow(ctx workflow.Context, s Step, id int64, limit time.Duration) (run, error) {
-	var a *Activities
 	var r run
-	waiting := labelled(every(ctx, 30*time.Second, limit), "Wait for "+s.title())
-	err := workflow.ExecuteActivity(waiting, a.StepResult, id).Get(ctx, &r)
+	waiting := labelled(single(ctx, limit), s.running(id))
+	err := workflow.ExecuteActivity(waiting, typeOfStep(s.Name), id).Get(ctx, &r)
 	return r, err
 }
 
-// stop stops the step's run and waits until it has ended.
+// stop stops the step's run and waits until it has ended, which isn't a failure of the step.
 func stop(ctx workflow.Context, s Step, id int64) error {
-	var a *Activities
-	if err := workflow.ExecuteActivity(labelled(every(ctx, 30*time.Second, 10*time.Minute), "Stop "+s.title()), a.StopStep, id).Get(ctx, nil); err != nil {
-		return err
-	}
-	_, err := follow(ctx, s, id, 10*time.Minute)
-	return err
+	return workflow.ExecuteActivity(labelled(single(ctx, 10*time.Minute), s.title()), stopType, id).Get(ctx, nil)
+}
+
+// heartbeat is how often an Activity that waits tells Temporal that it lives. Temporal bills each one that reaches it.
+const heartbeat = 30 * time.Second
+
+// single has an Activity that waits last up to limit within one try. It is tried again only when its job is lost.
+func single(ctx workflow.Context, limit time.Duration) workflow.Context {
+	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout:    limit,
+		ScheduleToCloseTimeout: limit,
+		HeartbeatTimeout:       4 * heartbeat,
+		RetryPolicy: &temporal.RetryPolicy{InitialInterval: 15 * time.Second, BackoffCoefficient: 1,
+			MaximumAttempts: 100, NonRetryableErrorTypes: []string{stepFailed}}, // unset, Temporal's test environment stops at 10
+	})
 }
 
 // every has an Activity tried until it succeeds or the limit has passed. No Worker is needed between
@@ -235,7 +454,132 @@ func every(ctx workflow.Context, interval, limit time.Duration) workflow.Context
 }
 
 // Activities are what a build does outside Temporal.
-type Activities struct{ GitHub GitHub }
+type Activities struct {
+	GitHub GitHub
+	// Definitions is the directory of the steps' definitions on loom's main: config/sandbox, which the job has beside
+	// build/. ../config/sandbox when empty.
+	Definitions string
+	Clock       Clock // the time that waiting is measured by; the real one when empty
+	Grafana     Grafana
+
+	warned grafanaWarned
+}
+
+// Clock is time as an Activity that waits sees it, which a test can replace.
+type Clock struct {
+	Now   func() time.Time
+	Sleep func(context.Context, time.Duration) error
+}
+
+func (c Clock) now() time.Time {
+	if c.Now == nil {
+		return time.Now()
+	}
+	return c.Now()
+}
+
+func (c Clock) sleep(ctx context.Context, d time.Duration) error {
+	if c.Sleep != nil {
+		return c.Sleep(ctx, d)
+	}
+	select {
+	case <-time.After(d):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// registry is where Activities are registered: a Worker, or Temporal's test environment.
+type registry interface {
+	RegisterActivityWithOptions(a any, options activity.RegisterOptions)
+}
+
+// Register registers the Activities under the names that Temporal's page shows.
+func (a *Activities) Register(r registry) {
+	named := func(f any, name string) { r.RegisterActivityWithOptions(f, activity.RegisterOptions{Name: name}) }
+	named(a.StartStep, startType)
+	named(a.FindStep, findType)
+	named(a.StopStep, stopType)
+	named(a.OpenedPullRequest, pullType)
+	named(a.FactoryPullRequests, fixType)
+	named(a.ReviewCount, countType)
+	named(a.Reviewers, reviewersType)
+	named(a.FindPhase, phaseType)
+	named(a.AskedRecording, askedType)
+	named(a.Recorded, recordedType)
+	named(a.SendToGrafana, grafanaType)
+	// Every definition's step, so that a build that goes on in a job of a later main finds its reviewers' Activities.
+	names, _, _ := a.definitions() // what is wrong with one shows when a build looks for its reviewers
+	for _, name := range slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(steps), names...)))) {
+		named(a.StepResult, typeOfStep(name))
+	}
+}
+
+// definitions gives the names of the steps that have a definition, and of those whose result is findings.
+func (a *Activities) definitions() (all, reviewers []string, err error) {
+	dir := cmp.Or(a.Definitions, "../config/sandbox")
+	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+	if err != nil {
+		return nil, nil, err
+	}
+	var wrong []error
+	for _, file := range files {
+		name := strings.TrimSuffix(filepath.Base(file), ".yaml")
+		all = append(all, name)
+		data, err := os.ReadFile(file)
+		if err != nil {
+			wrong = append(wrong, err)
+			continue
+		}
+		var d struct {
+			Result string `yaml:"result"`
+		}
+		if err := yaml.Unmarshal(data, &d); err != nil {
+			wrong = append(wrong, fmt.Errorf("%s: %w", filepath.Base(file), err))
+		}
+		if d.Result == "findings" {
+			reviewers = append(reviewers, name)
+		}
+	}
+	slices.Sort(all)
+	slices.Sort(reviewers)
+	return all, reviewers, errors.Join(wrong...)
+}
+
+// Reviewers gives the steps that review, by name: those whose definition has findings as its result. It fails when a
+// definition can't be read, since that one may be a reviewer.
+func (a *Activities) Reviewers(ctx context.Context) ([]string, error) {
+	dir := cmp.Or(a.Definitions, "../config/sandbox")
+	if _, err := os.Stat(dir); err != nil {
+		return nil, fmt.Errorf("the definitions can't be read: %w", err)
+	}
+	_, names, err := a.definitions()
+	return names, err
+}
+
+// wait calls try every 30 seconds until it says it is done, and tells Temporal that it lives. What try gives when it
+// isn't done is only tried again, and an error goes to the job's log.
+func (a *Activities) wait(ctx context.Context, try func() (done bool, err error)) error {
+	var last time.Time
+	for {
+		if now := a.Clock.now(); last.IsZero() || now.Sub(last) >= heartbeat {
+			activity.RecordHeartbeat(ctx)
+			last = now
+		}
+		done, err := try()
+		if done {
+			return err
+		}
+		var answer *badAnswer
+		if err != nil && !(errors.As(err, &answer) && answer.status == 404) { // a 404 comes for a moment after GitHub has started a run
+			activity.GetLogger(ctx).Warn("Trying again in 30 seconds", "Error", err)
+		}
+		if err := a.Clock.sleep(ctx, heartbeat); err != nil {
+			return err
+		}
+	}
+}
 
 // StartStep starts the step's run and gives its ID.
 func (a *Activities) StartStep(ctx context.Context, s Step) (int64, error) {
@@ -268,23 +612,36 @@ func (a *Activities) FindStep(ctx context.Context, s Step, since time.Time) (int
 	return 0, fmt.Errorf("GitHub lists no new run titled %q", s.title())
 }
 
-// StepResult gives the step's run once it has ended, and fails until then.
+// StepResult waits until the step's run has ended and gives it. It fails when the run didn't succeed, with the job that
+// failed and its message.
 func (a *Activities) StepResult(ctx context.Context, id int64) (run, error) {
-	r, err := a.GitHub.read(ctx, id)
-	var answer *badAnswer
-	switch {
-	case errors.As(err, &answer) && answer.status == 404: // for a moment after GitHub has started it
-		return r, notEnded(err.Error())
-	case err == nil && r.Status != "completed":
-		return r, notEnded("the step hasn't ended: " + r.URL)
-	}
+	var r run
+	err := a.wait(ctx, func() (bool, error) {
+		var err error
+		if r, err = a.GitHub.read(ctx, id); err != nil || r.Status != "completed" {
+			return false, err
+		}
+		return true, a.conclude(ctx, r)
+	})
 	return r, err
 }
 
-// notEnded is an error that the SDK doesn't log as a failure.
-func notEnded(why string) error {
-	return temporal.NewApplicationErrorWithOptions(why, "NotEnded",
-		temporal.ApplicationErrorOptions{Category: temporal.ApplicationErrorCategoryBenign})
+// conclude gives the error that a run which has ended carries, if it didn't succeed.
+func (a *Activities) conclude(ctx context.Context, r run) error {
+	if r.Conclusion == "success" {
+		return nil
+	}
+	text := fmt.Sprintf("the step ended as %s: %s", r.Conclusion, r.URL)
+	if r.Conclusion == "failure" {
+		if job, message, err := a.GitHub.reason(ctx, r.ID); err != nil {
+			text += "; the reason couldn't be read: " + err.Error()
+		} else {
+			text += fmt.Sprintf("; its job %s failed: %s", job, message)
+		}
+	}
+	// Benign: a step that failed is no failure of the Worker's, so the SDK doesn't log it. The build says it.
+	return temporal.NewApplicationErrorWithOptions(text, stepFailed,
+		temporal.ApplicationErrorOptions{NonRetryable: true, Category: temporal.ApplicationErrorCategoryBenign})
 }
 
 // OpenedPullRequest gives the pull request that a run opened.
@@ -307,14 +664,21 @@ func (a *Activities) ReviewCount(ctx context.Context, id int64) (Count, error) {
 	return c, err
 }
 
-// StopStep asks GitHub to cancel the step's run.
+// StopStep asks GitHub to cancel the step's run and waits until it has ended, however it did.
 func (a *Activities) StopStep(ctx context.Context, id int64) error {
-	err := a.GitHub.cancel(ctx, id)
-	var answer *badAnswer
-	if errors.As(err, &answer) && answer.status == 409 { // it has already ended
-		return nil
-	}
-	return err
+	cancelled := false
+	return a.wait(ctx, func() (bool, error) {
+		if !cancelled {
+			err := a.GitHub.cancel(ctx, id)
+			var answer *badAnswer
+			if err != nil && !(errors.As(err, &answer) && answer.status == 409) { // 409: it has already ended
+				return false, err
+			}
+			cancelled = true
+		}
+		r, err := a.GitHub.read(ctx, id)
+		return err == nil && r.Status == "completed", err
+	})
 }
 
 // Reason gives what a build's error says, without what Temporal puts around it.

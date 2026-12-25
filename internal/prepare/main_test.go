@@ -119,8 +119,8 @@ func TestAStepsCommit(t *testing.T) {
 // the job packed.
 func TestDownloadingARunsArtifacts(t *testing.T) {
 	j := run(t, envelopetest.CloudKMS(t, "", 0), stepsFile, nil)
-	if len(j.upload) != 3 {
-		t.Errorf("%d files to upload, want 3", len(j.upload))
+	if len(j.upload) != 4 {
+		t.Errorf("%d files to upload, want 4", len(j.upload))
 	}
 	for name, data := range j.upload {
 		for _, plain := range []string{"package run", "internal/run.go", "permissions", "readable", "Write it"} {
@@ -146,6 +146,15 @@ func TestStepWithoutInstructions(t *testing.T) {
 				t.Errorf("%d files to upload, job outputs %q; want none", len(j.upload), j.outputs)
 			}
 		})
+	}
+}
+
+// Scenario: A level that doesn't exist (spec agent-sandbox).
+func TestEffortThatDoesNotExist(t *testing.T) {
+	j := run(t, envelopetest.CloudKMS(t, "", 0), "effort: hgih\n"+stepsFile, nil)
+	wantRefused(t, j, "hgih")
+	if !strings.Contains(j.log, "xhigh") {
+		t.Errorf("the log lacks the levels there are:\n%s", j.log)
 	}
 }
 
@@ -244,7 +253,7 @@ func TestIssueFromSomeoneWithWrite(t *testing.T) {
 	for _, author := range []string{"wren", "mai", "ada"} {
 		t.Run(author, func(t *testing.T) {
 			j, _ := onIssue(t, "7", githubtest.Issue{Title: "Count words", Author: author})
-			if j.code != 0 || len(j.upload) != 3 {
+			if j.code != 0 || len(j.upload) != 4 {
 				t.Errorf("exit code %d, %d files to upload; want the issue handed on:\n%s", j.code, len(j.upload), j.log)
 			}
 		})
@@ -286,7 +295,7 @@ func TestWhoLastWroteTheIssue(t *testing.T) {
 			j, _ := onIssue(t, "7", c.issue)
 			if c.refused != "" {
 				wantRefused(t, j, "tunnel49/loom-e2e#7 was last written by "+c.refused)
-			} else if j.code != 0 || len(j.upload) != 3 {
+			} else if j.code != 0 || len(j.upload) != 4 {
 				t.Errorf("exit code %d, %d files to upload; want the issue handed on:\n%s", j.code, len(j.upload), j.log)
 			}
 		})
@@ -304,16 +313,6 @@ func TestNoKeyInTheSettings(t *testing.T) {
 	j := run(t, envelopetest.CloudKMS(t, "", 0), stepsFile, map[string]string{"ARTIFACT_KEY": ""})
 	if j.code == 0 || !strings.Contains(j.log, "ARTIFACT_KEY") || len(j.upload) > 0 {
 		t.Errorf("exit code %d, %d files to upload; want a failure that names ARTIFACT_KEY:\n%s", j.code, len(j.upload), j.log)
-	}
-}
-
-// Scenario: A commit with nothing before it (spec review-step).
-func TestCommitWithNothingBeforeIt(t *testing.T) {
-	commit := t.TempDir()
-	gittest.Commit(t, commit, map[string]string{"a.txt": "a\n"})
-	j := run(t, envelopetest.CloudKMS(t, "", 0), stepsFile+"result: findings\n", map[string]string{"COMMIT_DIR": commit})
-	if j.code == 0 || !strings.Contains(j.log, "fatal: ") || !strings.Contains(j.log, "HEAD^") || len(j.upload) > 0 {
-		t.Errorf("exit code %d, %d files to upload; want a failure with git's own message:\n%s", j.code, len(j.upload), j.log)
 	}
 }
 

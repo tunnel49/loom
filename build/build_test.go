@@ -2,18 +2,23 @@ package build_test
 
 import (
 	"archive/zip"
+	"cmp"
+	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 
@@ -23,18 +28,35 @@ import (
 // fakeGitHub answers the GitHub Actions calls a build makes. What it does depends on how often it was
 // asked, not on the time, which Temporal's test environment skips.
 type fakeGitHub struct {
-	refuse      string // refuses to start a run, with this message
-	loseAnswer  bool   // starts the first run, then answers 502
-	listedAfter int    // how many times the list of runs lacks the new run
-	endsAfter   int    // how many reads find a run still going
-	neverEnds   bool   // unless it is cancelled
-	conclusion  string // how the run ends; success if empty
-	failedReads int    // how many reads are answered with 502 first
-	endedFirst  bool   // refuses to cancel the run, since it has ended
-	noArtifact  bool   // implement's run has no artifact
-	review      *fakeReview
-	onStart     func() // called while a run is being started
-	onRead      func() // called when a run is read
+	refuse         string // refuses to start a run, with this message
+	loseAnswer     bool   // starts the first run, then answers 502
+	listedAfter    int    // how many times the list of runs lacks the new run
+	endsAfter      int    // how many reads find a run still going
+	neverEnds      bool   // unless it is cancelled
+	conclusion     string // how the run ends; success if empty
+	failedReads    int    // how many reads are answered with 502 first
+	unknownFor     int    // how many reads are answered with 404 first, as for a moment after a run was started
+	failedJob      string // the job that fails when the run fails; finalize if empty
+	jobMessage     string // its message; "the patch changes nothing" if empty
+	noMessage      bool   // the job has only the annotation that GitHub adds to every failed job
+	noJobs         bool   // GitHub refuses to list the run's jobs
+	endedFirst     bool   // refuses to cancel the run, since it has succeeded
+	noArtifact     bool   // implement's run has no artifact
+	review         *fakeReview
+	reviews        map[string]*fakeReview // by step, for a reviewer that isn't named review
+	definitions    string                 // the directory of definitions the Activities read; oneReviewer if empty
+	clock          *virtualClock          // what the Activities that wait see as time; a new one if nil
+	onStart        func()                 // called while a run is being started
+	onRead         func()                 // called when a run is read
+	pulls          []map[string]any       // the open pull requests of loom-e2e, newest first
+	pullsRefuse    string                 // refuses to list them, with this message
+	failRuns       map[int]string         // runs, by ID, that end as failure, with the message of their job
+	grafana        *fakeGrafana           // where the flow sends its runs; nowhere if nil
+	recording      string                 // the recording.json of the step propose's artifact; none if empty
+	starling       []map[string]any       // the runs of tunnel49/starling started by a dispatch, newest first
+	onStarling     func()                 // called when they are listed
+	starlingReads  int                    // how many times they were listed
+	starlingRefuse string                 // refuses to list them, with this message
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
@@ -73,12 +95,16 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(w, 422, map[string]any{"message": f.refuse})
 			return
 		}
+		rv := f.reviews[body.Inputs["step"]]
 		if body.Inputs["step"] == "review" && f.review != nil {
-			if f.review.refuse != "" {
-				answer(w, 422, map[string]any{"message": f.review.refuse})
+			rv = f.review
+		}
+		if rv != nil {
+			if rv.refuse != "" {
+				answer(w, 422, map[string]any{"message": rv.refuse})
 				return
 			}
-			f.neverEnds, f.conclusion = f.review.neverEnds, f.review.conclusion
+			f.neverEnds, f.conclusion = rv.neverEnds, rv.conclusion
 		}
 		if len(f.starts) > 0 && f.runs[0]["status"] != "completed" {
 			f.together = true
@@ -95,6 +121,16 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]any{"workflow_run_id": id})
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/pulls"):
+		if f.pullsRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.pullsRefuse})
+			return
+		}
+		if q := r.URL.Query(); q.Get("state") != "open" || q.Get("per_page") != "100" {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		answer(w, 200, f.pulls)
 	case r.Method == "GET" && path == "/repos/tunnel49/loom/actions/workflows/sandbox.yaml/runs":
 		list := f.runs
 		if f.listedAfter != 0 {
@@ -105,6 +141,11 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprint(f.runs[0]["id"]):
 		if f.onRead != nil {
 			f.onRead()
+		}
+		if f.unknownFor > 0 {
+			f.unknownFor--
+			answer(w, 404, map[string]any{"message": "Not Found"})
+			return
 		}
 		if f.failedReads > 0 {
 			f.failedReads--
@@ -119,12 +160,39 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if f.conclusion != "" {
 				run["conclusion"] = f.conclusion
 			}
+			if _, fails := f.failRuns[run["id"].(int)]; fails {
+				run["conclusion"] = "failure"
+			}
 		}
 		answer(w, 200, run)
+	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/jobs", f.runs[0]["id"]):
+		if f.noJobs {
+			answer(w, 403, map[string]any{"message": "Resource not accessible by integration"})
+			return
+		}
+		name := cmp.Or(f.failedJob, "finalize")
+		if _, fails := f.failRuns[f.runs[0]["id"].(int)]; fails && f.failedJob == "" {
+			name = "act"
+		}
+		answer(w, 200, map[string]any{"jobs": []any{
+			map[string]any{"id": 7, "name": "prepare", "conclusion": "success"},
+			map[string]any{"id": 8, "name": name, "conclusion": "failure"},
+		}})
+	case r.Method == "GET" && path == "/repos/tunnel49/loom/check-runs/8/annotations":
+		notes := []any{map[string]any{"annotation_level": "failure", "message": "Process completed with exit code 1."}}
+		if !f.noMessage {
+			notes = append(notes,
+				map[string]any{"annotation_level": "notice", "message": "a notice"},
+				map[string]any{"annotation_level": "failure", "message": cmp.Or(f.failRuns[f.runs[0]["id"].(int)], f.jobMessage, "the patch changes nothing")})
+		}
+		answer(w, 200, notes)
 	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/artifacts", f.runs[0]["id"]):
 		// The artifact's ID is the run's.
 		list := []any{map[string]any{"id": f.runs[0]["id"]}}
-		wanted := map[string]string{"implement": "pull-request", "review": "review"}[f.starts[len(f.starts)-1]["step"]]
+		wanted := "review"
+		if step := f.starts[len(f.starts)-1]["step"]; step == "implement" || step == "propose" || step == "record" || step == "fix" {
+			wanted = "pull-request"
+		}
 		if r.URL.Query().Get("name") != wanted || f.noArtifact {
 			list = []any{}
 		}
@@ -134,28 +202,63 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && path == "/stored":
 		last := f.starts[len(f.starts)-1]
 		name, content := "pull-request.json", fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"c0ff33","step":"implement","issue":41}`, last["repository"])
-		if last["step"] == "review" {
+		if last["step"] == "fix" {
+			content = fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"beef42","step":"fix","issue":7}`, last["repository"])
+		}
+		if last["step"] != "implement" && last["step"] != "propose" && last["step"] != "record" && last["step"] != "fix" {
 			name, content = "review.json", `{"commit":"c0ff33","block":0,"soon":0,"note":0}`
-			if f.review != nil && f.review.counts != "" {
-				content = f.review.counts
+			rv := f.reviews[last["step"]]
+			if last["step"] == "review" && f.review != nil {
+				rv = f.review
+			}
+			if rv != nil && rv.counts != "" {
+				content = rv.counts
 			}
 		}
 		z := zip.NewWriter(w)
 		file, _ := z.Create(name)
 		_, _ = file.Write([]byte(content))
+		if last["step"] == "propose" && f.recording != "" {
+			file, _ = z.Create("recording.json")
+			_, _ = file.Write([]byte(f.recording))
+		}
 		_ = z.Close()
 	case r.Method == "POST" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/cancel", f.runs[0]["id"]):
 		f.cancels++
 		f.neverEnds, f.endsAfter, f.conclusion = false, 1, "cancelled" // it takes a moment
 		if f.endedFirst {
+			f.conclusion = "" // as a run that nobody stopped
 			answer(w, 409, map[string]any{"message": "Cannot cancel a workflow run that is completed."})
 			return
 		}
 		answer(w, 202, map[string]any{})
+	case r.Method == "GET" && path == "/repos/tunnel49/starling/actions/runs":
+		if r.URL.Query().Get("event") != "repository_dispatch" {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		f.starlingReads++
+		if f.onStarling != nil {
+			f.onStarling()
+		}
+		if f.starlingRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.starlingRefuse})
+			return
+		}
+		answer(w, 200, map[string]any{"workflow_runs": f.starling})
 	default:
 		answer(w, 404, map[string]any{"message": "Not Found"})
 	}
 }
+
+// recordingRun is a run of tunnel49/starling that was created at the time, with the status and conclusion given.
+func recordingRun(id int, title string, created time.Time, status, conclusion string) map[string]any {
+	return map[string]any{"id": id, "display_title": title, "status": status, "conclusion": conclusion,
+		"created_at": created.UTC().Format(time.RFC3339), "html_url": fmt.Sprintf("https://github.com/tunnel49/starling/actions/runs/%d", id)}
+}
+
+const recordingURL = "https://github.com/tunnel49/starling/actions/runs/9"
+const recordingPage = "https://tunnel49.github.io/starling/loom-e2e-7.html"
 
 func (f *fakeGitHub) add(id int, title string, created time.Time) {
 	f.runs = append([]map[string]any{{"id": id, "display_title": title, "status": "in_progress",
@@ -171,9 +274,79 @@ func answer(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+// virtualClock is time that passes only when something waits, so that a wait of minutes takes no time. Temporal's
+// test environment ends an Activity at its timeout by the real clock, so that an Activity which waits for longer than
+// its StartToCloseTimeout is ended here, as Temporal ends it, but without being tried again.
+type virtualClock struct {
+	mu     sync.Mutex
+	t      time.Time
+	begins map[string]time.Time // when each try of an Activity first waited
+}
+
+func (c *virtualClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *virtualClock) sleep(ctx context.Context, d time.Duration) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	info := activity.GetInfo(ctx)
+	key := fmt.Sprint(info.ActivityID, "/", info.Attempt)
+	if c.begins == nil {
+		c.begins = map[string]time.Time{}
+	}
+	if _, ok := c.begins[key]; !ok {
+		c.begins[key] = c.t
+	}
+	c.t = c.t.Add(d)
+	if c.t.Sub(c.begins[key]) >= info.StartToCloseTimeout {
+		return temporal.NewNonRetryableApplicationError("timed out", "StartToCloseTimeout", nil)
+	}
+	return ctx.Err()
+}
+
 func activities(server *httptest.Server) *build.Activities {
-	return &build.Activities{GitHub: build.GitHub{
-		URL: server.URL, Repository: "tunnel49/loom", Ref: "main", Token: "a-token"}}
+	return activitiesOn(server, new(virtualClock))
+}
+
+func activitiesOn(server *httptest.Server, c *virtualClock) *build.Activities {
+	return &build.Activities{
+		GitHub:      build.GitHub{URL: server.URL, Repository: "tunnel49/loom", Ref: "main", Token: "a-token"},
+		Clock:       build.Clock{Now: c.now, Sleep: c.sleep},
+		Definitions: oneReviewer,
+	}
+}
+
+// beat is a heartbeat that reached Temporal: from which Activity, and when.
+type beat struct {
+	activity string
+	at       time.Time
+}
+
+// timeline records the Activities that a workflow runs, by their type, which Temporal's page shows as the name of
+// each bar, and with which attempt each started.
+type timeline struct {
+	mu       sync.Mutex
+	started  []string
+	attempts []int32
+	beats    []beat
+}
+
+// seen records the timeline of the build that env runs. now says what time the Activities see.
+func (l *timeline) seen(env *testsuite.TestWorkflowEnvironment, c *virtualClock) {
+	env.SetOnActivityStartedListener(func(info *activity.Info, _ context.Context, _ converter.EncodedValues) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.started = append(l.started, info.ActivityType.Name)
+		l.attempts = append(l.attempts, info.Attempt)
+	})
+	env.SetOnActivityHeartbeatListener(func(info *activity.Info, _ converter.EncodedValues) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.beats = append(l.beats, beat{info.ActivityID, c.now()})
+	})
 }
 
 // run builds issue 41 of loom-e2e in Temporal's test environment and gives the build's result.
@@ -188,7 +361,10 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
-	env.RegisterActivity(activities(server))
+	a := activitiesOn(server, cmp.Or(f.clock, new(virtualClock)))
+	a.Definitions = cmp.Or(f.definitions, oneReviewer)
+	a.Grafana = f.grafana.settings()
+	a.Register(env)
 	for _, p := range prepare {
 		p(env)
 	}
@@ -201,6 +377,22 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 		t.Fatal(err)
 	}
 	return built, nil
+}
+
+// duringReads calls do at the n-th read of a run of the step, from within the Activity that waits for the run, and
+// gives the build a moment to take it in. Temporal's test environment moves its clock on only while no Activity runs,
+// so that a build can't be told to be cancelled at a time while one waits.
+func (f *fakeGitHub) duringReads(step string, n int, do func()) {
+	reads := 0
+	f.onRead = func() {
+		if len(f.startsOf(step)) == 0 {
+			return
+		}
+		if reads++; reads == n {
+			do()
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
 }
 
 // startedOnce checks that the step implement was started once, and before any other.
@@ -220,7 +412,7 @@ func (f *fakeGitHub) startsOf(step string) []map[string]string {
 func succeeds(t *testing.T, f *fakeGitHub) {
 	t.Helper()
 	built, err := run(t, f)
-	if err != nil || built.Run != runURL(101) || built.NoReview != "" {
+	if err != nil || built.Run != runURL(101) || built.NoReview != "" || missing(built) {
 		t.Errorf("got %+v, %v; want a link to run 101", built, err)
 	}
 }
@@ -243,10 +435,26 @@ func TestTheStepSucceeds(t *testing.T) {
 
 // Scenario: The step doesn't succeed (spec change-build).
 func TestTheStepDoesntSucceed(t *testing.T) {
-	for _, conclusion := range []string{"failure", "cancelled"} {
-		_, err := run(t, &fakeGitHub{endsAfter: 1, conclusion: conclusion})
-		failsWith(t, err, conclusion, runURL(101))
+	_, err := run(t, &fakeGitHub{endsAfter: 1, conclusion: "failure"})
+	failsWith(t, err, "ended as failure", runURL(101), "finalize", "the patch changes nothing")
+	if strings.Contains(build.Reason(err), "exit code") {
+		t.Errorf("got %v, which has GitHub's own exit code as the reason", err)
 	}
+	// Cancelled in GitHub: no job gives a reason.
+	f := &fakeGitHub{endsAfter: 1, conclusion: "cancelled", noJobs: true}
+	_, err = run(t, f)
+	failsWith(t, err, "ended as cancelled", runURL(101))
+	if strings.Contains(build.Reason(err), "reason") {
+		t.Errorf("got %v, want no reason for a cancelled run", err)
+	}
+}
+
+// Scenario: The reason can't be read (spec change-build).
+func TestTheReasonCantBeRead(t *testing.T) {
+	_, err := run(t, &fakeGitHub{conclusion: "failure", noJobs: true})
+	failsWith(t, err, "ended as failure", runURL(101), "the reason couldn't be read", "Resource not accessible by integration")
+	_, err = run(t, &fakeGitHub{conclusion: "failure", noMessage: true})
+	failsWith(t, err, "ended as failure", runURL(101), "the reason couldn't be read", "no message")
 }
 
 // Scenario: GitHub refuses to start the step (spec change-build).
@@ -264,18 +472,9 @@ func TestAFailedReadIsTriedAgain(t *testing.T) {
 	succeeds(t, &fakeGitHub{failedReads: 2})
 }
 
-// Case: GitHub doesn't know a run yet right after it was started, which is no error to report
+// Case: GitHub doesn't know a run yet right after it was started, which is no error
 func TestARunThatGitHubDoesntKnowYet(t *testing.T) {
-	server := httptest.NewServer(&fakeGitHub{})
-	t.Cleanup(server.Close)
-	a := activities(server)
-	env := new(testsuite.WorkflowTestSuite).NewTestActivityEnvironment()
-	env.RegisterActivity(a)
-	_, err := env.ExecuteActivity(a.StepResult, int64(101))
-	var app *temporal.ApplicationError
-	if !errors.As(err, &app) || app.Category() != temporal.ApplicationErrorCategoryBenign || app.NonRetryable() {
-		t.Errorf("got %v, want a benign error that is tried again", err)
-	}
+	succeeds(t, &fakeGitHub{unknownFor: 2})
 }
 
 // Scenario: GitHub's answer is lost (spec change-build).
@@ -321,7 +520,7 @@ func TestTheStepTakesTooLong(t *testing.T) {
 func TestTheBuildIsCancelled(t *testing.T) {
 	f := &fakeGitHub{neverEnds: true}
 	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
-		env.RegisterDelayedCallback(env.CancelWorkflow, time.Hour)
+		f.duringReads("implement", 20, env.CancelWorkflow)
 	})
 	if !temporal.IsCanceledError(err) || build.Reason(err) != "the build was cancelled" {
 		t.Errorf("got %v, want cancelled", err)
@@ -343,10 +542,10 @@ func TestTheBuildIsCancelledWhileItsStepIsBeingStarted(t *testing.T) {
 
 // Scenario: The step ends just before it is stopped (spec change-build).
 func TestTheStepEndsJustBeforeItIsStopped(t *testing.T) {
-	_, err := run(t, &fakeGitHub{neverEnds: true, endedFirst: true})
-	failsWith(t, err, "took longer than 2h")
-	if strings.Contains(build.Reason(err), "Cannot cancel") {
-		t.Errorf("got %v", err)
+	f := &fakeGitHub{neverEnds: true, endedFirst: true}
+	got, err := run(t, f)
+	if err != nil || got.Run != runURL(101) || len(f.startsOf("implement")) != 1 {
+		t.Errorf("got %+v, %v; want the run that succeeded", got, err)
 	}
 }
 
@@ -356,4 +555,32 @@ func stopped(t *testing.T, f *fakeGitHub) {
 	if f.cancels != 1 || f.runs[0]["status"] != "completed" {
 		t.Errorf("the run was cancelled %d times and is %s", f.cancels, f.runs[0]["status"])
 	}
+}
+
+// missing says whether a reviewer of the build has no result.
+func missing(b build.Built) bool {
+	return slices.ContainsFunc(b.Reviews, func(r build.Review) bool { return r.Missing != "" })
+}
+
+// oneReviewer holds the definitions that a test has unless it says otherwise: `implement` and one reviewer, `review`.
+// They aren't loom's own, so that a new reviewer there changes no test here.
+const oneReviewer = "testdata/one-reviewer"
+
+// reviewersOf writes definitions into a new directory and gives it: each name is a step, and those in findings have
+// findings as their result.
+func reviewersOf(t *testing.T, findings []string, others ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name+".yaml"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range findings {
+		write(name, "instructions: Review it.\nresult: findings\n")
+	}
+	for _, name := range others {
+		write(name, "instructions: Build it.\n")
+	}
+	return dir
 }

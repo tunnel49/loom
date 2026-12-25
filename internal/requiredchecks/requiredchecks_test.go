@@ -1,0 +1,130 @@
+// Package requiredchecks_test holds the tests of the spec required-checks. GitHub alone runs the workflows, so
+// these read them, and run the scripts in them that decide something.
+package requiredchecks_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+type workflow struct {
+	On          map[string]any
+	Concurrency struct {
+		Group  string
+		Cancel bool `yaml:"cancel-in-progress"`
+		Queue  string
+	}
+	Jobs map[string]struct {
+		If    string
+		Steps []step
+	}
+}
+
+type step struct{ ID, If, Name, Run string }
+
+func read(t *testing.T, name string) workflow {
+	t.Helper()
+	data, err := os.ReadFile("../../.github/workflows/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w workflow
+	if err := yaml.Unmarshal(data, &w); err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
+// bash runs a step's script as GitHub does, with a gh that finds one linked issue, and gives what it left in
+// GITHUB_OUTPUT and GITHUB_STEP_SUMMARY.
+func bash(t *testing.T, script string, env ...string) (written string, err error) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\necho 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "written")
+	cmd := exec.Command("bash", "-e", "-c", script)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), append([]string{"PATH=" + dir + ":" + os.Getenv("PATH"),
+		"GITHUB_OUTPUT=" + file, "GITHUB_STEP_SUMMARY=" + file}, env...)...)
+	out, err := cmd.CombinedOutput()
+	t.Logf("%s", out)
+	data, _ := os.ReadFile(file)
+	return string(data), err
+}
+
+// Scenario: A pull request in the queue (spec required-checks): ci.
+func TestCiRunsInFullForTheQueue(t *testing.T) {
+	w := read(t, "ci.yaml")
+	if _, ok := w.On["merge_group"]; !ok {
+		t.Error("ci.yaml doesn't run on merge_group")
+	}
+	for name, job := range w.Jobs {
+		if strings.Contains(job.If, "github.event") {
+			t.Errorf("the job %s depends on the event: %s", name, job.If)
+		}
+		for _, s := range job.Steps {
+			if s.If != "" {
+				t.Errorf("the job %s has a step that doesn't always run: %q if %s", name, s.Name, s.If)
+			}
+			if name == "changes" && s.ID == "changes" {
+				if written, err := bash(t, s.Run, "GITHUB_EVENT_NAME=merge_group"); err != nil || written != "slow=true\n" {
+					t.Errorf("for the queue, changes says %q (%v), want the slow tests", written, err)
+				}
+			}
+		}
+	}
+}
+
+// Scenario: A pull request in the queue (spec required-checks): pr-title.
+// Scenario: A pull request outside the queue (spec required-checks).
+func TestTheTitleIsCheckedOnThePullRequestAlone(t *testing.T) {
+	w := read(t, "pr-title.yaml")
+	if _, ok := w.On["merge_group"]; !ok {
+		t.Error("pr-title.yaml doesn't run on merge_group")
+	}
+	job := w.Jobs["pr-title"]
+	if job.If != "" || len(job.Steps) != 2 {
+		t.Fatalf("the job pr-title has if %q and %d steps, want none and two", job.If, len(job.Steps))
+	}
+	queue, check := job.Steps[0], job.Steps[1]
+	if queue.If != "github.event_name == 'merge_group'" || check.If != "github.event_name != 'merge_group'" {
+		t.Fatalf("the steps run if %q and if %q", queue.If, check.If)
+	}
+	if written, err := bash(t, queue.Run); err != nil || !strings.Contains(written, "on the pull request") {
+		t.Errorf("in the queue: %v, summary %q", err, written)
+	}
+	body := "BODY=## What\na\n\n## Why\nb\n\n## How\nc\n\n## Testing\nd\n\nCloses #1"
+	if _, err := bash(t, check.Run, "TITLE=feat: count words", body); err != nil {
+		t.Errorf("a good title fails: %v", err)
+	}
+	if _, err := bash(t, check.Run, "TITLE=Count words.", body); err == nil {
+		t.Error("a title that doesn't follow the conventions passes")
+	}
+}
+
+// Scenario: Two pull requests in the queue (spec required-checks): each queued commit has a ref of its own.
+func TestQueuedCommitsDontShareAGroup(t *testing.T) {
+	for file, group := range map[string]string{
+		"ci.yaml":       "ci-${{ github.event.pull_request.number || github.ref }}",
+		"pr-title.yaml": "pr-title-${{ github.event.pull_request.number || github.ref }}",
+	} {
+		if got := read(t, file).Concurrency.Group; got != group {
+			t.Errorf("%s has the group %q, want %q", file, got, group)
+		}
+	}
+}
+
+// Scenario: A push and an edit at the same time (spec required-checks).
+func TestNoTitleCheckCancelsAnother(t *testing.T) {
+	// Without queue: max, GitHub cancels a waiting run when a third one starts.
+	if c := read(t, "pr-title.yaml").Concurrency; c.Cancel || c.Queue != "max" {
+		t.Errorf("cancel-in-progress is %v and queue is %q, want false and max", c.Cancel, c.Queue)
+	}
+}

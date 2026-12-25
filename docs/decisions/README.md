@@ -22,17 +22,20 @@ any other, but nobody has checked that it is the best one.
 - **Turning an idea into work, or opening a pull request with a change or a record:** it is discussed on the issue, and each pull request holds one of them, approved by a person. [0034](0034-one-thing-per-pull-request/adr.md)
 - **Writing a pull request, or changing how merges work:** squash merges, with a Conventional Commit title and description. [0011](0011-conventional-squash-merges/adr.md)
 - **Changing issue types or the GitHub Project:** issue types are declared in loom, the Project's settings in Tackler. [0008](0008-planning-as-code/adr.md)
-- **Getting issues onto the Project:** intake adds them without approval, and sets Backlog where there is no Status. [0013](0013-intake/adr.md)
+- **Getting issues or pull requests onto the Project:** intake adds them without approval. An issue is In progress while an open pull request closes it, and a pull request's Status follows its draft state. [0013](0013-intake/adr.md)
 - **Naming a workflow, script, environment, App or label:** after its role; only Loom is a product name. [0010](0010-role-names/adr.md)
 - **Adding a YAML file:** it ends in `.yaml`. [0014](0014-yaml-extension/adr.md)
 
 ## How the factory works
 - **Choosing what starts and connects the factory's steps, or waiting for something:** Temporal keeps track of a change, and GitHub stays the record. The agents that run today still go through GitHub alone. [0022](0022-temporal-runs-the-factory/adr.md)
 - **Adding a step, or a way to start one:** a Temporal flow runs it, and a form or a label starts the flow, never the step. [0030](0030-every-step-runs-in-a-flow/adr.md)
+- **Naming a Temporal workflow, or keeping two from working in one repo at once:** a build is named after its issue, and holds a lock named after its repo. [0035](0035-a-lock-in-temporal-keeps-one-build-per-repo/adr.md)
+- **Showing what the factory did, or adding a flow or step that should show:** its flows send it to Grafana Cloud as it ends. [0039](0039-runs-are-sent-to-grafana-cloud/adr.md)
 - **Provisional. Giving product repos an agent workflow:** they call loom's, and don't copy it. [0004](0004-reusable-workflows/adr.md)
 - **Provisional. Splitting a run into steps, writing its tests, or running several at once:** one run is one Task, built in one implement step as a start, with tests by a separate agent, and one run at a time per repo. [0021](0021-one-step-per-task/adr.md)
 - **Running a container in the sandbox:** gVisor with DirectFS off. [0015](0015-gvisor-directfs-off/adr.md)
 - **Adding a guard to the sandbox, or acting on a security review of it:** a narrow list of what is allowed, and never a list of what is forbidden. [0027](0027-allow-lists-not-block-lists/adr.md)
+- **Limiting what a step may change inside a file, or what its result must show:** a rule in CEL in the step's definition. [0033](0033-checks-are-rules-in-cel/adr.md)
 - **Publishing or pulling a container image:** GitHub's registry for now, and Google's later. [0028](0028-images-in-githubs-registry/adr.md)
 
 ## What agents are told, and how we choose
@@ -41,6 +44,7 @@ any other, but nobody has checked that it is the best one.
 - **Provisional: giving an agent its task, or something more to know about it:** its issue names the OpenSpec change, and the agent gets that change's text, and its specs as files to run. [0029](0029-provisional-the-agent-can-run-its-scenarios/adr.md)
 - **Writing instructions for an agent:** start from a specification of the outcome, and write as little as does the job. [0017](0017-instructions-from-a-specification/adr.md)
 - **Adding or changing an agent's instructions, or checking that they work:** behaviour cases say what they must achieve, and golden cases show what a change to them changed. [0032](0032-instructions-are-tested-on-cases/adr.md)
+- **Provisional. Adding a reviewer, or choosing the model of a step:** a review fails when its model refuses, and the other steps go on with an older one. [0038](0038-provisional-a-review-keeps-its-model/adr.md)
 - **Comparing prompts, models or ways of working:** on real Tasks, blind, and no person picks. [0018](0018-compare-on-real-work/adr.md)
 - **Depending on a tool, vendor or method:** use established practices, and expect to replace the product. [0020](0020-established-practices-not-vendors/adr.md)
 - **Deciding something, or looking for why it was decided:** records are read at design time and stay short. [0023](0023-decisions-are-read-at-design/adr.md)

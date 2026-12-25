@@ -311,3 +311,115 @@ func TestChangeThatDoesNotFit(t *testing.T) {
 		t.Error("a spec that isn't there loaded")
 	}
 }
+
+// oldRun loads the spec words with its list of old scenarios (if any) and runs it with "I greet" defined.
+func oldRun(t *testing.T, spec, list string) ([]specrun.Result, []string, error) {
+	t.Helper()
+	files := map[string]string{"specs/words/spec.md": spec}
+	if list != "" {
+		files["specs/words/old-scenarios.md"] = list
+	}
+	path := repo(t, files)
+	loaded, _, err := specrun.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := specrun.Old(path, loaded)
+	if err != nil {
+		return nil, nil, err
+	}
+	var ran []string
+	results := specrun.RunOld(loaded, old, func() specrun.Steps {
+		return specrun.Steps{"I greet": func(s specrun.Step) error { ran = append(ran, s.Text); return nil }}
+	})
+	return results, ran, nil
+}
+
+// Scenario: A new scenario beside an old one (spec spec-runner).
+func TestNewBesideOld(t *testing.T) {
+	spec := "#### Scenario: Old\n- **WHEN** it was said in some other way, and at length\n#### Scenario: New\n- **WHEN** I greet\n"
+	results, ran, err := oldRun(t, spec, "Some text.\n- Old\n")
+	if err != nil || len(results) != 2 {
+		t.Fatalf("err = %v, results = %+v", err, results)
+	}
+	if r := results[0]; r.Name != "Old" || !r.Skipped || r.Err != nil {
+		t.Errorf("Old = %+v, want passed over", r)
+	}
+	if r := results[1]; r.Name != "New" || r.Skipped || r.Err != nil {
+		t.Errorf("New = %+v, want passed", r)
+	}
+	if len(ran) != 1 {
+		t.Errorf("ran = %q, want only the step of New", ran)
+	}
+}
+
+// Scenario: A scenario in prose that isn't on the list (spec spec-runner).
+func TestProseNotOnTheList(t *testing.T) {
+	spec := "#### Scenario: Old\n- **WHEN** it was said in some other way\n#### Scenario: Newer\n- **WHEN** it is said in yet another way\n"
+	results, _, err := oldRun(t, spec, "- Old\n")
+	if err != nil || len(results) != 2 || !results[0].Skipped || results[1].Skipped || results[1].Err == nil {
+		t.Errorf("err = %v, results = %+v, want Old passed over and Newer failed", err, results)
+	}
+}
+
+// Scenario: A name that the spec doesn't have (spec spec-runner).
+func TestNameSpecDoesNotHave(t *testing.T) {
+	_, _, err := oldRun(t, "#### Scenario: New\n- **WHEN** I greet\n", "- Rewritten since\n")
+	if err == nil || !strings.Contains(err.Error(), "Rewritten since") {
+		t.Errorf("err = %v, want a failure that says Rewritten since", err)
+	}
+}
+
+// Case (spec spec-runner, "Old scenarios are passed over"): without the list the spec runs whole.
+func TestNoList(t *testing.T) {
+	results, _, err := oldRun(t, "#### Scenario: Prose\n- **WHEN** said otherwise\n", "")
+	if err != nil || len(results) != 1 || results[0].Err == nil || results[0].Skipped {
+		t.Errorf("err = %v, results = %+v, want the scenario failed", err, results)
+	}
+}
+
+// Case (spec spec-runner, "Old scenarios are passed over"): an old scenario that a named change copies
+// with its requirement is passed over, and the list may name it.
+func TestOldScenarioOfChange(t *testing.T) {
+	change := "## ADDED Requirements\n### Requirement: Waving\n#### Scenario: Old wave\n- **WHEN** said otherwise\n"
+	path := repo(t, map[string]string{
+		"specs/words/spec.md":              greeting,
+		"specs/words/old-scenarios.md":     "- Old wave\n",
+		"changes/wave/specs/words/spec.md": change,
+	})
+	_, results, _, err := loadAndRun(t, path, "wave")
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, _, _ := specrun.Load(path, "wave")
+	old, err := specrun.Old(path, loaded)
+	if err != nil || len(old) != 1 {
+		t.Fatalf("old = %q, err = %v", old, err)
+	}
+	got := specrun.RunOld(loaded, old, func() specrun.Steps { return specrun.Steps{"I greet": func(specrun.Step) error { return nil }} })
+	if len(got) != 2 || got[0].Skipped || got[0].Err != nil || !got[1].Skipped {
+		t.Errorf("results = %+v (plain run: %s), want Greet once passed and Old wave passed over", got, names(results))
+	}
+}
+
+// Case (spec spec-runner, "Old scenarios are passed over"): go test -v shows an old scenario as skipped.
+// The test runs in this program started again.
+func TestOldScenarioShowsSkipped(t *testing.T) {
+	if path := os.Getenv("OLD_SPEC"); path != "" {
+		specrun.Test(t, path, func() specrun.Steps {
+			return specrun.Steps{"I greet": func(specrun.Step) error { return nil }}
+		})
+		return
+	}
+	path := repo(t, map[string]string{
+		"specs/words/spec.md":          "#### Scenario: Old\n- **WHEN** said otherwise\n#### Scenario: New\n- **WHEN** I greet\n",
+		"specs/words/old-scenarios.md": "- Old\n",
+	})
+	cmd := exec.Command(os.Args[0], "-test.run=^TestOldScenarioShowsSkipped$", "-test.v")
+	cmd.Env = append(os.Environ(), "OLD_SPEC="+path)
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "--- SKIP: TestOldScenarioShowsSkipped/Old") ||
+		!strings.Contains(string(out), "--- PASS: TestOldScenarioShowsSkipped/New") {
+		t.Errorf("want Old skipped and New passed, got %v:\n%s", err, out)
+	}
+}

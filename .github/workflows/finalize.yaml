@@ -3,8 +3,10 @@
 # its own and lists the files it changes on the run page. When the step works on an issue, it then pushes
 # the patch to a branch of the step's own and opens a pull request that closes the issue, as the App
 # tunnel49-loom-finalize (apps/finalize.json), and hands on the pull request's number and the commit it
-# pushed as the run's artifact `pull-request`. From a step that reviews it gets findings: it checks their form,
-# shows them on the run page, hands on how many there are as the artifact `review`, and never is the App.
+# pushed as the run's artifact `pull-request`. For a proposal it also asks tunnel49/starling to record the design,
+# with a token for that repository alone. From a step that reviews it gets findings: it checks their form,
+# shows them on the run page, hands on how many there are as the artifact `review`, and comments them on the
+# pull request that was reviewed, as the App but with no right to the code.
 #
 # The App has no private key: it trusts the identity token of a job in this very file, on main, in a run
 # of sandbox.yaml started by hand (docs/setup.md, "The App of finalize"). So a job added here can be the
@@ -112,6 +114,28 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      # A review counts without its comment, so a sign-in that fails is shown and doesn't fail the job.
+      - name: Sign in to GitHub as the App, to comment
+        id: comment-token
+        if: steps.check.outputs.result == 'findings'
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ env.FINALIZE_CLIENT_ID }}
+          owner: tunnel49
+          repositories: ${{ inputs.repository }}
+          permission-pull-requests: write
+
+      - name: Comment the findings on the pull request
+        if: steps.comment-token.outcome == 'success'
+        working-directory: loom
+        env:
+          STEP: ${{ inputs.step }}
+          REPOSITORY: tunnel49/${{ inputs.repository }}
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ steps.comment-token.outputs.token }}
+        run: go run ./cmd/finalize comment-findings
+
       # Only now that the patch has passed: a token that can write, to this one repo.
       - name: Sign in to GitHub as the App
         id: token
@@ -137,6 +161,32 @@ jobs:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           UPLOAD_DIR: ${{ runner.temp }}/upload
         run: go run ./cmd/finalize open-pull-request
+
+      # A proposal's design gets a page that reads it aloud, made in tunnel49/starling. The proposal counts without
+      # it, so neither step fails the job. A sign-in that failed leaves no token, and GitHub's refusal is then handed on.
+      - name: Sign in to GitHub as the App, to ask for the recording
+        id: recording-token
+        if: inputs.step == 'propose' && inputs.issue && steps.check.outputs.result == 'patch'
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ env.FINALIZE_CLIENT_ID }}
+          owner: tunnel49
+          repositories: starling
+          permission-contents: write
+
+      - name: Ask for the design to be recorded
+        if: inputs.step == 'propose' && inputs.issue && steps.check.outputs.result == 'patch'
+        continue-on-error: true
+        working-directory: loom
+        env:
+          STEP: ${{ inputs.step }}
+          REPOSITORY: tunnel49/${{ inputs.repository }}
+          ISSUE: ${{ inputs.issue }}
+          COMMIT_DIR: ${{ github.workspace }}/commit
+          GH_TOKEN: ${{ steps.recording-token.outputs.token }}
+          UPLOAD_DIR: ${{ runner.temp }}/upload
+        run: go run ./cmd/finalize request-recording
 
       # For the workflow that merges it: which pull request it is, and the commit pushed above. Not
       # encrypted, since all of it is public on the pull request.

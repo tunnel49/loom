@@ -9,15 +9,18 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
+	"github.com/tunnel49/loom/internal/github"
 )
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It packs the
 // commit in COMMIT_DIR for step STEP and leaves the files to upload, encrypted, in UPLOAD_DIR: beside
-// Run's, issue.md, what the agent is told of the issue the step works on, empty when it works on none.
-// Its messages go to out.
+// Run's, issue.md, what the agent is told of the issue the step works on, empty when it works on none, and
+// reason.md, the reason that the pull request gives (reasonOf), only when there is one.
+// For the step fix, issue.md ends with what people wrote on the pull request it works on (fix.go). Its messages go to out.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
-	if err := seal(loom, getenv); err != nil {
+	if err := seal(loom, getenv, out); err != nil {
 		fmt.Fprintf(out, "::error::%s\n", annotation.Replace(err.Error()))
 		return 1
 	}
@@ -29,7 +32,7 @@ var annotation = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
 
 // seal packs the files in a temporary folder, so that the upload folder never holds plaintext, and
 // writes there only once every file is encrypted.
-func seal(loom string, getenv func(string) string) error {
+func seal(loom string, getenv func(string) string, out io.Writer) error {
 	kms, err := envelope.FromSettings(getenv)
 	if err != nil {
 		return err
@@ -39,19 +42,77 @@ func seal(loom string, getenv func(string) string) error {
 		return err
 	}
 	defer os.RemoveAll(plain)
+	var fixed github.PullRequest
+	if getenv("STEP") == definition.Fix {
+		if fixed, _, err = fixedPullRequest(getenv); err != nil {
+			return err
+		}
+	}
 	packed, err := Run(loom, getenv("STEP"), getenv("COMMIT_DIR"), plain, getenv("GOPROXY"))
 	if err != nil {
 		return err
 	}
-	title, issue, err := readIssue(getenv)
+	data, err := os.ReadFile(filepath.Join(plain, "definition.yaml"))
 	if err != nil {
 		return err
+	}
+	asked, err := definition.Parse(data)
+	if err != nil {
+		return err
+	}
+	title, issue, change, err := readIssue(getenv, out, asked.Discussion)
+	if err != nil {
+		return err
+	}
+	if getenv("STEP") == definition.Fix {
+		said, err := readPullRequest(getenv, out, fixed)
+		if err != nil {
+			return err
+		}
+		issue += said
 	}
 	if err := os.WriteFile(filepath.Join(plain, "issue.md"), []byte(issue), 0o600); err != nil {
 		return err
 	}
+	names := []string{"definition.yaml", "issue.md", "object-format", "workspace.tar"}
+	if change != "" {
+		if getenv("STEP") == definition.Implement {
+			if err := checkUpToDate(getenv, getenv("COMMIT_DIR"), change); err != nil {
+				return err
+			}
+		}
+		// The agent finds the specs of the change it builds, to read. Finalize reads the definition from main.
+		def := filepath.Join(plain, "definition.yaml")
+		data, err := os.ReadFile(def)
+		if err != nil {
+			return err
+		}
+		if data, err = openSpecs(data, getenv("COMMIT_DIR"), getenv("STEP"), change); err != nil {
+			return err
+		}
+		if err := os.WriteFile(def, data, 0o644); err != nil {
+			return err
+		}
+		reason, err := readReason(getenv("COMMIT_DIR"), getenv("STEP"), change)
+		if err != nil {
+			return fmt.Errorf("prepare: %s#%s names the change %s: %w", getenv("REPOSITORY"), getenv("ISSUE"), change, err)
+		}
+		// Finalize archives the change that the step builds.
+		if getenv("STEP") != definition.Propose {
+			if err := os.WriteFile(filepath.Join(plain, "change.md"), []byte(change), 0o600); err != nil {
+				return err
+			}
+			names = append(names, "change.md")
+		}
+		if reason != "" {
+			if err := os.WriteFile(filepath.Join(plain, "reason.md"), []byte(reason), 0o600); err != nil {
+				return err
+			}
+			names = append(names, "reason.md")
+		}
+	}
 	sealed := map[string][]byte{}
-	for _, name := range []string{"definition.yaml", "issue.md", "workspace.tar"} {
+	for _, name := range names {
 		data, err := os.ReadFile(filepath.Join(plain, name))
 		if err != nil {
 			return err

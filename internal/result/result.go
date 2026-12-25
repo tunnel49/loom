@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tunnel49/loom/internal/definition"
+	"github.com/tunnel49/loom/internal/findings"
 )
 
 // Result is what checking a patch found.
@@ -102,6 +103,59 @@ func Check(d definition.Definition, checkout string, patch []byte) (Result, erro
 	}
 	return r, nil
 }
+
+// Lines gives the lines of the changed files that match patterns, as they are in the step's commit and as they are in
+// the index Check left, by path. A file that isn't there is left out. The content is read from git's blobs, never
+// from the file system, so a link is its target's text.
+func Lines(checkout string, patterns []string, changed []string) (before, after map[string][]string, err error) {
+	read := func(listing []byte, field func(entry string) (mode, oid string)) (map[string][]string, error) {
+		blobs := map[string]string{}
+		for _, e := range strings.Split(string(listing), "\x00") {
+			meta, p, ok := strings.Cut(e, "\t")
+			if !ok {
+				continue
+			}
+			if mode, oid := field(meta); mode != "160000" {
+				blobs[p] = oid
+			}
+		}
+		lines := map[string][]string{}
+		for _, p := range changed {
+			oid, ok := blobs[p]
+			if !ok || !definition.Matches(patterns, p) {
+				continue
+			}
+			text, err := git(checkout, nil, "cat-file", "blob", oid)
+			if err != nil {
+				return nil, err
+			}
+			lines[p] = splitLines(string(text))
+		}
+		return lines, nil
+	}
+	tree, err := git(checkout, nil, "ls-tree", "-r", "-z", "HEAD")
+	if err != nil {
+		return nil, nil, err
+	}
+	if before, err = read(tree, func(m string) (string, string) {
+		f := strings.Fields(m) // mode type oid
+		return f[0], f[2]
+	}); err != nil {
+		return nil, nil, err
+	}
+	index, err := git(checkout, nil, "ls-files", "-s", "-z")
+	if err != nil {
+		return nil, nil, err
+	}
+	after, err = read(index, func(m string) (string, string) {
+		f := strings.Fields(m) // mode oid stage
+		return f[0], f[1]
+	})
+	return before, after, err
+}
+
+// splitLines splits text at line feeds. A text that ends in one has an empty last line, so that losing it shows.
+func splitLines(text string) []string { return strings.Split(text, "\n") }
 
 // OneChange checks that all the paths are in the folder of one OpenSpec change, directly under openspec/changes/, and
 // not in the archive there: it is what a proposal's patch may change.
@@ -196,4 +250,64 @@ func longestRun(s string, c byte) int {
 		}
 	}
 	return longest
+}
+
+// FindingsLimit is the most bytes of findings that a comment on a pull request holds.
+const FindingsLimit = 16 << 10
+
+// fenced shows text that an agent wrote in a code fence longer than the longest run of backticks in it, so it can't close
+// the fence and add live links, images, mentions or closing keywords. Past FindingsLimit bytes it is cut after a whole
+// character, and the note says where all of it is.
+func fenced(intro, text, run string, what string) string {
+	note := ""
+	if len(text) > FindingsLimit {
+		cut := FindingsLimit
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = text[:cut]
+		note = fmt.Sprintf("\n(%s were cut at %d bytes. All of them are on the [run's page](%s).)\n", what, FindingsLimit, run)
+	}
+	fence := strings.Repeat("`", max(3, longestRun(text, '`')+1))
+	return intro + fence + "text\n" + text + "\n" + fence + "\n" + note
+}
+
+// FindingThread is the body of the review thread for one finding that weighs block or soon. step is the reviewer,
+// run the address of the review's run.
+func FindingThread(step, run string, f findings.Finding) string {
+	intro := fmt.Sprintf("The review by `%s` ([run](%s)) found this, which weighs %s, in the agent's own words and shown as written:\n", step, run, f.Weight)
+	return fenced(intro, f.Place+"\n"+f.Problem, run, "The finding was")
+}
+
+// FindingsComment is the body of the comment that tells a pull request of a review. step is the reviewer, definition
+// the address of its definition as the review ran with it, run the address of the review's run. threaded says for each
+// of found whether it got a thread, and may be shorter than found. It holds the place and text of the findings that
+// weigh block or soon and got no thread, which an agent wrote, in a code fence they can't close.
+func FindingsComment(step, definition, run string, found []findings.Finding, threaded []bool) string {
+	count := findings.CountOf(found)
+	if len(found) == 0 {
+		return fmt.Sprintf("The review by [`%s`](%s) of this pull request's newest commit ([run](%s)) found nothing.\n", step, definition, run)
+	}
+	head := fmt.Sprintf("The review by [`%s`](%s) of this pull request's newest commit ([run](%s)) found %d block, %d soon and %d note.\n",
+		step, definition, run, count.Block, count.Soon, count.Note)
+	var text strings.Builder
+	threads := 0
+	for i, f := range found {
+		if i < len(threaded) && threaded[i] {
+			threads++
+		} else if f.Weight != "note" {
+			fmt.Fprintf(&text, "%s: %s\n%s\n\n", f.Weight, f.Place, f.Problem)
+		}
+	}
+	if threads > 0 {
+		head += fmt.Sprintf("%d of them are threads on this pull request.\n", threads)
+	}
+	shown := strings.TrimRight(text.String(), "\n")
+	if shown == "" {
+		if threads == 0 {
+			head += "None of them weighs block or soon.\n"
+		}
+		return head
+	}
+	return fenced(head+"The findings that weigh block or soon and got no thread, in the agent's own words and shown as written:\n", shown, run, "The findings")
 }

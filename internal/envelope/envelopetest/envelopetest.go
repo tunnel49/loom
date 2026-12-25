@@ -24,12 +24,24 @@ const (
 // refusal, it answers every call after the first allowed ones with it.
 func CloudKMS(t *testing.T, refusal string, allowed int32) envelope.CloudKMS {
 	t.Helper()
+	return serve(t, refusal, allowed, http.StatusForbidden, "PERMISSION_DENIED")
+}
+
+// ExpiringCloudKMS is CloudKMS for a sign-in that runs out: it works for the first allowed calls and answers
+// 401 to every one after, as Cloud KMS does for a Google token that has expired.
+func ExpiringCloudKMS(t *testing.T, allowed int32) envelope.CloudKMS {
+	t.Helper()
+	return serve(t, "Request had invalid authentication credentials.", allowed, http.StatusUnauthorized, "UNAUTHENTICATED")
+}
+
+func serve(t *testing.T, refusal string, allowed int32, code int, status string) envelope.CloudKMS {
+	t.Helper()
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if refusal != "" && calls.Add(1) > allowed || r.Header.Get("Authorization") != "Bearer "+Token {
-			w.WriteHeader(http.StatusForbidden)
+			w.WriteHeader(code)
 			json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{
-				"status": "PERMISSION_DENIED", "message": refusal}})
+				"status": status, "message": refusal}})
 			return
 		}
 		from, to := "plaintext", "ciphertext"

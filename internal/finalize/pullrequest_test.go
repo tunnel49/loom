@@ -34,6 +34,12 @@ type gitHub struct {
 	// comments are the bodies of the comments made on pull request 8; commentRefusal is why it takes none, if so.
 	comments       []string
 	commentRefusal string
+	// containing are the open pull requests that GitHub lists for a commit that is on their branch, and closed the closed
+	// ones, as REST gives them.
+	containing, closed []map[string]any
+	// dispatches are the repository_dispatch requests that tunnel49/starling got; dispatchRefusal is why it takes none.
+	dispatches      []map[string]any
+	dispatchRefusal string
 }
 
 // newGitHub gives a GitHub whose repo has main at the commit that checkout has checked out.
@@ -54,6 +60,20 @@ func newGitHub(t *testing.T, checkout string) *gitHub {
 		}
 		w.Write([]byte(`{"id": 49}`))
 	})
+	list := func(w http.ResponseWriter, pulls []map[string]any) {
+		if pulls == nil {
+			pulls = []map[string]any{}
+		}
+		json.NewEncoder(w).Encode(pulls)
+	}
+	mux.HandleFunc("GET /repos/tunnel49/loom-e2e/commits/{sha}/pulls", func(w http.ResponseWriter, r *http.Request) { list(w, g.containing) })
+	mux.HandleFunc("GET /repos/tunnel49/loom-e2e/pulls", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("state") != "closed" {
+			http.Error(w, `{"message": "only closed"}`, http.StatusBadRequest)
+			return
+		}
+		list(w, g.closed)
+	})
 	mux.HandleFunc("POST /repos/tunnel49/loom-e2e/pulls", func(w http.ResponseWriter, r *http.Request) {
 		if g.opening != nil {
 			g.opening()
@@ -70,6 +90,19 @@ func newGitHub(t *testing.T, checkout string) *gitHub {
 		g.opened = append(g.opened, p)
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"html_url": "https://github.com/tunnel49/loom-e2e/pull/8", "number": 8}`))
+	})
+	mux.HandleFunc("POST /repos/tunnel49/starling/dispatches", func(w http.ResponseWriter, r *http.Request) {
+		if g.dispatchRefusal != "" {
+			w.WriteHeader(http.StatusNotFound)
+			json.NewEncoder(w).Encode(map[string]string{"message": g.dispatchRefusal})
+			return
+		}
+		var d map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
+			t.Error(err)
+		}
+		g.dispatches = append(g.dispatches, d)
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /repos/tunnel49/loom-e2e/issues/8/comments", func(w http.ResponseWriter, r *http.Request) {
 		if g.commentRefusal != "" {

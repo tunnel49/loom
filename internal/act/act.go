@@ -15,9 +15,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
@@ -28,12 +30,13 @@ import (
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
-// claude is the command that has Claude Code do what prompt says, with system in place of its built-in
+// claude is the command that has Claude Code do what it reads on standard input, since an argument holds less than
+// 128 KiB on Linux and an issue's discussion can be longer. It runs with system in place of its built-in
 // system prompt and nobody there to ask: its container is what holds it, not its permissions. The four
 // tools are those that make sense there. It prints each thing it does, as a line of JSON.
 // For a step d whose result is findings, it has the model hand them back in their form, and leaves out the
 // tools that change files.
-func claude(d definition.Definition, system, prompt string) []string {
+func claude(d definition.Definition, system string) []string {
 	model, tools := d.Model, "Bash,Edit,Read,Write"
 	if model == "" {
 		model = "sonnet"
@@ -42,9 +45,28 @@ func claude(d definition.Definition, system, prompt string) []string {
 	if d.Result == definition.Findings {
 		tools, form = "Bash,Read", []string{"--json-schema", findings.Schema}
 	}
-	return append([]string{"claude", "-p", prompt, "--system-prompt", system, "--model", model, "--max-turns", "60",
+	command := []string{"claude", "-p", "--system-prompt", system, "--model", model, "--max-turns", "60",
 		"--tools", tools, "--dangerously-skip-permissions",
-		"--output-format", "stream-json", "--verbose"}, form...)
+		"--output-format", "stream-json", "--verbose"}
+	if d.Result == definition.Findings {
+		// A refusal then ends the run, instead of Claude Code going on with another model.
+		command = append(command, "--settings", `{"switchModelsOnFlag":false}`)
+	}
+	if d.Effort != "" {
+		command = append(command, "--effort", d.Effort)
+	}
+	return append(command, form...)
+}
+
+// refused says whether output, what Claude Code printed, ends with a refusal of the model: its last line has the
+// stop_reason refusal.
+func refused(output []byte) bool {
+	lines := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
+	var last struct {
+		Type       string
+		StopReason string `json:"stop_reason"`
+	}
+	return json.Unmarshal(lines[len(lines)-1], &last) == nil && last.Type == "result" && last.StopReason == "refusal"
 }
 
 // handedBack gives the findings in output, what Claude Code printed: they are in its last line, which says how
@@ -74,6 +96,48 @@ func report(output []byte) []byte {
 		return nil
 	}
 	return []byte(last.Result)
+}
+
+// modelName is what a model's name looks like: they come from Claude Code's output and go on the run page and
+// in the report.
+var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+// switched is a model that went on with another's work after a refusal.
+type switched struct{ from, to string }
+
+// models gives the models that Claude Code says it used in output, its last line's modelUsage, in order of
+// name, and the switches after a refusal that it printed, in order. Names that don't look like a model's are left out.
+func models(output []byte) (used []string, switches []switched) {
+	lines := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
+	for _, line := range lines {
+		var l struct {
+			Type, Subtype string
+			Original      string `json:"original_model"`
+			Fallback      string `json:"fallback_model"`
+		}
+		if json.Unmarshal(line, &l) == nil && l.Type == "system" && l.Subtype == "model_refusal_fallback" &&
+			modelName.MatchString(l.Original) && modelName.MatchString(l.Fallback) {
+			switches = append(switches, switched{l.Original, l.Fallback})
+		}
+	}
+	var last struct {
+		Type       string
+		ModelUsage map[string]json.RawMessage `json:"modelUsage"`
+	}
+	if json.Unmarshal(lines[len(lines)-1], &last) == nil && last.Type == "result" {
+		for name := range last.ModelUsage {
+			if modelName.MatchString(name) {
+				used = append(used, name)
+			}
+		}
+		slices.Sort(used)
+	}
+	return used, switches
+}
+
+// switchSentence is what the report starts with for each switch: the same each time but for the models.
+func switchSentence(s switched) string {
+	return fmt.Sprintf("After a refusal, %s went on with the work of %s.", s.to, s.from)
 }
 
 // prompt is what the step's agent is told: its instructions, then what the repository's FACTORY.md
@@ -118,6 +182,24 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	issue, err := open(kms, getenv, "issue.md")
 	if err != nil {
 		return err
+	}
+	format, err := open(kms, getenv, "object-format")
+	if err != nil {
+		return err
+	}
+	// The keys for the result and the report are wrapped now: the sign-in to Google Cloud runs out after five
+	// minutes, and the agent may work longer. They stay in this process's memory until they are used, and the
+	// job makes no call to Cloud KMS after the agent starts.
+	resultKey, err := envelope.NewKey(context.Background(), kms)
+	if err != nil {
+		return fmt.Errorf("act: preparing the key for the result: %w", err)
+	}
+	// A step that hands back findings has no report.
+	var reportKey *envelope.Key
+	if d.Result != definition.Findings {
+		if reportKey, err = envelope.NewKey(context.Background(), kms); err != nil {
+			return fmt.Errorf("act: preparing the key for the report: %w", err)
+		}
 	}
 	gid, err := buildWorkspace(d, getenv)
 	if err != nil {
@@ -167,15 +249,21 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	err = asText(out, func() (err error) {
 		told := prompt(d.Instructions, string(factory), string(issue))
 		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
-		if err := runAgent(agent, claude(d, string(system), told), proxy, &output, out); err != nil {
-			agentErr = err
-			return err
+		agent.Stdin = told
+		runErr := runAgent(agent, claude(d, string(system)), proxy, &output, out)
+		if d.Result == definition.Findings && refused(output.Bytes()) {
+			agentErr = errors.New("refused")
+			return fmt.Errorf("act: the model %s refused the request: the review is not handed back by another model", d.Model)
+		}
+		if runErr != nil {
+			agentErr = runErr
+			return runErr
 		}
 		if d.Result == definition.Findings {
 			handOn, err = handedBack(output.Bytes())
 			return err
 		}
-		handOn, err = patch.Diff(agent.Runtime, view, dir, out)
+		handOn, err = patch.Diff(agent.Runtime, string(format), view, dir, out)
 		return err
 	})
 	// Outside the text: the runner acts on these lines.
@@ -185,25 +273,70 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	} else {
 		fmt.Fprintln(out, "Claude Code gave no figures of the agent's run.")
 	}
+	if limits := parseLimits(output.Bytes()); limits != "" {
+		fmt.Fprintf(out, "::notice title=Claude's limits::%s\n", escapeData(limits))
+	} else {
+		fmt.Fprintln(out, "Claude Code gave no limits.")
+	}
+	used, switches := models(output.Bytes())
+	if len(used) > 0 {
+		fmt.Fprintf(out, "::notice title=Models that answered::%s\n", escapeData(strings.Join(used, ", ")))
+	} else {
+		fmt.Fprintln(out, "Claude Code named no models.")
+	}
+	var sentences []string
+	for _, s := range switches {
+		fmt.Fprintf(out, "::warning title=Another model went on after a refusal::%s\n", escapeData(switchSentence(s)))
+		sentences = append(sentences, switchSentence(s))
+	}
+	if agentErr != nil {
+		if sentence := limitSentence(output.Bytes()); sentence != "" {
+			err = fmt.Errorf("%w: %s", err, sentence)
+		}
+	}
 	if agentErr != nil && ended.reason != "" {
 		err = fmt.Errorf("%w: Claude Code says: %s", err, ended.reason)
 	}
 	if err != nil {
 		return err
 	}
-	sealed, err := envelope.Seal(context.Background(), kms, handOn)
+	sealed, err := resultKey.Seal(handOn)
 	if err != nil {
 		return fmt.Errorf("act: encrypting the %s: %w", resultName, err)
 	}
+	// The reason that prepare found goes on as it is: the agent never touches it.
+	reason, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "reason.md.sealed"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	// So does the name of the change that the step builds, for finalize.
+	change, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "change.md.sealed"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	// Both are encrypted before either is written: when one can't be, nothing is uploaded.
 	var sealedReport []byte
-	if said := report(output.Bytes()); said != nil && d.Result != definition.Findings {
-		if sealedReport, err = envelope.Seal(context.Background(), kms, said); err != nil {
+	said := report(output.Bytes())
+	if len(sentences) > 0 {
+		said = []byte(strings.TrimSpace(strings.Join(sentences, "\n") + "\n\n" + string(said)))
+	}
+	if said != nil && d.Result != definition.Findings {
+		if sealedReport, err = reportKey.Seal(said); err != nil {
 			return fmt.Errorf("act: encrypting the report: %w", err)
 		}
 	}
 	if sealedReport != nil {
 		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "report.sealed"), sealedReport, 0o644); err != nil {
+			return err
+		}
+	}
+	if reason != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "reason.md.sealed"), reason, 0o644); err != nil {
+			return err
+		}
+	}
+	if change != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "change.md.sealed"), change, 0o644); err != nil {
 			return err
 		}
 	}
@@ -393,6 +526,75 @@ func parseEnd(output []byte) end {
 	e.figures = fmt.Sprintf("%d turns, %.0f seconds, %s input tokens and %s read from the cache, %s output tokens, $%.2f",
 		*last.Turns, *last.Millis/1000, thousands(*u.Input+u.Created), thousands(*u.Read), thousands(*u.Output), *last.Cost)
 	return e
+}
+
+// parseLimits says how much of the 5-hour and the weekly limit is used and when each resets, as the last
+// rate_limit_event line of output gives each of them. It is empty when there is none that can be read. The
+// events' "unifiedWindows" aren't documented by Anthropic, so whatever doesn't fit is left out.
+func parseLimits(output []byte) string {
+	type window struct{ used, resets float64 }
+	found := map[string]window{}
+	names := []struct{ key, label string }{{"five_hour", "5-hour limit"}, {"seven_day", "weekly limit"}}
+	for line := range bytes.SplitSeq(output, []byte("\n")) {
+		var event struct {
+			Type string
+			Info struct {
+				Windows map[string]json.RawMessage `json:"unifiedWindows"`
+			} `json:"rate_limit_info"`
+		}
+		if json.Unmarshal(line, &event) != nil || event.Type != "rate_limit_event" {
+			continue
+		}
+		for _, n := range names {
+			var w struct {
+				Used   *float64 `json:"utilization"`
+				Resets *float64 `json:"resetsAt"`
+			}
+			if json.Unmarshal(event.Info.Windows[n.key], &w) != nil || w.Used == nil || w.Resets == nil ||
+				*w.Used < 0 || *w.Used > 1e6 || *w.Resets < 0 || *w.Resets > 1e11 {
+				continue
+			}
+			found[n.key] = window{*w.Used, *w.Resets}
+		}
+	}
+	var parts []string
+	for _, n := range names {
+		if w, ok := found[n.key]; ok {
+			parts = append(parts, fmt.Sprintf("%s: %.0f%% used, resets %s UTC", n.label, w.used*100,
+				time.Unix(int64(w.resets), 0).UTC().Format("2006-01-02 15:04")))
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
+// limitSentence says that Claude's limit stopped the agent, and until when, if the last rate_limit_event line of
+// output, Claude Code's, is a refusal. It is empty otherwise. The time is the line's resetsAt, in UTC; it is left out
+// when the line has none or none that is a number.
+func limitSentence(output []byte) string {
+	type info struct {
+		Status string
+		// Overage is whether the subscription's extra usage pays, with which Claude Code works on after a refusal.
+		Overage bool            `json:"isUsingOverage"`
+		Resets  json.RawMessage `json:"resetsAt"`
+	}
+	var last *info
+	for line := range bytes.SplitSeq(output, []byte("\n")) {
+		var event struct {
+			Type string
+			Info info `json:"rate_limit_info"`
+		}
+		if json.Unmarshal(line, &event) == nil && event.Type == "rate_limit_event" {
+			last = &event.Info
+		}
+	}
+	if last == nil || last.Status != "rejected" || last.Overage {
+		return ""
+	}
+	var resets float64
+	if string(last.Resets) == "null" || json.Unmarshal(last.Resets, &resets) != nil || resets < 0 || resets > 1e11 {
+		return "Claude's limit is used up."
+	}
+	return "Claude's limit is used up until " + time.Unix(int64(resets), 0).UTC().Format("2006-01-02T15:04:05Z") + "."
 }
 
 // thousands writes n with a comma between each three digits.

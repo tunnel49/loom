@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -30,6 +31,7 @@ type merge struct {
 	Number     int
 	URL        string
 	Commit     string // the only one that may be merged
+	Queue      bool   // whether main has a merge queue: GitHub merges, and takes the title and text from the pull request
 	Title      string // of the commit on main
 	Text       string
 }
@@ -55,9 +57,30 @@ func Check(loom string, getenv func(string) string, out io.Writer) int {
 }
 
 // Merge is the job's second part, and gives its exit code: it merges what MERGE_FILE says with GH_TOKEN, a
-// token of the App. GitHub refuses it when the pull request has got another commit since.
+// token of the App, or puts it in the merge queue when main has one. GitHub refuses it when the pull request
+// has got another commit since.
 func Merge(getenv func(string) string, out io.Writer) int {
-	m, err := squash(getenv)
+	var m merge
+	data, err := os.ReadFile(getenv("MERGE_FILE"))
+	if err == nil {
+		err = json.Unmarshal(data, &m)
+	}
+	if err == nil && m.Queue {
+		merged, err := enqueue(getenv, m)
+		switch {
+		case err != nil:
+			annotate(out, "error", "Not put in the queue: "+err.Error())
+			return 1
+		case merged:
+			annotate(out, "notice", "Merged: "+m.URL)
+		default:
+			annotate(out, "notice", "In the merge queue, not merged yet: "+m.URL)
+		}
+		return 0
+	}
+	if err == nil {
+		err = squash(getenv, m)
+	}
 	if err != nil {
 		annotate(out, "error", "Not merged: "+err.Error())
 		return 1
@@ -66,19 +89,56 @@ func Merge(getenv func(string) string, out io.Writer) int {
 	return 0
 }
 
-func squash(getenv func(string) string) (merge, error) {
-	var m merge
-	data, err := os.ReadFile(getenv("MERGE_FILE"))
+// pollEvery and giveUp are how often the queue's answer is asked for, and for how long: the job ends after 10
+// minutes.
+var pollEvery, giveUp = 5 * time.Second, 5 * time.Minute
+
+// enqueue puts the pull request in the merge queue, waits until GitHub says that it is in or merged, and gives
+// whether it is merged.
+func enqueue(getenv func(string) string, m merge) (merged bool, err error) {
+	path := fmt.Sprintf("/repos/%s/pulls/%d/merge-async", m.Repository, m.Number)
+	var answer struct {
+		Status  string
+		Details struct{ UUID, Message string }
+	}
+	// bypass_rules is what skips the approval, for the App alone.
+	err = github.Call(getenv, http.MethodPut, path, map[string]any{"sha": m.Commit, "merge_action": "merge_queue", "bypass_rules": true}, &answer)
 	if err != nil {
-		return m, err
+		return false, err
 	}
-	if err := json.Unmarshal(data, &m); err != nil {
-		return m, err
+	deadline := time.Now().Add(giveUp)
+	for {
+		switch answer.Status {
+		case "enqueued", "merged":
+			return answer.Status == "merged", nil
+		case "failed":
+			return false, fmt.Errorf("GitHub says it failed: %s", answer.Details.Message)
+		case "pending":
+		default:
+			return false, fmt.Errorf("GitHub answered with the status %q", answer.Status)
+		}
+		if answer.Details.UUID == "" {
+			return false, errors.New("GitHub says it is pending, and gives no way to ask again")
+		}
+		if !time.Now().Before(deadline) {
+			return false, fmt.Errorf("GitHub still says after %s that the request is pending: the pull request may still get in the queue", giveUp)
+		}
+		time.Sleep(pollEvery)
+		uuid := answer.Details.UUID
+		answer.Status = ""
+		if err := github.Call(getenv, http.MethodGet, path+"/"+uuid, nil, &answer); err != nil {
+			return false, err
+		}
+		if answer.Details.UUID == "" {
+			answer.Details.UUID = uuid
+		}
 	}
-	err = github.Call(getenv, http.MethodPut, fmt.Sprintf("/repos/%s/pulls/%d/merge", m.Repository, m.Number), map[string]string{
+}
+
+func squash(getenv func(string) string, m merge) error {
+	return github.Call(getenv, http.MethodPut, fmt.Sprintf("/repos/%s/pulls/%d/merge", m.Repository, m.Number), map[string]string{
 		"merge_method": "squash", "sha": m.Commit, "commit_title": m.Title, "commit_message": m.Text,
 	}, &struct{}{})
-	return m, err
 }
 
 func handOn(m merge, getenv func(string) string) error {
@@ -101,6 +161,9 @@ func check(loom string, getenv func(string) string) (merge, error) {
 	}
 	if h.Step == definition.Propose {
 		return merge{}, fmt.Errorf("a person has to approve a proposal: %s#%d was opened by the step %s", h.Repository, h.Number, h.Step)
+	}
+	if h.Step == definition.Record {
+		return merge{}, fmt.Errorf("a person has to approve a decision: %s#%d was opened by the step %s", h.Repository, h.Number, h.Step)
 	}
 	var list struct{ Repositories []string }
 	if err := readConfig(loom, "factory-repositories.yaml", &list); err != nil {
@@ -135,7 +198,14 @@ func check(loom string, getenv func(string) string) (merge, error) {
 	case pull.Base.Ref != "main":
 		return m, fmt.Errorf("%s goes to %s, not to main", pull.HTMLURL, pull.Base.Ref)
 	}
-	message, files, err := onLatestMain(getenv, repo, h.Commit)
+	var rules []struct{ Type string }
+	if err := github.Call(getenv, http.MethodGet, repo+"/rules/branches/main?per_page=100", nil, &rules); err != nil {
+		return m, fmt.Errorf("reading the rules for main: %w", err)
+	}
+	for _, r := range rules {
+		m.Queue = m.Queue || r.Type == "merge_queue"
+	}
+	message, files, err := onMain(getenv, repo, h.Commit, m.Queue)
 	if err != nil {
 		return m, err
 	}
@@ -238,9 +308,10 @@ type file struct {
 	PreviousFilename string `json:"previous_filename"` // when the commit renames it
 }
 
-// onLatestMain gives the message of the commit and the files it changes, as far as GitHub lists them. Its
-// only parent has to be the latest commit on main, so these are all that the pull request changes there.
-func onLatestMain(getenv func(string) string, repo, sha string) (message string, files []file, err error) {
+// onMain gives the message of the commit and the files it changes, as far as GitHub lists them. Its only
+// parent has to be the latest commit on main, or with a queue any commit on it, so these are all that the
+// pull request changes there.
+func onMain(getenv func(string) string, repo, sha string, queue bool) (message string, files []file, err error) {
 	var parents []string
 	const size, pages = 100, 30 // GitHub lists 3,000 files at most
 	for page := 1; page <= pages && len(files) == (page-1)*size; page++ {
@@ -259,6 +330,16 @@ func onLatestMain(getenv func(string) string, repo, sha string) (message string,
 	}
 	if len(parents) != 1 {
 		return "", nil, fmt.Errorf("the commit %s has %d parents, not one", sha, len(parents))
+	}
+	if queue {
+		var c struct{ Status string }
+		if err := github.Call(getenv, http.MethodGet, repo+"/compare/"+parents[0]+"...main", nil, &c); err != nil {
+			return "", nil, fmt.Errorf("comparing the commit %s with main: %w", parents[0], err)
+		}
+		if c.Status != "ahead" && c.Status != "identical" {
+			return "", nil, fmt.Errorf("the commit sits on %s, which isn't on main: the pull request brings in other commits too", parents[0])
+		}
+		return message, files, nil
 	}
 	var main struct{ Object struct{ SHA string } }
 	if err := github.Call(getenv, http.MethodGet, repo+"/git/ref/heads/main", nil, &main); err != nil {

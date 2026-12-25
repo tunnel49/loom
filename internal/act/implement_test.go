@@ -280,6 +280,32 @@ func TestImplementANewPackage(t *testing.T) {
 	}
 }
 
+// Scenario: The reason of a named change (spec step-result), from prepare through the act job: it is handed on beside
+// the patch, encrypted.
+func TestReasonIsHandedOn(t *testing.T) {
+	s := implement(t)
+	for name, content := range map[string]string{
+		"proposal.md": "## Why\nIt greets\nnobody by name.\n\nTask: #7\n", "tasks.md": "# Tasks\n", "specs/greet/spec.md": "# greet\n",
+	} {
+		s.commit["openspec/changes/greet-by-name/"+name] = content
+	}
+	env := onGreetIssue(t)
+	env["GITHUB_API_URL"] = githubtest.GitHub(t, githubtest.Issue{Title: "Greet by name", Author: "ada",
+		Body: "## Change\n\ngreet-by-name\n"}, map[string]string{"ada": "admin"})
+	j := runStep(t, s, env, nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if got := handedBackFile(t, j, "reason.md.sealed"); got != "It greets nobody by name." {
+		t.Errorf("reason = %q", got)
+	}
+	// Scenario: A change that is done (spec step-result): the name of the change goes on too, for finalize.
+	if got := handedBackFile(t, j, "change.md.sealed"); got != "greet-by-name" {
+		t.Errorf("change = %q", got)
+	}
+	handedBackFile(t, j, "patch.sealed")
+}
+
 // Case (spec implement-step, "The implement step opens the code, its configuration and its documentation"): the
 // step's policy allows a change to a file exactly when the agent can make it.
 func TestImplementPolicy(t *testing.T) {
@@ -299,8 +325,11 @@ func TestImplementPolicy(t *testing.T) {
 func changed(patch string) []string {
 	paths := map[string]bool{}
 	for line := range strings.Lines(patch) {
-		if name, ok := strings.CutPrefix(line, "+++ b/"); ok {
-			paths[strings.TrimSpace(name)] = true
+		// Only this line is there for every change: a deletion, an empty file and a binary one have no "+++ b/<name>".
+		// A patch has no renames, so both names are the same.
+		if names, ok := strings.CutPrefix(line, "diff --git a/"); ok {
+			names = strings.TrimSuffix(names, "\n")
+			paths[names[:(len(names)-len(" b/"))/2]] = true
 		}
 	}
 	return slices.Sorted(maps.Keys(paths))
