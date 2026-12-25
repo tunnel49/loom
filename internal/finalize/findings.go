@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/github"
@@ -108,16 +110,12 @@ func makeThreads(getenv func(string) string, repo, commit string, number int, st
 	if len(files) == 0 {
 		return threaded, fmt.Errorf("finalize: pull request %d changes no file, so it has no thread (the findings stand in its comment)", number)
 	}
-	changed := map[string]bool{}
-	for _, f := range files {
-		changed[f] = true
-	}
 	var failed error
 	for i, f := range found {
 		if f.Weight == "note" {
 			continue
 		}
-		path, line := splitPlace(f.Place, changed)
+		path, line := splitPlace(f.Place, files)
 		body := result.FindingThread(step, run, f)
 		var tries []map[string]any
 		if path == "" {
@@ -142,21 +140,46 @@ func makeThreads(getenv func(string) string, repo, commit string, number int, st
 	return threaded, failed
 }
 
-var placeLine = regexp.MustCompile(`^(.+?):(\d+)`)
+// lineAfter is the line number right after a path.
+var lineAfter = regexp.MustCompile(`^:(\d+)`)
 
-// splitPlace takes from a finding's place, free text, a path that the pull request changes and a line number, or
-// no path, and no line if there is none.
-func splitPlace(place string, changed map[string]bool) (string, int) {
-	place = strings.TrimSpace(place)
-	if changed[place] {
-		return place, 0
-	}
-	if m := placeLine.FindStringSubmatch(place); m != nil && changed[m[1]] {
-		n, err := strconv.Atoi(m[2])
-		if err != nil || n < 1 {
-			n = 0
+// splitPlace takes from a finding's place, free text, the first path in it that the pull request changes and the line
+// number after that path, or no path, and no line if there is none.
+func splitPlace(place string, files []string) (string, int) {
+	path, at := "", len(place)
+	for _, f := range files {
+		if i := pathIn(place, f); i >= 0 && (i < at || i == at && len(f) > len(path)) {
+			path, at = f, i
 		}
-		return m[1], n
 	}
-	return "", 0
+	if path == "" {
+		return "", 0
+	}
+	line := 0
+	if m := lineAfter.FindStringSubmatch(place[at+len(path):]); m != nil {
+		if n, err := strconv.Atoi(m[1]); err == nil { // a number too long for a line is none
+			line = n
+		}
+	}
+	return path, line
+}
+
+// pathIn gives where path stands in text as a whole path, not as a part of a longer one, or -1.
+func pathIn(text, path string) int {
+	inPath := func(r rune) bool {
+		return r == '/' || r == '-' || r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+	}
+	for from := 0; ; {
+		i := strings.Index(text[from:], path)
+		if i < 0 {
+			return -1
+		}
+		i += from
+		before, _ := utf8.DecodeLastRuneInString(strings.TrimSuffix(text[:i], "./"))
+		after, _ := utf8.DecodeRuneInString(strings.TrimPrefix(text[i+len(path):], ".")) // after a full stop
+		if before != '.' && !inPath(before) && !inPath(after) {
+			return i
+		}
+		from = i + len(path)
+	}
 }

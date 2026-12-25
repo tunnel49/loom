@@ -284,9 +284,21 @@ func TestThreadOnLine(t *testing.T) {
 	}
 }
 
+// Scenario: A finding on a changed line (spec step-result), when the place says more than the path and the line.
+func TestThreadOnLineOfAPlaceInWords(t *testing.T) {
+	for _, place := range []string{"./b.go:12", "`b.go:12` (Count)", "Count in b.go:12-20.", "other/a.go:3, seen from b.go:12"} {
+		g := newCommentHub(t, pr(42, "open", "c0ff33"))
+		g.lines = map[string]bool{"b.go:12": true}
+		g.review(t, "review", handedOne(t, "block", place, "It never starts."), t.TempDir())
+		if th := threadOf(t, g); th.Path != "b.go" || th.Line != 12 {
+			t.Errorf("%s: thread = %+v", place, th)
+		}
+	}
+}
+
 // Scenario: A finding away from the change (spec step-result), for each of the two.
 func TestThreadOnFile(t *testing.T) {
-	for _, place := range []string{"b.go:900", "b.go"} {
+	for _, place := range []string{"b.go:900", "b.go", "b.go (Count)", "b.go line 12", "b.go:99999999999999999999"} {
 		g := newCommentHub(t, pr(42, "open", "c0ff33"))
 		g.review(t, "review", handedOne(t, "soon", place, "It is slow."), t.TempDir())
 		th := threadOf(t, g)
@@ -298,7 +310,7 @@ func TestThreadOnFile(t *testing.T) {
 
 // Scenario: A finding in another file (spec step-result), for each of the two.
 func TestThreadOnFirstFile(t *testing.T) {
-	for _, place := range []string{"other.go:3", "somewhere in the code"} {
+	for _, place := range []string{"other.go:3", "somewhere in the code", "other/b.go:3", "b.go.txt", "../b.go"} {
 		g := newCommentHub(t, pr(42, "open", "c0ff33"))
 		g.review(t, "review", handedOne(t, "block", place, "It is wrong."), t.TempDir())
 		th := threadOf(t, g)
