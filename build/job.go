@@ -237,8 +237,17 @@ func openFlow(ctx context.Context, temporal client.Client, repository string) (c
 			return nil, false, err
 		}
 		for _, w := range answer.GetExecutions() {
-			if w.GetParentExecution() == nil && w.GetType().GetName() != lockType {
-				return temporal.GetWorkflow(ctx, w.GetExecution().GetWorkflowId(), w.GetExecution().GetRunId()), true, nil
+			if w.GetParentExecution() != nil || w.GetType().GetName() == lockType {
+				continue
+			}
+			// The list still shows a flow for a moment after it has ended. Its old result would pass for the asked one's.
+			id, run := w.GetExecution().GetWorkflowId(), w.GetExecution().GetRunId()
+			open, err := temporal.DescribeWorkflowExecution(ctx, id, run)
+			if err != nil {
+				return nil, false, err
+			}
+			if open.GetWorkflowExecutionInfo().GetStatus() == enums.WORKFLOW_EXECUTION_STATUS_RUNNING {
+				return temporal.GetWorkflow(ctx, id, run), true, nil
 			}
 		}
 		if page = answer.GetNextPageToken(); len(page) == 0 {
@@ -270,7 +279,8 @@ func await(ctx context.Context, temporal client.Client, open client.WorkflowRun)
 		}
 	}
 	var built Built
-	return first, built, open.Get(ctx, &built)
+	err = open.Get(ctx, &built)
+	return first, built, err
 }
 
 // annotation escapes text as GitHub reads it in a workflow command, so that all of it is on the run

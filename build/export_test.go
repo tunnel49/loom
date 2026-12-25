@@ -9,3 +9,6 @@ func (s Step) Title() string { return s.title() }
 
 // LockType is the type of a lock's workflow, which Temporal's page shows.
 const LockType = lockType
+
+// OpenFlow gives the flow that is open in a repository, if one is.
+var OpenFlow = openFlow

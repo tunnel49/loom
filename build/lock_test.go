@@ -1,6 +1,7 @@
 package build_test
 
 import (
+	"context"
 	"errors"
 	"net/http/httptest"
 	"slices"
@@ -8,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
+	workflowpb "go.temporal.io/api/workflow/v1"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
@@ -254,13 +258,19 @@ func TestABuildStartedWithoutTheForm(t *testing.T) {
 // Scenario: A cancelled build waits for its step's run (spec change-build).
 func TestACancelledBuildInTemporalWaitsForItsRun(t *testing.T) {
 	f := &fakeGitHub{neverEnds: true}
+	// Only the run of issue 41 is cancelled; those that are started after it succeed.
+	f.onStart = func() {
+		if len(f.starts) > 1 {
+			f.conclusion = ""
+		}
+	}
 	temporal, github := servers(t, f)
 	_, first := opens(t, f, temporal, github)
 	if err := dial(t, temporal).CancelWorkflow(t.Context(), "loom-e2e#41", ""); err != nil {
 		t.Fatal(err)
 	}
 	code, out := job(t.Context(), temporal, github, "42")
-	ends(t, code, 0, out, "The step's run: "+runURL(103))
+	ends(t, code, 0, out, "The step's run: "+runURL(102))
 	if c := <-first; c != 1 {
 		t.Errorf("the cancelled build's job ended with %d", c)
 	}
@@ -283,6 +293,32 @@ func TestATerminatedBuild(t *testing.T) {
 		t.Errorf("started %v, want 41 and then 42", f.starts)
 	}
 	<-first
+}
+
+// laggingList is Temporal just after a flow has ended, while its list still says that the flow runs.
+type laggingList struct{ client.Client }
+
+func (laggingList) DescribeWorkflowExecution(_ context.Context, id, _ string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
+	if id == "loom-e2e" {
+		return nil, serviceerror.NewNotFound("no lock is held")
+	}
+	return &workflowservice.DescribeWorkflowExecutionResponse{WorkflowExecutionInfo: &workflowpb.WorkflowExecutionInfo{
+		Status: enums.WORKFLOW_EXECUTION_STATUS_COMPLETED}}, nil
+}
+
+func (laggingList) ListWorkflow(context.Context, *workflowservice.ListWorkflowExecutionsRequest) (*workflowservice.ListWorkflowExecutionsResponse, error) {
+	return &workflowservice.ListWorkflowExecutionsResponse{Executions: []*workflowpb.WorkflowExecutionInfo{{
+		Execution: &commonpb.WorkflowExecution{WorkflowId: "loom-e2e#41", RunId: "a-run"},
+		Type:      &commonpb.WorkflowType{Name: "BuildChange"},
+		Status:    enums.WORKFLOW_EXECUTION_STATUS_RUNNING}}}, nil
+}
+
+// Scenario: The build that was left held no lock yet (spec change-build), the case of a list that lags: a flow that has
+// ended isn't taken for one that was left, or its old result would be the next job's.
+func TestAFlowThatHasEndedIsNotOpen(t *testing.T) {
+	if _, found, err := build.OpenFlow(t.Context(), laggingList{}, "loom-e2e"); found || err != nil {
+		t.Errorf("found = %v, %v; want none", found, err)
+	}
 }
 
 // Scenario: Two builds are started at the same moment (spec change-build).
