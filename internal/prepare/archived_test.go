@@ -116,3 +116,22 @@ func TestChangeBesideAndInArchive(t *testing.T) {
 		t.Errorf("handed on %q, want the change beside the archive", got)
 	}
 }
+
+// Case (spec agent-sandbox, "A step after the build finds an archived change"): a step whose policy allows task lists.
+// An archived one stays closed to it, and the reason comes from the archived proposal.
+func TestArchivedTaskListStaysClosed(t *testing.T) {
+	kms := envelopetest.CloudKMS(t, "", 0)
+	j := runOn(t, kms, stepsFile+"policy:\n  allow: [\"/openspec/changes/*/tasks.md\"]\n", archivedIn("2026-12-23"), map[string]string{
+		"STEP": "fix-something", "REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
+		"GITHUB_API_URL": githubtest.GitHub(t, naming("count-words"), map[string]string{"ada": "admin"}),
+	})
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if got := string(open(t, kms, j, "definition.yaml.sealed")); strings.Contains(got, "2026-12-23-count-words/tasks.md") {
+		t.Errorf("the definition opens the archived task list:\n%s", got)
+	}
+	if got := string(open(t, kms, j, "reason.md.sealed")); !strings.Contains(got, "Archived 2026-12-23.") {
+		t.Errorf("the reason is %q, want the archived proposal's", got)
+	}
+}

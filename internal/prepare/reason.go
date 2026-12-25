@@ -9,14 +9,14 @@ import (
 
 // readReason gives the reason that the proposal of the OpenSpec change name gives, in commit, the checkout of
 // a commit (reasonOf). It is empty when the proposal gives none.
-func readReason(commit, name string) (string, error) {
+func readReason(commit, step, name string) (string, error) {
 	// A link in the commit can't lead out of a Root.
 	root, err := os.OpenRoot(commit)
 	if err != nil {
 		return "", err
 	}
 	defer root.Close()
-	data, err := fs.ReadFile(root.FS(), "openspec/changes/"+name+"/proposal.md")
+	data, err := fs.ReadFile(root.FS(), changeDir(root, step, name)+"/proposal.md")
 	if err != nil {
 		return "", err
 	}
