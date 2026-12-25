@@ -225,7 +225,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | Capture kind pinned to the Capture type | org | manual, once: no API pins a field to a type. Org → Settings → Planning → Issue fields → Capture kind → Pin to types: Capture → Save field (`pin_to` in `config/planning.json`) | any |
 | Project "Weave": title, short description, Status options, views | org | Tackler's stage `2-github` (tunnel49/tackler, `config/github/projects.yaml`) | any |
 | Project "Weave": open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler, weave) added | org | `planning` | any |
-| Open pull requests of the same repos on the Weave Project, a draft In progress and a ready one In review | org | `intake`: when `pr-title` finishes on a pull request in loom, and in the sweep, each time for every repo (ADR 0013) | any |
+| Open pull requests of the same repos on the Weave Project, a draft In progress and a ready one In review, and the field `PR kind` set from the files each changes (the kinds are `pr_kinds` in `config/planning.json`; the field and its options are made by Tackler) | org | `intake`: when `pr-title` finishes on a pull request in loom, and in the sweep, each time for every repo (ADR 0013) | any |
 | New issues of `loom`-topic and listed repos added to the Weave Project, with Status Backlog when they have none | org | `intake`: on open in loom, and every 15 minutes for every Loom repo (ADR 0013) | any |
 | Repos linked to the Weave Project (not tackler or weave, which repo-setup leaves alone) | repo | `repo-setup` | any |
 | Project built-in workflows (auto-add, closed → Done) | org | not settable by API; `planning` compares them and lists steps by hand | any |

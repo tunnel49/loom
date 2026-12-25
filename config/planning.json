@@ -23,6 +23,14 @@
       ] },
     { "name": "Effort" }, { "name": "Priority" }, { "name": "Start date" }, { "name": "Target date" }
   ],
+  "_pr_kinds": "The kinds of pull request intake sets as the project's field PR kind (Tackler makes the field and its options), by the files a pull request changes. A pull request gets the first kind that one of its files fits: a file fits when it matches files, in the form of .gitignore, and not except. The last kind has no files and is for the rest. Nothing reads the kind to decide what may merge.",
+  "pr_kinds": [
+    { "name": "Decision", "files": ["/docs/decisions/"] },
+    { "name": "Code",     "files": ["/openspec/changes/archive/"] },
+    { "name": "Design",   "files": ["/openspec/changes/", "/openspec/specs/"], "except": ["/openspec/changes/*/tasks.md"] },
+    { "name": "Code",     "files": ["*"], "except": ["*.md", "/openspec/"] },
+    { "name": "Other" }
+  ],
   "project": {
     "_number": "The project is found by its number, which a rename doesn't change; Tackler sets its title, short description, Status options and views (tunnel49/tackler, config/github/projects.yaml); \"title\" is only its name in messages and for a project planning creates. With no number, planning creates the project and says which number to put here.",
     "number": 2,

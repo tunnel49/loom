@@ -21,6 +21,7 @@ type item struct {
 	id       string
 	archived bool
 	status   string
+	kind     string
 }
 
 // gitHub is a stand-in for GitHub's API, with a project that has both Status options.
@@ -38,18 +39,27 @@ type gitHub struct {
 	set        []string          // "item=status" for each Status set
 	listed     []string
 	nodeOfItem map[string]string
+
+	noKind      bool                // the project has no field PR kind
+	kindOptions []string            // the options of the field
+	files       map[string][]string // "repo#number" to the names of its files
+	refuseFiles map[string]string   // "repo#number" to message
+	setKinds    []string            // "node=kind" for each PR kind set
 }
 
 func newGitHub() *gitHub {
 	return &gitHub{
-		pulls:      map[string][]object{},
-		items:      map[string]*item{},
-		refuseAdd:  map[string]string{},
-		refuseSet:  map[string]string{},
-		refuseList: map[string]string{},
-		adds:       map[string]int{},
-		nodeOfItem: map[string]string{},
-		options:    []object{{"id": "o1", "name": "Todo"}, {"id": "o2", "name": "In progress"}, {"id": "o3", "name": "In review"}},
+		pulls:       map[string][]object{},
+		items:       map[string]*item{},
+		refuseAdd:   map[string]string{},
+		refuseSet:   map[string]string{},
+		refuseList:  map[string]string{},
+		adds:        map[string]int{},
+		nodeOfItem:  map[string]string{},
+		files:       map[string][]string{},
+		refuseFiles: map[string]string{},
+		kindOptions: []string{"Decision", "Design", "Code", "Other", "Recipe", "Rest"},
+		options:     []object{{"id": "o1", "name": "Todo"}, {"id": "o2", "name": "In progress"}, {"id": "o3", "name": "In review"}},
 	}
 }
 
@@ -78,6 +88,22 @@ func (g *gitHub) serve(t *testing.T) func(string) string {
 	})
 	mux.HandleFunc("/repos/acme/", func(w http.ResponseWriter, r *http.Request) {
 		repo := strings.Split(r.URL.Path, "/")[3]
+		if parts := strings.Split(r.URL.Path, "/"); len(parts) == 7 && parts[4] == "pulls" && parts[6] == "files" {
+			key := repo + "#" + parts[5]
+			if msg := g.refuseFiles[key]; msg != "" {
+				g.refuse(w, 403, msg)
+				return
+			}
+			page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+			all := g.files[key]
+			from, to := min((page-1)*100, len(all)), min(page*100, len(all))
+			out := []object{}
+			for _, f := range all[from:to] {
+				out = append(out, object{"filename": f})
+			}
+			json.NewEncoder(w).Encode(out)
+			return
+		}
 		g.listed = append(g.listed, repo)
 		if msg := g.refuseList[repo]; msg != "" {
 			g.refuse(w, 403, msg)
@@ -104,6 +130,13 @@ func (g *gitHub) serve(t *testing.T) func(string) string {
 			if !g.noProject {
 				p = object{"id": "P1", "closed": g.closed, "field": object{"id": "F1", "options": g.options}}
 			}
+			if p != nil && !g.noKind {
+				var opts []object
+				for _, n := range g.kindOptions {
+					opts = append(opts, object{"id": "k_" + n, "name": n})
+				}
+				p.(object)["kind"] = object{"id": "F2", "options": opts}
+			}
 			answer(object{"organization": object{"projectV2": p}})
 		case strings.Contains(req.Query, "addProjectV2ItemById"):
 			node := v["c"].(string)
@@ -122,7 +155,11 @@ func (g *gitHub) serve(t *testing.T) func(string) string {
 			if it.status != "" {
 				status = object{"name": it.status}
 			}
-			answer(object{"addProjectV2ItemById": object{"item": object{"id": it.id, "isArchived": it.archived, "fieldValueByName": status}}})
+			var kind any
+			if it.kind != "" {
+				kind = object{"name": it.kind}
+			}
+			answer(object{"addProjectV2ItemById": object{"item": object{"id": it.id, "isArchived": it.archived, "fieldValueByName": status, "kind": kind}}})
 		case strings.Contains(req.Query, "updateProjectV2ItemFieldValue"):
 			id := v["i"].(string)
 			if msg := g.refuseSet[id]; msg != "" {
@@ -132,6 +169,13 @@ func (g *gitHub) serve(t *testing.T) func(string) string {
 			it := g.items[g.nodeOfItem[id]]
 			if it.archived {
 				fail("item is archived")
+				return
+			}
+			if v["f"] == "F2" {
+				name := strings.TrimPrefix(v["o"].(string), "k_")
+				it.kind = name
+				g.setKinds = append(g.setKinds, g.nodeOfItem[id]+"="+name)
+				answer(object{"updateProjectV2ItemFieldValue": object{"projectV2Item": object{"id": id}}})
 				return
 			}
 			for _, o := range g.options {
@@ -153,11 +197,27 @@ func (g *gitHub) serve(t *testing.T) func(string) string {
 	}
 }
 
-func loomWith(t *testing.T) string {
+// loomKinds is the list of kinds of loom's own config/planning.json.
+func loomKinds(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "config", "planning.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		PRKinds json.RawMessage `json:"pr_kinds"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil || len(cfg.PRKinds) == 0 {
+		t.Fatalf("pr_kinds of config/planning.json: %v", err)
+	}
+	return string(cfg.PRKinds)
+}
+
+func loomWith(t *testing.T, kinds string) string {
 	t.Helper()
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "config"), 0o755)
-	cfg := `{"project": {"number": 2, "repositories_topic": "loom", "repositories": ["listed", "both"]}}`
+	cfg := `{"project": {"number": 2, "repositories_topic": "loom", "repositories": ["listed", "both"]}, "pr_kinds": ` + kinds + `}`
 	if err := os.WriteFile(filepath.Join(dir, "config", "planning.json"), []byte(cfg), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -166,9 +226,14 @@ func loomWith(t *testing.T) string {
 
 func run(t *testing.T, g *gitHub) (int, string) {
 	t.Helper()
+	return runKinds(t, g, loomKinds(t))
+}
+
+func runKinds(t *testing.T, g *gitHub, kinds string) (int, string) {
+	t.Helper()
 	getenv := g.serve(t)
 	var out bytes.Buffer
-	code := intake.Main(loomWith(t), getenv, &out)
+	code := intake.Main(loomWith(t, kinds), getenv, &out)
 	if strings.Contains(out.String(), "secret-token") {
 		t.Errorf("the log has the token")
 	}
@@ -338,5 +403,179 @@ func TestNoOpenProject(t *testing.T) {
 				t.Errorf("code %d, items %d: %s", code, len(g.items), log)
 			}
 		})
+	}
+}
+
+func (g *gitHub) kind(repo string, number int) string {
+	if it := g.items[fmt.Sprintf("PR_%s_%d", repo, number)]; it != nil {
+		return it.kind
+	}
+	return "(not on the project)"
+}
+
+// pullWith adds an open pull request of "listed" that changes files.
+func (g *gitHub) pullWith(number int, files ...string) {
+	g.pull("listed", number, false)
+	g.files[fmt.Sprintf("listed#%d", number)] = files
+}
+
+// Scenario: Another list of kinds (spec project-intake).
+func TestAnotherListOfKinds(t *testing.T) {
+	g := newGitHub()
+	g.pullWith(1, "recipes/soup.yaml", "notes.txt")
+	g.pullWith(2, "recipes/soup.txt")
+	kinds := `[{"name": "Recipe", "files": ["/recipes/"], "except": ["*.txt"]}, {"name": "Rest"}]`
+	if code, log := runKinds(t, g, kinds); code != 0 {
+		t.Fatalf("code %d: %s", code, log)
+	}
+	if k1, k2 := g.kind("listed", 1), g.kind("listed", 2); k1 != "Recipe" || k2 != "Rest" {
+		t.Errorf("kinds %q and %q", k1, k2)
+	}
+}
+
+// Scenario: No kind for the rest (spec project-intake), for each of the two.
+func TestNoKindForTheRest(t *testing.T) {
+	for name, tc := range map[string]struct{ kinds, said string }{
+		"the last has patterns": {`[{"name": "A", "files": ["/a/"]}, {"name": "B", "files": ["*"]}]`, "the last kind, B, has patterns"},
+		"one before has none":   {`[{"name": "A"}, {"name": "B"}]`, "the kind A has no files"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGitHub()
+			g.pullWith(1, "a/x.go")
+			code, log := runKinds(t, g, tc.kinds)
+			if code == 0 || !strings.Contains(log, tc.said) {
+				t.Errorf("code %d: %s", code, log)
+			}
+			if len(g.items) != 0 || len(g.listed) != 0 {
+				t.Errorf("%d items on the project, %d listings", len(g.items), len(g.listed))
+			}
+		})
+	}
+}
+
+// Scenario: More files than GitHub gives at once (spec project-intake).
+func TestMoreFilesThanOnePage(t *testing.T) {
+	g := newGitHub()
+	var files []string
+	for i := 1; i <= 100; i++ {
+		files = append(files, fmt.Sprintf("docs/%d.md", i))
+	}
+	g.pullWith(1, append(files, "main.go")...)
+	if code, log := run(t, g); code != 0 {
+		t.Fatalf("code %d: %s", code, log)
+	}
+	if k := g.kind("listed", 1); k != "Code" {
+		t.Errorf("kind %q", k)
+	}
+}
+
+// Scenario: A pull request that has changed its kind (spec project-intake).
+func TestChangedItsKind(t *testing.T) {
+	g := newGitHub()
+	node := g.pull("listed", 1, false)
+	g.files["listed#1"] = []string{"openspec/changes/x/proposal.md", "docs/decisions/README.md"}
+	g.items[node] = &item{id: "I_" + node, status: "In review", kind: "Design"}
+	g.nodeOfItem["I_"+node] = node
+	code, log := run(t, g)
+	if code != 0 || g.kind("listed", 1) != "Decision" || !strings.Contains(log, "listed#1 has the PR kind Decision") {
+		t.Errorf("code %d, kind %q: %s", code, g.kind("listed", 1), log)
+	}
+}
+
+// Scenario: A kind that is right already (spec project-intake).
+func TestKindRight(t *testing.T) {
+	g := newGitHub()
+	node := g.pull("listed", 1, false)
+	g.files["listed#1"] = []string{"main.go"}
+	g.items[node] = &item{id: "I_" + node, status: "In review", kind: "Code"}
+	g.nodeOfItem["I_"+node] = node
+	if code, log := run(t, g); code != 0 || len(g.setKinds) != 0 {
+		t.Errorf("code %d, set %v: %s", code, g.setKinds, log)
+	}
+}
+
+// Scenario: The kind of an archived pull request (spec project-intake).
+func TestKindOfArchived(t *testing.T) {
+	g := newGitHub()
+	node := g.pull("listed", 1, false)
+	g.files["listed#1"] = []string{"main.go"}
+	g.items[node] = &item{id: "I_" + node, archived: true, kind: "Design"}
+	g.nodeOfItem["I_"+node] = node
+	if code, log := run(t, g); code != 0 || len(g.setKinds) != 0 {
+		t.Errorf("code %d, set %v: %s", code, g.setKinds, log)
+	}
+}
+
+// The scenarios of "Our kinds are Decision, Design, Code and Other", with loom's own config/planning.json.
+func TestLoomKinds(t *testing.T) {
+	tests := []struct {
+		scenario, want string
+		files          []string
+	}{
+		{"A decision record", "Decision", []string{"docs/decisions/0040-count-words/adr.md", "openspec/changes/count-words/proposal.md"}},
+		{"A proposed change", "Design", []string{"openspec/changes/count-words/proposal.md", "config/openspec/package.json"}},
+		{"A spec changes without a change", "Design", []string{"openspec/specs/tally/spec.md", "internal/tally/tally.go"}},
+		{"Code", "Code", []string{"internal/tally/tally.go", "docs/design.md", "openspec/changes/count-words/tasks.md"}},
+		{"A change is archived", "Code", []string{
+			"openspec/changes/archive/2026-12-24-count-words/proposal.md",
+			"openspec/changes/archive/2026-12-24-count-words/tasks.md",
+			"openspec/specs/tally/spec.md"}},
+		{"Only documentation", "Other", []string{"README.md", "docs/design.md"}},
+	}
+	for _, tc := range tests {
+		// Scenario: <tc.scenario> (spec project-intake).
+		t.Run(tc.scenario, func(t *testing.T) {
+			g := newGitHub()
+			g.pullWith(1, tc.files...)
+			if code, log := run(t, g); code != 0 {
+				t.Fatalf("code %d: %s", code, log)
+			}
+			if k := g.kind("listed", 1); k != tc.want {
+				t.Errorf("kind %q, want %s", k, tc.want)
+			}
+		})
+	}
+}
+
+// Scenario: The project has no field for the kind (spec project-intake), without the field and without one option.
+func TestNoFieldForTheKind(t *testing.T) {
+	for name, tc := range map[string]struct {
+		set  func(*gitHub)
+		said string
+	}{
+		"no field":      {func(g *gitHub) { g.noKind = true }, "no field PR kind"},
+		"no one option": {func(g *gitHub) { g.kindOptions = []string{"Decision", "Design", "Code"} }, "no option Other"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGitHub()
+			tc.set(g)
+			g.pullWith(1, "main.go")
+			g.pull("listed", 2, true)
+			code, log := run(t, g)
+			if code == 0 || !strings.Contains(log, tc.said) {
+				t.Errorf("code %d: %s", code, log)
+			}
+			if g.status("listed", 1) != "In review" || g.status("listed", 2) != "In progress" {
+				t.Errorf("Status %q and %q", g.status("listed", 1), g.status("listed", 2))
+			}
+		})
+	}
+}
+
+// Scenario: GitHub refuses the files of one pull request (spec project-intake).
+func TestRefusedFiles(t *testing.T) {
+	g := newGitHub()
+	g.pullWith(1, "main.go")
+	g.pullWith(2, "main.go")
+	g.refuseFiles["listed#1"] = "no files for you"
+	code, log := run(t, g)
+	if code == 0 || !strings.Contains(log, "no files for you") || !strings.Contains(log, "listed#1") {
+		t.Errorf("code %d: %s", code, log)
+	}
+	if g.status("listed", 1) != "In review" || g.status("listed", 2) != "In review" {
+		t.Errorf("Status %q and %q", g.status("listed", 1), g.status("listed", 2))
+	}
+	if g.kind("listed", 2) != "Code" {
+		t.Errorf("the other has kind %q", g.kind("listed", 2))
 	}
 }
