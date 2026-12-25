@@ -336,6 +336,7 @@ func runStepWaiting(ctx workflow.Context, s Step, limit time.Duration, sofar str
 		return r, err
 	}
 	if wait := reset.Add(limitMargin).Sub(now); wait > 0 {
+		trackerOf(ctx).flush(ctx) // Grafana mostly doesn't find what reaches it hours late
 		workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sClaude's limit is used up: the step %s waits until %s UTC to run again.",
 			sofar, s.Name, reset.Add(limitMargin).UTC().Format("2006-01-02 15:04")))
 		summary := fmt.Sprintf("%s waits for Claude's limit until %s UTC", s.title(), reset.Add(limitMargin).UTC().Format("2006-01-02 15:04"))

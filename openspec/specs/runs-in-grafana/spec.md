@@ -2,7 +2,8 @@
 
 ## Purpose
 
-TBD - created by archiving change send-runs-to-grafana. Update Purpose after archive.
+What the factory's flows send to Grafana Cloud as they run, so that one trace shows how an issue became a pull request,
+and what happens when Grafana can't take it.
 
 ## Requirements
 

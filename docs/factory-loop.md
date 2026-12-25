@@ -204,7 +204,7 @@ The behaviour test step, and Tasks with several scenarios, come after that.
 ### Runs in Grafana
 
 Each time a step of a flow has ended, the flow sends it to Grafana Cloud as a span (spec
-[runs-in-grafana](../openspec/changes/send-runs-to-grafana/specs/runs-in-grafana/spec.md)): the step's name, its start and end, whether it failed
+[runs-in-grafana](../openspec/specs/runs-in-grafana/spec.md)): the step's name, its start and end, whether it failed
 and why, and a link to its run. A review's span has its numbers of findings. The opening of a pull request is a span with
 its link, and when the flow ends it sends a span of itself, `build loom-e2e#41` or `review loom-e2e#41`, above the others.
 Every span names the change, and all of an issue's, also of several flows, are one trace. The IDs are computed, not random

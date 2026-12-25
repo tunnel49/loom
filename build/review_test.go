@@ -168,7 +168,7 @@ func TestTemporalsPageOfABuild(t *testing.T) {
 	pull := "[review loom-e2e PR 8](" + pullRequest + ")"
 	want := "Start the GitHub run • [implement loom-e2e#41](https://github.com/tunnel49/loom-e2e/issues/41), " +
 		"Implement • [loom-e2e#41, GitHub run](" + runURL(101) + "), Find the pull request • , " +
-		"Find the reviewers • , Start the GitHub run • " + pull + ", Review • [loom-e2e#41, GitHub run](" + runURL(102) + "), " +
+		"Send it to Grafana • Send loom-e2e#41 to Grafana, Find the reviewers • , Start the GitHub run • " + pull + ", Review • [loom-e2e#41, GitHub run](" + runURL(102) + "), " +
 		"Count the review's findings • "
 	if got := strings.Join(named, ", "); got != want {
 		t.Errorf("the timeline names\n%s\nwant\n%s", got, want)

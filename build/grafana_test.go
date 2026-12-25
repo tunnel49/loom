@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
@@ -234,6 +235,23 @@ func TestAFailedStepIsInGrafana(t *testing.T) {
 		if s := g.span(t, name); !s.Failed || !strings.Contains(s.Message, "the patch changes nothing") {
 			t.Errorf("the span %q is %+v, want it failed with the reason", name, s)
 		}
+	}
+}
+
+// Scenario: A step that failed (spec runs-in-grafana): it is sent before the wait for Claude's limit, not hours later.
+func TestAStepThatTheLimitStoppedIsInGrafanaDuringTheWait(t *testing.T) {
+	g := newGrafana(t)
+	f := &fakeGitHub{failRuns: map[int]string{101: twoH}, grafana: g}
+	var times []time.Time
+	var during []string
+	if _, err := run(t, f, beginning(f, &times), func(env *testsuite.TestWorkflowEnvironment) {
+		env.RegisterDelayedCallback(func() { during = g.names() }, time.Hour)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	g.wellFormed(t)
+	if want := []string{"implement"}; !slices.Equal(during, want) {
+		t.Errorf("an hour into the wait Grafana had %q, want %q", during, want)
 	}
 }
 
