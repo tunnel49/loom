@@ -6,8 +6,8 @@ toolchain go1.27.5
 
 require (
 	cel.dev/cel-go v0.33.4
-	github.com/cucumber/gherkin/go/v42 v42.0.1
-	github.com/cucumber/messages/go/v34 v34.2.1
+	github.com/cucumber/gherkin/go/v43 v43.1.2
+	github.com/cucumber/messages/go/v35 v35.0.0
 	go.yaml.in/yaml/v3 v3.0.6
 )
 
