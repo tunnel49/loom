@@ -95,6 +95,15 @@ change's proposal, specs and task list from the step's commit, in place of the i
 ([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The run stops there when the commit lacks the
 change. The act job's log shows all that the agent is told.
 
+For the step `implement` the run also stops when the change is outdated: a requirement that it modifies, removes or
+renames has another text in the step's commit than in the commit that last edited the change's folder (spaces and line
+breaks don't count). The change was written from the older text, and archiving it would take the edit away. prepare
+asks GitHub's API for that commit and for the spec as it was then, since its checkout has no history, and its log names
+each such requirement with its spec and links the commit. Bring the change up to date: compare the requirement on `main`
+with the change's, then edit the change's folder (a line in its proposal that says it was compared is enough). A change that only adds
+requirements, or whose requirement or spec wasn't there yet, isn't stopped. If GitHub refuses to give the history, the run
+stops with GitHub's message.
+
 The issue is used only when someone with at least the role Write in loom was the last to write it: to
 open it, change its text or rename it. A later change by anyone else stops the next run. The role that
 counts is the one in loom, whichever repo the issue is in: the job's token can't read roles elsewhere.
