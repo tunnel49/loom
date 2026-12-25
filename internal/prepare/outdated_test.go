@@ -103,6 +103,21 @@ func TestRequirementEditedAfterwards(t *testing.T) {
 	}
 }
 
+// Scenario: The requirement was edited afterwards (spec implement-step): behind an example that holds headings of its own.
+func TestRequirementEditedAfterItsExample(t *testing.T) {
+	then := "## Requirements\n\n### Requirement: Counting\nIt SHALL count.\n\n#### Scenario: One\n- **GIVEN** the spec:\n  ````markdown\n" +
+		"  ## Requirements\n  ### Requirement: Printing\n  ```\n  ### Requirement: Counting\n  ```\n  ````\n- **THEN** 1\n"
+	j := outdatedRun(t, "implement", outdatedFiles(delta("MODIFIED", "### Requirement: Counting\nx"), strings.Replace(then, "**THEN** 1", "**THEN** 2", 1)),
+		&githubtest.History{Edited: editedCommit, Specs: map[string]string{"words": then}})
+	wantRefused(t, j, `"Counting" in spec words`)
+
+	// The change holds such an example too, before the requirement that was edited.
+	d := delta("MODIFIED", "### Requirement: Printing\n````markdown\n## ADDED Requirements\n### Requirement: Old name\n````", "### Requirement: Counting\nx")
+	j = outdatedRun(t, "implement", outdatedFiles(d, strings.Replace(specNow, "SHALL stay", "SHALL go", 1)),
+		&githubtest.History{Edited: editedCommit, Specs: map[string]string{"words": specThen}})
+	wantRefused(t, j, `its requirement "Counting" in spec words has`)
+}
+
 // Scenario: The change was brought up to date (spec implement-step): its folder was edited after the requirement was,
 // so the commit that last edited it holds the spec as it is.
 func TestChangeBroughtUpToDate(t *testing.T) {

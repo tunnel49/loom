@@ -24,8 +24,12 @@ type touched struct{ spec, requirement string }
 func touchedBy(spec, text string) []touched {
 	var found []touched
 	section := ""
+	var fence fence
 	for line := range strings.Lines(text) {
-		line = strings.TrimSpace(line)
+		if fence.holds(line) {
+			continue
+		}
+		line = strings.TrimRight(line, " \r\n")
 		switch {
 		case strings.HasPrefix(line, "## "):
 			section, _, _ = strings.Cut(strings.TrimPrefix(line, "## "), " ")
@@ -45,18 +49,44 @@ func touchedBy(spec, text string) []touched {
 	return found
 }
 
+// fence is the fenced block that a reader of Markdown is in: its opening backticks or tildes, empty outside one.
+type fence string
+
+// holds reads the next line, and gives whether it belongs to a fenced block. What looks like a heading there is an example.
+func (f *fence) holds(line string) bool {
+	line = strings.TrimSpace(line)
+	mark := line
+	for _, c := range []string{"`", "~"} {
+		if strings.HasPrefix(line, c) {
+			mark = line[:len(line)-len(strings.TrimLeft(line, c))]
+		}
+	}
+	marks := strings.HasPrefix(mark, "```") || strings.HasPrefix(mark, "~~~")
+	switch {
+	case *f == "" && marks:
+		*f = fence(mark)
+	case *f == "":
+		return false
+	case marks && line == mark && strings.HasPrefix(mark, string(*f)):
+		*f = ""
+	}
+	return true
+}
+
 // requirementIn gives the text of the requirement name in a spec, up to the next heading of its level or above,
 // with its spaces and line breaks made into single spaces, and whether the spec has it.
 func requirementIn(spec, name string) (string, bool) {
 	var words []string
 	in, found := false, false
+	var fence fence
 	for line := range strings.Lines(spec) {
-		trimmed := strings.TrimSpace(line)
-		if in && (strings.HasPrefix(trimmed, "### ") && !strings.HasPrefix(trimmed, "#### ") || strings.HasPrefix(trimmed, "## ")) {
-			break
-		}
-		if n, ok := strings.CutPrefix(trimmed, requirementHeading); ok && strings.TrimSpace(n) == name {
-			in, found = true, true
+		if !fence.holds(line) {
+			if in && (strings.HasPrefix(line, "### ") || strings.HasPrefix(line, "## ")) {
+				break
+			}
+			if n, ok := strings.CutPrefix(line, requirementHeading); ok && strings.TrimSpace(n) == name {
+				in, found = true, true
+			}
 		}
 		if in {
 			words = append(words, strings.Fields(line)...)
