@@ -41,6 +41,7 @@ type Text struct {
 	Editor, EditedAt string // empty: never
 	Path             string
 	Line             int
+	Outdated         bool // Line is one of an older commit, and GitHub gives no line of the newest
 }
 
 // Pull is the one pull request the stand-in has, tunnel49/loom-e2e#8. Its newest commit is Head, committed at CommittedAt;

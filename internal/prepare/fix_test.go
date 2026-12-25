@@ -276,7 +276,10 @@ func TestFixToldAnAnswerInAThread(t *testing.T) {
 func TestFixLeavesOutAResolvedThread(t *testing.T) {
 	j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
 		p.Threads = []githubtest.Thread{
-			{Resolved: true, Comments: []githubtest.Text{{Body: "RESOLVED", Author: app, At: before, Path: "a.go", Line: 1}}},
+			{Resolved: true, Comments: []githubtest.Text{
+				{Body: "RESOLVED", Author: app, At: before, Path: "a.go", Line: 1},
+				{Body: "No, the name is right.", Author: "wren", At: after1, Path: "a.go", Line: 1}, // answered, then resolved
+			}},
 			{Comments: []githubtest.Text{{Body: "Open.", Author: app, At: before, Path: "b.go", Line: 2}}},
 		}
 	})
@@ -292,6 +295,17 @@ func TestFixToldAThreadOnAWholeFile(t *testing.T) {
 		p.Threads = []githubtest.Thread{{Comments: []githubtest.Text{{Body: "No tests.", Author: app, At: before, Path: "a.go"}}}}
 	})
 	want := issueText + inThread(app+" wrote this in a thread on a.go, on no line:\n\nNo tests.")
+	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
+		t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
+	}
+}
+
+// Scenario: A thread whose line is gone (spec fix-step).
+func TestFixToldAThreadWhoseLineIsGone(t *testing.T) {
+	j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
+		p.Threads = []githubtest.Thread{{Comments: []githubtest.Text{{Body: "Off by one.", Author: app, At: before, Path: "a.go", Line: 12, Outdated: true}}}}
+	})
+	want := issueText + inThread(app+" wrote this in a thread on a.go, line 12 of an older commit:\n\nOff by one.")
 	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
 		t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
 	}

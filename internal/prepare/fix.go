@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os/exec"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/tunnel49/loom/internal/definition"
@@ -55,7 +54,8 @@ type text struct {
 	writer       string // the last one to write it
 	at           string // when, RFC 3339 in UTC, so it sorts as text
 	path         string
-	line         int
+	line         int  // 0: none
+	outdated     bool // line is one of an older commit
 	createdAt    string
 	author       user
 	lastEditedAt string
@@ -68,6 +68,17 @@ func (t *text) last() {
 	if t.lastEditedAt > t.createdAt {
 		t.writer, t.at = t.editor.restLogin(), t.lastEditedAt
 	}
+}
+
+// place is where t stands, in words.
+func (t text) place() string {
+	switch {
+	case t.line == 0:
+		return t.path + ", on no line"
+	case t.outdated:
+		return fmt.Sprintf("%s, line %d of an older commit", t.path, t.line)
+	}
+	return fmt.Sprintf("%s, line %d", t.path, t.line)
 }
 
 // connection is a list of GraphQL's, in pages.
@@ -97,8 +108,9 @@ type pullLists struct {
 }
 
 type thread struct {
-	IsResolved bool
-	Comments   connection[written]
+	IsResolved  bool
+	SubjectType string // LINE or FILE; for FILE GitHub gives line 1
+	Comments    connection[written]
 }
 
 const written_ = `body createdAt author { __typename login } lastEditedAt editor { __typename login }`
@@ -125,7 +137,7 @@ var (
 }`
 	commentsQuery = pullQuery("comments", written_)
 	reviewsQuery  = pullQuery("reviews", written_)
-	threadsQuery  = pullQuery("reviewThreads", "isResolved comments(first: 100) { nodes { "+written_+" path line originalLine } pageInfo { hasNextPage endCursor } }")
+	threadsQuery  = pullQuery("reviewThreads", "isResolved subjectType comments(first: 100) { nodes { "+written_+" path line originalLine } pageInfo { hasNextPage endCursor } }")
 )
 
 // pages reads every page of the list that query asks for.
@@ -243,19 +255,28 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 	if err != nil {
 		return fail("comments on lines", err)
 	}
+	inThread := func(th thread, w written) text {
+		if th.SubjectType == "FILE" {
+			w.Line, w.OriginalLine = nil, nil
+		}
+		return toText("line comment", w)
+	}
 	var reviewers []text // what stands in the open threads that the factory's App started, thread by thread
 	for _, th := range threads {
 		if th.Comments.PageInfo.HasNextPage {
 			return fail("comments on lines", fmt.Errorf("a thread has more than %d comments, which the step doesn't read", 100))
 		}
-		if !th.IsResolved && len(th.Comments.Nodes) > 0 && th.Comments.Nodes[0].Author.restLogin() == FactoryApp {
+		if len(th.Comments.Nodes) > 0 && th.Comments.Nodes[0].Author.restLogin() == FactoryApp {
+			if th.IsResolved { // whoever resolved it wants it left alone, with what was answered in it
+				continue
+			}
 			for _, w := range th.Comments.Nodes {
-				reviewers = append(reviewers, toText("line comment", w))
+				reviewers = append(reviewers, inThread(th, w))
 			}
 			continue
 		}
 		for _, w := range th.Comments.Nodes {
-			add("line comment", w)
+			texts = append(texts, inThread(th, w))
 		}
 	}
 
@@ -294,11 +315,7 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 		if !ok {
 			continue
 		}
-		where := fmt.Sprintf("%s, on no line", t.path)
-		if t.line != 0 {
-			where = fmt.Sprintf("%s, line %d", t.path, t.line)
-		}
-		inThreads += fmt.Sprintf("\n%s wrote this in a thread on %s:\n\n%s\n", t.writer, where, t.body)
+		inThreads += fmt.Sprintf("\n%s wrote this in a thread on %s:\n\n%s\n", t.writer, t.place(), t.body)
 	}
 	told := ""
 	for _, t := range texts {
@@ -315,7 +332,7 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 		who := t.writer
 		switch t.kind {
 		case "line comment":
-			told += fmt.Sprintf("\n%s wrote this comment on %s, line %s:\n\n%s\n", who, t.path, strconv.Itoa(t.line), t.body)
+			told += fmt.Sprintf("\n%s wrote this comment on %s:\n\n%s\n", who, t.place(), t.body)
 		case "review":
 			told += fmt.Sprintf("\n%s wrote this review:\n\n%s\n", who, t.body)
 		default:
@@ -338,7 +355,7 @@ func toText(kind string, w written) text {
 	if w.Line != nil {
 		t.line = *w.Line
 	} else if w.OriginalLine != nil {
-		t.line = *w.OriginalLine
+		t.line, t.outdated = *w.OriginalLine, true
 	}
 	t.last()
 	return t

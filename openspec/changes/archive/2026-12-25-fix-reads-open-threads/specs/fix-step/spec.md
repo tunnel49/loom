@@ -14,12 +14,16 @@ word what the App and people with Write in loom wrote in it, the oldest first, w
 - **THEN** the model gets the App's text and then the answer, each once and with who wrote it
 
 #### Scenario: A resolved thread
-- **WHEN** one of the App's two threads is resolved and the other is not
-- **THEN** the model gets the text of the second and not of the first
+- **WHEN** one of the App's two threads is resolved, with a new answer by someone with Write in loom in it, and the other is not resolved
+- **THEN** the model gets the text of the second and nothing of the first
 
 #### Scenario: A thread on a whole file
 - **WHEN** the App's thread is on a file and on no line of it
 - **THEN** the model gets its text with the file and is told no line
+
+#### Scenario: A thread whose line is gone
+- **WHEN** a later commit changed the code under the App's open thread, so that GitHub gives it no line of the newest commit
+- **THEN** the model gets its text with the file and the line it stood on, and is told that the line is one of an older commit
 
 #### Scenario: Someone without Write in a reviewer's thread
 - **WHEN** someone without Write in loom has answered in the App's open thread

@@ -153,8 +153,9 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 		n := map[string]any{"body": t.Body, "createdAt": t.At, "author": user(t.Author), "lastEditedAt": edited, "editor": user(t.Editor)}
 		if t.Path != "" {
 			n["path"] = t.Path
-			if t.Line != 0 {
-				n["line"], n["originalLine"] = t.Line, t.Line
+			n["line"], n["originalLine"] = max(t.Line, 1), max(t.Line, 1) // GitHub gives a whole file's comment line 1
+			if t.Outdated {
+				n["line"] = nil
 			}
 		}
 		return n
@@ -188,7 +189,11 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 			for _, t := range th.Comments {
 				comments = append(comments, node(t))
 			}
-			nodes = append(nodes, map[string]any{"isResolved": th.Resolved,
+			subject := "LINE"
+			if th.Comments[0].Line == 0 {
+				subject = "FILE"
+			}
+			nodes = append(nodes, map[string]any{"isResolved": th.Resolved, "subjectType": subject,
 				"comments": map[string]any{"nodes": comments, "pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""}}})
 		}
 		pullRequest(map[string]any{"reviewThreads": map[string]any{"nodes": nodes,

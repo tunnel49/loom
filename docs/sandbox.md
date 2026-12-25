@@ -209,7 +209,7 @@ The repository's own ci runs OpenSpec's validation on the pull request. The agen
   running. A refusal by GitHub of the checks or a log fails the job with its message. The newest commit's time is its `committedDate`.
   GraphQL gives the last editor of each text; REST doesn't. A thread of more than 100 comments on a line stops the run.
 - **The reviewers' threads:** before all that, it is told each unresolved review thread that `tunnel49-loom-finalize[bot]` started,
-  whatever its age, with its file and line (or that it has none), and what that App and people with Write in loom wrote in it,
+  whatever its age, with its file and line (or that it has none, or one of an older commit), and what that App and people with Write in loom wrote in it,
   the oldest first, with who wrote it. An App's text counts only there; others' texts in it are left out, and the log names
   them. Such a thread is enough for the step to run. The step answers and resolves no thread: people resolve them, so a
   thread whose fault was fixed is told again until someone does.
