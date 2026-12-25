@@ -291,7 +291,7 @@ it is.
 - **THEN** the model gets the step's instructions, and after them the change's proposal, specs and task list, and neither its design, another change nor the issue's title and text
 
 #### Scenario: A change that isn't in the commit
-- **WHEN** a step runs for an issue whose `## Change` names a change that the commit lacks or holds only in part, an archived one, or none
+- **WHEN** a step runs for an issue whose `## Change` names a change that the commit lacks or holds only in part, or none, or the step `implement` runs for one that is archived
 - **THEN** the prepare job fails, its log says what the issue names and what is missing, and nothing is uploaded
 
 ### Requirement: The log shows what the agent is told
@@ -418,3 +418,19 @@ level to Claude Code. A definition with any other level SHALL be refused.
 #### Scenario: A level that doesn't exist
 - **WHEN** the prepare job runs for a step whose definition names the effort `hgih`
 - **THEN** the job fails, its log has that word and the levels there are, and nothing is uploaded
+
+### Requirement: A step after the build finds an archived change
+When the commit holds the change that the issue names only in `openspec/changes/archive/`, every step but `implement` and
+`propose` SHALL work from it there. When it was archived more than once, the latest SHALL be the one.
+
+#### Scenario: A review of a commit that archives its change
+- **WHEN** the step `review` runs for an issue that names a change, and the commit holds that change in the archive alone
+- **THEN** the model gets the change's proposal, specs and task list, word for word, each with its path in the archive
+
+#### Scenario: Archived twice
+- **WHEN** the archive holds a change of that name from 2026-12-20 and another from 2026-12-23
+- **THEN** the model gets the one from 2026-12-23
+
+#### Scenario: Another change with a longer name
+- **WHEN** the issue names the change `pull-requests`, and the archive holds only `2026-12-23-merge-pull-requests`
+- **THEN** the prepare job fails, and its log says what the issue names and what is missing

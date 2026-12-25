@@ -44,7 +44,7 @@ issue names. Beside those and what it can change, it SHALL find no file of the r
 
 #### Scenario: What the agent finds of its change
 - **WHEN** the implement step runs for an issue that names a change, in a repository that holds that change with its design, and another change
-- **THEN** its agent finds the specs of the change it builds beside what it finds otherwise, and neither the change's proposal, design and task list as files nor the other change
+- **THEN** its agent finds the specs and the task list of the change it builds beside what it finds otherwise, and neither the change's proposal and design as files nor the other change
 
 ### Requirement: The implement step opens the module in build/
 Where a repository has a Go module of its own in `build/`, the implement step's agent SHALL be able to change and add
@@ -58,3 +58,42 @@ read, and not change, the module's `go.mod`, its `go.sum` and the modules they n
 #### Scenario: The agent changes a dependency
 - **WHEN** the implement step's agent tries to change `build/go.mod` and a file of a module that it names
 - **THEN** both changes are refused, and the patch holds neither
+
+### Requirement: An outdated change isn't built
+When a requirement that the issue's change modifies, removes or renames has another text in the step's commit than in the
+commit that last edited the change, the run of the step `implement` SHALL stop before the agent starts. The prepare job's
+log SHALL name each such requirement with its spec and link the commit that last edited the change, and SHALL say that
+the change has to be brought up to date first. Differences in spaces and line breaks alone SHALL NOT count.
+
+#### Scenario: The requirement was edited afterwards
+- **WHEN** a change modifies a requirement, and another commit on `main` has since added words to that requirement
+- **THEN** the prepare job fails, its log names the requirement and its spec and links the commit that last edited the change, and nothing is uploaded
+
+#### Scenario: The change was brought up to date
+- **WHEN** the change's folder was edited on `main` after that
+- **THEN** the change is built
+
+#### Scenario: Something else in the spec was edited
+- **WHEN** another requirement of the same spec was edited after the change was, or the text of the change's own was only broken into other lines
+- **THEN** the change is built
+
+#### Scenario: The history can't be read
+- **WHEN** GitHub refuses to give the commit that last edited the change, or the spec as it was then
+- **THEN** the prepare job fails, its log holds GitHub's own message, and nothing is uploaded
+
+### Requirement: The implement step's agent ticks what it did
+The implement step's agent SHALL be able to change the `tasks.md` of the change that its issue names, and nothing else
+under `openspec/changes/`. The step SHALL fail when its patch does anything to a `tasks.md` there but turn `[ ]` into
+`[x]` at the start of a task.
+
+#### Scenario: Tasks that were done
+- **WHEN** the agent built a change with three tasks, and turned `[ ]` into `[x]` for the first two in its `tasks.md`
+- **THEN** the patch passes and holds those two ticks beside the code, and the third task stays unticked
+
+#### Scenario: Another change to the task list
+- **WHEN** a patch reworded a task, added or removed one, or took away a tick in a change's `tasks.md`, beside a tick
+- **THEN** the step fails, nothing is pushed, and the run page says that only ticking a box is allowed in a task list
+
+#### Scenario: The task list itself goes or comes
+- **WHEN** a patch deletes a change's `tasks.md`, or adds one to a change
+- **THEN** the step fails, nothing is pushed, and the run page says that only ticking a box is allowed in a task list
