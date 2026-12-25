@@ -29,12 +29,13 @@ import (
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
-// claude is the command that has Claude Code do what prompt says, with system in place of its built-in
+// claude is the command that has Claude Code do what it reads on standard input, since an argument holds less than
+// 128 KiB on Linux and an issue's discussion can be longer. It runs with system in place of its built-in
 // system prompt and nobody there to ask: its container is what holds it, not its permissions. The four
 // tools are those that make sense there. It prints each thing it does, as a line of JSON.
 // For a step d whose result is findings, it has the model hand them back in their form, and leaves out the
 // tools that change files.
-func claude(d definition.Definition, system, prompt string) []string {
+func claude(d definition.Definition, system string) []string {
 	model, tools := d.Model, "Bash,Edit,Read,Write"
 	if model == "" {
 		model = "sonnet"
@@ -43,7 +44,7 @@ func claude(d definition.Definition, system, prompt string) []string {
 	if d.Result == definition.Findings {
 		tools, form = "Bash,Read", []string{"--json-schema", findings.Schema}
 	}
-	command := []string{"claude", "-p", prompt, "--system-prompt", system, "--model", model, "--max-turns", "60",
+	command := []string{"claude", "-p", "--system-prompt", system, "--model", model, "--max-turns", "60",
 		"--tools", tools, "--dangerously-skip-permissions",
 		"--output-format", "stream-json", "--verbose"}
 	if d.Effort != "" {
@@ -190,7 +191,8 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	err = asText(out, func() (err error) {
 		told := prompt(d.Instructions, string(factory), string(issue))
 		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
-		if err := runAgent(agent, claude(d, string(system), told), proxy, &output, out); err != nil {
+		agent.Stdin = told
+		if err := runAgent(agent, claude(d, string(system)), proxy, &output, out); err != nil {
 			agentErr = err
 			return err
 		}
