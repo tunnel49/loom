@@ -22,11 +22,11 @@ func TestProposeSpec(t *testing.T) {
 // act job on the step's definition in config/sandbox, as loom's main has it, with the stand-ins of runStep.
 func stepSteps(t *testing.T) specrun.Steps {
 	var (
-		change string
 		commit map[string]string
 		tries  []string
 		j      job
-		issue  githubtest.Issue
+		// Without the sentence that names its change, the issue names none.
+		issue = githubtest.Issue{Title: "Count words", Author: "ada", Body: "Count the words.\n"}
 	)
 	lines := func(block string) []string { return strings.Split(strings.TrimSuffix(block, "\n"), "\n") }
 	// told is what the agent was told, as the log has it.
@@ -44,8 +44,7 @@ func stepSteps(t *testing.T) specrun.Steps {
 	}
 	return specrun.Steps{
 		"the issue names the change {}": func(s specrun.Step) error {
-			change = s.Args[0]
-			issue = githubtest.Issue{Title: "Count words", Author: "ada", Body: "Count the words.\n\n## Change\n\n" + change + "\n"}
+			issue.Body += "\n## Change\n\n" + s.Args[0] + "\n"
 			return nil
 		},
 		"the commit holds only the files:": func(s specrun.Step) error {

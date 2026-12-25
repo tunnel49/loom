@@ -321,8 +321,11 @@ func TestImplementPolicy(t *testing.T) {
 func changed(patch string) []string {
 	paths := map[string]bool{}
 	for line := range strings.Lines(patch) {
-		if name, ok := strings.CutPrefix(line, "+++ b/"); ok {
-			paths[strings.TrimSpace(name)] = true
+		// Only this line is there for every change: a deletion, an empty file and a binary one have no "+++ b/<name>".
+		// A patch has no renames, so both names are the same.
+		if names, ok := strings.CutPrefix(line, "diff --git a/"); ok {
+			names = strings.TrimSuffix(names, "\n")
+			paths[names[:(len(names)-len(" b/"))/2]] = true
 		}
 	}
 	return slices.Sorted(maps.Keys(paths))
