@@ -192,7 +192,7 @@ func begin(ctx context.Context, temporal client.Client, asked work) (client.Work
 	change := asked.Change
 	run, err := temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID: asked.name(), TaskQueue: change.Repository,
-		WorkflowExecutionTimeout:                 6 * time.Hour, // as long as its job may last
+		WorkflowExecutionTimeout:                 48 * time.Hour, // implement and each of four reviews may run twice, with 5 hours' wait for Claude's limit between: 33 hours
 		WorkflowExecutionErrorWhenAlreadyStarted: true,
 		WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
 		Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit},
