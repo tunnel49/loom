@@ -25,6 +25,7 @@ the patch does anything to a `tasks.md` but turn `[ ]` into `[x]` ([the check](#
 that stays unticked wasn't done, or the agent couldn't tell, and nothing in the factory ticks it later. The step
 `review` changes nothing and [hands back findings](#a-step-that-reviews). The step
 `propose` [writes the OpenSpec change](#a-step-that-proposes) that an issue names.
+`record` [writes the decision record](#a-step-that-records) that an issue settles.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -185,6 +186,27 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
 
 The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has no OpenSpec.
 
+## A step that records
+
+`record` writes the decision record for the decision that an issue settles, so that a person can approve it: merging its
+pull request makes the decision. Its definition is `config/sandbox/record.yaml`, spec `record-step`.
+
+- **What the agent is told:** the issue's title and text, also when the issue names an OpenSpec change. Comments
+  aren't read, so the outcome of the discussion has to be in the text.
+- **What the agent sees and can change:** the whole repository. It can change what is under `docs/decisions/` and
+  nothing else, and the step's policy allows the same. That holds the record, the line in the list of
+  `docs/decisions/README.md`, and the first line of a record that this one replaces. Two records written at the same
+  time can get the same number; the person who approves the second sees it.
+- **What the repository needs:** a `docs/decisions/README.md` with its rules for records. Without it the agent has no rules
+  to follow and no folder to write in, and the run fails.
+- **What it opens:** a pull request titled `docs: record <the issue's title>`, from the branch `record/<issue>-<title>`.
+  It closes the issue, and its description says that merging it makes the decision.
+- **Merging:** `factory-merge.yaml` never merges it, in any repository. A person approves it.
+- **When the agent writes nothing:** if the issue doesn't settle the choice or settles more than one, the agent leaves
+  the files alone and its report, at the end of its output in the act job's log, says what is open. Finalize then fails
+  on a patch that changes nothing.
+- **Started by:** nothing yet; a Temporal flow will start it ([#537](https://github.com/tunnel49/loom/issues/537)).
+
 ## A step that fixes
 
 `fix` puts right a pull request that the factory opened. Its definition is `config/sandbox/fix.yaml`, spec `fix-step`
@@ -322,7 +344,7 @@ write access can push more to the branch. A run that opens no pull request has n
 ## Merging without an approval
 
 In the repositories on `config/factory-repositories.yaml`, none so far, `factory-merge.yaml` merges a step's
-pull request without a person, except a proposal from the step `propose`, which a person always approves. It is started with the ID of the sandbox run, takes the rest from what that run
+pull request without a person, except a proposal from the step `propose` and a decision record from the step `record`, which a person always approves. It is started with the ID of the sandbox run, takes the rest from what that run
 handed on, and merges only when every condition of the spec
 [factory-merge](../openspec/specs/factory-merge/spec.md) holds: above all that the pull request is still the one
 commit finalize pushed, directly on the latest `main`, and that the repository's own ci passed on it. Otherwise

@@ -214,7 +214,11 @@ func (g *gitHub) start(t *testing.T, list, definition string) outcome {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, text := range map[string]string{"factory-repositories.yaml": list, "sandbox/implement.yaml": definition, "sandbox/propose.yaml": string(proposeStep)} {
+	recordStep, err := os.ReadFile("../../config/sandbox/record.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"factory-repositories.yaml": list, "sandbox/implement.yaml": definition, "sandbox/propose.yaml": string(proposeStep), "sandbox/record.yaml": string(recordStep)} {
 		path := filepath.Join(loom, "config", name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -282,6 +286,26 @@ func TestProposalWaitsForAPerson(t *testing.T) {
 	g.pull["changed_files"] = 1
 	if o := g.start(t, listed, definition); o.code != 0 || len(g.merged) != 1 {
 		t.Errorf("exit code %d, %d merges:\n%s", o.code, len(g.merged), o.log)
+	}
+}
+
+// Scenario: A run of the record step (spec factory-merge): every other condition holds, in a repository on the list and
+// in one that isn't.
+func TestDecisionRecordWaitsForAPerson(t *testing.T) {
+	for name, list := range map[string]string{"a factory repository": listed, "another repository": "repositories: []\n"} {
+		t.Run(name, func(t *testing.T) {
+			g := newGitHub(t)
+			g.handedOn.Step = "record"
+			g.files = []object{{"filename": "docs/decisions/0002-counts/adr.md"}}
+			g.pull["changed_files"] = 1
+			o := g.start(t, list, definition)
+			if o.code == 0 || len(g.merged) != 0 || o.signedIn != "" {
+				t.Errorf("exit code %d, %d merges, signed in to %q; want a failure and no merge", o.code, len(g.merged), o.signedIn)
+			}
+			if want := "a person has to approve a decision"; !strings.HasPrefix(o.log, "::error::Not merged: ") || !strings.Contains(o.log, want) {
+				t.Errorf("run page = %q, want it to say %q", o.log, want)
+			}
+		})
 	}
 }
 

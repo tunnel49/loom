@@ -74,6 +74,9 @@ design nor any other change.
   when the commit lacks it. A person writes it, or the step `propose` does for a Task that names it: its agent is
   told the Task, and its pull request waits for a person's approval and leaves the Task open
   ([sandbox.md](sandbox.md#a-step-that-proposes)).
+- **A decision record** that a change rests on is written by a person, or by the step `record` for an issue that settles
+  the decision: its pull request closes the issue, and merging it, by a person, makes the decision
+  ([sandbox.md](sandbox.md#a-step-that-records)).
 - **The agent does the whole task list in one run.** How to write one for it: `openspec/config.yaml`, the rules
   for tasks. It turns `[ ]` into `[x]` for each task it did, and finalize fails the step when its patch does
   anything else to a `tasks.md`. A task that stays unticked wasn't done, or the agent couldn't tell; nothing in the
