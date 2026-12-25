@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -95,6 +96,48 @@ func report(output []byte) []byte {
 		return nil
 	}
 	return []byte(last.Result)
+}
+
+// modelName is what a model's name looks like: they come from Claude Code's output and go on the run page and
+// in the report.
+var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+// switched is a model that went on with another's work after a refusal.
+type switched struct{ from, to string }
+
+// models gives the models that Claude Code says it used in output, its last line's modelUsage, in order of
+// name, and the switches after a refusal that it printed, in order. Names that don't look like a model's are left out.
+func models(output []byte) (used []string, switches []switched) {
+	lines := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
+	for _, line := range lines {
+		var l struct {
+			Type, Subtype string
+			Original      string `json:"original_model"`
+			Fallback      string `json:"fallback_model"`
+		}
+		if json.Unmarshal(line, &l) == nil && l.Type == "system" && l.Subtype == "model_refusal_fallback" &&
+			modelName.MatchString(l.Original) && modelName.MatchString(l.Fallback) {
+			switches = append(switches, switched{l.Original, l.Fallback})
+		}
+	}
+	var last struct {
+		Type       string
+		ModelUsage map[string]json.RawMessage `json:"modelUsage"`
+	}
+	if json.Unmarshal(lines[len(lines)-1], &last) == nil && last.Type == "result" {
+		for name := range last.ModelUsage {
+			if modelName.MatchString(name) {
+				used = append(used, name)
+			}
+		}
+		slices.Sort(used)
+	}
+	return used, switches
+}
+
+// switchSentence is what the report starts with for each switch: the same each time but for the models.
+func switchSentence(s switched) string {
+	return fmt.Sprintf("After a refusal, %s went on with the work of %s.", s.to, s.from)
 }
 
 // prompt is what the step's agent is told: its instructions, then what the repository's FACTORY.md
@@ -235,6 +278,17 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	} else {
 		fmt.Fprintln(out, "Claude Code gave no limits.")
 	}
+	used, switches := models(output.Bytes())
+	if len(used) > 0 {
+		fmt.Fprintf(out, "::notice title=Models that answered::%s\n", escapeData(strings.Join(used, ", ")))
+	} else {
+		fmt.Fprintln(out, "Claude Code named no models.")
+	}
+	var sentences []string
+	for _, s := range switches {
+		fmt.Fprintf(out, "::warning title=Another model went on after a refusal::%s\n", escapeData(switchSentence(s)))
+		sentences = append(sentences, switchSentence(s))
+	}
 	if agentErr != nil && ended.reason != "" {
 		err = fmt.Errorf("%w: Claude Code says: %s", err, ended.reason)
 	}
@@ -257,7 +311,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	// Both are encrypted before either is written: when one can't be, nothing is uploaded.
 	var sealedReport []byte
-	if said := report(output.Bytes()); said != nil && d.Result != definition.Findings {
+	said := report(output.Bytes())
+	if len(sentences) > 0 {
+		said = []byte(strings.TrimSpace(strings.Join(sentences, "\n") + "\n\n" + string(said)))
+	}
+	if said != nil && d.Result != definition.Findings {
 		if sealedReport, err = reportKey.Seal(said); err != nil {
 			return fmt.Errorf("act: encrypting the report: %w", err)
 		}
