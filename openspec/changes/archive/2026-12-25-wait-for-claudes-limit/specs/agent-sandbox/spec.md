@@ -17,6 +17,10 @@ gave no such time, the sentence SHALL be "Claude's limit is used up.". The error
 - **WHEN** Claude Code gives a refusal, later gives the limits as allowed, and then exits with status 1
 - **THEN** the job fails, and its error says nothing of the limit
 
+#### Scenario: Extra usage pays
+- **WHEN** Claude Code gives a refusal, says with it that the subscription's extra usage pays, and exits with status 1 later for another reason
+- **THEN** the job fails with that reason, and its error says nothing of the limit
+
 #### Scenario: The agent finishes after a refusal
 - **WHEN** Claude Code gives a refusal and ends with success
 - **THEN** the job succeeds, and its run page says nothing of the limit

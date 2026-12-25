@@ -515,7 +515,9 @@ func parseLimits(output []byte) string {
 func limitSentence(output []byte) string {
 	type info struct {
 		Status string
-		Resets json.RawMessage `json:"resetsAt"`
+		// Overage is whether the subscription's extra usage pays, with which Claude Code works on after a refusal.
+		Overage bool            `json:"isUsingOverage"`
+		Resets  json.RawMessage `json:"resetsAt"`
 	}
 	var last *info
 	for line := range bytes.SplitSeq(output, []byte("\n")) {
@@ -527,7 +529,7 @@ func limitSentence(output []byte) string {
 			last = &event.Info
 		}
 	}
-	if last == nil || last.Status != "rejected" {
+	if last == nil || last.Status != "rejected" || last.Overage {
 		return ""
 	}
 	var resets float64

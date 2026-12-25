@@ -160,6 +160,17 @@ func TestNoTimeOfTheLimit(t *testing.T) {
 	}
 }
 
+// Scenario: Extra usage pays (spec agent-sandbox).
+func TestExtraUsagePays(t *testing.T) {
+	t.Setenv("EARLIER_LINES", rejected(`,"resetsAt":1798095600,"isUsingOverage":true`))
+	t.Setenv("LAST_LINE", `{"type":"result","subtype":"error_max_turns","is_error":true,"errors":["Reached maximum number of turns"]}`)
+	t.Setenv("EXIT", "1")
+	j := run(t, nil)
+	if j.code != 1 || strings.Contains(j.log, usedUp) || !strings.Contains(j.log, "Reached maximum number of turns") {
+		t.Errorf("exit code %d:\n%s", j.code, j.log)
+	}
+}
+
 // Scenario: The agent goes on after a refusal (spec agent-sandbox).
 func TestTheAgentGoesOnAfterARefusal(t *testing.T) {
 	t.Setenv("EARLIER_LINES", rejected(`,"resetsAt":1798095600`)+"\n"+event(five))
