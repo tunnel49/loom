@@ -94,8 +94,11 @@ instructions. An issue's comments are left out.
 An issue that names an OpenSpec change under `## Change` stands for that change (but see
 [the step that proposes](#a-step-that-proposes)): the agent is told the
 change's proposal, specs and task list from the step's commit, in place of the issue's title and text
-([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The run stops there when the commit lacks the
-change. The act job's log shows all that the agent is told.
+([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The change is in `openspec/changes/<change>/`. Every
+step but `implement` and `propose` also finds it in the archive of the commit, `openspec/changes/archive/<date>-<change>/`
+(the latest, when it was archived more than once), so that a review of the commit that archives its change still has it;
+one beside the archive comes first. `implement` doesn't, so that nothing is built twice. The run stops there when the
+commit lacks the change. The act job's log shows all that the agent is told.
 
 For the step `implement` the run also stops when the change is outdated: a requirement that it modifies, removes or
 renames has another text in the step's commit than in the commit that last edited the change's folder (spaces and line

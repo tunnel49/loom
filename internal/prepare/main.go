@@ -79,13 +79,13 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if data, err = openSpecs(data, getenv("COMMIT_DIR"), change); err != nil {
+		if data, err = openSpecs(data, getenv("COMMIT_DIR"), getenv("STEP"), change); err != nil {
 			return err
 		}
 		if err := os.WriteFile(def, data, 0o644); err != nil {
 			return err
 		}
-		reason, err := readReason(getenv("COMMIT_DIR"), change)
+		reason, err := readReason(getenv("COMMIT_DIR"), getenv("STEP"), change)
 		if err != nil {
 			return fmt.Errorf("prepare: %s#%s names the change %s: %w", getenv("REPOSITORY"), getenv("ISSUE"), change, err)
 		}
