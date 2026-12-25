@@ -61,8 +61,8 @@ type step struct {
 	prepareFails bool
 }
 
-// firstTmpDir is the TMPDIR before any test changed it: runStep makes its machine's folder there, not in the last one.
-var firstTmpDir = os.Getenv("TMPDIR")
+// firstTmpDir is the folder for temporary files before any test changed TMPDIR: runStep makes its machine's folder there, not in the last one.
+var firstTmpDir = os.TempDir()
 
 // trial makes README.md readable, notes/todo.txt writable and leaves scripts/run.sh hidden.
 var trial = step{definition: trialFile, commit: map[string]string{"README.md": readme, "notes/todo.txt": todo, "scripts/run.sh": script}}
