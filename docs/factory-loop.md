@@ -165,8 +165,9 @@ starts it at most once, stops its run after 2 hours or when the flow is cancelle
 lost. When the step doesn't succeed, which is how the agent's writing nothing shows (it does so when the issue doesn't settle
 the choice, or settles more than one), the flow fails and says that no record was written; the agent's reason is at the end of
 the log of the run's job `act`, which the flow links. When the pull request can't be read, the flow still succeeds, with the
-run's link and a warning. The flow doesn't check whether the decision has a record or an open pull request with one: a step
-can't push to a branch that exists, so a second run opens nothing. To start it, give the form the flow `record`, the
+run's link and a warning. The flow doesn't check whether the decision has a record or an open pull request with one. A
+second run opens nothing while the first one's branch is there, but it opens another pull request once that branch is gone or
+the issue has a new title. To start it, give the form the flow `record`, the
 repository and the issue (spec [decision-recording](../openspec/specs/decision-recording/spec.md)).
 
 **The flow `fix`** has a pull request of the factory's fixed: it runs the step `fix` once, on the repository and issue it is
