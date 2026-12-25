@@ -74,8 +74,8 @@ func changeNamed(text string) (string, bool) {
 	return "", under
 }
 
-// changeName is what a change's folder may be called, which keeps the name from leading anywhere else.
-var changeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+// changeName is how OpenSpec names a change. It is a copy of ChangeName in internal/definition/definition.go.
+var changeName = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 
 // archived says whether folder is how the change name is called once it is archived: the date, then the name.
 func archived(folder, name string) bool {
@@ -122,7 +122,7 @@ func (a *Activities) FindPhase(ctx context.Context, c Change) (Phase, error) {
 	if !ok || name == "" {
 		return Phase{}, temporal.NewNonRetryableApplicationError("the Task names no change: its text has no heading ## Change with a name", "NoChange", nil)
 	}
-	if !changeName.MatchString(name) {
+	if !changeName.MatchString(name) || name == "archive" { // the folder of all archived changes
 		return Phase{}, temporal.NewNonRetryableApplicationError(fmt.Sprintf("the Task names no change: %q isn't the name of one", name), "NoChange", nil)
 	}
 

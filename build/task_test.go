@@ -328,12 +328,15 @@ func TestTheChangeIsBuiltAlready(t *testing.T) {
 
 // Scenario: A Task that names no change (spec active-tasks).
 func TestATaskThatNamesNoChange(t *testing.T) {
-	f := newTask()
-	f.body = "Count the words.\n"
-	_, err := runTask(t, f)
-	failsWith(t, err, "names no change")
-	if len(f.started()) != 0 {
-		t.Errorf("started %v, want no step", f.started())
+	for _, body := range []string{"Count the words.\n", "## Change\n\n## Limits\n", "## Change\nTBD\n", "## Change\narchive\n", "## Change\n../specs\n"} {
+		f := newTask()
+		f.body = body
+		f.changes = append(f.changes, "archive")
+		_, err := runTask(t, f)
+		failsWith(t, err, "names no change")
+		if len(f.started()) != 0 {
+			t.Errorf("%q: started %v, want no step", body, f.started())
+		}
 	}
 }
 
