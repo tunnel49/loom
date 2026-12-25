@@ -164,9 +164,8 @@ of the request in `recording.json` in the artifact `pull-request`; no file means
 up to 30 minutes, with one Activity that looks again by itself, for the run of `tunnel49/starling` titled
 `<repository>#<issue>` that was created after the step's run, and links the page
 `https://tunnel49.github.io/starling/<repository>-<issue>.html` on its run page. When there is no page in the end (the request
-was refused, the run failed, none showed up or it hadn't ended), the flow still succeeds, with a warning that says why. The two
-workflow steps of the job finalize that sign in for `starling` and run the command are added by hand to
-`.github/workflows/finalize.yaml`; until then there is no `recording.json`, and the flow doesn't wait.
+was refused, the run failed, none showed up or it hadn't ended), the flow still succeeds, with a warning that says why. The
+job finalize signs in for `starling` and runs the command in two steps of `.github/workflows/finalize.yaml`.
 
 The link to the page is also where people look. The description of the pull request of a proposal whose change has a
 `design.md` ends its `## What` with the paragraph "Listen to the design: <address> (the page comes a few minutes after this
