@@ -1,3 +1,8 @@
+## Purpose
+
+How the factory answers what people write on an issue: what the step `discuss` is asked and told, and the answer that it
+hands back.
+
 ## ADDED Requirements
 
 ### Requirement: The discuss step answers what people wrote on an issue

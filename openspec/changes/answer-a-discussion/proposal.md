@@ -80,9 +80,10 @@ address of the newest comment that the agent was given, empty when it was given 
 
 - `config/sandbox/`, `internal/definition`, `internal/prepare`, `internal/act`, `internal/finalize`, `docs/sandbox.md` and
   `docs/factory-loop.md`.
-- The factory's own answers are the comments that its App `tunnel49-loom-finalize` was the last to write. It is the App that
-  the factory writes on pull requests as, and `internal/prepare` has its login. An issue has no comment of it yet. No other
-  App counts: `github-actions[bot]` is any workflow of a repository.
+- The factory's own answers are written by the flow of loom#479 with its job's own token, so as `github-actions[bot]`, which
+  GraphQL calls `github-actions`, of the type `Bot`. Any workflow of a repository writes under that name. So an answer also
+  begins with the mark `<!-- loom:answer`, and counts on loom's own issues only, where all workflows are loom's. The mark alone
+  proves nothing, since anyone can copy it. No answer exists yet, and no other comment of loom's has the mark.
 - GraphQL gives each comment's `url`, which is the address to use. `databaseId` is a 32-bit number, and the comments' numbers
   are larger than that.
 - `read_to` can't come from the agent. The prepare job hands it on encrypted, and the act job passes it on unopened, as both
@@ -105,7 +106,6 @@ By hand, after this:
 
 Left to [loom#479](https://github.com/tunnel49/loom/issues/479), whose flow runs the step, so that nothing uses it before:
 
-- Writing the comment, and how it looks. It has to name `read_to`, since the next run's agent goes by it, and to be written
-  as `tunnel49-loom-finalize`, or that change names another App here. That App may write to pull requests today and not to
-  issues.
+- Writing the comment, and how it looks. It has to begin with the mark and to name `read_to`, since the next run's agent goes
+  by it.
 - Starting the step again when a comment came after `read_to`.

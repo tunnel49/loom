@@ -6,7 +6,7 @@
   anything" of the discussion, now with each comment's address
 - [ ] 1.2 Scenario "The factory's own answer"
 - [ ] 1.3 Scenario "Someone changes the factory's answer", for each of the two
-- [ ] 1.4 Scenario "Someone without Write", also for `github-actions[bot]`
+- [ ] 1.4 Scenarios "Someone without Write" and "What only looks like the factory's answer", for each of its three
 - [ ] 1.5 Scenarios "A Task whose change isn't written yet", "A Task whose change is there", also in the archive alone, and
   "An issue without a change to name", for each of the two
 - [ ] 1.6 Scenarios "An issue that names a change" and "A change that isn't in the commit" still hold for the other steps

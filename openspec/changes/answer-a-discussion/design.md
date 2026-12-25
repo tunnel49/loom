@@ -73,9 +73,11 @@ sequenceDiagram
 
 ## Choices
 
-- **The factory's answers are known by one App.** The flow's own token would write as `github-actions[bot]`, which is every
-  workflow of the repository, and a mark in the text can be copied by anyone. The App that already writes the factory's
-  reviews is the narrowest sign there is. If loom#479 picks another App, one name changes here.
+- **The factory's answers are known by their writer and a mark together.** The flow's job can write on loom's issues with its own
+  token already, as `github-actions[bot]`. That is every workflow of loom's, so the mark tells an answer from their other
+  comments, and the writer tells it from a copy by someone else. The App that writes the factory's reviews would be one sign
+  instead of two. But it may not write on issues, a person would have to give it that right, and only a job in
+  `finalize.yaml` can be that App. For issues in other repositories it is the way to go, and then the sign changes here.
 - **Every step with the discussion gets those answers.** A rule for this step alone would leave the reviewer with replies to
   questions it can't see.
 - **The step gets the issue and never the change in its place.** People discuss a Task before its change is written, and a step
