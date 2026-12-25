@@ -94,7 +94,7 @@ Its cause of a mistake is one of five:
 
 - A new package in `internal/`. The factory builds it.
 - By hand, before the build: Gherkin's parser in `go.mod`, with a first import, since the agent has no network. That is
-  the branch [add-the-gherkin-parser](https://github.com/tunnel49/loom/tree/add-the-gherkin-parser).
+  [PR 767](https://github.com/tunnel49/loom/pull/767).
 - No workflow changes. ci already runs every test that reads a spec through `internal/specrun`.
 - Not in this change: "every", comparing amounts, time, decimals, tables and outlines, and several vocabularies in one
   specification. They are dialekt's backlog.
