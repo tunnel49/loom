@@ -127,7 +127,7 @@ that reads this in the error of `implement` or of a review, with a reset at most
 it (Temporal's page says for what and until when) and runs that step again, from the beginning and on the same inputs:
 `implement` on the newest commit of `main`, a review on the same commit. It does so once for each step; a second stop, a reset
 further off or none given make the step fail as any failure does. The flow `review` waits likewise; `propose` and `fix` don't.
-While a build waits, the next one for the repository waits too. A flow may last 16 hours in Temporal, but its job ends after 6:
+While a build waits, the next one for the repository waits too. A flow may last 48 hours in Temporal, but its job ends after 6:
 a build that still waits then stays open, and the next job goes on with it (spec
 [change-build](../openspec/specs/change-build/spec.md)).
 

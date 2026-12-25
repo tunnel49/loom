@@ -214,11 +214,12 @@ func TestEachOfTheTwoRunsIsStartedOnce(t *testing.T) {
 }
 
 // Scenario: The job is lost while the build waits (spec change-build). It needs Temporal's server, and waits for real:
-// the reset was 50 seconds ago, so the build starts the second run a minute after it, in 10 seconds.
+// the reset was 45 seconds ago, so the build starts the second run a minute after it, in 15 seconds.
 func TestTheJobIsLostWhileTheBuildWaits(t *testing.T) {
-	reset := time.Now().Add(-50 * time.Second).UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
-	f := &fakeGitHub{failRuns: map[int]string{101: "Claude's limit is used up until " + reset + "."}}
-	temporal, github := servers(t, f)
+	f := &fakeGitHub{}
+	temporal, github := servers(t, f) // it may wait here for other tests, so the reset is reckoned after it
+	reset := time.Now().Add(-45 * time.Second).UTC().Truncate(time.Second)
+	f.failRuns = map[int]string{101: "Claude's limit is used up until " + reset.Format("2006-01-02T15:04:05Z") + "."}
 	ctx, lost := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
@@ -240,7 +241,7 @@ func TestTheJobIsLostWhileTheBuildWaits(t *testing.T) {
 	if !once {
 		t.Fatalf("started %v before the job was lost", f.starts)
 	}
-	time.Sleep(10 * time.Second) // until after the reset and the minute
+	time.Sleep(time.Until(reset.Add(time.Minute + time.Second)))
 	code, out := job(t.Context(), temporal, github, "41")
 	ends(t, code, 0, out, runURL(102))
 	if got := f.startsOf("implement"); len(got) != 2 {
