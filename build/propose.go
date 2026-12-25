@@ -14,7 +14,9 @@ const proposeLimit = 2 * time.Hour
 // ProposeChange runs the step propose on a Task and gives links to its run and to the pull request it opened. It runs
 // no other step. It fails when the step doesn't succeed, which is how the agent's writing nothing shows.
 func ProposeChange(ctx workflow.Context, c Change) (Built, error) {
-	step, err := runStep(ctx, Step{Name: "propose", Change: c}, proposeLimit, "")
+	proposing := Step{Name: "propose", Change: c, opens: true}
+	began := workflow.Now(ctx)
+	step, err := runStep(ctx, proposing, proposeLimit, "")
 	if err != nil {
 		if ctx.Err() != nil || temporal.IsCanceledError(err) {
 			return Built{}, err
@@ -31,8 +33,10 @@ func ProposeChange(ctx workflow.Context, c Change) (Built, error) {
 	var pr PullRequest
 	reading := labelled(every(ctx, 15*time.Second, 2*time.Minute), "Read which pull request was opened")
 	if err := workflow.ExecuteActivity(reading, a.OpenedPullRequest, step.ID).Get(ctx, &pr); err != nil {
+		send(ctx, stepSpan(ctx, proposing, step.ID, began, nil, ""))
 		return built.without(ctx, "there is no link to the change's pull request, since it can't be read from the step's run", err)
 	}
 	built.PullRequest = pr.url()
+	send(ctx, stepSpan(ctx, proposing, step.ID, began, nil, pr.url()))
 	return built, nil
 }

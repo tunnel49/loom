@@ -41,6 +41,8 @@ type Step struct {
 	Commit string
 	Pull   int    `json:",omitempty"` // the pull request the step works on, if there is one
 	Link   string `json:",omitempty"` // where that pull request is
+
+	opens bool // the step opens the pull request, so its caller tells Grafana of the run once it knows which
 }
 
 // The names by which Temporal shows what a build does. They are in plain words, since they are what someone reads
@@ -134,16 +136,21 @@ var reviewed = []string{"loom", "loom-e2e"}
 // BuildChange builds one change, has it reviewed and gives what came of it. Once there is a pull request, nothing
 // but being cancelled makes it fail.
 func BuildChange(ctx workflow.Context, c Change) (Built, error) {
-	implement, err := runStepWaiting(ctx, Step{Name: "implement", Change: c}, 2*time.Hour, "")
+	opening := Step{Name: "implement", Change: c, opens: true}
+	began := workflow.Now(ctx)
+	implement, err := runStepWaiting(ctx, opening, 2*time.Hour, "")
 	if err != nil {
 		return Built{}, err
 	}
 	built := Built{Run: implement.URL}
 	var pr PullRequest
 	reading := every(ctx, 15*time.Second, 2*time.Minute)
-	if err := workflow.ExecuteActivity(reading, pullType, implement.ID).Get(ctx, &pr); err != nil {
+	err = workflow.ExecuteActivity(reading, pullType, implement.ID).Get(ctx, &pr)
+	if err != nil {
+		send(ctx, stepSpan(ctx, opening, implement.ID, began, nil, ""))
 		return built.without(ctx, "the pull request can't be read from the step's run", err)
 	}
+	send(ctx, stepSpan(ctx, opening, implement.ID, began, nil, pr.url()))
 	built.PullRequest = pr.url()
 	if !slices.Contains(reviewed, c.Repository) {
 		return built, nil
@@ -331,17 +338,26 @@ func runStepWaiting(ctx workflow.Context, s Step, limit time.Duration, sofar str
 }
 
 // runStep runs a step and gives its run once it has succeeded. Temporal's page says so meanwhile, after sofar.
-func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (run, error) {
+func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r run, err error) {
 	// A step doesn't outlive its build: these go on when the build is cancelled.
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
+	// Once the run has ended, Grafana is told. A step that opens a pull request is told by the caller, who learns which.
+	began := workflow.Now(ctx)
+	var runID int64
+	defer func() {
+		if err != nil || !s.opens {
+			send(ctx, stepSpan(ctx, s, runID, began, err, ""))
+		}
+	}()
 	workflow.SetCurrentDetails(ctx, sofar+"Starting the step "+s.Name+".")
 	id, err := start(uncancelled, s)
 	if err != nil {
 		return run{}, err
 	}
+	runID = id
 	workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sThe step %s runs: [its run](%s).", sofar, s.Name, runURL(id)))
-	r, err := follow(ctx, s, id, limit)
+	r, err = follow(ctx, s, id, limit)
 	if err != nil {
 		var app *temporal.ApplicationError
 		if errors.As(err, &app) && app.Type() == stepFailed {
@@ -439,7 +455,8 @@ type Activities struct {
 	// Definitions is the directory of the steps' definitions on loom's main: config/sandbox, which the job has beside
 	// build/. ../config/sandbox when empty.
 	Definitions string
-	Clock       Clock // the time that waiting is measured by; the real one when empty
+	Clock       Clock   // the time that waiting is measured by; the real one when empty
+	Grafana     Grafana // where the runs are sent; nowhere when its address is empty
 }
 
 // Clock is time as an Activity that waits sees it, which a test can replace.
@@ -483,6 +500,7 @@ func (a *Activities) Register(r registry) {
 	named(a.ReviewCount, countType)
 	named(a.Reviewers, reviewersType)
 	named(a.FindPhase, phaseType)
+	named(a.SendToGrafana, sendType)
 	// Every definition's step, so that a build that goes on in a job of a later main finds its reviewers' Activities.
 	names, _, _ := a.definitions() // what is wrong with one shows when a build looks for its reviewers
 	for _, name := range slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(steps), names...)))) {

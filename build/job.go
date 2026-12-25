@@ -138,12 +138,13 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 	w := worker.New(temporal, asked.Change.Repository, worker.Options{TaskQueueActivitiesPerSecond: 1})
 	// All of them, since the job may have to finish another flow first.
 	for name, flow := range flows {
-		w.RegisterWorkflowWithOptions(Locking(flow), workflow.RegisterOptions{Name: typeOf(name)})
+		w.RegisterWorkflowWithOptions(Locking(Reporting(flow)), workflow.RegisterOptions{Name: typeOf(name)})
 	}
 	w.RegisterWorkflowWithOptions(Lock, workflow.RegisterOptions{Name: lockType})
 	(&Activities{GitHub: GitHub{URL: getenv("GITHUB_API_URL"),
 		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")},
-		Definitions: getenv("DEFINITIONS")}).Register(w)
+		Definitions: getenv("DEFINITIONS"),
+		Grafana:     Grafana{URL: getenv("GRAFANA_OTLP_ENDPOINT"), User: getenv("GRAFANA_OTLP_USER"), Key: getenv("GRAFANA_OTLP_KEY")}}).Register(w)
 	if err := w.Start(); err != nil {
 		return Built{}, err
 	}
