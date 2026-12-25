@@ -76,7 +76,10 @@ None.
 - The security scanners for workflows ([loom#170](https://github.com/tunnel49/loom/issues/170)) and for Go and OpenTofu
   ([tackler#111](https://github.com/tunnel49/tackler/issues/111)) aren't in this repository yet. Until they are, `review-general`
   is the only reviewer that may report what is left to them.
-- By a person, before approving: compare the instructions with `security-review` and `gha-security-review` of
-  [getsentry/skills](https://github.com/getsentry/skills). They were written without a network, so neither was read.
+- Compared on 2026-12-25 with `security-review` and `gha-security-review` of [getsentry/skills](https://github.com/getsentry/skills).
+  They ask for the same at their core: follow what someone controls to what they get, read the code around it first, and leave out
+  what only looks like a known pattern. Two differences are kept. There, only an outsider without write access counts as an
+  attacker in a workflow. Here an agent and a collaborator with a lower role count too, since Loom's rules tell them apart. And
+  their long lists of known weaknesses are left out: most are about web applications, or are what a scanner finds.
 - By a person, after the merge: have the flow `review` look at commits in loom-e2e that play the cases above, each several times.
   The building agent has no model to try them on, and a step runs only once its definition is on `main`.
