@@ -31,6 +31,8 @@ rules:
       the ones we have are solved
   specs:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
+    - A requirement's own text, without its scenarios, has at most 500 characters. OpenSpec refuses a longer
+      one, and the factory's agent can't run that check
     - Describe outcomes seen from outside (workflows, jobs, files, artifacts, requests, the pull
       request), not code structure or mechanics; mechanics go in design.md and unit tests
   design:
