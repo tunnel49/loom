@@ -68,6 +68,11 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	names := []string{"definition.yaml", "issue.md", "object-format", "workspace.tar"}
 	if change != "" {
+		if getenv("STEP") == definition.Implement {
+			if err := checkUpToDate(getenv, getenv("COMMIT_DIR"), change); err != nil {
+				return err
+			}
+		}
 		// The agent finds the specs of the change it builds, to read. Finalize reads the definition from main.
 		def := filepath.Join(plain, "definition.yaml")
 		data, err := os.ReadFile(def)

@@ -2,6 +2,7 @@
 package githubtest
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -53,6 +54,21 @@ type Pull struct {
 // GitHubWith is GitHub with pull request 8 of loom-e2e as well, if pull isn't nil.
 func GitHubWith(t *testing.T, issue Issue, roles map[string]string, pull *Pull) string {
 	t.Helper()
+	return GitHubWithHistory(t, issue, roles, pull, nil)
+}
+
+// History is what the stand-in knows of the history of tunnel49/loom-e2e, when it isn't nil: the commit that last
+// edited the change it is asked about, Edited, and the specs as they were in it, by name. A spec that isn't there
+// wasn't in that commit. The messages, when they aren't empty, are why GitHub refuses to give the commit or a spec.
+type History struct {
+	Edited                      string
+	Specs                       map[string]string
+	CommitsRefusal, SpecRefusal string
+}
+
+// GitHubWithHistory is GitHubWith with history as well, if it isn't nil.
+func GitHubWithHistory(t *testing.T, issue Issue, roles map[string]string, pull *Pull, history *History) string {
+	t.Helper()
 	mux := http.NewServeMux()
 	answer := func(w http.ResponseWriter, status int, v any) {
 		w.WriteHeader(status)
@@ -66,6 +82,31 @@ func GitHubWith(t *testing.T, issue Issue, roles map[string]string, pull *Pull) 
 		}
 		answer(w, http.StatusOK, map[string]string{"role_name": role, "permission": "write"})
 	})
+	if history != nil {
+		mux.HandleFunc("GET /repos/tunnel49/loom-e2e/commits", func(w http.ResponseWriter, r *http.Request) {
+			if history.CommitsRefusal != "" {
+				answer(w, http.StatusForbidden, map[string]string{"message": history.CommitsRefusal})
+				return
+			}
+			if r.URL.Query().Get("per_page") != "1" || !strings.HasPrefix(r.URL.Query().Get("path"), "openspec/changes/") || r.URL.Query().Get("sha") == "" {
+				answer(w, http.StatusUnprocessableEntity, map[string]string{"message": "Unexpected query"})
+				return
+			}
+			answer(w, http.StatusOK, []map[string]string{{"sha": history.Edited}})
+		})
+		mux.HandleFunc("GET /repos/tunnel49/loom-e2e/contents/openspec/specs/{spec}/spec.md", func(w http.ResponseWriter, r *http.Request) {
+			if history.SpecRefusal != "" {
+				answer(w, http.StatusForbidden, map[string]string{"message": history.SpecRefusal})
+				return
+			}
+			text, ok := history.Specs[r.PathValue("spec")]
+			if !ok || r.URL.Query().Get("ref") != history.Edited {
+				answer(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+				return
+			}
+			answer(w, http.StatusOK, map[string]string{"encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(text))})
+		})
+	}
 	if pull != nil {
 		servePull(t, mux, answer, pull)
 	}
