@@ -1,0 +1,24 @@
+# Tasks
+
+- [ ] 1.1 Scenario "A sentence with values"
+- [ ] 1.2 Scenario "A sentence that goes on with And"
+- [ ] 1.3 Scenario "A block of text"
+- [ ] 2.1 Scenario "A thing in a sentence", also with a thing that has a thing in it
+- [ ] 2.2 Scenario "Another way to point at the same thing"
+- [ ] 2.3 Scenario "A thing of another kind"
+- [ ] 3.1 Scenario "A sentence that no word says"
+- [ ] 3.2 Scenario "Two mistakes"
+- [ ] 3.3 Scenario "A word in the wrong place"
+- [ ] 3.4 Scenario "A sentence with two readings"
+- [ ] 3.5 Scenario "A line that isn't a sentence", between the steps and before the first one
+- [ ] 3.6 Scenario "A scenario that checks nothing"
+- [ ] 3.7 Scenario "Gherkin that the language doesn't have", for each kind it names
+- [ ] 4.1 Scenario "A phrase with a place too many"
+- [ ] 4.2 Scenario "A check that says nothing"
+- [ ] 5.1 Scenario "Every check holds"
+- [ ] 5.2 Scenario "A check that doesn't hold"
+- [ ] 5.3 Scenario "A function that fails"
+- [ ] 5.4 Scenario "Two scenarios"
+- [ ] 6.1 Scenario "A negative that is true"
+- [ ] 6.2 Scenario "A negative that isn't true"
+- [ ] 6.3 Scenario "A negative about nothing"
