@@ -45,3 +45,10 @@ a weight, `block`, `soon` or `note`, a place in the code, and what goes wrong an
 #### Scenario: No findings handed back
 - **WHEN** the agent stops without having handed back a list of findings
 - **THEN** the act job fails and says so, and nothing is uploaded
+
+### Requirement: The review step makes a high effort
+The review step's agent SHALL run at the effort `high`, whichever version of Claude Code runs it.
+
+#### Scenario: The review's effort
+- **WHEN** the review step runs
+- **THEN** Claude Code is started with the level `high`

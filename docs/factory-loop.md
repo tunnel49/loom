@@ -127,7 +127,7 @@ changes aren't reviewed (only loom and loom-e2e are reviewed), or when a review 
 read, after it has run the other reviewers. The review
 sees what the commit changed from its parent. To start it, give the form the flow `review`, the repository, the issue and the
 commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
-[commit-review](../openspec/changes/review-a-commit/specs/commit-review/spec.md)). The same commit can be reviewed again.
+[commit-review](../openspec/specs/commit-review/spec.md)). The same commit can be reviewed again.
 
 **The flow `propose`** writes a Task's change: it runs the step `propose` ([sandbox.md](sandbox.md#a-step-that-proposes))
 once, on the repository and issue it is told, and ends with links to the pull request that the step opened and to the
@@ -139,7 +139,7 @@ failed: the agent's reason is at the end of the log of the run's job `act`, whic
 be read, the flow still succeeds, with the run's link and a warning. The flow doesn't check whether the change is already on
 `main` or in an open pull request: a step can't push to a branch that exists, so a second run opens nothing. To start it, give
 the form the flow `propose`, the repository and the issue (spec
-[change-writing](../openspec/changes/propose-in-a-flow/specs/change-writing/spec.md)).
+[change-writing](../openspec/specs/change-writing/spec.md)).
 
 To follow a build, open it in Temporal's UI under the repo's name: its timeline has a bar for each thing it does (the one that lasts as long as a review has the reviewer's name), named in
 plain words ("Start the GitHub run", "Implement", "Find the pull request", "Find the reviewers", "Review", "Count the review's findings"), and
