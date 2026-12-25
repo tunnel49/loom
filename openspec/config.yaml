@@ -34,8 +34,20 @@ rules:
     - Describe outcomes seen from outside (workflows, jobs, files, artifacts, requests, the pull
       request), not code structure or mechanics; mechanics go in design.md and unit tests
   design:
+    - >-
+      Start design.md with "## Summary", written for the ear: under a minute, in sentences that follow on
+      from each other, about how it is today, what changes, what could go wrong and what one says yes to.
+      Vary short and long sentences, and ask the question the listener would ask, then answer it: "So what
+      could go wrong? The reviewers could miss something." No lists, links, numbers or file names
+    - >-
+      Then "## Script": the setting, the actors, and a few short scenes that can be read aloud, at least one
+      of which goes wrong. Each scene has a heading "### Scene 1: <what happens>", and each of its paragraphs
+      starts with who says it, as "**Narrator:**". Tell what a person needs to understand the change, and
+      leave trivial behaviour to the specs. A scene ends with the names of the spec scenarios it plays, in italics
+    - When the change moves what talks to what, an order of events or a set of states, show that after the
+      script in one small Mermaid diagram (flowchart with C4's boxes, sequence or state)
     - The change's behaviour is fixed in advance by its spec scenarios; only the implementation
-      design emerges through TDD. Write design.md only for a real choice the specs leave open (an
+      design emerges through TDD. Write more in design.md only for a real choice the specs leave open (an
       approach picked over another, a risk, a migration); never fix file names, functions, flags
       or call shapes in advance
     - A guard names what gets past the step's definition, the sandbox and the review of the pull
