@@ -208,6 +208,7 @@ func TestABuildThatHasEnded(t *testing.T) {
 		}
 	}
 	want := []string{"Lock the repository", "Start the GitHub run", "Implement", "Find the pull request",
+		"Send it to Grafana", // once: it finds no settings, so no more is sent
 		"Start the GitHub run", "Review", "Count the review's findings"}
 	if !slices.Equal(bars, want) {
 		t.Errorf("the timeline has %q, want %q", bars, want)

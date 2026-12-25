@@ -134,6 +134,10 @@ var reviewed = []string{"loom", "loom-e2e"}
 // BuildChange builds one change, has it reviewed and gives what came of it. Once there is a pull request, nothing
 // but being cancelled makes it fail.
 func BuildChange(ctx workflow.Context, c Change) (Built, error) {
+	return traced(buildChange, building)(ctx, c)
+}
+
+func buildChange(ctx workflow.Context, c Change) (Built, error) {
 	implement, err := runStepWaiting(ctx, Step{Name: "implement", Change: c}, 2*time.Hour, "")
 	if err != nil {
 		return Built{}, err
@@ -141,7 +145,12 @@ func BuildChange(ctx workflow.Context, c Change) (Built, error) {
 	built := Built{Run: implement.URL}
 	var pr PullRequest
 	reading := every(ctx, 15*time.Second, 2*time.Minute)
-	if err := workflow.ExecuteActivity(reading, pullType, implement.ID).Get(ctx, &pr); err != nil {
+	err = workflow.ExecuteActivity(reading, pullType, implement.ID).Get(ctx, &pr)
+	if err == nil {
+		trackerOf(ctx).opened(implement.ID, pr)
+	}
+	trackerOf(ctx).flush(ctx)
+	if err != nil {
 		return built.without(ctx, "the pull request can't be read from the step's run", err)
 	}
 	built.PullRequest = pr.url()
@@ -190,6 +199,7 @@ func reviewers(ctx workflow.Context) ([]string, error) {
 // review runs one reviewer and counts its findings. What goes wrong with it is in the Review it gives, since another
 // reviewer runs all the same; only a build that is cancelled gives an error.
 func review(ctx workflow.Context, s Step, sofar string) (Review, error) {
+	defer trackerOf(ctx).flush(ctx)
 	r := Review{Name: s.Name}
 	done, err := runStepWaiting(ctx, s, reviewLimit, sofar)
 	if err != nil {
@@ -205,7 +215,9 @@ func review(ctx workflow.Context, s Step, sofar string) (Review, error) {
 			return r, err
 		}
 		r.Missing = fmt.Sprintf("what the review found can't be read: %s: %s", Reason(err), done.URL)
+		return r, nil
 	}
+	trackerOf(ctx).found(done.ID, r.Findings)
 	return r, nil
 }
 
@@ -226,6 +238,10 @@ const reviewFailed = "ReviewFailed"
 // ReviewCommit has a commit that exists reviewed for an issue, by the reviewers that a build runs. It writes no code and
 // opens no pull request. What they find doesn't make it fail, but a review that fails does, once the others have run.
 func ReviewCommit(ctx workflow.Context, c Change) (Built, error) {
+	return traced(reviewCommit, "review")(ctx, c)
+}
+
+func reviewCommit(ctx workflow.Context, c Change) (Built, error) {
 	switch {
 	case c.Commit == "":
 		return Built{}, temporal.NewNonRetryableApplicationError("the flow review needs a commit, and none is given", "NoCommit", nil)
@@ -320,6 +336,7 @@ func runStepWaiting(ctx workflow.Context, s Step, limit time.Duration, sofar str
 		return r, err
 	}
 	if wait := reset.Add(limitMargin).Sub(now); wait > 0 {
+		trackerOf(ctx).flush(ctx) // Grafana mostly doesn't find what reaches it hours late
 		workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sClaude's limit is used up: the step %s waits until %s UTC to run again.",
 			sofar, s.Name, reset.Add(limitMargin).UTC().Format("2006-01-02 15:04")))
 		summary := fmt.Sprintf("%s waits for Claude's limit until %s UTC", s.title(), reset.Add(limitMargin).UTC().Format("2006-01-02 15:04"))
@@ -331,18 +348,19 @@ func runStepWaiting(ctx workflow.Context, s Step, limit time.Duration, sofar str
 }
 
 // runStep runs a step and gives its run once it has succeeded. Temporal's page says so meanwhile, after sofar.
-func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (run, error) {
+func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r run, err error) {
+	var id int64
+	began := workflow.Now(ctx)
+	defer func() { trackerOf(ctx).step(s, id, began, workflow.Now(ctx), err) }()
 	// A step doesn't outlive its build: these go on when the build is cancelled.
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
 	workflow.SetCurrentDetails(ctx, sofar+"Starting the step "+s.Name+".")
-	id, err := start(uncancelled, s)
-	if err != nil {
+	if id, err = start(uncancelled, s); err != nil {
 		return run{}, err
 	}
 	workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sThe step %s runs: [its run](%s).", sofar, s.Name, runURL(id)))
-	r, err := follow(ctx, s, id, limit)
-	if err != nil {
+	if r, err = follow(ctx, s, id, limit); err != nil {
 		var app *temporal.ApplicationError
 		if errors.As(err, &app) && app.Type() == stepFailed {
 			return run{}, err // the run has ended: there is nothing to stop
@@ -440,6 +458,9 @@ type Activities struct {
 	// build/. ../config/sandbox when empty.
 	Definitions string
 	Clock       Clock // the time that waiting is measured by; the real one when empty
+	Grafana     Grafana
+
+	warned grafanaWarned
 }
 
 // Clock is time as an Activity that waits sees it, which a test can replace.
@@ -483,6 +504,7 @@ func (a *Activities) Register(r registry) {
 	named(a.ReviewCount, countType)
 	named(a.Reviewers, reviewersType)
 	named(a.FindPhase, phaseType)
+	named(a.SendToGrafana, grafanaType)
 	// Every definition's step, so that a build that goes on in a job of a later main finds its reviewers' Activities.
 	names, _, _ := a.definitions() // what is wrong with one shows when a build looks for its reviewers
 	for _, name := range slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(steps), names...)))) {

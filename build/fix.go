@@ -22,6 +22,10 @@ const fixType = "Find the pull request to fix"
 // review the commit the step pushed, as they do in a build; what they find, or fail to, doesn't make it fail. It runs no other step. It fails when there isn't exactly one
 // such pull request, and when the step doesn't succeed.
 func FixPullRequest(ctx workflow.Context, c Change) (Built, error) {
+	return traced(fixPullRequest, "fix")(ctx, c)
+}
+
+func fixPullRequest(ctx workflow.Context, c Change) (Built, error) {
 	var a *Activities
 	var found []PullRequest
 	once := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
@@ -59,6 +63,7 @@ func FixPullRequest(ctx workflow.Context, c Change) (Built, error) {
 		return Built{}, temporal.NewNonRetryableApplicationError(
 			fmt.Sprintf("nothing was fixed in %s: %s", pr.url(), Reason(err)), "NothingFixed", nil)
 	}
+	trackerOf(ctx).flush(ctx)
 	built := Built{Run: step.URL, PullRequest: pr.url()}
 	if !slices.Contains(reviewed, c.Repository) {
 		return built, nil

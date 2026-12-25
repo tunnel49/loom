@@ -23,7 +23,7 @@ issue SHALL be in one trace.
 - **THEN** both builds are in the same trace, each with its own steps under it
 
 #### Scenario: The other flows
-- **WHEN** the flow `review` or `propose` has ended
+- **WHEN** the flow `review`, `propose` or `record` has ended
 - **THEN** Grafana has a span of that flow by its name, and one of each step it ran
 
 #### Scenario: A build that is cancelled

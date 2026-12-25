@@ -143,7 +143,9 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 	w.RegisterWorkflowWithOptions(Lock, workflow.RegisterOptions{Name: lockType})
 	(&Activities{GitHub: GitHub{URL: getenv("GITHUB_API_URL"),
 		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")},
-		Definitions: getenv("DEFINITIONS")}).Register(w)
+		Definitions: getenv("DEFINITIONS"),
+		Grafana: Grafana{URL: getenv("GRAFANA_OTLP_URL"), User: getenv("GRAFANA_OTLP_USER"), Key: getenv("GRAFANA_KEY"),
+			Warn: func(text string) { annotate(out, "warning", text) }}}).Register(w)
 	if err := w.Start(); err != nil {
 		return Built{}, err
 	}

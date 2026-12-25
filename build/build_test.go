@@ -51,6 +51,7 @@ type fakeGitHub struct {
 	pulls       []map[string]any       // the open pull requests of loom-e2e, newest first
 	pullsRefuse string                 // refuses to list them, with this message
 	failRuns    map[int]string         // runs, by ID, that end as failure, with the message of their job
+	grafana     *fakeGrafana           // where the flow sends its runs; nowhere if nil
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
@@ -330,6 +331,7 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
 	a := activitiesOn(server, cmp.Or(f.clock, new(virtualClock)))
 	a.Definitions = cmp.Or(f.definitions, oneReviewer)
+	a.Grafana = f.grafana.settings()
 	a.Register(env)
 	for _, p := range prepare {
 		p(env)
