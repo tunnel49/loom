@@ -6,3 +6,6 @@ func (s Step) Running(id int64) string { return s.running(id) }
 
 // Title is the title of the step's run.
 func (s Step) Title() string { return s.title() }
+
+// LockType is the type of a lock's workflow, which Temporal's page shows.
+const LockType = lockType
