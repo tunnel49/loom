@@ -30,7 +30,7 @@ p{margin:.4rem 0}
 <body>
 <button id="play" type="button">Play</button>
 <input id="bar" type="range" min="0" max="1000" value="0" aria-label="Position">
-<audio id="audio" preload="auto" src="{{.Audio}}"></audio>
+<audio id="audio" preload="auto" data-src="{{.Audio}}"></audio>
 <p><a href="{{.PR}}">The pull request</a></p>
 <main>
 {{range .Items}}{{if .Heading}}<h2><span class="who">{{.Actor}}</span> {{index .Sentences 0}}</h2>
@@ -38,6 +38,8 @@ p{margin:.4rem 0}
 {{end}}{{end}}</main>
 <script>
 var a=document.getElementById("audio"),b=document.getElementById("play"),r=document.getElementById("bar");
+// The browser gets the recording as a Blob: that way it was played and moved on an iPhone.
+a.src=URL.createObjectURL(new Blob([Uint8Array.from(atob(a.dataset.src.split(",")[1]),function(c){return c.charCodeAt(0);})],{type:"audio/mpeg"}));
 b.addEventListener("click",function(){if(a.paused){a.play();}else{a.pause();}});
 a.addEventListener("play",function(){b.textContent="Pause";});
 a.addEventListener("pause",function(){b.textContent="Play";});
