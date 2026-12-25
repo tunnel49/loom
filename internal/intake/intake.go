@@ -1,9 +1,11 @@
 // Package intake puts open pull requests on the Weave board, the organization's GitHub Project, and keeps
-// their Status right: In progress for a draft, In review for one that is ready.
+// their Status right: In progress for a draft, In review for one that is ready. It also sets their PR kind, from
+// the files they change and the list of kinds in config/planning.json.
 package intake
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/github"
 )
 
@@ -18,11 +21,12 @@ const (
 	inProgress = "In progress"
 	inReview   = "In review"
 	pageSize   = 100
+	kindField  = "PR kind"
 )
 
 const (
-	projectQuery = `query($org: String!, $n: Int!) { organization(login: $org) { projectV2(number: $n) { id closed field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }`
-	addMutation  = `mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id isArchived fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } } }`
+	projectQuery = `query($org: String!, $n: Int!) { organization(login: $org) { projectV2(number: $n) { id closed field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } kind: field(name: "PR kind") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }`
+	addMutation  = `mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id isArchived fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } } kind: fieldValueByName(name: "PR kind") { ... on ProjectV2ItemFieldSingleSelectValue { name } } } } }`
 	setMutation  = `mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) { updateProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f, value: {singleSelectOptionId: $o}}) { projectV2Item { id } } }`
 )
 
@@ -32,11 +36,55 @@ type config struct {
 		RepositoriesTopic string   `json:"repositories_topic"`
 		Repositories      []string `json:"repositories"`
 	} `json:"project"`
+	PRKinds []kind `json:"pr_kinds"`
+}
+
+// kind is a kind of pull request: the files it is about, and those it isn't, in the form of .gitignore.
+type kind struct {
+	Name   string   `json:"name"`
+	Files  []string `json:"files"`
+	Except []string `json:"except"`
+}
+
+// validateKinds checks that the list of kinds ends with the one for the rest, and has no other like it.
+func validateKinds(kinds []kind) error {
+	if len(kinds) == 0 {
+		return fmt.Errorf("config/planning.json: pr_kinds is empty or missing; it must list the kinds, the last one without files")
+	}
+	for i, k := range kinds {
+		if k.Name == "" {
+			return fmt.Errorf("config/planning.json: pr_kinds[%d] has no name", i)
+		}
+		last := i == len(kinds)-1
+		if last && (len(k.Files) > 0 || len(k.Except) > 0) {
+			return fmt.Errorf("config/planning.json: the last kind, %s, has patterns; it must have none, to be the kind for the rest", k.Name)
+		}
+		if !last && len(k.Files) == 0 {
+			return fmt.Errorf("config/planning.json: the kind %s has no files, but isn't the last; only the last kind, for the rest, has none", k.Name)
+		}
+	}
+	return nil
+}
+
+// kindOf gives the first kind that one of the files fits. The last kind fits every pull request.
+func kindOf(kinds []kind, files []string) string {
+	for _, k := range kinds[:len(kinds)-1] {
+		for _, f := range files {
+			if definition.Matches(k.Files, f) && !(len(k.Except) > 0 && definition.Matches(k.Except, f)) {
+				return k.Name
+			}
+		}
+	}
+	return kinds[len(kinds)-1].Name
 }
 
 type project struct {
 	id, statusField string
 	options         map[string]string // Status option name to id
+	kindField       string            // empty when the project has no such field
+	kindOptions     map[string]string // PR kind option name to id
+	kinds           []kind
+	kindProblem     string // what keeps the kind from being set, if anything
 }
 
 // Main puts the open pull requests on the project, reading config/planning.json in loom. It gives the
@@ -59,12 +107,20 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return fmt.Errorf("config/planning.json: %w", err)
 	}
+	if err := validateKinds(cfg.PRKinds); err != nil {
+		return err
+	}
 	proj, err := openProject(getenv, org, cfg.Project.Number)
 	if err != nil {
 		return err
 	}
-
+	proj.kinds = cfg.PRKinds
+	proj.checkKindOptions(cfg.Project.Number)
 	var refused []string
+	if proj.kindProblem != "" {
+		refused = append(refused, proj.kindProblem)
+	}
+
 	repos := append([]string(nil), cfg.Project.Repositories...)
 	if topic := cfg.Project.RepositoriesTopic; topic != "" {
 		named, err := topicRepositories(getenv, org, topic)
@@ -97,6 +153,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	return nil
 }
 
+type selectField struct {
+	ID      string
+	Options []struct{ ID, Name string }
+}
+
 func graphQL(getenv func(string) string, query string, vars map[string]any, out any) error {
 	return github.Call(getenv, "POST", "/graphql", map[string]any{"query": query, "variables": vars}, out)
 }
@@ -109,10 +170,8 @@ func openProject(getenv func(string) string, org string, number int) (*project, 
 				ProjectV2 *struct {
 					ID     string
 					Closed bool
-					Field  *struct {
-						ID      string
-						Options []struct{ ID, Name string }
-					}
+					Field  *selectField
+					Kind   *selectField
 				}
 			}
 		}
@@ -131,6 +190,15 @@ func openProject(getenv func(string) string, org string, number int) (*project, 
 	for _, o := range p.Field.Options {
 		proj.options[o.Name] = o.ID
 	}
+	proj.kindOptions = map[string]string{}
+	if p.Kind == nil || p.Kind.ID == "" {
+		proj.kindProblem = fmt.Sprintf("project %d has no field %s", number, kindField)
+	} else {
+		proj.kindField = p.Kind.ID
+		for _, o := range p.Kind.Options {
+			proj.kindOptions[o.Name] = o.ID
+		}
+	}
 	var missing []string
 	for _, name := range []string{inProgress, inReview} {
 		if proj.options[name] == "" {
@@ -141,6 +209,22 @@ func openProject(getenv func(string) string, org string, number int) (*project, 
 		return nil, fmt.Errorf("the Status of project %d has no option %s", number, strings.Join(missing, " or "))
 	}
 	return proj, nil
+}
+
+// checkKindOptions notes which kinds the field has no option for.
+func (p *project) checkKindOptions(number int) {
+	if p.kindField == "" {
+		return
+	}
+	var missing []string
+	for _, k := range p.kinds {
+		if p.kindOptions[k.Name] == "" {
+			missing = append(missing, k.Name)
+		}
+	}
+	if len(missing) > 0 {
+		p.kindProblem = fmt.Sprintf("the field %s of project %d has no option %s", kindField, number, strings.Join(missing, ", "))
+	}
 }
 
 func topicRepositories(getenv func(string) string, org, topic string) ([]string, error) {
@@ -191,6 +275,7 @@ func handle(getenv func(string) string, out io.Writer, proj *project, repo strin
 					ID               string
 					IsArchived       bool
 					FieldValueByName *struct{ Name string }
+					Kind             *struct{ Name string }
 				}
 			}
 		}
@@ -206,14 +291,43 @@ func handle(getenv func(string) string, out io.Writer, proj *project, repo strin
 	if p.Draft {
 		want = inProgress
 	}
-	if item.FieldValueByName != nil && item.FieldValueByName.Name == want {
+	var errs []error
+	if item.FieldValueByName == nil || item.FieldValueByName.Name != want {
+		var set struct{}
+		vars := map[string]any{"p": proj.id, "i": item.ID, "f": proj.statusField, "o": proj.options[want]}
+		if err := graphQL(getenv, setMutation, vars, &set); err != nil {
+			errs = append(errs, err)
+		} else {
+			fmt.Fprintf(out, "%s#%d is on the project with the Status %s\n", repo, p.Number, want)
+		}
+	}
+	if proj.kindField != "" {
+		if err := setKind(getenv, out, proj, repo, p, item.ID, item.Kind); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// setKind sets the PR kind of a pull request on the project, if it isn't right already.
+func setKind(getenv func(string) string, out io.Writer, proj *project, repo string, p pull, itemID string, has *struct{ Name string }) error {
+	files, err := github.ChangedFiles(getenv, getenv("GITHUB_REPOSITORY_OWNER")+"/"+repo, p.Number)
+	if err != nil {
+		return err
+	}
+	want := kindOf(proj.kinds, files)
+	if has != nil && has.Name == want {
 		return nil
 	}
+	optionID := proj.kindOptions[want]
+	if optionID == "" {
+		return nil // the missing option is reported once, for the project
+	}
 	var set struct{}
-	vars := map[string]any{"p": proj.id, "i": item.ID, "f": proj.statusField, "o": proj.options[want]}
+	vars := map[string]any{"p": proj.id, "i": itemID, "f": proj.kindField, "o": optionID}
 	if err := graphQL(getenv, setMutation, vars, &set); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%s#%d is on the project with the Status %s\n", repo, p.Number, want)
+	fmt.Fprintf(out, "%s#%d has the PR kind %s\n", repo, p.Number, want)
 	return nil
 }
