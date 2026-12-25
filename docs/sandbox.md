@@ -197,6 +197,8 @@ pull request makes the decision. Its definition is `config/sandbox/record.yaml`,
   nothing else, and the step's policy allows the same. That holds the record, the line in the list of
   `docs/decisions/README.md`, and the first line of a record that this one replaces. Two records written at the same
   time can get the same number; the person who approves the second sees it.
+- **What the repository needs:** a `docs/decisions/README.md` with its rules for records. Without it the agent has no rules
+  to follow and no folder to write in, and the run fails.
 - **What it opens:** a pull request titled `docs: record <the issue's title>`, from the branch `record/<issue>-<title>`.
   It closes the issue, and its description says that merging it makes the decision.
 - **Merging:** `factory-merge.yaml` never merges it, in any repository. A person approves it.
