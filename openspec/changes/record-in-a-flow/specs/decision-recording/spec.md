@@ -1,3 +1,7 @@
+## Purpose
+
+Says how a flow has a settled decision recorded, and how it ends when no record was written.
+
 ## ADDED Requirements
 
 ### Requirement: A flow has a settled decision recorded
