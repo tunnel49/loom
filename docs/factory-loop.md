@@ -144,6 +144,17 @@ be read, the flow still succeeds, with the run's link and a warning. The flow do
 the form the flow `propose`, the repository and the issue (spec
 [change-writing](../openspec/specs/change-writing/spec.md)).
 
+**The flow `fix`** has a pull request of the factory's fixed: it runs the step `fix` once, on the repository and issue it is
+told and on the newest commit of the open pull request to `main` that the factory opened for that issue (by
+`tunnel49-loom-finalize[bot]`, from a branch `implement/<issue>-…` of the repository itself), and ends with links to the pull
+request and to the step's run. It runs no other step. It fails, and says why, when the issue has no such open pull request,
+when it has two (one has to be closed first; the message links both), when GitHub refuses to list the pull requests, and when
+the step doesn't succeed: when nothing on the pull request says what to fix, its job `prepare` fails and the flow gives that
+job's message. In every case but the last no run is started. It keeps a build's rules for its step: it stops its run after
+2 hours or when the flow is cancelled, and goes on where it was when the job is lost. It doesn't wait for ci or for a review
+of the fixed commit. To start it, give the form the flow `fix`, the repository and the issue (spec
+[pull-request-fix](../openspec/changes/fix-in-a-flow/specs/pull-request-fix/spec.md)).
+
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
 name before that, such as `review loom-e2e#41`. Beside each in the list is a second entry, the lock, of the type "Lock the
 repository" and named after the repository alone, such as `loom-e2e`. A flow holds it from before its first run of a step

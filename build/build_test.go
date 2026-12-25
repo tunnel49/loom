@@ -48,6 +48,8 @@ type fakeGitHub struct {
 	clock       *virtualClock          // what the Activities that wait see as time; a new one if nil
 	onStart     func()                 // called while a run is being started
 	onRead      func()                 // called when a run is read
+	pulls       []map[string]any       // the open pull requests of loom-e2e, newest first
+	pullsRefuse string                 // refuses to list them, with this message
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
@@ -112,6 +114,16 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]any{"workflow_run_id": id})
+	case r.Method == "GET" && path == "/repos/tunnel49/loom-e2e/pulls":
+		if f.pullsRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.pullsRefuse})
+			return
+		}
+		if q := r.URL.Query(); q.Get("state") != "open" || q.Get("per_page") != "100" {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		answer(w, 200, f.pulls)
 	case r.Method == "GET" && path == "/repos/tunnel49/loom/actions/workflows/sandbox.yaml/runs":
 		list := f.runs
 		if f.listedAfter != 0 {

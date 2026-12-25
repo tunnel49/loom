@@ -56,7 +56,7 @@ const (
 
 // steps are the steps that a flow runs besides the reviewers, which loom's definitions name. Each is waited for by an
 // Activity that has its name, capitalised.
-var steps = []string{"implement", "propose"}
+var steps = []string{"implement", "propose", "fix"}
 
 // typeOfStep is the name of the Activity that lasts as long as the step's run.
 func typeOfStep(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
@@ -415,6 +415,7 @@ func (a *Activities) Register(r registry) {
 	named(a.FindStep, findType)
 	named(a.StopStep, stopType)
 	named(a.OpenedPullRequest, pullType)
+	named(a.FactoryPullRequests, fixType)
 	named(a.ReviewCount, countType)
 	named(a.Reviewers, reviewersType)
 	// Every definition's step, so that a build that goes on in a job of a later main finds its reviewers' Activities.
