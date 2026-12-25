@@ -56,7 +56,13 @@ type step struct {
 	definition string
 	commit     map[string]string
 	parent     map[string]string // the files of the commit before it; nil: the checkout has no git
+	first      bool              // without parent: the checkout has git, and the commit is its first
+	// prepareFails: the prepare job is to fail, and runStep gives its log and what it left to upload.
+	prepareFails bool
 }
+
+// firstTmpDir is the folder for temporary files before any test changed TMPDIR: runStep makes its machine's folder there, not in the last one.
+var firstTmpDir = os.TempDir()
 
 // trial makes README.md readable, notes/todo.txt writable and leaves scripts/run.sh hidden.
 var trial = step{definition: trialFile, commit: map[string]string{"README.md": readme, "notes/todo.txt": todo, "scripts/run.sh": script}}
@@ -250,6 +256,8 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	if s.parent != nil {
 		gittest.Commit(t, commit, s.parent)
 		gittest.Commit(t, commit, s.commit)
+	} else if s.first {
+		gittest.Commit(t, commit, s.commit)
 	}
 	for name, content := range s.commit {
 		path := filepath.Join(commit, filepath.FromSlash(name))
@@ -262,7 +270,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	}
 	loom, bin, artifact := t.TempDir(), t.TempDir(), t.TempDir()
 	// Not in the test's own folder: a socket's path can't be longer than 107 bytes.
-	machine, err := os.MkdirTemp("", "")
+	machine, err := os.MkdirTemp(firstTmpDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,6 +306,9 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	maps.Copy(prepared, more)
 	var out jobLog
 	if code := prepare.Main(loom, func(name string) string { return prepared[name] }, &out); code != 0 {
+		if s.prepareFails {
+			return job{code: code, log: out.text.String(), upload: artifact, kms: kms}
+		}
 		t.Fatalf("the prepare job failed:\n%s", out.text.String())
 	}
 	set, err := os.ReadFile(outputs)
