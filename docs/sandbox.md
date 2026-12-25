@@ -325,6 +325,19 @@ to `reason.md` in `RUNNER_TEMP`, as it does the report, for the second. It never
 agent. When the issue names no change, for the step `propose`, or when the proposal has no reason, the file isn't
 there and the Why only links the issue and says that it asks for it.
 
+**How the pull request archives its change.** When the issue names an OpenSpec change and the step isn't `propose`,
+prepare hands the change's name on as `change.md.sealed`, which the act job passes on unchanged. Finalize's first run, once
+the patch has passed, archives the change in the commit it pushes, if the change is still beside the archive and every
+task in its `tasks.md` is ticked. No agent takes part, and the files that the patch may change stay as they are. It
+installs OpenSpec with `npm ci --ignore-scripts` from `config/openspec/` (the version that ci validates with, pinned with
+integrity hashes, `OpenSpecVersion` in `internal/finalize`), on an export of the index's `openspec/` folder, and runs
+`openspec archive <change> -y` from the image of `images/agent/Containerfile`'s node stage, with Podman or Docker, with no
+network, none of the job's environment and only that folder to write to; it all may take three minutes; `OPENSPEC_TELEMETRY` is `0`. When a task isn't
+ticked, when OpenSpec exits with an error or when it can't be run, the change stays and the commit holds the patch's changes
+alone. The reason, with each unticked task or the message of the failed command, is cut at 4 KiB, has its `#<number>`, `@`
+and `://` broken so that it links and closes nothing, goes on the run page, and goes in `not-archived.md` in `RUNNER_TEMP`
+for the second run, which puts it under "Not archived" in the pull request's description, in a code fence.
+
 **What crosses as text.** The act job sets no job output derived from the agent. The agent's report, the `result` of Claude Code's last line,
 travels in the encrypted artifact as `report.sealed`, beside the patch; the act job uploads nothing if it can't
 encrypt either. Finalize's first run, which has the key, decrypts it to `agent-report.md` in `RUNNER_TEMP`; the second,
