@@ -354,3 +354,52 @@ func checkConventions(t *testing.T, p pullRequest) {
 		t.Errorf("the check of the title and description: %v:\n%s", err, out)
 	}
 }
+
+const designPage = "https://tunnel49.github.io/starling/loom-e2e-7.html"
+
+// Scenario: A proposal with a design (spec step-result).
+func TestProposalWithDesignLinksItsPage(t *testing.T) {
+	const long = "Count every word of a very long input without any readings at once now"
+	for _, title := range []string{"Count words", long} {
+		c := checkout(t)
+		g := newGitHub(t, c)
+		write(t, c, map[string]string{"openspec/changes/count-words/proposal.md": "## Why\n", "openspec/changes/count-words/design.md": "A design.\n"})
+		if j := g.open(t, c, map[string]string{"STEP": "propose", "ISSUE_TITLE": title}); j.code != 0 {
+			t.Fatalf("exit code %d:\n%s", j.code, j.log)
+		}
+		p := g.opened[0]
+		const paragraph = "\n\nListen to the design: " + designPage + " (the page comes a few minutes after this pull request).\n\n## Why\n"
+		what, _, _ := strings.Cut(p.Body, "## Why")
+		if strings.Count(p.Body, "tunnel49.github.io/starling") != 1 || !strings.HasPrefix(p.Body, "## What\n") || !strings.HasSuffix(what+"## Why\n", paragraph) {
+			t.Errorf("the description lacks the link as the last paragraph under What:\n%s", p.Body)
+		}
+		checkConventions(t, p)
+	}
+}
+
+// Scenario: A proposal without a design (spec step-result).
+func TestProposalWithoutDesignHasNoLink(t *testing.T) {
+	c := checkout(t)
+	g := newGitHub(t, c)
+	write(t, c, map[string]string{"openspec/changes/count-words/proposal.md": "## Why\n"})
+	if j := g.open(t, c, map[string]string{"STEP": "propose"}); j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if strings.Contains(g.opened[0].Body, "tunnel49.github.io/starling") {
+		t.Errorf("the description has a link:\n%s", g.opened[0].Body)
+	}
+	checkConventions(t, g.opened[0])
+}
+
+// Scenario: A pull request that builds a change (spec step-result).
+func TestImplementHasNoLink(t *testing.T) {
+	c := checkout(t)
+	g := newGitHub(t, c)
+	write(t, c, map[string]string{"openspec/changes/count-words/design.md": "A design.\n"})
+	if j := g.open(t, c, nil); j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if strings.Contains(g.opened[0].Body, "tunnel49.github.io/starling") {
+		t.Errorf("the description has a link:\n%s", g.opened[0].Body)
+	}
+}
