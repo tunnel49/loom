@@ -1,8 +1,9 @@
-# An idea ends in pull requests that each hold one change or one record
+# Each design pull request holds one change or one record
 
-**Decided:** work is designed apart from the code. An idea is discussed on its issue and ends in pull requests
-that each hold one OpenSpec change or one decision record. Neither kind merges by itself: a person approves
-each.
+**Decided:** work is designed apart from the code. An idea can be of any size, up to a whole game. It is discussed on
+its issue and leads to as many Stories, decisions and Tasks as it takes, over time and in any repository. Only a Task
+is small: one change. Each OpenSpec change and each decision record gets a pull request of its own, which a person
+approves. Neither kind merges by itself.
 
 **For your change**
 - Discuss on the issue. Comments on a pull request are for details of its text.

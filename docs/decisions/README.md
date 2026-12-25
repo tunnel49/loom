@@ -19,7 +19,7 @@ any other, but nobody has checked that it is the best one.
 ## Issues, pull requests and names
 - **Merging a factory pull request:** the merge agent does it, once an operator approved the head commit and ci passed on it. [0005](0005-merge-approved-prs/adr.md)
 - **Merging a factory pull request without an approval, or adding a repo where that happens:** an App that only merges does it, in the repos on loom's list. [0026](0026-an-app-merges-in-factory-repos/adr.md)
-- **Turning an idea into work, or opening a pull request with a change or a record:** it is discussed on the issue, and each pull request holds one of them, approved by a person. [0034](0034-one-thing-per-pull-request/adr.md)
+- **Turning an idea into work, or opening a pull request with a change or a record:** an idea becomes as many issues as it takes, and each pull request holds one change or one record, approved by a person. [0034](0034-one-thing-per-pull-request/adr.md)
 - **Writing a pull request, or changing how merges work:** squash merges, with a Conventional Commit title and description. [0011](0011-conventional-squash-merges/adr.md)
 - **Changing issue types or the GitHub Project:** issue types are declared in loom, the Project's settings in Tackler. [0008](0008-planning-as-code/adr.md)
 - **Getting issues or pull requests onto the Project:** intake adds them without approval. An issue is In progress while an open pull request closes it, and a pull request's Status follows its draft state. [0013](0013-intake/adr.md)
