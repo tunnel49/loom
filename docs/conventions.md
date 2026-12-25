@@ -159,6 +159,9 @@ outcome holds in use, with a comment saying how that was seen.
   ```
 - **Retitle when the change moves.** If the scope changes while the PR is open, update the title
   to match before it merges.
+- **What a person has to try before the merge is a review thread on the PR**, one for each thing, started before
+  the PR is marked ready: what to open, what to do and what should happen. The person who tried it resolves the
+  thread, and an open thread holds the merge.
 
 The `pr-title` check enforces the title, the headings, the footers and the linked issue on every PR, and the `loom-main`
 ruleset requires it. Linking an issue under Development fires no PR event, so re-run the check
