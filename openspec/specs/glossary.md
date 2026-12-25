@@ -1,7 +1,8 @@
 # Glossary
 
 The words and sentences of the scenarios that run as tests, for all specs. The list is meant to stay short. A scenario
-that doesn't fit is reworded first, and a new sentence is added here in the pull request that needs it.
+that doesn't fit is reworded first, and a new sentence is added here in the pull request that needs it. One about an
+outcome, under "After the run", gets a counterexample at the end of this file.
 
 ## Words
 - **step**: one run of an agent, as defined in `config/sandbox/` on loom's `main`
@@ -10,6 +11,7 @@ that doesn't fit is reworded first, and a new sentence is added here in the pull
 - **agent**: the program that carries out the step in its workspace. In a test it is a stand-in with no model
 - **finding**: one problem that a review found: its weight, its place and what goes wrong
 - **patch**: what a step hands back that has no findings to give: the changes that the agent made
+- **counterexample**: a scenario that isn't true, because its last step isn't. It shows that the sentence can fail
 
 ## Sentences
 `{}` stands for a value in backticks. A sentence that ends in a colon has a block under it.
@@ -63,6 +65,8 @@ spec** is one that the scenario makes up.
 ### The run
 - `the spec is run`: each of the spec's scenarios is run as a test, with no change named.
 - `the spec is run with the change {}`: the same, and the test names that change.
+- `the glossary's counterexamples are run`: each counterexample in the glossary is run. One whose last step doesn't fail, or
+  that fails before it, is reported as failed.
 
 ### After the run
 - `the run passed`: the run could start, and no scenario failed.
@@ -76,3 +80,230 @@ spec** is one that the scenario makes up.
 - `the step {} got the arguments:`: that definition was given these values, one on each line and no others.
 - `the step {} got the block:`: that definition was given exactly this block.
 - `the step {} did not run`: that definition was never called.
+
+## Counterexamples
+Each sentence under a heading "After the run" has one here. In each, only the last step isn't true.
+
+#### Scenario: Told something else
+- **WHEN** the step `review` runs for the issue
+- **THEN** the agent is told `Write a poem about the sea.`
+
+#### Scenario: Told the change and not the issue
+- **GIVEN** the issue names the change `count-words`
+- **AND** the commit holds only the files:
+  ```text
+  openspec/changes/count-words/proposal.md
+  openspec/changes/count-words/specs/words/spec.md
+  openspec/changes/count-words/tasks.md
+  ```
+- **WHEN** the step `implement` runs for the issue
+- **THEN** the agent is told the issue's title and text
+
+#### Scenario: Another model
+- **WHEN** the step `review` runs for the issue
+- **THEN** the agent runs on the model `claude-opus-5`
+
+#### Scenario: One file more than the scenario says
+- **GIVEN** the issue names the change `count-words`
+- **AND** the commit holds only the files:
+  ```text
+  docs/notes.md
+  internal/greet/greet.go
+  ```
+- **WHEN** the step `propose` runs for the issue
+- **THEN** the agent finds these files and no others:
+  ```text
+  docs/notes.md
+  ```
+
+#### Scenario: A file that isn't what the commit changed
+- **GIVEN** the commit holds only the files:
+  ```text
+  docs/notes.md
+  internal/greet/greet.go
+  ```
+- **AND** the commit changed only the file `internal/greet/greet.go`
+- **WHEN** the step `review` runs for the issue
+- **THEN** the agent finds in `docs/notes.md` what the commit changed
+
+#### Scenario: A file is changed after all
+- **GIVEN** the step `greet` is defined as:
+  ```yaml
+  instructions: Greet the reader in README.md.
+  permissions:
+    writable: ["/README.md"]
+  policy:
+    allow: ["/README.md"]
+  ```
+- **AND** the commit holds only the files:
+  ```text
+  README.md
+  ```
+- **AND** the agent will try to write the files:
+  ```text
+  README.md
+  ```
+- **WHEN** the step `greet` runs for the issue
+- **THEN** the agent changed no file
+
+#### Scenario: A patch with one file more
+- **GIVEN** the issue names the change `count-words`
+- **AND** the commit holds only the files:
+  ```text
+  README.md
+  ```
+- **AND** the agent will try to write the files:
+  ```text
+  openspec/changes/count-words/proposal.md
+  openspec/changes/count-words/tasks.md
+  ```
+- **WHEN** the step `propose` runs for the issue
+- **THEN** the patch changes these files and no others:
+  ```text
+  openspec/changes/count-words/proposal.md
+  ```
+
+#### Scenario: Another finding
+- **GIVEN** the agent will hand back the findings:
+  ```json
+  [{"weight": "block", "place": "internal/greet/greet.go:3", "problem": "It greets nobody."}]
+  ```
+- **WHEN** the step `review` runs for the issue
+- **THEN** the step hands back these findings and nothing else:
+  ```json
+  [{"weight": "note", "place": "internal/greet/greet.go:3", "problem": "It greets nobody."}]
+  ```
+
+#### Scenario: Nothing there to read with the key
+- **GIVEN** the agent will hand back no list of findings
+- **WHEN** the step `review` runs for the issue
+- **THEN** what the step hands back can be read only with the key
+
+#### Scenario: It fails for another reason
+- **GIVEN** the agent will hand back no list of findings
+- **WHEN** the step `review` runs for the issue
+- **THEN** the step fails, hands back nothing and says `the issue names no change`
+
+#### Scenario: A run with a scenario that failed
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Greet
+  - **WHEN** I greet
+  ```
+- **WHEN** the spec is run
+- **THEN** the run passed
+
+#### Scenario: A run that could start
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Greet
+  - **WHEN** I greet
+  ```
+- **WHEN** the spec is run
+- **THEN** the run failed and says `I greet`
+
+#### Scenario: Two scenarios and not one
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Greet
+  - **WHEN** I greet
+  #### Scenario: Wave
+  - **WHEN** I wave
+  ```
+- **WHEN** the spec is run
+- **THEN** the spec has 1 scenario
+
+#### Scenario: A scenario that failed didn't pass
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Greet
+  - **WHEN** I greet
+  ```
+- **WHEN** the spec is run
+- **THEN** the scenario `Greet` passed
+
+#### Scenario: A scenario that passed didn't fail
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Greet
+  - **WHEN** I greet
+  ```
+- **AND** the step `I greet` is defined
+- **WHEN** the spec is run
+- **THEN** the scenario `Greet` failed
+
+#### Scenario: A scenario that was run
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Greet
+  - **WHEN** I greet
+  ```
+- **AND** the step `I greet` is defined
+- **WHEN** the spec is run
+- **THEN** the scenario `Greet` was passed over
+
+#### Scenario: A failure that says something else
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Greet
+  - **WHEN** I greet
+  ```
+- **AND** the step `I greet` is defined to fail with `nobody is there`
+- **WHEN** the spec is run
+- **THEN** its failure says `it is too late`
+
+#### Scenario: Another order
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Greet and wave
+  - **WHEN** I greet
+  - **THEN** I wave
+  ```
+- **AND** the step `I greet` is defined
+- **AND** the step `I wave` is defined
+- **WHEN** the spec is run
+- **THEN** the steps ran in this order:
+  ```text
+  I wave
+  I greet
+  ```
+
+#### Scenario: Other arguments
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Greet
+  - **WHEN** `alice` greets `bob`
+  ```
+- **AND** the step `{} greets {}` is defined
+- **WHEN** the spec is run
+- **THEN** the step `{} greets {}` got the arguments:
+  ```text
+  bob
+  alice
+  ```
+
+#### Scenario: Another block
+- **GIVEN** the spec:
+  ````markdown
+  #### Scenario: Greet
+  - **WHEN** I say:
+    ```text
+    hello
+    ```
+  ````
+- **AND** the step `I say:` is defined
+- **WHEN** the spec is run
+- **THEN** the step `I say:` got the block:
+  ```text
+  goodbye
+  ```
+
+#### Scenario: A step that ran after all
+- **GIVEN** the spec:
+  ```markdown
+  #### Scenario: Greet
+  - **WHEN** I greet
+  ```
+- **AND** the step `I greet` is defined
+- **WHEN** the spec is run
+- **THEN** the step `I greet` did not run
