@@ -22,6 +22,7 @@ func runReview(t *testing.T, repository, commit string, f *fakeGitHub, prepare .
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
 	a := activities(server)
 	a.Definitions = cmp.Or(f.definitions, oneReviewer)
+	a.Grafana = f.grafana.settings()
 	a.Register(env)
 	for _, p := range prepare {
 		p(env)

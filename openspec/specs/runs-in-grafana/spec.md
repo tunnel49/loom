@@ -1,0 +1,58 @@
+# runs-in-grafana Specification
+
+## Purpose
+
+TBD - created by archiving change send-runs-to-grafana. Update Purpose after archive.
+
+## Requirements
+
+### Requirement: Grafana gets each run as it ends
+When a step of a flow has ended, the flow SHALL send Grafana a span with the step's name, its start and end, whether it failed, and
+a link to its run. A review's span SHALL hold its numbers of findings. The opening of a pull request SHALL be a span with its link. When the
+flow ends, it SHALL send a span of itself, above the others. All spans SHALL name the change, such as `loom#41`, and all of one
+issue SHALL be in one trace.
+
+#### Scenario: A build with a review
+- **WHEN** a build of issue 41 in loom-e2e runs `implement`, which opens pull request 42, and then one review that finds one `block` and two `soon`
+- **THEN** Grafana has one trace with the spans `build loom-e2e#41`, and under it `implement`, `PR 42 opened` and `review`, each with its link, and `review` has the numbers 1 and 2
+
+#### Scenario: While the build still runs
+- **WHEN** `implement` has opened its pull request, and the review of it still runs
+- **THEN** Grafana already has the spans `implement` and `PR 42 opened`
+
+#### Scenario: A step that failed
+- **WHEN** the step `implement` fails with "the patch changes nothing"
+- **THEN** its span and the build's are marked as failed, and hold that reason
+
+#### Scenario: A second build of the same issue
+- **WHEN** a build of issue 41 has failed, and another build of issue 41 ends well
+- **THEN** both builds are in the same trace, each with its own steps under it
+
+#### Scenario: The other flows
+- **WHEN** the flow `review` or `propose` has ended
+- **THEN** Grafana has a span of that flow by its name, and one of each step it ran
+
+#### Scenario: A build that is cancelled
+- **WHEN** a build is cancelled while its step runs
+- **THEN** Grafana gets the span of the step and of the build, both marked as failed
+
+### Requirement: Grafana never changes how a flow ends
+Without Grafana's settings, a flow SHALL send nothing and say nothing of it. When Grafana refuses a request or can't be reached, the
+flow SHALL try for at most one minute, go on, and end as it would have. The run page SHALL then have one warning with
+Grafana's own answer. Neither the job's log nor what Temporal keeps SHALL hold the key.
+
+#### Scenario: No settings
+- **WHEN** a build runs without Grafana's address, user and key
+- **THEN** no request is made to Grafana, and the run page has no warning about it
+
+#### Scenario: Only some of the settings
+- **WHEN** a build has Grafana's address but no key
+- **THEN** no request is made to Grafana, and the run page has a warning that names the setting that is missing
+
+#### Scenario: Grafana refuses the key
+- **WHEN** Grafana answers 401 to every request of a build that opens a pull request
+- **THEN** the build succeeds with its link, the run page has one warning with the status and the text of the answer, and the key is not in the log
+
+#### Scenario: Grafana fails once
+- **WHEN** Grafana answers 503 to a request, and takes it when it is sent again
+- **THEN** each span is in Grafana once, and the run page has no warning

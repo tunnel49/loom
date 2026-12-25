@@ -201,6 +201,23 @@ build's token reads the jobs and their annotations with the permission `checks: 
 
 The behaviour test step, and Tasks with several scenarios, come after that.
 
+### Runs in Grafana
+
+Each time a step of a flow has ended, the flow sends it to Grafana Cloud as a span (spec
+[runs-in-grafana](../openspec/changes/send-runs-to-grafana/specs/runs-in-grafana/spec.md)): the step's name, its start and end, whether it failed
+and why, and a link to its run. A review's span has its numbers of findings. The opening of a pull request is a span with
+its link, and when the flow ends it sends a span of itself, `build loom-e2e#41` or `review loom-e2e#41`, above the others.
+Every span names the change, and all of an issue's, also of several flows, are one trace. The IDs are computed, not random
+(the trace's from the repository and issue, a step's from its GitHub run, a flow's from its run in Temporal), so a request
+that is sent twice adds nothing. A span's `service.name` is `flow`, `step` or `pull request`.
+
+The Activity "Send it to Grafana" sends what is new since the last one: one for each step, and one for the end. The job takes
+three settings from its environment, which `build.yaml` sets: `GRAFANA_OTLP_URL`, such as
+`https://otlp-gateway-prod-eu-west-2.grafana.net/otlp`, `GRAFANA_OTLP_USER`, a number, and `GRAFANA_KEY`. Without all
+three nothing is sent, and the run page has a warning that names the missing one, unless none is set. When Grafana
+refuses a request or can't be reached for a minute, the flow goes on and ends as it would have, nothing more is sent, and
+the run page has one warning with Grafana's answer. The key is in neither the log nor what Temporal keeps.
+
 ## Decisions behind it
 
 | Decision | Where |
