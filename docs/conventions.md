@@ -122,7 +122,8 @@ outcome holds in use, with a comment saying how that was seen.
   its one Task: write `Closes #12` in the description, or link it under Development. An issue it
   works on but doesn't finish is named with `Refs #12`.
 - **A PR is a draft until it has been verified** as far as it can be before the merge. Whoever marks it
-  ready also chooses when it merges: with auto-merge on, a loom PR joins the merge queue once it is approved.
+  ready also chooses when it merges: with auto-merge on, a loom PR joins the merge queue as soon as it
+  is approved.
 - **No person is named** in PRs, issues or commits. Give the reason itself, not who asked for it.
 - **The description is the commit's body and footers** ([Conventional Commits
   1.0](https://www.conventionalcommits.org/en/v1.0.0/)), written under these headings, in this
