@@ -32,24 +32,6 @@ known yet.
 
 None.
 
-## New sentences
-
-The scenarios run as tests. Beside `the commit has no parent`, which the glossary has, they need these nine:
-
-- `before the pull request, the file {} is:`: the commit before the pull request has this file, with this text. That commit
-  also has a `go.mod` at its root.
-- `after the pull request, the file {} is:`: the pull request adds this file or changes it, and it then has this text. A file
-  that no such sentence names is as it was before.
-- `the pull request has the title {}`: without this sentence it has the title `feat: greet`.
-- `the new tests are checked`: the command `new-tests` runs on the pull request's commit, from its start to its end.
-- `the run page lists as passing without the change:`: the command succeeded, and its list of the tests that pass there holds
-  exactly these, one on each line.
-- `the run page lists as saying little:`: the command succeeded, and its list of those tests holds exactly these, one on each
-  line, each with the reason.
-- `the run page says {}`: the command succeeded, and those words are in what it wrote on the run page.
-- `the run page stays empty`: the command succeeded, and wrote nothing there.
-- `the check fails and says {}`: the command failed, and those words are in its log.
-
 ## How it is started
 
 In the root of a checkout of the pull request, with `git` and `go` on the `PATH`:
@@ -88,12 +70,7 @@ As with loom's other commands, `cmd/new-tests` only calls `Main` in `internal/ne
 
 ## Impact
 
-- New: `cmd/new-tests`, `internal/newtests` with the test that runs this spec (`specrun.Test`, which is given the name of this
-  change), and a part in `docs/usage.md`. Where the repository has one package for the definitions of all sentences by then
-  (the open change `one-definition-per-sentence`), the definitions and that test go there.
-- Before the build, by hand, since no agent can write there: the sentences above go in `openspec/specs/glossary.md`. Their
-  definitions are to be there before the build too, by the rule in `openspec/config.yaml`. One that isn't is written in
-  the build, and does what is said above.
+- New: `cmd/new-tests`, `internal/newtests`, and a part in `docs/usage.md`. The scenarios are prose, and ordinary Go tests show them.
 - After the build, by hand: the lines in `.github/workflows/ci.yaml` that start the command, in a job whose checkout has
   `fetch-depth: 2`. Until then nothing starts it. `FACTORY.md` then names the command too.
 - Tests make small repositories in a temporary folder and run the real `git` and `go` there. They need no network, since those
