@@ -52,7 +52,15 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	title, issue, change, err := readIssue(getenv)
+	data, err := os.ReadFile(filepath.Join(plain, "definition.yaml"))
+	if err != nil {
+		return err
+	}
+	asked, err := definition.Parse(data)
+	if err != nil {
+		return err
+	}
+	title, issue, change, err := readIssue(getenv, out, asked.Discussion)
 	if err != nil {
 		return err
 	}
@@ -68,21 +76,33 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	names := []string{"definition.yaml", "issue.md", "object-format", "workspace.tar"}
 	if change != "" {
+		if getenv("STEP") == definition.Implement {
+			if err := checkUpToDate(getenv, getenv("COMMIT_DIR"), change); err != nil {
+				return err
+			}
+		}
 		// The agent finds the specs of the change it builds, to read. Finalize reads the definition from main.
 		def := filepath.Join(plain, "definition.yaml")
 		data, err := os.ReadFile(def)
 		if err != nil {
 			return err
 		}
-		if data, err = openSpecs(data, getenv("COMMIT_DIR"), change); err != nil {
+		if data, err = openSpecs(data, getenv("COMMIT_DIR"), getenv("STEP"), change); err != nil {
 			return err
 		}
 		if err := os.WriteFile(def, data, 0o644); err != nil {
 			return err
 		}
-		reason, err := readReason(getenv("COMMIT_DIR"), change)
+		reason, err := readReason(getenv("COMMIT_DIR"), getenv("STEP"), change)
 		if err != nil {
 			return fmt.Errorf("prepare: %s#%s names the change %s: %w", getenv("REPOSITORY"), getenv("ISSUE"), change, err)
+		}
+		// Finalize archives the change that the step builds.
+		if getenv("STEP") != definition.Propose {
+			if err := os.WriteFile(filepath.Join(plain, "change.md"), []byte(change), 0o600); err != nil {
+				return err
+			}
+			names = append(names, "change.md")
 		}
 		if reason != "" {
 			if err := os.WriteFile(filepath.Join(plain, "reason.md"), []byte(reason), 0o600); err != nil {

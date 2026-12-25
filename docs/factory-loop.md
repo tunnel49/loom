@@ -36,7 +36,7 @@ flowchart TD
 6. **Merge.** Nothing merges without the operator's approval
    ([ADR 0005](decisions/0005-merge-approved-prs/adr.md)), except in the repositories on
    `config/factory-repositories.yaml`, none so far. There the workflow `factory-merge` merges a pull request on
-   which every condition holds ([ADR 0026](decisions/0026-an-app-merges-in-factory-repos/adr.md)).
+   which every condition holds, or puts it in the merge queue where `main` has one ([ADR 0026](decisions/0026-an-app-merges-in-factory-repos/adr.md)).
 
 **One run is one change:** one Task, one small OpenSpec change, one pull request
 ([conventions.md](conventions.md#issues)).
@@ -66,16 +66,22 @@ count-words
 
 prepare then takes the proposal, specs and task list of `openspec/changes/count-words/` from the commit the run
 works on, and the agent gets them word for word in place of the issue's text. The act job's log shows it all.
-The agent also finds the change's specs as files at their paths, to read and run, and not to change. Its workspace
-holds nothing else under `openspec/changes/`: neither the proposal, design and task list nor any other change.
+The agent also finds the change's specs as files at their paths, to read and run, and not to change, and the change's
+task list, to tick what it did. Its workspace holds nothing else under `openspec/changes/`: neither the proposal and
+design nor any other change.
 
 - **The change is merged to `main` first,** in a pull request of its own. The run stops before the agent starts
   when the commit lacks it. A person writes it, or the step `propose` does for a Task that names it: its agent is
   told the Task, and its pull request waits for a person's approval and leaves the Task open
   ([sandbox.md](sandbox.md#a-step-that-proposes)).
 - **The agent does the whole task list in one run.** How to write one for it: `openspec/config.yaml`, the rules
-  for tasks.
-- **After the factory's pull request has merged,** the change is archived in another one.
+  for tasks. It turns `[ ]` into `[x]` for each task it did, and finalize fails the step when its patch does
+  anything else to a `tasks.md`. A task that stays unticked wasn't done, or the agent couldn't tell; nothing in the
+  factory ticks it later, so the person who archives the change looks at it.
+- **The factory's pull request archives the change it builds,** with `openspec archive`, when every task is ticked and
+  OpenSpec accepts it. Otherwise the change stays where it is, the pull request is opened all the same and says under
+  "Not archived" why, and a person archives the change in a `docs` pull request after it has merged. The step `propose`
+  archives nothing.
 - **An issue without `## Change`** is given to the agent as it is, title and text.
 
 ### A pull request that is wrong
@@ -107,12 +113,23 @@ The first version is the smallest loop that runs: one implement step for one sce
 3. **Every reviewer after it.** In loom and loom-e2e, the build then runs every step whose definition in
    `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), one after
    the other, each on the commit that finalize pushed and for up to 30 minutes. A new reviewer is a new file there and
-   nothing else. There are three: `review`, `review-second-model` (the same question on another model) and `review-general`
-   (any problem that matters, with facts about the live setup; [sandbox.md](sandbox.md#a-step-that-reviews)). The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
+   nothing else. There are four: `review`, `review-second-model` (the same question on another model), `review-general`
+   (any problem that matters, with facts about the live setup) and `review-with-history` (the question of `review`, and the
+   Task's discussion too; [sandbox.md](sandbox.md#a-step-that-reviews)). The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
    build's page links the pull request and has a line for each reviewer, with its run and its `block` and `soon`
    findings. A review that fails or takes too long gets a warning that names it, and the others run all the same.
    The reviews stop nothing, and don't wait for the pull request's ci. Other repos' changes aren't reviewed yet, since
    the findings are public.
+
+**When Claude's limit is used up.** The agents share one Claude subscription. When its limit stops an agent, the act job's
+error says "Claude's limit is used up until 2026-12-24T07:00:00Z." (without the time when Claude Code gave none). A build
+that reads this in the error of `implement` or of a review, with a reset at most 5 hours away, waits until a minute after
+it (Temporal's page says for what and until when) and runs that step again, from the beginning and on the same inputs:
+`implement` on the newest commit of `main`, a review on the same commit. It does so once for each step; a second stop, a reset
+further off or none given make the step fail as any failure does. The flow `review` waits likewise; `propose` and `fix` don't.
+While a build waits, the next one for the repository waits too. A flow may last 48 hours in Temporal, but its job ends after 6:
+a build that still waits then stays open, and the next job goes on with it (spec
+[change-build](../openspec/specs/change-build/spec.md)).
 
 Every step runs in a flow like this one. The form takes the flow's name, `build` unless it says otherwise, and a new flow
 is Go code in `build/` alone.
@@ -124,7 +141,7 @@ changes aren't reviewed (only loom and loom-e2e are reviewed), or when a review 
 read, after it has run the other reviewers. The review
 sees what the commit changed from its parent. To start it, give the form the flow `review`, the repository, the issue and the
 commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
-[commit-review](../openspec/changes/review-a-commit/specs/commit-review/spec.md)). The same commit can be reviewed again.
+[commit-review](../openspec/specs/commit-review/spec.md)). The same commit can be reviewed again.
 
 **The flow `propose`** writes a Task's change: it runs the step `propose` ([sandbox.md](sandbox.md#a-step-that-proposes))
 once, on the repository and issue it is told, and ends with links to the pull request that the step opened and to the
@@ -136,9 +153,37 @@ failed: the agent's reason is at the end of the log of the run's job `act`, whic
 be read, the flow still succeeds, with the run's link and a warning. The flow doesn't check whether the change is already on
 `main` or in an open pull request: a step can't push to a branch that exists, so a second run opens nothing. To start it, give
 the form the flow `propose`, the repository and the issue (spec
-[change-writing](../openspec/changes/propose-in-a-flow/specs/change-writing/spec.md)).
+[change-writing](../openspec/specs/change-writing/spec.md)).
 
-To follow a build, open it in Temporal's UI under the repo's name: its timeline has a bar for each thing it does (the one that lasts as long as a review has the reviewer's name), named in
+**The flow `fix`** has a pull request of the factory's fixed: it runs the step `fix` once, on the repository and issue it is
+told and on the newest commit of the open pull request to `main` that the factory opened for that issue (by
+`tunnel49-loom-finalize[bot]`, from a branch `implement/<issue>-…` of the repository itself), and ends with links to the pull
+request and to the step's run. It runs no other step. It fails, and says why, when the issue has no such open pull request,
+when it has two (one has to be closed first; the message links both), when GitHub refuses to list the pull requests, and when
+the step doesn't succeed: when nothing on the pull request says what to fix, its job `prepare` fails and the flow gives that
+job's message. In every case but the last no run is started. It keeps a build's rules for its step: it stops its run after
+2 hours or when the flow is cancelled, and goes on where it was when the job is lost. It doesn't wait for ci or for a review
+of the fixed commit. To start it, give the form the flow `fix`, the repository and the issue (spec
+[pull-request-fix](../openspec/specs/pull-request-fix/spec.md)).
+
+**The flow `task`** works on a Task that has the label `loom:active`, and finds out which phase is due. The label says that
+the factory works on the issue, and nothing about where it stands: the flow never sets it or takes it off. When the change
+the Task names (under `## Change`) is on `main` and no open issue blocks the Task, it builds, as the flow `build` does. When
+the change is neither on `main` nor in the archive (`openspec/changes/archive/<date>-<name>/`), it runs the step `propose`, as
+the flow `propose` does, also when the Task is blocked; both end with the same links. It starts no step, and succeeds with the
+reason and a link to what the Task waits for, when the issue is closed, lacks the label or isn't a Task, when a pull request
+of the factory for the Task (a branch `propose/<issue>-…` or `implement/<issue>-…`, opened by `tunnel49-loom-finalize[bot]`)
+is open, when open issues block it, or when its change is archived. It fails, and starts nothing, when the Task names no
+change or when GitHub doesn't say what the flow has to know. A phase runs within the flow, since the
+lock keeps a repository to one flow at a time. To start it, give the form the flow `task`, the repository and the issue. The form is the only start
+so far (spec [active-tasks](../openspec/specs/active-tasks/spec.md)).
+
+To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
+name before that, such as `review loom-e2e#41`. Beside each in the list is a second entry, the lock, of the type "Lock the
+repository" and named after the repository alone, such as `loom-e2e`. A flow holds it from before its first run of a step
+until its runs have ended, and Temporal allows only one open workflow of a name: so the lock keeps a repository to one flow
+at a time, however the flow was started. A flow that is refused the lock ends at once, and its job finishes what is open
+in the repository and then starts it again. The build's timeline has a bar for each thing it does (the one that lasts as long as a review has the reviewer's name), named in
 plain words ("Start the GitHub run", "Implement", "Find the pull request", "Find the reviewers", "Review", "Count the review's findings"), and
 while it runs, its current details say where it is, with links. The bar that starts a step's run links what the run works
 on (the issue, or the pull request for the review). The bar that lasts as long as the run has the step's name and links

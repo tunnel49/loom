@@ -29,12 +29,13 @@ import (
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
-// claude is the command that has Claude Code do what prompt says, with system in place of its built-in
+// claude is the command that has Claude Code do what it reads on standard input, since an argument holds less than
+// 128 KiB on Linux and an issue's discussion can be longer. It runs with system in place of its built-in
 // system prompt and nobody there to ask: its container is what holds it, not its permissions. The four
 // tools are those that make sense there. It prints each thing it does, as a line of JSON.
 // For a step d whose result is findings, it has the model hand them back in their form, and leaves out the
 // tools that change files.
-func claude(d definition.Definition, system, prompt string) []string {
+func claude(d definition.Definition, system string) []string {
 	model, tools := d.Model, "Bash,Edit,Read,Write"
 	if model == "" {
 		model = "sonnet"
@@ -43,13 +44,28 @@ func claude(d definition.Definition, system, prompt string) []string {
 	if d.Result == definition.Findings {
 		tools, form = "Bash,Read", []string{"--json-schema", findings.Schema}
 	}
-	command := []string{"claude", "-p", prompt, "--system-prompt", system, "--model", model, "--max-turns", "60",
+	command := []string{"claude", "-p", "--system-prompt", system, "--model", model, "--max-turns", "60",
 		"--tools", tools, "--dangerously-skip-permissions",
 		"--output-format", "stream-json", "--verbose"}
+	if d.Result == definition.Findings {
+		// A refusal then ends the run, instead of Claude Code going on with another model.
+		command = append(command, "--settings", `{"switchModelsOnFlag":false}`)
+	}
 	if d.Effort != "" {
 		command = append(command, "--effort", d.Effort)
 	}
 	return append(command, form...)
+}
+
+// refused says whether output, what Claude Code printed, ends with a refusal of the model: its last line has the
+// stop_reason refusal.
+func refused(output []byte) bool {
+	lines := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
+	var last struct {
+		Type       string
+		StopReason string `json:"stop_reason"`
+	}
+	return json.Unmarshal(lines[len(lines)-1], &last) == nil && last.Type == "result" && last.StopReason == "refusal"
 }
 
 // handedBack gives the findings in output, what Claude Code printed: they are in its last line, which says how
@@ -190,9 +206,15 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	err = asText(out, func() (err error) {
 		told := prompt(d.Instructions, string(factory), string(issue))
 		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
-		if err := runAgent(agent, claude(d, string(system), told), proxy, &output, out); err != nil {
-			agentErr = err
-			return err
+		agent.Stdin = told
+		runErr := runAgent(agent, claude(d, string(system)), proxy, &output, out)
+		if d.Result == definition.Findings && refused(output.Bytes()) {
+			agentErr = errors.New("refused")
+			return fmt.Errorf("act: the model %s refused the request: the review is not handed back by another model", d.Model)
+		}
+		if runErr != nil {
+			agentErr = runErr
+			return runErr
 		}
 		if d.Result == definition.Findings {
 			handOn, err = handedBack(output.Bytes())
@@ -213,6 +235,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	} else {
 		fmt.Fprintln(out, "Claude Code gave no limits.")
 	}
+	if agentErr != nil {
+		if sentence := limitSentence(output.Bytes()); sentence != "" {
+			err = fmt.Errorf("%w: %s", err, sentence)
+		}
+	}
 	if agentErr != nil && ended.reason != "" {
 		err = fmt.Errorf("%w: Claude Code says: %s", err, ended.reason)
 	}
@@ -225,6 +252,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	// The reason that prepare found goes on as it is: the agent never touches it.
 	reason, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "reason.md.sealed"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	// So does the name of the change that the step builds, for finalize.
+	change, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "change.md.sealed"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -242,6 +274,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	if reason != nil {
 		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "reason.md.sealed"), reason, 0o644); err != nil {
+			return err
+		}
+	}
+	if change != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "change.md.sealed"), change, 0o644); err != nil {
 			return err
 		}
 	}
@@ -470,6 +507,36 @@ func parseLimits(output []byte) string {
 		}
 	}
 	return strings.Join(parts, "; ")
+}
+
+// limitSentence says that Claude's limit stopped the agent, and until when, if the last rate_limit_event line of
+// output, Claude Code's, is a refusal. It is empty otherwise. The time is the line's resetsAt, in UTC; it is left out
+// when the line has none or none that is a number.
+func limitSentence(output []byte) string {
+	type info struct {
+		Status string
+		// Overage is whether the subscription's extra usage pays, with which Claude Code works on after a refusal.
+		Overage bool            `json:"isUsingOverage"`
+		Resets  json.RawMessage `json:"resetsAt"`
+	}
+	var last *info
+	for line := range bytes.SplitSeq(output, []byte("\n")) {
+		var event struct {
+			Type string
+			Info info `json:"rate_limit_info"`
+		}
+		if json.Unmarshal(line, &event) == nil && event.Type == "rate_limit_event" {
+			last = &event.Info
+		}
+	}
+	if last == nil || last.Status != "rejected" || last.Overage {
+		return ""
+	}
+	var resets float64
+	if string(last.Resets) == "null" || json.Unmarshal(last.Resets, &resets) != nil || resets < 0 || resets > 1e11 {
+		return "Claude's limit is used up."
+	}
+	return "Claude's limit is used up until " + time.Unix(int64(resets), 0).UTC().Format("2006-01-02T15:04:05Z") + "."
 }
 
 // thousands writes n with a comma between each three digits.

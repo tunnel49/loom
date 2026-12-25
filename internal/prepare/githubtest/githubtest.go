@@ -2,6 +2,7 @@
 package githubtest
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,9 @@ type Issue struct {
 	Author              string
 	Editor, Renamer     string
 	EditedOn, RenamedOn string // as 2026-12-02; empty: never
+	// Comments are the comments on it, oldest first. CommentsRefusal is why GitHub gives none of them; empty: it does.
+	Comments        []Text
+	CommentsRefusal string
 }
 
 // GitHub serves issue, and the role in tunnel49/loom of each user in roles; it doesn't know another.
@@ -37,6 +41,7 @@ type Text struct {
 	Editor, EditedAt string // empty: never
 	Path             string
 	Line             int
+	Outdated         bool // Line is one of an older commit, and GitHub gives no line of the newest
 }
 
 // Pull is the one pull request the stand-in has, tunnel49/loom-e2e#8. Its newest commit is Head, committed at CommittedAt;
@@ -46,12 +51,49 @@ type Pull struct {
 	Head, CommittedAt           string
 	Older                       []string
 	Comments, Reviews, OnLines  []Text
+	// Threads are review threads of several comments each, oldest first; OnLines are threads of one comment.
+	Threads []Thread
 	// Refusal is why GitHub gives none of its texts; empty: it does. Refused names the list it refuses alone: comments.
 	Refusal, Refused string
+	// Checks are the check runs of the newest commit, as GitHub lists them. ChecksRefusal is why it lists none.
+	Checks        []Check
+	ChecksRefusal string
+}
+
+// Thread is a review thread. Its path and line are those of its comments; a line of 0 is none, a thread on a whole file.
+type Thread struct {
+	Resolved bool
+	Comments []Text
+}
+
+// Check is a check run. Its log, if it ran in GitHub Actions (App is github-actions), GitHub gives with a redirect to
+// another host, which takes no token; LogRefusal is why it doesn't give it.
+type Check struct {
+	ID                 int64
+	Name, App          string
+	Status, Conclusion string // as completed and failure; Status empty is completed
+	Log, LogRefusal    string
+	Notes              []string // what GitHub noted on it, as why it was cancelled
+	NotesRefusal       string   // why it doesn't give them
 }
 
 // GitHubWith is GitHub with pull request 8 of loom-e2e as well, if pull isn't nil.
 func GitHubWith(t *testing.T, issue Issue, roles map[string]string, pull *Pull) string {
+	t.Helper()
+	return GitHubWithHistory(t, issue, roles, pull, nil)
+}
+
+// History is what the stand-in knows of the history of tunnel49/loom-e2e, when it isn't nil: the commit that last
+// edited the change it is asked about, Edited, and the specs as they were in it, by name. A spec that isn't there
+// wasn't in that commit. The messages, when they aren't empty, are why GitHub refuses to give the commit or a spec.
+type History struct {
+	Edited                      string
+	Specs                       map[string]string
+	CommitsRefusal, SpecRefusal string
+}
+
+// GitHubWithHistory is GitHubWith with history as well, if it isn't nil.
+func GitHubWithHistory(t *testing.T, issue Issue, roles map[string]string, pull *Pull, history *History) string {
 	t.Helper()
 	mux := http.NewServeMux()
 	answer := func(w http.ResponseWriter, status int, v any) {
@@ -66,6 +108,31 @@ func GitHubWith(t *testing.T, issue Issue, roles map[string]string, pull *Pull) 
 		}
 		answer(w, http.StatusOK, map[string]string{"role_name": role, "permission": "write"})
 	})
+	if history != nil {
+		mux.HandleFunc("GET /repos/tunnel49/loom-e2e/commits", func(w http.ResponseWriter, r *http.Request) {
+			if history.CommitsRefusal != "" {
+				answer(w, http.StatusForbidden, map[string]string{"message": history.CommitsRefusal})
+				return
+			}
+			if r.URL.Query().Get("per_page") != "1" || !strings.HasPrefix(r.URL.Query().Get("path"), "openspec/changes/") || r.URL.Query().Get("sha") == "" {
+				answer(w, http.StatusUnprocessableEntity, map[string]string{"message": "Unexpected query"})
+				return
+			}
+			answer(w, http.StatusOK, []map[string]string{{"sha": history.Edited}})
+		})
+		mux.HandleFunc("GET /repos/tunnel49/loom-e2e/contents/openspec/specs/{spec}/spec.md", func(w http.ResponseWriter, r *http.Request) {
+			if history.SpecRefusal != "" {
+				answer(w, http.StatusForbidden, map[string]string{"message": history.SpecRefusal})
+				return
+			}
+			text, ok := history.Specs[r.PathValue("spec")]
+			if !ok || r.URL.Query().Get("ref") != history.Edited {
+				answer(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+				return
+			}
+			answer(w, http.StatusOK, map[string]string{"encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(text))})
+		})
+	}
 	if pull != nil {
 		servePull(t, mux, answer, pull)
 	}
@@ -81,6 +148,15 @@ func GitHubWith(t *testing.T, issue Issue, roles map[string]string, pull *Pull) 
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || !strings.HasPrefix(in.Query, "query") {
 			answer(w, http.StatusBadRequest, map[string]string{"message": "Problems parsing JSON"})
+			return
+		}
+		if strings.Contains(in.Query, "comments(") && !strings.Contains(in.Query, "pullRequest(") {
+			if issue.CommentsRefusal != "" {
+				answer(w, http.StatusOK, map[string]any{"data": map[string]any{"repository": map[string]any{"issue": nil}},
+					"errors": []any{map[string]string{"type": "FORBIDDEN", "message": issue.CommentsRefusal}}})
+				return
+			}
+			answerComments(w, answer, issue.Comments, in.Variables.After)
 			return
 		}
 		if strings.Contains(in.Query, "pullRequest(") {

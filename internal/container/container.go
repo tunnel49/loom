@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // agentUID is the agent's user inside the container. It and the agent's own group are mapped to
@@ -33,6 +34,8 @@ type Agent struct {
 	// Env are environment variables for the agent, each as NAME=value. It can read them, so none
 	// may be a secret.
 	Env []string
+	// Stdin is what the command reads on its standard input; nothing if empty.
+	Stdin string
 	// RegistryLogin is a folder whose config.json, in Docker's format, holds the login to the
 	// image's registry, for Pull. Empty means the caller's own logins, if any.
 	RegistryLogin string
@@ -92,6 +95,9 @@ func (a Agent) Args(command ...string) []string {
 	for _, v := range a.Env {
 		args = append(args, "--env", v)
 	}
+	if a.Stdin != "" {
+		args = append(args, "--interactive")
+	}
 	args = append(args, a.Image)
 	return append(args, command...)
 }
@@ -124,6 +130,9 @@ func (a Agent) Pull(out io.Writer) error {
 // and stderr, Podman's own messages included.
 func (a Agent) Run(stdout, stderr io.Writer, command ...string) error {
 	cmd := exec.Command("podman", a.Args(command...)...)
+	if a.Stdin != "" {
+		cmd.Stdin = strings.NewReader(a.Stdin)
+	}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	return cmd.Run()
 }
