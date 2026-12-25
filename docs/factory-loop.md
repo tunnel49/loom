@@ -138,6 +138,18 @@ be read, the flow still succeeds, with the run's link and a warning. The flow do
 the form the flow `propose`, the repository and the issue (spec
 [change-writing](../openspec/changes/propose-in-a-flow/specs/change-writing/spec.md)).
 
+**The flow `task`** works on a Task that has the label `loom:active`, and finds out which phase is due. The label says that
+the factory works on the issue, and nothing about where it stands: the flow never sets it or takes it off. When the change
+the Task names (under `## Change`) is on `main` and no open issue blocks the Task, it builds, as the flow `build` does. When
+the change is neither on `main` nor in the archive (`openspec/changes/archive/<date>-<name>/`), it runs the step `propose`, as
+the flow `propose` does, also when the Task is blocked; both end with the same links. It starts no step, and succeeds with the
+reason and a link to what the Task waits for, when the issue is closed, lacks the label or isn't a Task, when a pull request
+of the factory for the Task (a branch `propose/<issue>-…` or `implement/<issue>-…`, opened by `tunnel49-loom-finalize[bot]`)
+is open, when open issues block it, or when its change is archived. It fails, and starts nothing, when the Task names no
+change or when GitHub doesn't say what the flow has to know. A phase runs within the flow, since Temporal has one open
+workflow per repository. To start it, give the form the flow `task`, the repository and the issue. The form is the only start
+so far (spec [active-tasks](../openspec/changes/active-tasks-move-on/specs/active-tasks/spec.md)).
+
 To follow a build, open it in Temporal's UI under the repo's name: its timeline has a bar for each thing it does (the one that lasts as long as a review has the reviewer's name), named in
 plain words ("Start the GitHub run", "Implement", "Find the pull request", "Find the reviewers", "Review", "Count the review's findings"), and
 while it runs, its current details say where it is, with links. The bar that starts a step's run links what the run works
