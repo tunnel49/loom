@@ -311,9 +311,9 @@ func handle(getenv func(string) string, out io.Writer, proj *project, repo strin
 
 // setKind sets the PR kind of a pull request on the project, if it isn't right already.
 func setKind(getenv func(string) string, out io.Writer, proj *project, repo string, p pull, itemID string, has *struct{ Name string }) error {
-	files, err := changedFiles(getenv, getenv("GITHUB_REPOSITORY_OWNER"), repo, p.Number)
+	files, err := github.ChangedFiles(getenv, getenv("GITHUB_REPOSITORY_OWNER")+"/"+repo, p.Number)
 	if err != nil {
-		return fmt.Errorf("the files: %w", err)
+		return err
 	}
 	want := kindOf(proj.kinds, files)
 	if has != nil && has.Name == want {
@@ -330,22 +330,4 @@ func setKind(getenv func(string) string, out io.Writer, proj *project, repo stri
 	}
 	fmt.Fprintf(out, "%s#%d has the PR kind %s\n", repo, p.Number, want)
 	return nil
-}
-
-// changedFiles gives the names of the files a pull request changes: the new name of a moved one.
-func changedFiles(getenv func(string) string, org, repo string, number int) ([]string, error) {
-	var names []string
-	for page := 1; ; page++ {
-		var got []struct{ Filename string }
-		path := fmt.Sprintf("/repos/%s/%s/pulls/%d/files?per_page=%d&page=%d", org, repo, number, pageSize, page)
-		if err := github.Call(getenv, "GET", path, nil, &got); err != nil {
-			return nil, err
-		}
-		for _, f := range got {
-			names = append(names, f.Filename)
-		}
-		if len(got) < pageSize {
-			return names, nil
-		}
-	}
 }
