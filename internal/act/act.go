@@ -289,6 +289,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		fmt.Fprintf(out, "::warning title=Another model went on after a refusal::%s\n", escapeData(switchSentence(s)))
 		sentences = append(sentences, switchSentence(s))
 	}
+	if agentErr != nil {
+		if sentence := limitSentence(output.Bytes()); sentence != "" {
+			err = fmt.Errorf("%w: %s", err, sentence)
+		}
+	}
 	if agentErr != nil && ended.reason != "" {
 		err = fmt.Errorf("%w: Claude Code says: %s", err, ended.reason)
 	}
@@ -560,6 +565,36 @@ func parseLimits(output []byte) string {
 		}
 	}
 	return strings.Join(parts, "; ")
+}
+
+// limitSentence says that Claude's limit stopped the agent, and until when, if the last rate_limit_event line of
+// output, Claude Code's, is a refusal. It is empty otherwise. The time is the line's resetsAt, in UTC; it is left out
+// when the line has none or none that is a number.
+func limitSentence(output []byte) string {
+	type info struct {
+		Status string
+		// Overage is whether the subscription's extra usage pays, with which Claude Code works on after a refusal.
+		Overage bool            `json:"isUsingOverage"`
+		Resets  json.RawMessage `json:"resetsAt"`
+	}
+	var last *info
+	for line := range bytes.SplitSeq(output, []byte("\n")) {
+		var event struct {
+			Type string
+			Info info `json:"rate_limit_info"`
+		}
+		if json.Unmarshal(line, &event) == nil && event.Type == "rate_limit_event" {
+			last = &event.Info
+		}
+	}
+	if last == nil || last.Status != "rejected" || last.Overage {
+		return ""
+	}
+	var resets float64
+	if string(last.Resets) == "null" || json.Unmarshal(last.Resets, &resets) != nil || resets < 0 || resets > 1e11 {
+		return "Claude's limit is used up."
+	}
+	return "Claude's limit is used up until " + time.Unix(int64(resets), 0).UTC().Format("2006-01-02T15:04:05Z") + "."
 }
 
 // thousands writes n with a comma between each three digits.

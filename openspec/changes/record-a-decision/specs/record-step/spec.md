@@ -1,3 +1,7 @@
+## Purpose
+
+Says what the agent of the record step is asked for, what it can see and change, and when it leaves a decision open.
+
 ## ADDED Requirements
 
 ### Requirement: The record step writes the decision that its issue settles

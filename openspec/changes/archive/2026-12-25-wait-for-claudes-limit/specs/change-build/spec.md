@@ -1,5 +1,25 @@
 ## MODIFIED Requirements
 
+### Requirement: A step doesn't outlive its build
+A build SHALL stop its step's run when the step takes longer than 2 hours or the build is cancelled,
+and SHALL end only once that run has ended.
+
+#### Scenario: The step takes too long
+- **WHEN** the step's run hasn't ended after 2 hours
+- **THEN** the run is cancelled, and the build fails once it has ended and says that the step took too long
+
+#### Scenario: The build is cancelled
+- **WHEN** a build is cancelled while its step runs
+- **THEN** the step's run is cancelled, and the build ends as cancelled once it has ended
+
+#### Scenario: The build is cancelled while its step is being started
+- **WHEN** a build is cancelled before GitHub has answered the request that starts the step
+- **THEN** the step's run is cancelled, and the build ends as cancelled once it has ended
+
+#### Scenario: The step ends just before it is stopped
+- **WHEN** GitHub answers that a run to be cancelled has already ended
+- **THEN** the build goes on with that run if it succeeded, and else says that the step took too long, or ends as cancelled, and nothing of GitHub's answer
+
 ### Requirement: A build starts its step at most once
 A build SHALL never start its step's run a second time, except after one that Claude's limit stopped. When it can't tell
 whether GitHub started the run, it SHALL look for that run and go on with it, and SHALL fail when the run doesn't show up.
@@ -23,7 +43,7 @@ whether GitHub started the run, it SHALL look for that run and go on with it, an
 ## ADDED Requirements
 
 ### Requirement: A build waits for Claude's limit to reset
-When the error of a step's failed job says that Claude's limit is used up until a time that is at most 5 hours away, the
+When the error of a step's failed job `act` says that Claude's limit is used up until a time that is at most 5 hours away, the
 build SHALL wait until then, SHALL run that step again on the same inputs, and SHALL go on with the new run as with a first
 one. It SHALL do so once for each step. While it waits, Temporal's page SHALL say for what and until when. Otherwise the
 build SHALL take the step as failed.
@@ -43,6 +63,10 @@ build SHALL take the step as failed.
 #### Scenario: A reset that is far off
 - **WHEN** the step's error says that the limit is used up until a time 6 hours away, or gives no time
 - **THEN** the build takes the step as failed at once, with that error as the reason, and starts no second run
+
+#### Scenario: Another job's error has the words
+- **WHEN** the step fails in its job `finalize`, whose error quotes the name of a file of the agent's that holds the sentence
+- **THEN** the build takes the step as failed at once, and starts no second run
 
 #### Scenario: A build that is cancelled while it waits
 - **WHEN** a build is cancelled while it waits for the reset

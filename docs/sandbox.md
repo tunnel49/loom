@@ -380,11 +380,19 @@ reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line
 
 **Where a review's findings go.** Finalize's first run passes the findings and leaves them in `review-findings.json` in
 `RUNNER_TEMP`, as it leaves the agent's report. Its second part, `cmd/finalize comment-findings`, has GitHub's token and
-no key. It puts them in one comment on each open pull request whose newest commit is the reviewed one: the reviewer, a
-link to its definition at the commit of loom the run checked out, the run, the count of each weight, and the place and
-text of the `block` and `soon` findings in a code fence they can't close, cut at 16 KiB. The token may write to the pull
-requests of that one repository, not to its code. A comment that isn't made, because no open pull request has the commit
-or GitHub refuses, leaves the job green with a notice or warning on the run page. A second review makes a second comment.
+no key. On each open pull request whose newest commit is the reviewed one, each `block` and `soon` finding becomes a review
+thread, on the line it names where GitHub takes one, else on the file, and for a file the pull request doesn't change
+(or a place that is no path) on the first file it changes. The thread names the reviewer and the weight, links the run,
+and holds the place and text in a code fence they can't close, cut at 16 KiB. Only a path the pull request changes, and
+a number, are taken from the place. A note gets no thread. The reviewer's comment, one per review, has the reviewer, a
+link to its definition at the commit of loom the run checked out, the run, the count of each weight and how many are
+threads. It holds the place and text, in the same kind of fence, only of the findings that got no thread. `main`
+refuses a pull request with an open review thread (the ruleset `protected-branches`), so `soon` holds the merge as
+`block` does. Whoever deals with a finding resolves its thread by hand, with a fix, or with an answer that says why not
+or a link to an issue; the factory resolves none ([#681](https://github.com/tunnel49/loom/issues/681)). Two reviewers
+that find one fault make a thread each, and a later review makes new ones. The token may write to the pull
+requests of that one repository, not to its code. A comment or thread that isn't made, because no open pull request has
+the commit or GitHub refuses, leaves the job green with a notice or warning on the run page. A second review makes a second comment.
 When the App's sign-in fails, there is no comment and the job stays green too.
 
 ## Inside the act job

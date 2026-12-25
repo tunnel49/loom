@@ -8,6 +8,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/github"
@@ -34,12 +39,14 @@ func CommentFindings(getenv func(string) string, out io.Writer) int {
 	made, err := commentFindings(getenv)
 	if err != nil {
 		annotate(out, "warning", err.Error())
-		return 0
 	}
-	annotate(out, "notice", made)
+	if made != "" {
+		annotate(out, "notice", made)
+	}
 	return 0
 }
 
+// commentFindings gives what it made, and the reasons for what it couldn't make: both may be given.
 func commentFindings(getenv func(string) string) (string, error) {
 	data, err := os.ReadFile(filepath.Join(getenv("RUNNER_TEMP"), FindingsFile))
 	if err != nil {
@@ -59,25 +66,120 @@ func commentFindings(getenv func(string) string) (string, error) {
 	}
 	server, run := getenv("GITHUB_SERVER_URL"), getenv("GITHUB_REPOSITORY")
 	definition := fmt.Sprintf("%s/%s/blob/%s/config/sandbox/%s.yaml", server, run, getenv("GITHUB_SHA"), kept.Step)
-	body := result.FindingsComment(kept.Step, definition, fmt.Sprintf("%s/%s/actions/runs/%s", server, run, getenv("GITHUB_RUN_ID")), kept.Findings)
+	run = fmt.Sprintf("%s/%s/actions/runs/%s", server, run, getenv("GITHUB_RUN_ID"))
 	var done []int
 	var failed error
 	for _, p := range found {
 		if p.State != "open" || p.Head.SHA != commit {
 			continue
 		}
-		err := github.Call(getenv, http.MethodPost, fmt.Sprintf("/repos/%s/issues/%d/comments", repo, p.Number), map[string]string{"body": body}, &struct{}{})
+		threaded, err := makeThreads(getenv, repo, commit, p.Number, kept.Step, run, kept.Findings)
+		failed = errors.Join(failed, err)
+		body := result.FindingsComment(kept.Step, definition, run, kept.Findings, threaded)
+		err = github.Call(getenv, http.MethodPost, fmt.Sprintf("/repos/%s/issues/%d/comments", repo, p.Number), map[string]string{"body": body}, &struct{}{})
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("finalize: the comment on pull request %d wasn't made (the findings are above): %w", p.Number, err))
 			continue
 		}
 		done = append(done, p.Number)
 	}
-	if failed != nil {
-		return "", failed
-	}
-	if len(done) == 0 {
+	if len(done) == 0 && failed == nil {
 		return fmt.Sprintf("No open pull request in %s has commit %s as its newest, so no comment is made.", repo, commit), nil
 	}
-	return fmt.Sprintf("The findings are a comment on pull request %v of %s.", done, repo), nil
+	if len(done) == 0 {
+		return "", failed
+	}
+	return fmt.Sprintf("The findings are a comment on pull request %v of %s.", done, repo), failed
+}
+
+// makeThreads makes a review thread on pull request number for each finding that weighs block or soon, and says which
+// of the findings got one. A finding that gets none is no failure; why not is in the error.
+func makeThreads(getenv func(string) string, repo, commit string, number int, step, run string, found []findings.Finding) ([]bool, error) {
+	threaded := make([]bool, len(found))
+	wanting := false
+	for _, f := range found {
+		wanting = wanting || f.Weight != "note"
+	}
+	if !wanting {
+		return threaded, nil
+	}
+	files, err := github.ChangedFiles(getenv, repo, number)
+	if err != nil {
+		return threaded, fmt.Errorf("finalize: no thread is made on pull request %d (the findings stand in its comment): %w", number, err)
+	}
+	if len(files) == 0 {
+		return threaded, fmt.Errorf("finalize: pull request %d changes no file, so it has no thread (the findings stand in its comment)", number)
+	}
+	var failed error
+	for i, f := range found {
+		if f.Weight == "note" {
+			continue
+		}
+		path, line := splitPlace(f.Place, files)
+		body := result.FindingThread(step, run, f)
+		var tries []map[string]any
+		if path == "" {
+			path = files[0]
+		} else if line > 0 {
+			tries = append(tries, map[string]any{"line": line, "side": "RIGHT"})
+		}
+		tries = append(tries, map[string]any{"subject_type": "file"})
+		var last error
+		for _, t := range tries {
+			t["body"], t["commit_id"], t["path"] = body, commit, path
+			last = github.Call(getenv, http.MethodPost, fmt.Sprintf("/repos/%s/pulls/%d/comments", repo, number), t, &struct{}{})
+			if last == nil {
+				threaded[i] = true
+				break
+			}
+		}
+		if last != nil {
+			failed = errors.Join(failed, fmt.Errorf("finalize: the thread for a %s finding on pull request %d wasn't made (it stands in the comment): %w", f.Weight, number, last))
+		}
+	}
+	return threaded, failed
+}
+
+// lineAfter is the line number right after a path.
+var lineAfter = regexp.MustCompile(`^:(\d+)`)
+
+// splitPlace takes from a finding's place, free text, the first path in it that the pull request changes and the line
+// number after that path, or no path, and no line if there is none.
+func splitPlace(place string, files []string) (string, int) {
+	path, at := "", len(place)
+	for _, f := range files {
+		if i := pathIn(place, f); i >= 0 && (i < at || i == at && len(f) > len(path)) {
+			path, at = f, i
+		}
+	}
+	if path == "" {
+		return "", 0
+	}
+	line := 0
+	if m := lineAfter.FindStringSubmatch(place[at+len(path):]); m != nil {
+		if n, err := strconv.Atoi(m[1]); err == nil { // a number too long for a line is none
+			line = n
+		}
+	}
+	return path, line
+}
+
+// pathIn gives where path stands in text as a whole path, not as a part of a longer one, or -1.
+func pathIn(text, path string) int {
+	inPath := func(r rune) bool {
+		return r == '/' || r == '-' || r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+	}
+	for from := 0; ; {
+		i := strings.Index(text[from:], path)
+		if i < 0 {
+			return -1
+		}
+		i += from
+		before, _ := utf8.DecodeLastRuneInString(strings.TrimSuffix(text[:i], "./"))
+		after, _ := utf8.DecodeRuneInString(strings.TrimPrefix(text[i+len(path):], ".")) // after a full stop
+		if before != '.' && !inPath(before) && !inPath(after) {
+			return i
+		}
+		from = i + len(path)
+	}
 }

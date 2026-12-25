@@ -25,7 +25,8 @@ import (
 type Flow func(workflow.Context, Change) (Built, error)
 
 // Flows are the flows by the name that the form takes. A flow added here needs no change to build.yaml.
-var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit, "propose": ProposeChange, "task": WorkOnTask}
+var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit, "propose": ProposeChange, "task": WorkOnTask,
+	"fix": FixPullRequest}
 
 // building is the flow that runs when the form names none.
 const building = "build"
@@ -191,7 +192,7 @@ func begin(ctx context.Context, temporal client.Client, asked work) (client.Work
 	change := asked.Change
 	run, err := temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID: asked.name(), TaskQueue: change.Repository,
-		WorkflowExecutionTimeout:                 6 * time.Hour, // as long as its job may last
+		WorkflowExecutionTimeout:                 48 * time.Hour, // implement and each of four reviews may run twice, with 5 hours' wait for Claude's limit between: 33 hours
 		WorkflowExecutionErrorWhenAlreadyStarted: true,
 		WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
 		Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit},

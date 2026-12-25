@@ -33,6 +33,8 @@ rules:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
     - A requirement's own text, without its scenarios, has at most 500 characters. OpenSpec refuses a longer
       one, and the factory's agent can't run that check
+    - A new spec's delta begins with "## Purpose" and a sentence of at least 50 characters on what the spec is about.
+      The pull request that builds the change archives it, and ci refuses a spec without its purpose
     - Describe outcomes seen from outside (workflows, jobs, files, artifacts, requests, the pull
       request), not code structure or mechanics; mechanics go in design.md and unit tests
   design:
@@ -65,7 +67,8 @@ rules:
       behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
     - Add no tasks for code structure or for writing tests; items are added and removed as the
       work shows what is needed
-    - End with a task to correct the documentation the change makes wrong (README.md, docs/).
+    - End with a task to correct the documentation the change makes wrong (README.md, docs/). A link there goes to
+      the spec in openspec/specs/, since the change's own folder moves when the change is archived
       CLAUDE.md changes only when an agent would get something wrong without the new text
 
 operations:
