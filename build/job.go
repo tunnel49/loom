@@ -25,7 +25,8 @@ import (
 type Flow func(workflow.Context, Change) (Built, error)
 
 // Flows are the flows by the name that the form takes. A flow added here needs no change to build.yaml.
-var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit, "propose": ProposeChange, "fix": FixPullRequest}
+var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit, "propose": ProposeChange, "task": WorkOnTask,
+	"fix": FixPullRequest}
 
 // building is the flow that runs when the form names none.
 const building = "build"
@@ -87,6 +88,10 @@ func typeOf(flow string) string {
 
 // show says what came of a flow, which what names.
 func (b Built) show(out io.Writer, what string) {
+	if b.Nothing != "" {
+		annotate(out, "notice", "No step was started: "+b.Nothing)
+		return
+	}
 	text := what + ": " + b.Run
 	if b.PullRequest != "" {
 		text = what + ": " + b.PullRequest + "\nThe step's run: " + b.Run

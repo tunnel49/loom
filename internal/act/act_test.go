@@ -129,7 +129,7 @@ esac
 // Given AGENT_SCRIPT, it runs that in the workspace after the changes. Given EARLIER_LINES, it prints them before the last line.
 // Given LAST_LINE, it prints that as its last line, and ends with the status EXIT.
 const claudeStandIn = `#!/bin/sh
-[ "$1" != -p ] || echo "told: $2<end>"
+[ "$1" != -p ] || { printf 'told: '; cat; echo '<end>'; }
 for arg; do [ "$last" != --system-prompt ] || echo "system prompt: $arg<end>"; last=$arg; done
 find . -type f | sort
 if [ -z "$TRY_WRITE" ]; then
@@ -778,6 +778,23 @@ func TestStepInItsContainer(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer "+model {
 			t.Errorf("Anthropic got a request with the credential %q, want the subscription token", r.Header.Get("Authorization"))
 		}
+	}
+}
+
+// Scenario: A long discussion (spec agent-sandbox), in the containers for real: what the agent is told is longer than
+// the 128 KiB that one argument of a command can hold on Linux, and all of it reaches the model.
+func TestTheAgentIsToldMoreThanAnArgumentHolds(t *testing.T) {
+	issue := githubtest.Issue{Title: "Count words", Body: strings.Repeat("Count every word. ", 10_000) + "The last word.", Author: "ada"}
+	j, a := stepInContainers(t, trial, map[string]string{
+		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
+		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin"}),
+	}, modelproxytest.Model("Read."))
+	if j.code != 0 {
+		t.Fatalf("exit code %d", j.code)
+	}
+	got := a.Requests()
+	if len(got) != 1 || !strings.Contains(got[0].Text, instructions) || !strings.Contains(got[0].Text, issue.Body) {
+		t.Errorf("want one request, not %d, with the instructions and all of the issue", len(got))
 	}
 }
 

@@ -13,9 +13,6 @@ import (
 // fixLimit is how long the step fix may take.
 const fixLimit = 2 * time.Hour
 
-// factoryBot is who opens the pull requests of the factory.
-const factoryBot = "tunnel49-loom-finalize[bot]"
-
 // fixType is the name of the Activity that finds the pull requests of the factory's for an issue.
 const fixType = "Find the pull request to fix"
 
@@ -88,7 +85,7 @@ func (a *Activities) FactoryPullRequests(ctx context.Context, c Change) ([]PullR
 	}
 	var found []PullRequest
 	for _, p := range list {
-		if p.User.Login == factoryBot && p.Base.Ref == "main" &&
+		if p.User.Login == finalizeBot && p.Base.Ref == "main" &&
 			strings.HasPrefix(p.Head.Ref, fmt.Sprintf("implement/%d-", c.Issue)) &&
 			p.Head.Repo != nil && p.Head.Repo.FullName == full {
 			found = append(found, PullRequest{Repository: full, Number: p.Number, Commit: p.Head.SHA})

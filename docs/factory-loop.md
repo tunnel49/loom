@@ -113,8 +113,9 @@ The first version is the smallest loop that runs: one implement step for one sce
 3. **Every reviewer after it.** In loom and loom-e2e, the build then runs every step whose definition in
    `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), one after
    the other, each on the commit that finalize pushed and for up to 30 minutes. A new reviewer is a new file there and
-   nothing else. There are three: `review`, `review-second-model` (the same question on another model) and `review-general`
-   (any problem that matters, with facts about the live setup; [sandbox.md](sandbox.md#a-step-that-reviews)). The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
+   nothing else. There are four: `review`, `review-second-model` (the same question on another model), `review-general`
+   (any problem that matters, with facts about the live setup) and `review-with-history` (the question of `review`, and the
+   Task's discussion too; [sandbox.md](sandbox.md#a-step-that-reviews)). The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
    build's page links the pull request and has a line for each reviewer, with its run and its `block` and `soon`
    findings. A review that fails or takes too long gets a warning that names it, and the others run all the same.
    The reviews stop nothing, and don't wait for the pull request's ci. Other repos' changes aren't reviewed yet, since
@@ -153,7 +154,19 @@ the step doesn't succeed: when nothing on the pull request says what to fix, its
 job's message. In every case but the last no run is started. It keeps a build's rules for its step: it stops its run after
 2 hours or when the flow is cancelled, and goes on where it was when the job is lost. It doesn't wait for ci or for a review
 of the fixed commit. To start it, give the form the flow `fix`, the repository and the issue (spec
-[pull-request-fix](../openspec/changes/fix-in-a-flow/specs/pull-request-fix/spec.md)).
+[pull-request-fix](../openspec/specs/pull-request-fix/spec.md)).
+
+**The flow `task`** works on a Task that has the label `loom:active`, and finds out which phase is due. The label says that
+the factory works on the issue, and nothing about where it stands: the flow never sets it or takes it off. When the change
+the Task names (under `## Change`) is on `main` and no open issue blocks the Task, it builds, as the flow `build` does. When
+the change is neither on `main` nor in the archive (`openspec/changes/archive/<date>-<name>/`), it runs the step `propose`, as
+the flow `propose` does, also when the Task is blocked; both end with the same links. It starts no step, and succeeds with the
+reason and a link to what the Task waits for, when the issue is closed, lacks the label or isn't a Task, when a pull request
+of the factory for the Task (a branch `propose/<issue>-…` or `implement/<issue>-…`, opened by `tunnel49-loom-finalize[bot]`)
+is open, when open issues block it, or when its change is archived. It fails, and starts nothing, when the Task names no
+change or when GitHub doesn't say what the flow has to know. A phase runs within the flow, since the
+lock keeps a repository to one flow at a time. To start it, give the form the flow `task`, the repository and the issue. The form is the only start
+so far (spec [active-tasks](../openspec/specs/active-tasks/spec.md)).
 
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
 name before that, such as `review loom-e2e#41`. Beside each in the list is a second entry, the lock, of the type "Lock the

@@ -2,7 +2,8 @@
 
 ## Purpose
 
-TBD - created by archiving change fix-in-a-flow. Update Purpose after archive.
+How a pull request that the factory opened gets fixed when someone has written on it what is wrong: which pull request the
+flow `fix` takes, and when it fails.
 
 ## Requirements
 
