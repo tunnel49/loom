@@ -46,10 +46,25 @@ func claude(d definition.Definition, system, prompt string) []string {
 	command := []string{"claude", "-p", prompt, "--system-prompt", system, "--model", model, "--max-turns", "60",
 		"--tools", tools, "--dangerously-skip-permissions",
 		"--output-format", "stream-json", "--verbose"}
+	if d.Result == definition.Findings {
+		// A refusal then ends the run, instead of Claude Code going on with another model.
+		command = append(command, "--settings", `{"switchModelsOnFlag":false}`)
+	}
 	if d.Effort != "" {
 		command = append(command, "--effort", d.Effort)
 	}
 	return append(command, form...)
+}
+
+// refused says whether output, what Claude Code printed, ends with a refusal of the model: its last line has the
+// stop_reason refusal.
+func refused(output []byte) bool {
+	lines := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
+	var last struct {
+		Type       string
+		StopReason string `json:"stop_reason"`
+	}
+	return json.Unmarshal(lines[len(lines)-1], &last) == nil && last.Type == "result" && last.StopReason == "refusal"
 }
 
 // handedBack gives the findings in output, what Claude Code printed: they are in its last line, which says how
@@ -190,9 +205,14 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	err = asText(out, func() (err error) {
 		told := prompt(d.Instructions, string(factory), string(issue))
 		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
-		if err := runAgent(agent, claude(d, string(system), told), proxy, &output, out); err != nil {
-			agentErr = err
-			return err
+		runErr := runAgent(agent, claude(d, string(system), told), proxy, &output, out)
+		if d.Result == definition.Findings && refused(output.Bytes()) {
+			agentErr = errors.New("refused")
+			return fmt.Errorf("act: the model %s refused the request: the review is not handed back by another model", d.Model)
+		}
+		if runErr != nil {
+			agentErr = runErr
+			return runErr
 		}
 		if d.Result == definition.Findings {
 			handOn, err = handedBack(output.Bytes())
