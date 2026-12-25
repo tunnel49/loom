@@ -145,6 +145,18 @@ be read, the flow still succeeds, with the run's link and a warning. The flow do
 the form the flow `propose`, the repository and the issue (spec
 [change-writing](../openspec/specs/change-writing/spec.md)).
 
+**The flow `task`** works on a Task that has the label `loom:active`, and finds out which phase is due. The label says that
+the factory works on the issue, and nothing about where it stands: the flow never sets it or takes it off. When the change
+the Task names (under `## Change`) is on `main` and no open issue blocks the Task, it builds, as the flow `build` does. When
+the change is neither on `main` nor in the archive (`openspec/changes/archive/<date>-<name>/`), it runs the step `propose`, as
+the flow `propose` does, also when the Task is blocked; both end with the same links. It starts no step, and succeeds with the
+reason and a link to what the Task waits for, when the issue is closed, lacks the label or isn't a Task, when a pull request
+of the factory for the Task (a branch `propose/<issue>-…` or `implement/<issue>-…`, opened by `tunnel49-loom-finalize[bot]`)
+is open, when open issues block it, or when its change is archived. It fails, and starts nothing, when the Task names no
+change or when GitHub doesn't say what the flow has to know. A phase runs within the flow, since the
+lock keeps a repository to one flow at a time. To start it, give the form the flow `task`, the repository and the issue. The form is the only start
+so far (spec [active-tasks](../openspec/specs/active-tasks/spec.md)).
+
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
 name before that, such as `review loom-e2e#41`. Beside each in the list is a second entry, the lock, of the type "Lock the
 repository" and named after the repository alone, such as `loom-e2e`. A flow holds it from before its first run of a step

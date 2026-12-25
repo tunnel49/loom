@@ -98,6 +98,7 @@ type Built struct {
 	Run         string
 	PullRequest string
 	Reviews     []Review // one for each reviewer, in the order they ran
+	Nothing     string   `json:",omitempty"` // why a flow that works on a Task started no step
 	NoReview    string   // why a change that should have been reviewed wasn't, or why there is no link to its pull request
 }
 
@@ -417,6 +418,7 @@ func (a *Activities) Register(r registry) {
 	named(a.OpenedPullRequest, pullType)
 	named(a.ReviewCount, countType)
 	named(a.Reviewers, reviewersType)
+	named(a.FindPhase, phaseType)
 	// Every definition's step, so that a build that goes on in a job of a later main finds its reviewers' Activities.
 	names, _, _ := a.definitions() // what is wrong with one shows when a build looks for its reviewers
 	for _, name := range slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(steps), names...)))) {
