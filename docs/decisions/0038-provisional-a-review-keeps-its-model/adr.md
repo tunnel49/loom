@@ -16,8 +16,10 @@ write something, such as code or a change, go on with an older model, as Claude 
 **The strongest case against:** an older model can still find a real fault, and a failed review finds none. The review
 could go on and say which model answered, but that takes more code.
 
-**Look again when** a real review is refused, or when it matters for a step which model wrote its result.
+**Look again when** a real review is refused, or a build is finished by an older model. How many such builds there are, and
+whether they are worse, is followed up by what the reviewers find, the fixes they need and whether they are merged
+([loom#706](https://github.com/tunnel49/loom/issues/706) makes them visible).
 
-**Evidence:** 2026-12-24. The switch and the setting were measured against a fake API that refuses
-([PR 657](https://github.com/tunnel49/loom/pull/657)), and 40 sandbox runs had no such switch. The options weren't
+**Evidence:** 2026-12-24 and 25. The switch and the setting were measured against a fake API that refuses
+([PR 657](https://github.com/tunnel49/loom/pull/657)), and 144 sandbox runs until 2026-12-25 had no such switch. The options weren't
 compared on real reviews. It couldn't wait, since the reviewers on two models are being compared now.
