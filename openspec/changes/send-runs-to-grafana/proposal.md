@@ -32,7 +32,7 @@ None. The timeline that `change-build` describes gets bars more, "Send it to Gra
 
 - `build/` and `docs/factory-loop.md`. The standard library is enough, and no module is added.
 - The job gets three settings from its environment: `GRAFANA_OTLP_URL`, such as
-  `https://otlp-gateway-prod-eu-north-0.grafana.net/otlp`, `GRAFANA_OTLP_USER`, a number, and `GRAFANA_KEY`. The lines in
+  `https://otlp-gateway-prod-eu-west-2.grafana.net/otlp`, `GRAFANA_OTLP_USER`, a number, and `GRAFANA_KEY`. The lines in
   `build.yaml` that set them are added by hand afterwards. Until then, nothing is sent.
 - A request is a `POST` to that address with `/v1/traces` behind it: OpenTelemetry's JSON (`resourceSpans`), with
   `Content-Type: application/json` and basic authentication with the user and the key. IDs are hexadecimal there, a trace's with 32 digits and a
