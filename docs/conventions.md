@@ -122,7 +122,11 @@ outcome holds in use, with a comment saying how that was seen.
 - **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes,
   its one Task: write `Closes #12` in the description, or link it under Development. An issue it
   works on but doesn't finish is named with `Refs #12`.
-- **A PR is a draft until it has been verified** as far as it can be before the merge.
+- **A PR is a draft until its change is done** and verified as far as it can be before the merge. One that
+  has to wait, for another PR or an Apply, is ready too: an open review thread that says what it waits for
+  holds the merge until it is resolved.
+- **Whoever marks a PR ready also chooses when it merges:** with auto-merge on, a loom PR joins the merge
+  queue as soon as it is approved.
 - **No person is named** in PRs, issues or commits. Give the reason itself, not who asked for it.
 - **The description is the commit's body and footers** ([Conventional Commits
   1.0](https://www.conventionalcommits.org/en/v1.0.0/)), written under these headings, in this
