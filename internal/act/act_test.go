@@ -56,7 +56,13 @@ type step struct {
 	definition string
 	commit     map[string]string
 	parent     map[string]string // the files of the commit before it; nil: the checkout has no git
+	first      bool              // without parent: the checkout has git, and the commit is its first
+	// prepareFails: the prepare job is to fail, and runStep gives its log and what it left to upload.
+	prepareFails bool
 }
+
+// firstTmpDir is the folder for temporary files before any test changed TMPDIR: runStep makes its machine's folder there, not in the last one.
+var firstTmpDir = os.TempDir()
 
 // trial makes README.md readable, notes/todo.txt writable and leaves scripts/run.sh hidden.
 var trial = step{definition: trialFile, commit: map[string]string{"README.md": readme, "notes/todo.txt": todo, "scripts/run.sh": script}}
@@ -124,18 +130,39 @@ esac
 
 // claudeStandIn works without a model: it says what it was told and its system prompt, lists the workspace's files and adds
 // a line to each one it may change. Told a form for its answer, it ends as Claude Code does, with ANSWER in its last line.
+// Given TRY_WRITE, file names one to a line, it tries to write only those instead, new ones too, where the group may write.
+// The folders it makes are its own to write in.
 // Given AGENT_SCRIPT, it runs that in the workspace after the changes. Given EARLIER_LINES, it prints them before the last line.
 // Given LAST_LINE, it prints that as its last line, and ends with the status EXIT.
 const claudeStandIn = `#!/bin/sh
-[ "$1" != -p ] || echo "told: $2<end>"
+[ "$1" != -p ] || { printf 'told: '; cat; echo '<end>'; }
 for arg; do [ "$last" != --system-prompt ] || echo "system prompt: $arg<end>"; last=$arg; done
 find . -type f | sort
-find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done
+if [ -z "$TRY_WRITE" ]; then
+	find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done
+else
+	printf '%s\n' "$TRY_WRITE" | while IFS= read -r file; do
+		[ -n "$file" ] || continue
+		if [ -e "$file" ]; then
+			[ -z "$(find "$file" -perm -020)" ] || echo "Changed in the sandbox." >> "$file"
+		else
+			dir=$(dirname "$file")
+			while [ ! -d "$dir" ]; do dir=$(dirname "$dir"); done
+			[ -z "$(find "$dir" -maxdepth 0 -perm -020)" ] || {
+				made=$(dirname "$file")
+				mkdir -p "$made"
+				while [ "$made" != "$dir" ]; do chmod g+w "$made"; made=$(dirname "$made"); done
+				echo "Written in the sandbox." > "$file"
+			}
+		fi
+	done
+fi
 last= form=
 for arg; do
 	[ "$last" != --model ] || echo "model: $arg"
 	[ "$last" != --tools ] || echo "tools: $arg"
 	[ "$last" != --effort ] || echo "effort: $arg"
+	[ "$last" != --settings ] || echo "settings: $arg"
 	[ "$last" != --json-schema ] || form=1
 	last=$arg
 done
@@ -229,6 +256,8 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	if s.parent != nil {
 		gittest.Commit(t, commit, s.parent)
 		gittest.Commit(t, commit, s.commit)
+	} else if s.first {
+		gittest.Commit(t, commit, s.commit)
 	}
 	for name, content := range s.commit {
 		path := filepath.Join(commit, filepath.FromSlash(name))
@@ -241,7 +270,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	}
 	loom, bin, artifact := t.TempDir(), t.TempDir(), t.TempDir()
 	// Not in the test's own folder: a socket's path can't be longer than 107 bytes.
-	machine, err := os.MkdirTemp("", "")
+	machine, err := os.MkdirTemp(firstTmpDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,6 +306,9 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	maps.Copy(prepared, more)
 	var out jobLog
 	if code := prepare.Main(loom, func(name string) string { return prepared[name] }, &out); code != 0 {
+		if s.prepareFails {
+			return job{code: code, log: out.text.String(), upload: artifact, kms: kms}
+		}
 		t.Fatalf("the prepare job failed:\n%s", out.text.String())
 	}
 	set, err := os.ReadFile(outputs)
@@ -757,6 +789,23 @@ func TestStepInItsContainer(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer "+model {
 			t.Errorf("Anthropic got a request with the credential %q, want the subscription token", r.Header.Get("Authorization"))
 		}
+	}
+}
+
+// Scenario: A long discussion (spec agent-sandbox), in the containers for real: what the agent is told is longer than
+// the 128 KiB that one argument of a command can hold on Linux, and all of it reaches the model.
+func TestTheAgentIsToldMoreThanAnArgumentHolds(t *testing.T) {
+	issue := githubtest.Issue{Title: "Count words", Body: strings.Repeat("Count every word. ", 10_000) + "The last word.", Author: "ada"}
+	j, a := stepInContainers(t, trial, map[string]string{
+		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
+		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin"}),
+	}, modelproxytest.Model("Read."))
+	if j.code != 0 {
+		t.Fatalf("exit code %d", j.code)
+	}
+	got := a.Requests()
+	if len(got) != 1 || !strings.Contains(got[0].Text, instructions) || !strings.Contains(got[0].Text, issue.Body) {
+		t.Errorf("want one request, not %d, with the instructions and all of the issue", len(got))
 	}
 }
 

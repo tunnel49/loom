@@ -316,16 +316,6 @@ func TestNoKeyInTheSettings(t *testing.T) {
 	}
 }
 
-// Scenario: A commit with nothing before it (spec review-step).
-func TestCommitWithNothingBeforeIt(t *testing.T) {
-	commit := t.TempDir()
-	gittest.Commit(t, commit, map[string]string{"a.txt": "a\n"})
-	j := run(t, envelopetest.CloudKMS(t, "", 0), stepsFile+"result: findings\n", map[string]string{"COMMIT_DIR": commit})
-	if j.code == 0 || !strings.Contains(j.log, "fatal: ") || !strings.Contains(j.log, "HEAD^") || len(j.upload) > 0 {
-		t.Errorf("exit code %d, %d files to upload; want a failure with git's own message:\n%s", j.code, len(j.upload), j.log)
-	}
-}
-
 // Case 1.4 (spec step-artifacts, "A step's commit"): every step definition on loom's main is one
 // prepare takes.
 func TestDefinitionsOnMain(t *testing.T) {

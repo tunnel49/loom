@@ -145,8 +145,8 @@ jobs:
   act:
     needs: prepare
     runs-on: ubuntu-latest
-    # An agent has 60 turns, and a cold `go test` takes about half a minute. Well below the hour that
-    # the sign-in to Google Cloud, which encrypts the patch at the end, is good for.
+    # An agent has 60 turns, and a cold `go test` takes about half a minute. The sign-in
+    # to Google Cloud lasts five minutes, so the job uses it only before the agent starts.
     timeout-minutes: 30
     environment:
       name: act

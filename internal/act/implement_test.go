@@ -299,6 +299,10 @@ func TestReasonIsHandedOn(t *testing.T) {
 	if got := handedBackFile(t, j, "reason.md.sealed"); got != "It greets nobody by name." {
 		t.Errorf("reason = %q", got)
 	}
+	// Scenario: A change that is done (spec step-result): the name of the change goes on too, for finalize.
+	if got := handedBackFile(t, j, "change.md.sealed"); got != "greet-by-name" {
+		t.Errorf("change = %q", got)
+	}
 	handedBackFile(t, j, "patch.sealed")
 }
 
@@ -321,8 +325,11 @@ func TestImplementPolicy(t *testing.T) {
 func changed(patch string) []string {
 	paths := map[string]bool{}
 	for line := range strings.Lines(patch) {
-		if name, ok := strings.CutPrefix(line, "+++ b/"); ok {
-			paths[strings.TrimSpace(name)] = true
+		// Only this line is there for every change: a deletion, an empty file and a binary one have no "+++ b/<name>".
+		// A patch has no renames, so both names are the same.
+		if names, ok := strings.CutPrefix(line, "diff --git a/"); ok {
+			names = strings.TrimSuffix(names, "\n")
+			paths[names[:(len(names)-len(" b/"))/2]] = true
 		}
 	}
 	return slices.Sorted(maps.Keys(paths))

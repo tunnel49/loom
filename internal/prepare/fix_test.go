@@ -21,7 +21,7 @@ const (
 	prURL  = "https://github.com/tunnel49/loom-e2e/pull/8"
 )
 
-var fixRoles = map[string]string{"ada": "admin", "wren": "write", "tim": "triage", "eve": "read", "dependabot[bot]": "none"}
+var fixRoles = map[string]string{"ada": "admin", "wren": "write", "tim": "triage", "eve": "read", "dependabot[bot]": "none", "tunnel49-loom-finalize[bot]": "none"}
 
 // fixing runs the prepare job for the step fix on issue (a number, or empty), with a commit that holds files and is the
 // newest of pull request 8 of loom-e2e, as change makes it from the pull request that has that commit. It gives the
@@ -234,5 +234,129 @@ func TestFixWithMoreCommentsThanOneAnswer(t *testing.T) {
 	})
 	if want := issueText + told(texts...); j.code != 0 || opened("issue.md.sealed") != want {
 		t.Errorf("exit code %d; want all %d comments handed on, in order:\n%.300s", j.code, n, j.log)
+	}
+}
+
+const app = "tunnel49-loom-finalize[bot]"
+
+func inThread(text string) string {
+	return "\nThe open threads of the reviewers on the pull request " + prURL + ", each with what was written in it, oldest first:\n\n" + text + "\n"
+}
+
+// Scenario: A reviewer's thread is all there is (spec fix-step).
+func TestFixToldAReviewersThread(t *testing.T) {
+	j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
+		p.Threads = []githubtest.Thread{{Comments: []githubtest.Text{{Body: "Off by one.", Author: app, At: before, Path: "internal/tally/tally.go", Line: 12}}}}
+	})
+	want := issueText + inThread(app+" wrote this in a thread on internal/tally/tally.go, line 12:\n\nOff by one.")
+	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
+		t.Errorf("exit code %d, handed on %q, want %q:\n%s", j.code, got, want, j.log)
+	}
+}
+
+// Scenario: A person has answered in the thread (spec fix-step).
+func TestFixToldAnAnswerInAThread(t *testing.T) {
+	for name, at := range map[string]string{"before the commit": before, "after the commit": after1} {
+		t.Run(name, func(t *testing.T) {
+			j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
+				p.Threads = []githubtest.Thread{{Comments: []githubtest.Text{
+					{Body: "Off by one.", Author: app, At: before, Path: "a.go", Line: 3},
+					{Body: "Not so.", Author: "wren", At: at, Path: "a.go", Line: 3},
+				}}}
+			})
+			want := issueText + inThread(app+" wrote this in a thread on a.go, line 3:\n\nOff by one.\n\nwren wrote this in a thread on a.go, line 3:\n\nNot so.")
+			if got := opened("issue.md.sealed"); j.code != 0 || got != want {
+				t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
+			}
+		})
+	}
+}
+
+// Scenario: A resolved thread (spec fix-step).
+func TestFixLeavesOutAResolvedThread(t *testing.T) {
+	j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
+		p.Threads = []githubtest.Thread{
+			{Resolved: true, Comments: []githubtest.Text{
+				{Body: "RESOLVED", Author: app, At: before, Path: "a.go", Line: 1},
+				{Body: "No, the name is right.", Author: "wren", At: after1, Path: "a.go", Line: 1}, // answered, then resolved
+			}},
+			{Comments: []githubtest.Text{{Body: "Open.", Author: app, At: before, Path: "b.go", Line: 2}}},
+		}
+	})
+	want := issueText + inThread(app+" wrote this in a thread on b.go, line 2:\n\nOpen.")
+	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
+		t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
+	}
+}
+
+// Scenario: A thread on a whole file (spec fix-step).
+func TestFixToldAThreadOnAWholeFile(t *testing.T) {
+	j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
+		p.Threads = []githubtest.Thread{{Comments: []githubtest.Text{{Body: "No tests.", Author: app, At: before, Path: "a.go"}}}}
+	})
+	want := issueText + inThread(app+" wrote this in a thread on a.go, on no line:\n\nNo tests.")
+	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
+		t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
+	}
+}
+
+// Scenario: A thread whose line is gone (spec fix-step).
+func TestFixToldAThreadWhoseLineIsGone(t *testing.T) {
+	j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
+		p.Threads = []githubtest.Thread{{Comments: []githubtest.Text{{Body: "Off by one.", Author: app, At: before, Path: "a.go", Line: 12, Outdated: true}}}}
+	})
+	want := issueText + inThread(app+" wrote this in a thread on a.go, line 12 of an older commit:\n\nOff by one.")
+	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
+		t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
+	}
+}
+
+// Scenario: Someone without Write in a reviewer's thread (spec fix-step).
+func TestFixLeavesOutSomeoneWithoutWriteInAThread(t *testing.T) {
+	j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
+		p.Threads = []githubtest.Thread{{Comments: []githubtest.Text{
+			{Body: "Off by one.", Author: app, At: before, Path: "a.go", Line: 3},
+			{Body: "SECRET-EVE", Author: "eve", At: after1, Path: "a.go", Line: 3},
+		}}}
+	})
+	want := issueText + inThread(app+" wrote this in a thread on a.go, line 3:\n\nOff by one.")
+	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
+		t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
+	}
+	if !strings.Contains(j.log, "eve, who lacks Write") || strings.Contains(j.log, "SECRET") {
+		t.Errorf("the log doesn't name eve alone:\n%s", j.log)
+	}
+}
+
+// Scenario: Someone without Write (spec fix-step), also for a thread that another App started.
+func TestFixLeavesOutAThreadOfAnotherApp(t *testing.T) {
+	j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
+		p.Comments = []githubtest.Text{
+			{Body: "From wren.", Author: "wren", At: after1},
+			{Body: "SECRET-APP-COMMENT", Author: app, At: after1}, // the App, but outside a thread of its own
+		}
+		p.Threads = []githubtest.Thread{{Comments: []githubtest.Text{
+			{Body: "SECRET-BOT", Author: "dependabot[bot]", At: after2, Path: "a.go", Line: 3},
+			{Body: "SECRET-ANSWER", Author: app, At: after3, Path: "a.go", Line: 3},
+		}}}
+	})
+	if want := issueText + told("wren wrote this comment:\n\nFrom wren."); j.code != 0 || opened("issue.md.sealed") != want {
+		t.Errorf("exit code %d, handed on %q, want %q", j.code, opened("issue.md.sealed"), want)
+	}
+	if !strings.Contains(j.log, "dependabot[bot], who lacks Write") || strings.Contains(j.log, "SECRET") {
+		t.Errorf("the log doesn't name the App alone:\n%s", j.log)
+	}
+}
+
+// Scenario: Nothing to fix (spec fix-step), also when the reviewers' threads are all resolved.
+func TestFixWithOnlyResolvedThreads(t *testing.T) {
+	j, _, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
+		p.Threads = []githubtest.Thread{{Resolved: true, Comments: []githubtest.Text{{Body: "SECRET", Author: app, At: after1, Path: "a.go", Line: 1}}}}
+	})
+	if j.code == 0 || !strings.Contains(j.log, "::error::prepare: nothing on "+prURL+" says what to fix") || len(j.upload) > 0 {
+		t.Errorf("exit code %d, %d files to upload; want a failure that links the pull request:\n%s", j.code, len(j.upload), j.log)
+	}
+	if strings.Contains(j.log, "SECRET") {
+		t.Errorf("the log holds the thread's text:\n%s", j.log)
 	}
 }

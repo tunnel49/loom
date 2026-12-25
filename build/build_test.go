@@ -40,7 +40,7 @@ type fakeGitHub struct {
 	jobMessage  string // its message; "the patch changes nothing" if empty
 	noMessage   bool   // the job has only the annotation that GitHub adds to every failed job
 	noJobs      bool   // GitHub refuses to list the run's jobs
-	endedFirst  bool   // refuses to cancel the run, since it has ended
+	endedFirst  bool   // refuses to cancel the run, since it has succeeded
 	noArtifact  bool   // implement's run has no artifact
 	review      *fakeReview
 	reviews     map[string]*fakeReview // by step, for a reviewer that isn't named review
@@ -48,6 +48,9 @@ type fakeGitHub struct {
 	clock       *virtualClock          // what the Activities that wait see as time; a new one if nil
 	onStart     func()                 // called while a run is being started
 	onRead      func()                 // called when a run is read
+	pulls       []map[string]any       // the open pull requests of loom-e2e, newest first
+	pullsRefuse string                 // refuses to list them, with this message
+	failRuns    map[int]string         // runs, by ID, that end as failure, with the message of their job
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
@@ -112,6 +115,16 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]any{"workflow_run_id": id})
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/pulls"):
+		if f.pullsRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.pullsRefuse})
+			return
+		}
+		if q := r.URL.Query(); q.Get("state") != "open" || q.Get("per_page") != "100" {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		answer(w, 200, f.pulls)
 	case r.Method == "GET" && path == "/repos/tunnel49/loom/actions/workflows/sandbox.yaml/runs":
 		list := f.runs
 		if f.listedAfter != 0 {
@@ -141,6 +154,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if f.conclusion != "" {
 				run["conclusion"] = f.conclusion
 			}
+			if _, fails := f.failRuns[run["id"].(int)]; fails {
+				run["conclusion"] = "failure"
+			}
 		}
 		answer(w, 200, run)
 	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/jobs", f.runs[0]["id"]):
@@ -149,6 +165,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		name := cmp.Or(f.failedJob, "finalize")
+		if _, fails := f.failRuns[f.runs[0]["id"].(int)]; fails && f.failedJob == "" {
+			name = "act"
+		}
 		answer(w, 200, map[string]any{"jobs": []any{
 			map[string]any{"id": 7, "name": "prepare", "conclusion": "success"},
 			map[string]any{"id": 8, "name": name, "conclusion": "failure"},
@@ -158,14 +177,14 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !f.noMessage {
 			notes = append(notes,
 				map[string]any{"annotation_level": "notice", "message": "a notice"},
-				map[string]any{"annotation_level": "failure", "message": cmp.Or(f.jobMessage, "the patch changes nothing")})
+				map[string]any{"annotation_level": "failure", "message": cmp.Or(f.failRuns[f.runs[0]["id"].(int)], f.jobMessage, "the patch changes nothing")})
 		}
 		answer(w, 200, notes)
 	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/artifacts", f.runs[0]["id"]):
 		// The artifact's ID is the run's.
 		list := []any{map[string]any{"id": f.runs[0]["id"]}}
 		wanted := "review"
-		if step := f.starts[len(f.starts)-1]["step"]; step == "implement" || step == "propose" {
+		if step := f.starts[len(f.starts)-1]["step"]; step == "implement" || step == "propose" || step == "fix" {
 			wanted = "pull-request"
 		}
 		if r.URL.Query().Get("name") != wanted || f.noArtifact {
@@ -177,7 +196,10 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && path == "/stored":
 		last := f.starts[len(f.starts)-1]
 		name, content := "pull-request.json", fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"c0ff33","step":"implement","issue":41}`, last["repository"])
-		if last["step"] != "implement" && last["step"] != "propose" {
+		if last["step"] == "fix" {
+			content = fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"beef42","step":"fix","issue":7}`, last["repository"])
+		}
+		if last["step"] != "implement" && last["step"] != "propose" && last["step"] != "fix" {
 			name, content = "review.json", `{"commit":"c0ff33","block":0,"soon":0,"note":0}`
 			rv := f.reviews[last["step"]]
 			if last["step"] == "review" && f.review != nil {
@@ -195,6 +217,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.cancels++
 		f.neverEnds, f.endsAfter, f.conclusion = false, 1, "cancelled" // it takes a moment
 		if f.endedFirst {
+			f.conclusion = "" // as a run that nobody stopped
 			answer(w, 409, map[string]any{"message": "Cannot cancel a workflow run that is completed."})
 			return
 		}
@@ -485,10 +508,10 @@ func TestTheBuildIsCancelledWhileItsStepIsBeingStarted(t *testing.T) {
 
 // Scenario: The step ends just before it is stopped (spec change-build).
 func TestTheStepEndsJustBeforeItIsStopped(t *testing.T) {
-	_, err := run(t, &fakeGitHub{neverEnds: true, endedFirst: true})
-	failsWith(t, err, "took longer than 2h")
-	if strings.Contains(build.Reason(err), "Cannot cancel") {
-		t.Errorf("got %v", err)
+	f := &fakeGitHub{neverEnds: true, endedFirst: true}
+	got, err := run(t, f)
+	if err != nil || got.Run != runURL(101) || len(f.startsOf("implement")) != 1 {
+		t.Errorf("got %+v, %v; want the run that succeeded", got, err)
 	}
 }
 

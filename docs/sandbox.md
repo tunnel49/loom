@@ -2,7 +2,12 @@
 
 Design for running one agent step in isolation ([#206](https://github.com/tunnel49/loom/issues/206),
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
-Status: being built, one Task of #206 at a time. An agent runs in it, its patch is checked, and
+
+**Not built, or not used:** the scratch volume, proxies chosen by name and `run-tests` ([#701](https://github.com/tunnel49/loom/issues/701) takes them out), the
+verify job and its collectors, the hook that refuses edits, the managed settings, limits on memory, processors
+and processes, and steps that read something private. The text below still describes them.
+
+Status: an agent runs in it, its patch is checked, and
 for an issue it becomes a pull request: `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted
 workspace, then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
 runs Claude Code on the step's instructions in the agent's container, makes the patch of its changes
@@ -15,9 +20,12 @@ whose agent builds the change an issue names, in a Go repository: it can change 
 `build/cmd/`, `README.md` and the pages directly in `docs/`, and read
 `FACTORY.md`, the Go module files, the modules they name, `openspec/specs/` and `.github/`, and the specs of
 the change its issue names (`openspec/changes/<change>/specs/*/spec.md`), which prepare adds to the definition it
-hands on. The step
+hands on. It can also change that change's task list (`tasks.md`), to tick what it did: finalize fails the step when
+the patch does anything to a `tasks.md` but turn `[ ]` into `[x]` ([the check](#checks-what-the-result-must-show)). A task
+that stays unticked wasn't done, or the agent couldn't tell, and nothing in the factory ticks it later. The step
 `review` changes nothing and [hands back findings](#a-step-that-reviews). The step
 `propose` [writes the OpenSpec change](#a-step-that-proposes) that an issue names.
+`record` [writes the decision record](#a-step-that-records) that an issue settles.
 
 The design follows Anthropic's guidance for running Claude Code unattended:
 [Choose a sandbox environment](https://code.claude.com/docs/en/sandbox-environments) (a custom
@@ -87,13 +95,29 @@ pattern matches files.
 
 A step is started for a repo and, if it needs one, an issue there. prepare reads the issue's title and
 text and hands them on beside the definition, and the agent is told them after the step's
-instructions. An issue's comments are left out.
+instructions. An issue's comments are left out, unless the step's definition says `discussion: true`: the agent is
+then also told what people with Write in loom wrote on the issue, oldest first and each with its writer, after the
+change or the issue (all comments, 100 at a time; a comment that someone without Write in loom, or an App, was the
+last to write is left out, and the prepare job's log names whose it was, not what it said). The step then needs an
+issue. Only the Task's own issue is read, not the one above it, nor any pull request.
 
 An issue that names an OpenSpec change under `## Change` stands for that change (but see
 [the step that proposes](#a-step-that-proposes)): the agent is told the
 change's proposal, specs and task list from the step's commit, in place of the issue's title and text
-([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The run stops there when the commit lacks the
-change. The act job's log shows all that the agent is told.
+([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The change is in `openspec/changes/<change>/`. Every
+step but `implement` and `propose` also finds it in the archive of the commit, `openspec/changes/archive/<date>-<change>/`
+(the latest, when it was archived more than once), so that a review of the commit that archives its change still has it;
+one beside the archive comes first. `implement` doesn't, so that nothing is built twice. The run stops there when the
+commit lacks the change. The act job's log shows all that the agent is told.
+
+For the step `implement` the run also stops when the change is outdated: a requirement that it modifies, removes or
+renames has another text in the step's commit than in the commit that last edited the change's folder (spaces and line
+breaks don't count). The change was written from the older text, and archiving it would take the edit away. prepare
+asks GitHub's API for that commit and for the spec as it was then, since its checkout has no history, and its log names
+each such requirement with its spec and links the commit. Bring the change up to date: compare the requirement on `main`
+with the change's, then edit the change's folder (a line in its proposal that says it was compared is enough). A change that only adds
+requirements, or whose requirement or spec wasn't there yet, isn't stopped. If GitHub refuses to give the history, the run
+stops with GitHub's message.
 
 The issue is used only when someone with at least the role Write in loom was the last to write it: to
 open it, change its text or rename it. A later change by anyone else stops the next run. The role that
@@ -115,16 +139,27 @@ repo and the commit.
   verdict: in the trial it said "merge" for more than half of the changes that later failed.
 - **What finalize does:** checks the form, and shows the count and each `block` and `soon` on the run page. It opens
   nothing, and signs in as the App only to comment what was found on the pull request. The run's artifact `review` holds `review.json`: the `repository`, the `commit`, and the
-  number of `block`, `soon` and `note`.
+  `step`, whether the reviewer was given the Task's discussion (`discussion`), and the
+  number of `block`, `soon` and `note`. The run page says too whether it was.
 
-Three reviewers look at the same commit, each a file in `config/sandbox/` (loom#612):
+Four reviewers look at the same commit, each a file in `config/sandbox/` (loom#612):
 
 - `review` is asked the question above, on Opus 5.6.
 - `review-second-model` is asked the same, word for word, on `claude-fable-5-2`.
 - `review-general` is asked for any problem that matters (bugs, wrong logic, security, broken error handling), on Opus 5.6,
   and is told a few facts about the live setup that no file shows. `review` is not told them.
 
-All three have the effort `high`, hand back findings and read the same files.
+- `review-with-history` is asked what `review` is, word for word, on the same model and files, with a paragraph more: it is
+  told the Task's discussion (`discussion: true`), which the agent that wrote the change never saw, and a commit that goes
+  against something settled there that the change doesn't mention is a finding (loom#487). `review` is not given it.
+
+All four have the effort `high`, hand back findings and read the same files.
+
+A review stays on the model its definition names. Claude Code is started with the setting `switchModelsOnFlag` as `false`
+(`--settings`), so that when the API refuses a request for safety, it doesn't go on with another model and the findings
+aren't commented as those of the reviewer that refused. The act job then fails, says which model refused, and uploads
+nothing; a build goes on without that reviewer, with the warning it gives for any review that failed. The steps that hand
+back a patch start with no such setting.
 
 The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom's and loom-e2e's
 changes until it is settled where other repos' findings go ([#169](https://github.com/tunnel49/loom/issues/169)).
@@ -151,6 +186,27 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
 
 The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has no OpenSpec.
 
+## A step that records
+
+`record` writes the decision record for the decision that an issue settles, so that a person can approve it: merging its
+pull request makes the decision. Its definition is `config/sandbox/record.yaml`, spec `record-step`.
+
+- **What the agent is told:** the issue's title and text, also when the issue names an OpenSpec change. Comments
+  aren't read, so the outcome of the discussion has to be in the text.
+- **What the agent sees and can change:** the whole repository. It can change what is under `docs/decisions/` and
+  nothing else, and the step's policy allows the same. That holds the record, the line in the list of
+  `docs/decisions/README.md`, and the first line of a record that this one replaces. Two records written at the same
+  time can get the same number; the person who approves the second sees it.
+- **What the repository needs:** a `docs/decisions/README.md` with its rules for records. Without it the agent has no rules
+  to follow and no folder to write in, and the run fails.
+- **What it opens:** a pull request titled `docs: record <the issue's title>`, from the branch `record/<issue>-<title>`.
+  It closes the issue, and its description says that merging it makes the decision.
+- **Merging:** `factory-merge.yaml` never merges it, in any repository. A person approves it.
+- **When the agent writes nothing:** if the issue doesn't settle the choice or settles more than one, the agent leaves
+  the files alone and its report, at the end of its output in the act job's log, says what is open. Finalize then fails
+  on a patch that changes nothing.
+- **Started by:** nothing yet; a Temporal flow will start it ([#537](https://github.com/tunnel49/loom/issues/537)).
+
 ## A step that fixes
 
 `fix` puts right a pull request that the factory opened. Its definition is `config/sandbox/fix.yaml`, spec `fix-step`
@@ -165,15 +221,26 @@ The repository's own ci runs OpenSpec's validation on the pull request. The agen
   comment on a line of it and each review's text that was last written after its newest commit, word for word, oldest
   first, with who wrote it and the file and line if it has them. Only text that someone with Write in loom was the last
   to write counts, as for an issue (an App has the role `none`); the log names whose the others were, and none of their
-  text. The run stops when none is left. The newest commit's time is its `committedDate`.
+  text. After them it is told the name of each check that failed or ran out of time in its latest run on that commit, and the
+  log of each that ran in GitHub Actions (`GET /commits/{sha}/check-runs`, `GET /actions/jobs/{id}/logs`, where a check run's
+  `id` is its job's); of a log over 32 KiB, the end from the start of a line, with a note that the beginning is left out. Many
+  long logs get less each, 64 KiB together, since the whole prompt is one argument of the agent's command and Linux allows it
+  128 KiB. A job that ran out of time ends as `cancelled`; only its annotation says so (`GET /check-runs/{id}/annotations`). A
+  check of another App is named, with a note that it has no log. GitHub answers for a log with a redirect to another host,
+  and the token isn't sent there. The run stops when no text is left and no check failed; the log names the checks still
+  running. A refusal by GitHub of the checks or a log fails the job with its message. The newest commit's time is its `committedDate`.
   GraphQL gives the last editor of each text; REST doesn't. A thread of more than 100 comments on a line stops the run.
+- **The reviewers' threads:** before all that, it is told each unresolved review thread that `tunnel49-loom-finalize[bot]` started,
+  whatever its age, with its file and line (or that it has none, or one of an older commit), and what that App and people with Write in loom wrote in it,
+  the oldest first, with who wrote it. An App's text counts only there; others' texts in it are left out, and the log names
+  them. Such a thread is enough for the step to run. The step answers and resolves no thread: people resolve them, so a
+  thread whose fault was fixed is told again until someone does.
 - **What it opens:** nothing. finalize pushes the patch as one commit, `fix: <the issue's title>`, on the step's commit to
   the pull request's branch, never forced, and comments the agent's report there. The title and description stay. If the
   pull request has moved or is closed by then, nothing is pushed and the job fails. The artifact `pull-request` names the
   pull request, the pushed commit, `fix` and the issue.
 - **Merging:** `factory-merge` merges only a commit whose parent is on `main`, so a fixed pull request waits for a person.
-- **Not yet:** what failed in ci is not told ([#483](https://github.com/tunnel49/loom/issues/483)), and nothing starts the
-  step but a person ([#536](https://github.com/tunnel49/loom/issues/536)).
+- **Not yet:** nothing starts the step but a person ([#536](https://github.com/tunnel49/loom/issues/536)).
 
 ## Three jobs, three VMs
 
@@ -277,11 +344,17 @@ write access can push more to the branch. A run that opens no pull request has n
 ## Merging without an approval
 
 In the repositories on `config/factory-repositories.yaml`, none so far, `factory-merge.yaml` merges a step's
-pull request without a person, except a proposal from the step `propose`, which a person always approves. It is started with the ID of the sandbox run, takes the rest from what that run
+pull request without a person, except a proposal from the step `propose` and a decision record from the step `record`, which a person always approves. It is started with the ID of the sandbox run, takes the rest from what that run
 handed on, and merges only when every condition of the spec
 [factory-merge](../openspec/specs/factory-merge/spec.md) holds: above all that the pull request is still the one
 commit finalize pushed, directly on the latest `main`, and that the repository's own ci passed on it. Otherwise
 it merges nothing and says why, and the pull request needs an approval as any other.
+
+Where the repository's `main` has a merge queue, the workflow doesn't merge: it puts the pull request in the queue
+(`merge-async`, skipping the approval) and passes once GitHub says that it is in the queue or merged, and fails when
+GitHub refuses or doesn't answer within 5 minutes. The commit may then sit on any commit of `main`, since the queue tests
+it on the latest, and the title and text on `main` are the pull request's own. The run page says that the pull request is
+in the queue, not that it is merged. Without a queue nothing changes.
 
 It signs in as the App `tunnel49-loom-merge`, whose bypass covers the approval alone
 ([weave#38](https://github.com/tunnel49/weave/issues/38)). GitHub's own rules still stop a merge with a red
@@ -299,6 +372,29 @@ to `reason.md` in `RUNNER_TEMP`, as it does the report, for the second. It never
 agent. When the issue names no change, for the step `propose`, or when the proposal has no reason, the file isn't
 there and the Why only links the issue and says that it asks for it.
 
+**How the pull request archives its change.** When the issue names an OpenSpec change and the step isn't `propose`,
+prepare hands the change's name on as `change.md.sealed`, which the act job passes on unchanged. Finalize's first run, once
+the patch has passed, archives the change in the commit it pushes, if the change is still beside the archive and every
+task in its `tasks.md` is ticked. No agent takes part, and the files that the patch may change stay as they are. It
+installs OpenSpec with `npm ci --ignore-scripts` from `config/openspec/` (the version that ci validates with, pinned with
+integrity hashes, `OpenSpecVersion` in `internal/finalize`), on an export of the index's `openspec/` folder, and runs
+`openspec archive <change> -y` from the image of `images/agent/Containerfile`'s node stage, with Podman or Docker, with no
+network, none of the job's environment and only that folder to write to; it all may take three minutes; `OPENSPEC_TELEMETRY` is `0`. When a task isn't
+ticked, when OpenSpec exits with an error or when it can't be run, the change stays and the commit holds the patch's changes
+alone. The reason, with each unticked task or the message of the failed command, is cut at 4 KiB, has its `#<number>`, `@`
+and `://` broken so that it links and closes nothing, goes on the run page, and goes in `not-archived.md` in `RUNNER_TEMP`
+for the second run, which puts it under "Not archived" in the pull request's description, in a code fence.
+
+**Which models answered.** When the agent has stopped, the act job names on the run page, in a notice, each model in
+the `modelUsage` of Claude Code's last line (more than one is no sign of a switch: Claude Code can ask a small model
+for something of its own). When Claude Code printed a `model_refusal_fallback` line, which means another model went on
+after a refusal, the run page also has a warning for each, and the report starts with the sentence
+`After a refusal, <the other model> went on with the work of <the first model>.`, one for each switch, then the agent's own
+words, or is that sentence alone when the agent left none. The sentence is the same each time but for the models, so that a
+search on GitHub finds each such pull request. When Claude Code fails after that, the job fails as before and the warning
+is on the run page. A refusal without a switch (`model_refusal_no_fallback`) is none of this, and a review never switches
+(see above). Names that aren't made of letters, digits, `.`, `_` and `-` are left out.
+
 **What crosses as text.** The act job sets no job output derived from the agent. The agent's report, the `result` of Claude Code's last line,
 travels in the encrypted artifact as `report.sealed`, beside the patch; the act job uploads nothing if it can't
 encrypt either. Finalize's first run, which has the key, decrypts it to `agent-report.md` in `RUNNER_TEMP`; the second,
@@ -311,11 +407,19 @@ reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line
 
 **Where a review's findings go.** Finalize's first run passes the findings and leaves them in `review-findings.json` in
 `RUNNER_TEMP`, as it leaves the agent's report. Its second part, `cmd/finalize comment-findings`, has GitHub's token and
-no key. It puts them in one comment on each open pull request whose newest commit is the reviewed one: the reviewer, a
-link to its definition at the commit of loom the run checked out, the run, the count of each weight, and the place and
-text of the `block` and `soon` findings in a code fence they can't close, cut at 16 KiB. The token may write to the pull
-requests of that one repository, not to its code. A comment that isn't made, because no open pull request has the commit
-or GitHub refuses, leaves the job green with a notice or warning on the run page. A second review makes a second comment.
+no key. On each open pull request whose newest commit is the reviewed one, each `block` and `soon` finding becomes a review
+thread, on the line it names where GitHub takes one, else on the file, and for a file the pull request doesn't change
+(or a place that is no path) on the first file it changes. The thread names the reviewer and the weight, links the run,
+and holds the place and text in a code fence they can't close, cut at 16 KiB. Only a path the pull request changes, and
+a number, are taken from the place. A note gets no thread. The reviewer's comment, one per review, has the reviewer, a
+link to its definition at the commit of loom the run checked out, the run, the count of each weight and how many are
+threads. It holds the place and text, in the same kind of fence, only of the findings that got no thread. `main`
+refuses a pull request with an open review thread (the ruleset `protected-branches`), so `soon` holds the merge as
+`block` does. Whoever deals with a finding resolves its thread by hand, with a fix, or with an answer that says why not
+or a link to an issue; the factory resolves none ([#681](https://github.com/tunnel49/loom/issues/681)). Two reviewers
+that find one fault make a thread each, and a later review makes new ones. The token may write to the pull
+requests of that one repository, not to its code. A comment or thread that isn't made, because no open pull request has
+the commit or GitHub refuses, leaves the job green with a notice or warning on the run page. A second review makes a second comment.
 When the App's sign-in fails, there is no comment and the job stays green too.
 
 ## Inside the act job

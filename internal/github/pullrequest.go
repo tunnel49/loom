@@ -51,3 +51,21 @@ func FactoryPullRequests(getenv func(string) string, repo, author, issue, commit
 	}
 	return ours, nil
 }
+
+// ChangedFiles gives the paths of the files that pull request number of repo changes, in the order GitHub lists them.
+func ChangedFiles(getenv func(string) string, repo string, number int) ([]string, error) {
+	var paths []string
+	for page := 1; page <= 30; page++ {
+		var files []struct{ Filename string }
+		if err := Call(getenv, http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d/files?per_page=100&page=%d", repo, number, page), nil, &files); err != nil {
+			return nil, fmt.Errorf("reading the files of pull request %d in %s: %w", number, repo, err)
+		}
+		for _, f := range files {
+			paths = append(paths, f.Filename)
+		}
+		if len(files) < 100 {
+			break
+		}
+	}
+	return paths, nil
+}

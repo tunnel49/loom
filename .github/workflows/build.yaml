@@ -33,6 +33,9 @@ on:
       issue:
         description: The number of the issue there, last written by someone with Write in loom
         required: true
+      commit:
+        description: The commit there that the flow works on, by its full SHA (only review takes one)
+        required: false
 
 permissions: {}
 
@@ -62,6 +65,7 @@ jobs:
       FLOW: ${{ inputs.flow }}
       REPOSITORY: ${{ inputs.repository }}
       ISSUE: ${{ inputs.issue }}
+      COMMIT: ${{ inputs.commit }}
     steps:
       - uses: actions/checkout@v6
         with:

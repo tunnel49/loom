@@ -94,3 +94,14 @@ func TestProposeGivesNoReason(t *testing.T) {
 		t.Error("prepare handed on a reason")
 	}
 }
+
+// Scenario: The step built no change (spec step-result), case: the step propose hands on no change to archive.
+func TestProposeHandsOnNoChange(t *testing.T) {
+	j, _ := proposing(t, countWords, naming("count-words"))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if _, ok := j.upload["change.md.sealed"]; ok {
+		t.Error("prepare handed on a change")
+	}
+}

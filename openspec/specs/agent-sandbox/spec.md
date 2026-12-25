@@ -280,18 +280,17 @@ repository SHALL be given to the agent, whatever the step's definition opens.
 - **THEN** the model gets the text of neither
 
 ### Requirement: An issue can name the change to build
-When an issue's text has a heading `## Change`, the first line under it SHALL name an OpenSpec change. Every
-step's agent but that of `propose` SHALL then get, in place of the issue's title and text, that change's proposal,
-specs and task list from the commit the step works on, word for word and each with its path. When the commit
-lacks any of them, the run SHALL stop before the agent starts. An issue without the heading is given to those agents as
-it is.
+When an issue's text has a heading `## Change`, the first line under it SHALL name an OpenSpec change. Every step's
+agent but that of `propose` SHALL then get its proposal, specs and task list from the step's commit, word for word and
+each with its path, in place of the issue unless the step is given the discussion. When the commit lacks any of them,
+the run SHALL stop before the agent starts. Without the heading, those agents get the issue as it is.
 
 #### Scenario: An issue that names a change
-- **WHEN** a step runs for an issue that names a change, and the commit holds that change and others
-- **THEN** the model gets the step's instructions, and after them the change's proposal, specs and task list, and neither its design, another change nor the issue's title and text
+- **WHEN** a step that isn't given the discussion runs for an issue that names a change, and the commit holds that change and others
+- **THEN** the model gets the step's instructions, and after them the change's proposal, specs and task list, and neither its design, another change nor the issue's title, text and comments
 
 #### Scenario: A change that isn't in the commit
-- **WHEN** a step runs for an issue whose `## Change` names a change that the commit lacks or holds only in part, an archived one, or none
+- **WHEN** a step runs for an issue whose `## Change` names a change that the commit lacks or holds only in part, or none, or the step `implement` runs for one that is archived
 - **THEN** the prepare job fails, its log says what the issue names and what is missing, and nothing is uploaded
 
 ### Requirement: The log shows what the agent is told
@@ -359,3 +358,215 @@ The agent's home folder, where Go keeps its build cache, SHALL hold 2 GB.
 #### Scenario: A large build cache
 - **WHEN** a command in the agent's container writes 1,500 MB to files in the agent's home folder
 - **THEN** the command succeeds, and the files hold all of it
+
+### Requirement: The agent finds its change's specs
+When a step's agent is told the OpenSpec change that its issue names, its workspace SHALL also hold that change's
+specs, at their paths and as they stand in the commit the step works on. The agent SHALL be able to read them and not
+to change them. What else the workspace holds SHALL depend on the step's definition alone.
+
+#### Scenario: The specs of the change to build
+- **WHEN** a step whose definition opens nothing under `openspec/changes/` runs for an issue that names a change with two specs, and the commit also holds another change and an archived one
+- **THEN** its agent finds the two specs at their paths, word for word, and no other file under `openspec/changes/`
+
+#### Scenario: The agent changes its change's specs
+- **WHEN** the agent tries to change one of the specs of its change and to add a file beside it
+- **THEN** both are refused, and the patch holds neither
+
+#### Scenario: No change to find
+- **WHEN** a step whose definition opens nothing under `openspec/changes/` runs for an issue that names no change, and the commit holds one
+- **THEN** its agent finds no file under `openspec/changes/`
+
+### Requirement: The run page says how much of Claude's limits is used
+When the agent has stopped, the act job SHALL say on the run page how much of the subscription's 5-hour limit and of its
+weekly limit is used, in whole percents, and when each resets, in UTC, as Claude Code last gave them in that run. It SHALL
+say so whether or not the agent failed. Whether Claude Code gives them SHALL NOT change how the job ends.
+
+#### Scenario: Both limits
+- **WHEN** Claude Code gives 29% of the 5-hour limit, which resets at 1798060800, and 71% of the weekly limit, which resets at 1798264800
+- **THEN** the run page has one notice about the limits, which holds 29% with 2026-12-23 21:20 UTC and 71% with 2026-12-26 06:00 UTC, and says which limit is which
+
+#### Scenario: Limits given more than once
+- **WHEN** Claude Code gives the limits twice in a run, with different figures
+- **THEN** the run page has one notice about the limits, with the later figures
+
+#### Scenario: Limits of a failed agent
+- **WHEN** Claude Code gives the limits and then exits with status 1
+- **THEN** the job fails, and the run page has the notice about the limits
+
+#### Scenario: One limit only
+- **WHEN** Claude Code gives only one of the two limits
+- **THEN** the notice holds that one and doesn't mention the other
+
+#### Scenario: No limits
+- **WHEN** Claude Code gives neither limit, or in a form that can't be read
+- **THEN** the job succeeds or fails as it would have with them, the run page has no notice about the limits, and the job's log says that there are none
+
+### Requirement: A definition can name its agent's effort
+A step's definition SHALL be able to name the effort that its agent makes, as `low`, `medium`, `high`, `xhigh` or `max`, and the
+act job SHALL have Claude Code run the agent at that level. For a definition that names none, the act job SHALL leave the
+level to Claude Code. A definition with any other level SHALL be refused.
+
+#### Scenario: A definition with an effort
+- **WHEN** a step runs whose definition names the effort `xhigh`
+- **THEN** Claude Code is started with that level
+
+#### Scenario: A definition without one
+- **WHEN** a step runs whose definition names no effort
+- **THEN** Claude Code is started without a level
+
+#### Scenario: A level that doesn't exist
+- **WHEN** the prepare job runs for a step whose definition names the effort `hgih`
+- **THEN** the job fails, its log has that word and the levels there are, and nothing is uploaded
+
+### Requirement: A step after the build finds an archived change
+When the commit holds the change that the issue names only in `openspec/changes/archive/`, every step but `implement` and
+`propose` SHALL work from it there. When it was archived more than once, the latest SHALL be the one.
+
+#### Scenario: A review of a commit that archives its change
+- **WHEN** the step `review` runs for an issue that names a change, and the commit holds that change in the archive alone
+- **THEN** the model gets the change's proposal, specs and task list, word for word, each with its path in the archive
+
+#### Scenario: Archived twice
+- **WHEN** the archive holds a change of that name from 2026-12-20 and another from 2026-12-23
+- **THEN** the model gets the one from 2026-12-23
+
+#### Scenario: Another change with a longer name
+- **WHEN** the issue names the change `pull-requests`, and the archive holds only `2026-12-23-merge-pull-requests`
+- **THEN** the prepare job fails, and its log says what the issue names and what is missing
+
+### Requirement: The workspace holds only readable and writable paths
+The agent's workspace SHALL hold only the files its definition makes readable or writable, at
+their repository paths. Every other file SHALL be absent, name included.
+
+#### Scenario: A hidden file
+- **WHEN** the definition makes `/internal/` readable and the tree holds `scripts/run.sh`
+- **THEN** listing the workspace shows no `scripts/` and reading `scripts/run.sh` fails as not found
+
+### Requirement: The workspace holds the commit's regular files only
+The workspace SHALL hold no `.git`, no history or remote, no secret-bearing file (`.env`, keys and
+the like), no symlink and no special file, whatever the definition says.
+
+#### Scenario: A commit with a symlink and an .env file
+- **WHEN** the commit holds `link -> /etc/passwd` and `.env`, and the definition makes `/` readable
+- **THEN** neither is in the workspace
+
+### Requirement: Readable files can't be changed, writable ones can
+The agent SHALL be able to read but not change a readable file, and read and change a writable one
+and add files beside it, unless the definition opens it by its name. Where both lists match a file, it
+SHALL be writable.
+
+#### Scenario: Writing a readable file
+- **WHEN** the agent writes into a file that is readable but not writable
+- **THEN** the write fails with permission denied
+
+#### Scenario: Writing a writable file
+- **WHEN** the agent changes a writable file and adds a file beside it
+- **THEN** both changes are in the patch the step hands back
+
+### Requirement: Only a patch leaves the sandbox
+Of the files in the workspace, the step SHALL hand back only a patch of the agent's changes, with links recorded as links,
+never their targets' content.
+
+#### Scenario: A link to a secret file
+- **WHEN** the agent creates `notes.txt -> /proxy/env`
+- **THEN** the patch holds the link and its target as text, and none of the target's content
+
+#### Scenario: A .git folder made by the agent
+- **WHEN** the agent creates a `.git` folder or file in a folder it owns
+- **THEN** the step fails before a patch is made
+
+### Requirement: The agent's image comes only from loom's main
+The agent's image SHALL be built from loom's `main` by loom's image workflow only, published by
+its digest with build provenance that names that repository, branch and workflow.
+
+#### Scenario: The image built on main
+- **WHEN** a change to the agent's image lands on loom's `main`
+- **THEN** the image is in the registry by its digest, with build provenance that names loom, `main` and the image workflow, which checks out against them
+
+### Requirement: A step can be given its Task's discussion
+A step's definition SHALL be able to ask for the discussion. The step's agent SHALL then get, after the change, the
+issue's title and text and every comment on it, word for word, the oldest first and each with who wrote it. A step whose
+definition doesn't ask SHALL get no comment. A step that asks and works on no issue SHALL stop before the agent starts.
+
+#### Scenario: A Task with a discussion
+- **WHEN** a step that asks for the discussion runs for an issue that names a change and has two comments by people with Write in loom
+- **THEN** the model gets the step's instructions, after them the change's proposal, specs and task list, and last the issue's title and text and the two comments with who wrote them, the oldest first
+
+#### Scenario: An issue that names no change
+- **WHEN** a step that asks for the discussion runs for an issue without `## Change` that has a comment by someone with Write in loom
+- **THEN** the model gets the issue's title and text once, and after them the comment
+
+#### Scenario: A long discussion
+- **WHEN** a step that asks for the discussion runs for an issue with 101 comments by people with Write in loom
+- **THEN** the model gets all 101
+
+#### Scenario: Nobody has written anything
+- **WHEN** a step that asks for the discussion runs for an issue with no comments
+- **THEN** its agent is told that there are none, and the step runs
+
+#### Scenario: A discussion that can't be read
+- **WHEN** GitHub refuses the comments, or the role of someone who wrote one
+- **THEN** the prepare job fails, its log holds GitHub's own message, and nothing is uploaded
+
+#### Scenario: No issue to read
+- **WHEN** a step that asks for the discussion is started without an issue
+- **THEN** the prepare job fails and says so, and nothing is uploaded
+
+### Requirement: Only what someone with Write in loom wrote in a discussion reaches an agent
+A comment that someone without at least the role Write in loom was the last to write SHALL be left out, and the prepare
+job's log SHALL name whose it was.
+
+#### Scenario: Someone without Write
+- **WHEN** an issue has a comment by someone with Write in loom, one by someone without it, one by an App, and one by someone with Write that someone without it was the last to change
+- **THEN** the model gets the first alone, and the prepare job's log names who wrote the others and none of their text
+
+### Requirement: A run says which models answered
+When the agent has stopped, the act job SHALL name on the run page each model that Claude Code says it used. When Claude Code
+went on with another model after a refusal, the run page SHALL have a warning that names both, and the report that the job
+hands on SHALL start with the sentence `After a refusal, <the other model> went on with the work of <the first model>.` The
+agent's own words SHALL follow unchanged.
+
+#### Scenario: One model
+- **WHEN** Claude Code ends with success and gives `claude-sonnet-5-5` as the only model it used
+- **THEN** the run page names `claude-sonnet-5-5`, has no warning, and the report is the agent's own words alone
+
+#### Scenario: Another model went on
+- **WHEN** `claude-sonnet-5-5` refuses, `claude-sonnet-5` goes on, and the agent changes a file and ends with a report
+- **THEN** the job succeeds, the run page has a warning that names both models, and the report is `After a refusal, claude-sonnet-5 went on with the work of claude-sonnet-5-5.` and after it the agent's own words
+
+#### Scenario: Another model went on, and there is no report
+- **WHEN** another model goes on after a refusal, and the agent changes a file and leaves no report
+- **THEN** the job hands on a report that is that sentence alone
+
+#### Scenario: Two models without a refusal
+- **WHEN** Claude Code gives two models that it used, and no refusal
+- **THEN** the run page names both, and has no warning
+
+#### Scenario: The other model fails too
+- **WHEN** another model goes on after a refusal, and Claude Code then fails
+- **THEN** the job fails as it does today, and the run page has the warning too
+
+### Requirement: The act job says when Claude's limit stopped its agent
+When Claude Code fails and the last limits it gave are a refusal, the job's error on the run page SHALL hold the sentence
+"Claude's limit is used up until 2026-12-24T07:00:00Z.", with the time in UTC at which that limit resets. When Claude Code
+gave no such time, the sentence SHALL be "Claude's limit is used up.". The error SHALL hold neither in any other case.
+
+#### Scenario: The limit stops the agent
+- **WHEN** Claude Code gives a refusal by the 5-hour limit, which resets at 1798095600, and exits with status 1
+- **THEN** the job fails, and its error holds "Claude's limit is used up until 2026-12-24T07:00:00Z." beside Claude Code's own reason
+
+#### Scenario: No time
+- **WHEN** Claude Code gives a refusal without the time at which the limit resets, or with one that isn't a number, and exits with status 1
+- **THEN** the job fails, and its error holds "Claude's limit is used up."
+
+#### Scenario: The agent goes on after a refusal
+- **WHEN** Claude Code gives a refusal, later gives the limits as allowed, and then exits with status 1
+- **THEN** the job fails, and its error says nothing of the limit
+
+#### Scenario: Extra usage pays
+- **WHEN** Claude Code gives a refusal, says with it that the subscription's extra usage pays, and exits with status 1 later for another reason
+- **THEN** the job fails with that reason, and its error says nothing of the limit
+
+#### Scenario: The agent finishes after a refusal
+- **WHEN** Claude Code gives a refusal and ends with success
+- **THEN** the job succeeds, and its run page says nothing of the limit

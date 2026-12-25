@@ -173,6 +173,9 @@ func title(step, issue string) string {
 	if step == definition.Propose {
 		prefix = "docs: propose "
 	}
+	if step == definition.Record {
+		prefix = "docs: record "
+	}
 	title := []rune(prefix + issue)
 	if len(title) <= titleLimit {
 		return string(title)
@@ -210,6 +213,22 @@ The agent can't run OpenSpec's validation. This repository's ci runs it on the p
 Refs %s#%s
 `, getenv("ISSUE_TITLE"), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
 	}
+	if getenv("STEP") == definition.Record {
+		return fmt.Sprintf(`## What
+The decision record for what %s settles.
+
+## Why
+[%s#%s](%s/%s/issues/%s) settles a decision, and a record of it is wanted. Merging this pull request makes the decision.
+
+## How
+An agent wrote the record, in the step %s of [this run](%s). Its report, if it left one, is in a comment on this pull request; it is also at the end of its output in the log of the job act.
+
+## Testing
+Nothing of it is run. A person reads the record against the issue before approving it.
+
+Closes %s#%s
+`, getenv("ISSUE_TITLE"), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
+	}
 	why := fmt.Sprintf("[%s#%s](%s/%s/issues/%s) asks for it.", repo, issue, server, repo, issue)
 	// The reason is the Why of a proposal that a person approved on main, from the first run: not from the agent.
 	if reason, err := os.ReadFile(filepath.Join(getenv("RUNNER_TEMP"), ReasonFile)); err == nil && strings.TrimSpace(string(reason)) != "" {
@@ -223,10 +242,10 @@ Refs %s#%s
 
 ## How
 An agent made the change, in the step %s of [this run](%s). Its report, if it left one, is in a comment on this pull request; it is also at the end of its output in the log of the job act.
-
+%s
 ## Testing
 What the agent tested is in its report. This repository's ci runs on the pull request.
 
 Closes %s#%s
-`, getenv("ISSUE_TITLE"), why, getenv("STEP"), run, repo, issue)
+`, getenv("ISSUE_TITLE"), why, getenv("STEP"), run, notArchivedSection(getenv), repo, issue)
 }
