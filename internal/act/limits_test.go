@@ -122,3 +122,73 @@ func TestQuotedEventIsNotOne(t *testing.T) {
 		t.Errorf("exit code %d, notices = %q, want none", j.code, got)
 	}
 }
+
+// rejected is what Claude Code prints when the 5-hour limit stops it; 1798095600 is 2026-12-24T07:00:00Z.
+func rejected(resets string) string {
+	return `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"` + resets + `,"rateLimitType":"five_hour"}}`
+}
+
+const (
+	usedUp      = "Claude's limit is used up"
+	stoppedLine = `{"type":"result","subtype":"success","is_error":true,"result":"You've hit your limit"}`
+)
+
+// Scenario: The limit stops the agent (spec agent-sandbox).
+func TestTheLimitStopsTheAgent(t *testing.T) {
+	t.Setenv("EARLIER_LINES", rejected(`,"resetsAt":1798095600`))
+	t.Setenv("LAST_LINE", stoppedLine)
+	t.Setenv("EXIT", "1")
+	j := run(t, nil)
+	if j.code != 1 || !strings.Contains(j.log, usedUp+" until 2026-12-24T07:00:00Z.") ||
+		!strings.Contains(j.log, "Claude Code says: You've hit your limit") {
+		t.Errorf("exit code %d:\n%s", j.code, j.log)
+	}
+}
+
+// Scenario: No time (spec agent-sandbox).
+func TestNoTimeOfTheLimit(t *testing.T) {
+	for name, resets := range map[string]string{"missing": "", "not a number": `,"resetsAt":"soon"`, "null": `,"resetsAt":null`} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("EARLIER_LINES", rejected(resets))
+			t.Setenv("LAST_LINE", stoppedLine)
+			t.Setenv("EXIT", "1")
+			j := run(t, nil)
+			if j.code != 1 || !strings.Contains(j.log, usedUp+".") || strings.Contains(j.log, usedUp+" until") {
+				t.Errorf("exit code %d:\n%s", j.code, j.log)
+			}
+		})
+	}
+}
+
+// Scenario: The agent goes on after a refusal (spec agent-sandbox).
+func TestTheAgentGoesOnAfterARefusal(t *testing.T) {
+	t.Setenv("EARLIER_LINES", rejected(`,"resetsAt":1798095600`)+"\n"+event(five))
+	t.Setenv("LAST_LINE", stoppedLine)
+	t.Setenv("EXIT", "1")
+	j := run(t, nil)
+	if j.code != 1 || strings.Contains(j.log, usedUp) {
+		t.Errorf("exit code %d:\n%s", j.code, j.log)
+	}
+}
+
+// Scenario: The agent finishes after a refusal (spec agent-sandbox).
+func TestTheAgentFinishesAfterARefusal(t *testing.T) {
+	t.Setenv("EARLIER_LINES", rejected(`,"resetsAt":1798095600`))
+	t.Setenv("LAST_LINE", finished)
+	j := run(t, nil)
+	if j.code != 0 || strings.Contains(j.log, usedUp) {
+		t.Errorf("exit code %d:\n%s", j.code, j.log)
+	}
+}
+
+// Case: a line of the agent's own that quotes a refusal inside its text isn't taken for one (spec agent-sandbox).
+func TestQuotedRefusalIsNotOne(t *testing.T) {
+	text := strings.ReplaceAll(rejected(`,"resetsAt":1798095600`), `"`, `\"`)
+	t.Setenv("EARLIER_LINES", `{"type":"assistant","message":{"content":[{"type":"text","text":"`+text+`"}]}}`)
+	t.Setenv("LAST_LINE", stoppedLine)
+	t.Setenv("EXIT", "1")
+	j := run(t, nil)
+	if j.code != 1 || strings.Contains(j.log, usedUp) {
+		t.Errorf("exit code %d:\n%s", j.code, j.log)
+	}
+}

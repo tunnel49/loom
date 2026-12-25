@@ -192,7 +192,7 @@ func begin(ctx context.Context, temporal client.Client, asked work) (client.Work
 	change := asked.Change
 	run, err := temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID: asked.name(), TaskQueue: change.Repository,
-		WorkflowExecutionTimeout:                 6 * time.Hour, // as long as its job may last
+		WorkflowExecutionTimeout:                 16 * time.Hour, // its job may last 6; a build waits for Claude's limit up to 5 hours, for implement and each review
 		WorkflowExecutionErrorWhenAlreadyStarted: true,
 		WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
 		Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit},

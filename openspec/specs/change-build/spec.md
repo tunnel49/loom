@@ -29,8 +29,8 @@ that job's own message. When GitHub refuses to start the step, the build SHALL f
 - **THEN** the build fails with GitHub's own message, and starts nothing
 
 ### Requirement: A build starts its step at most once
-A build SHALL never start its step's run a second time. When it can't tell whether GitHub started the
-run, it SHALL look for that run and go on with it, and SHALL fail when the run doesn't show up.
+A build SHALL never start its step's run a second time, except after one that Claude's limit stopped. When it can't tell
+whether GitHub started the run, it SHALL look for that run and go on with it, and SHALL fail when the run doesn't show up.
 
 #### Scenario: GitHub's answer is lost
 - **WHEN** GitHub starts the run but its answer is lost
@@ -242,3 +242,33 @@ shown as failed, and SHALL hold the reason. Waiting for the run SHALL not be sho
 #### Scenario: A step that failed
 - **WHEN** the step `implement` failed in its job `finalize` with "the patch changes nothing", and someone opens the build on Temporal's page
 - **THEN** the bar `Implement` is shown as failed, and holds that job, that message and a link to the step's run
+
+### Requirement: A build waits for Claude's limit to reset
+When the error of a step's failed job says that Claude's limit is used up until a time that is at most 5 hours away, the
+build SHALL wait until then, SHALL run that step again on the same inputs, and SHALL go on with the new run as with a first
+one. It SHALL do so once for each step. While it waits, Temporal's page SHALL say for what and until when. Otherwise the
+build SHALL take the step as failed.
+
+#### Scenario: The limit resets in two hours
+- **WHEN** the step `implement` fails at 05:00 UTC with "Claude's limit is used up until 2026-12-24T07:00:00Z." in its job's error
+- **THEN** no run is started before 07:00, then a second run of `implement` for the same repository and issue is started, and the build ends as that one does
+
+#### Scenario: The limit stops a review
+- **WHEN** the limit stops the step `review` of a build and resets in an hour, and the second review succeeds
+- **THEN** the build succeeds with a link to the second review, which was for the same commit, and `implement` ran once
+
+#### Scenario: The limit stops the step twice
+- **WHEN** the second run of the step is stopped by the limit too
+- **THEN** the build takes the step as failed, with that run's reason and a link to it, and starts no third run
+
+#### Scenario: A reset that is far off
+- **WHEN** the step's error says that the limit is used up until a time 6 hours away, or gives no time
+- **THEN** the build takes the step as failed at once, with that error as the reason, and starts no second run
+
+#### Scenario: A build that is cancelled while it waits
+- **WHEN** a build is cancelled while it waits for the reset
+- **THEN** it ends as cancelled, and starts no second run
+
+#### Scenario: The job is lost while the build waits
+- **WHEN** the job that runs the build is lost while the build waits, and is run again after the limit has reset
+- **THEN** it goes on with the same build, which starts the second run once

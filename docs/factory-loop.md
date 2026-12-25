@@ -121,6 +121,16 @@ The first version is the smallest loop that runs: one implement step for one sce
    The reviews stop nothing, and don't wait for the pull request's ci. Other repos' changes aren't reviewed yet, since
    the findings are public.
 
+**When Claude's limit is used up.** The agents share one Claude subscription. When its limit stops an agent, the act job's
+error says "Claude's limit is used up until 2026-12-24T07:00:00Z." (without the time when Claude Code gave none). A build
+that reads this in the error of `implement` or of a review, with a reset at most 5 hours away, waits until a minute after
+it (Temporal's page says for what and until when) and runs that step again, from the beginning and on the same inputs:
+`implement` on the newest commit of `main`, a review on the same commit. It does so once for each step; a second stop, a reset
+further off or none given make the step fail as any failure does. The flow `review` waits likewise; `propose` and `fix` don't.
+While a build waits, the next one for the repository waits too. A flow may last 16 hours in Temporal, but its job ends after 6:
+a build that still waits then stays open, and the next job goes on with it (spec
+[change-build](../openspec/specs/change-build/spec.md)).
+
 Every step runs in a flow like this one. The form takes the flow's name, `build` unless it says otherwise, and a new flow
 is Go code in `build/` alone.
 

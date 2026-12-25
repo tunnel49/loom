@@ -50,6 +50,7 @@ type fakeGitHub struct {
 	onRead      func()                 // called when a run is read
 	pulls       []map[string]any       // the open pull requests of loom-e2e, newest first
 	pullsRefuse string                 // refuses to list them, with this message
+	failRuns    map[int]string         // runs, by ID, that end as failure, with the message of their job
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
@@ -153,6 +154,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if f.conclusion != "" {
 				run["conclusion"] = f.conclusion
 			}
+			if _, fails := f.failRuns[run["id"].(int)]; fails {
+				run["conclusion"] = "failure"
+			}
 		}
 		answer(w, 200, run)
 	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/jobs", f.runs[0]["id"]):
@@ -170,7 +174,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !f.noMessage {
 			notes = append(notes,
 				map[string]any{"annotation_level": "notice", "message": "a notice"},
-				map[string]any{"annotation_level": "failure", "message": cmp.Or(f.jobMessage, "the patch changes nothing")})
+				map[string]any{"annotation_level": "failure", "message": cmp.Or(f.failRuns[f.runs[0]["id"].(int)], f.jobMessage, "the patch changes nothing")})
 		}
 		answer(w, 200, notes)
 	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/artifacts", f.runs[0]["id"]):
