@@ -36,9 +36,6 @@ None.
 ## Impact
 
 - `build/`, `docs/factory-loop.md` and `docs/glossary.md`. No workflow file changes.
-- It comes after `show-the-failed-step` ([loom#551](https://github.com/tunnel49/loom/issues/551)), whose code is on `main`
-  and whose spec isn't in `openspec/specs/` yet. "Temporal's page says what a build does" starts from the text in that
-  change, so this one is archived after it.
 
 The lock:
 
