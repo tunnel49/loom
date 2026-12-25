@@ -144,7 +144,12 @@ be read, the flow still succeeds, with the run's link and a warning. The flow do
 the form the flow `propose`, the repository and the issue (spec
 [change-writing](../openspec/specs/change-writing/spec.md)).
 
-To follow a build, open it in Temporal's UI under the repo's name: its timeline has a bar for each thing it does (the one that lasts as long as a review has the reviewer's name), named in
+To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
+name before that, such as `review loom-e2e#41`. Beside each in the list is a second entry, the lock, of the type "Lock the
+repository" and named after the repository alone, such as `loom-e2e`. A flow holds it from before its first run of a step
+until its runs have ended, and Temporal allows only one open workflow of a name: so the lock keeps a repository to one flow
+at a time, however the flow was started. A flow that is refused the lock ends at once, and its job finishes what is open
+in the repository and then starts it again. The build's timeline has a bar for each thing it does (the one that lasts as long as a review has the reviewer's name), named in
 plain words ("Start the GitHub run", "Implement", "Find the pull request", "Find the reviewers", "Review", "Count the review's findings"), and
 while it runs, its current details say where it is, with links. The bar that starts a step's run links what the run works
 on (the issue, or the pull request for the review). The bar that lasts as long as the run has the step's name and links

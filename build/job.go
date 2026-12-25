@@ -13,6 +13,7 @@ import (
 
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
@@ -54,6 +55,15 @@ func Main(ctx context.Context, flows map[string]Flow, getenv func(string) string
 type work struct {
 	Flow   string
 	Change Change
+}
+
+// name is the Workflow ID of a flow in Temporal: the flow's name, unless it is a build, and the change. The commit isn't
+// in it, so that two flows `review` for one issue have the same name.
+func (w work) name() string {
+	if w.Flow == building {
+		return w.Change.String()
+	}
+	return w.Flow + " " + w.Change.String()
 }
 
 func (w work) String() string {
@@ -123,8 +133,9 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 	w := worker.New(temporal, asked.Change.Repository, worker.Options{TaskQueueActivitiesPerSecond: 1})
 	// All of them, since the job may have to finish another flow first.
 	for name, flow := range flows {
-		w.RegisterWorkflowWithOptions(flow, workflow.RegisterOptions{Name: typeOf(name)})
+		w.RegisterWorkflowWithOptions(Locking(flow), workflow.RegisterOptions{Name: typeOf(name)})
 	}
+	w.RegisterWorkflowWithOptions(Lock, workflow.RegisterOptions{Name: lockType})
 	(&Activities{GitHub: GitHub{URL: getenv("GITHUB_API_URL"),
 		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")},
 		Definitions: getenv("DEFINITIONS")}).Register(w)
@@ -135,62 +146,141 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 	return finish(ctx, temporal, asked, out)
 }
 
-// finish runs the flow that is asked for to its end and gives what came of it. The repository is the Workflow ID, so
-// Temporal has only one flow of it open. One that is open already was left by a lost job: it is
-// finished first, and is the one asked for when it is the same flow for the same issue.
+// finish runs the flow that is asked for to its end and gives what came of it. A flow that is open in the repository
+// was left by a lost job, or is another job's: it is finished first, and is the one asked for when it is the same flow
+// for the same issue and commit. The flow is started only then, and when the lock refuses it, which happens when another
+// flow was started at the same moment, the job finishes that one and starts its own again.
 func finish(ctx context.Context, temporal client.Client, asked work, out io.Writer) (Built, error) {
 	change := asked.Change
 	for {
-		var built Built
-		started, err := temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
-			ID: change.Repository, TaskQueue: change.Repository,
-			WorkflowExecutionTimeout:                 6 * time.Hour, // as long as its job may last
-			WorkflowExecutionErrorWhenAlreadyStarted: true,
-			WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
-			Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit},
-			StaticSummary:                            asked.String(),
-			StaticDetails: fmt.Sprintf("Runs the flow %s on [%s](https://github.com/tunnel49/%s/issues/%d).",
-				asked.Flow, change, change.Repository, change.Issue),
-		}, typeOf(asked.Flow), change)
-		if err == nil {
-			err = started.Get(ctx, &built)
-			return built, err
-		}
-		var open *serviceerror.WorkflowExecutionAlreadyStarted
-		if !errors.As(err, &open) {
-			return Built{}, err
-		}
-		left, err := temporal.DescribeWorkflowExecution(ctx, change.Repository, open.RunId)
+		open, found, err := openFlow(ctx, temporal, change.Repository)
 		if err != nil {
 			return Built{}, err
 		}
-		first := work{Flow: building, Change: Change{Repository: change.Repository}}
-		memo := left.GetWorkflowExecutionInfo().GetMemo().GetFields()
-		if err := converter.GetDefaultDataConverter().FromPayload(memo["issue"], &first.Change.Issue); err != nil {
-			return Built{}, err
-		}
-		// A build from before flows had names has none.
-		if name := memo["flow"]; name != nil {
-			if err := converter.GetDefaultDataConverter().FromPayload(name, &first.Flow); err != nil {
+		if !found {
+			open, err = begin(ctx, temporal, asked)
+			if err != nil {
 				return Built{}, err
 			}
 		}
-		// Nor has a build from before the commit.
-		if commit := memo["commit"]; commit != nil {
-			if err := converter.GetDefaultDataConverter().FromPayload(commit, &first.Change.Commit); err != nil {
-				return Built{}, err
+		first, built, err := await(ctx, temporal, open)
+		switch {
+		case first == asked && refusedLock(err):
+			// Another flow holds the lock: the next round finishes it. When it has just ended, or is ending, wait a moment.
+			select {
+			case <-time.After(500 * time.Millisecond):
+			case <-ctx.Done():
+				return Built{}, ctx.Err()
 			}
-		}
-		err = temporal.GetWorkflow(ctx, change.Repository, open.RunId).Get(ctx, &built)
-		if first == asked || ctx.Err() != nil {
+		case first == asked || ctx.Err() != nil:
 			return built, err
-		}
-		if err != nil {
+		case err != nil:
 			annotate(out, "warning", fmt.Sprintf("%s, which an earlier job left, failed: %s", first, Reason(err)))
-		} else {
+		default:
 			built.show(out, fmt.Sprintf("Finished %s first, which an earlier job left", first))
 		}
 	}
+}
+
+// begin starts the flow, or gives the one of the same name that is open.
+func begin(ctx context.Context, temporal client.Client, asked work) (client.WorkflowRun, error) {
+	change := asked.Change
+	run, err := temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
+		ID: asked.name(), TaskQueue: change.Repository,
+		WorkflowExecutionTimeout:                 6 * time.Hour, // as long as its job may last
+		WorkflowExecutionErrorWhenAlreadyStarted: true,
+		WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
+		Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit},
+		StaticSummary:                            asked.String(),
+		StaticDetails: fmt.Sprintf("Runs the flow %s on [%s](https://github.com/tunnel49/%s/issues/%d).",
+			asked.Flow, change, change.Repository, change.Issue),
+	}, typeOf(asked.Flow), change)
+	var already *serviceerror.WorkflowExecutionAlreadyStarted
+	if errors.As(err, &already) { // a flow of the same name, which a lost job left and the list doesn't show yet
+		return temporal.GetWorkflow(ctx, asked.name(), already.RunId), nil
+	}
+	return run, err
+}
+
+// refusedLock says whether a flow ended because another flow holds its repository's lock.
+func refusedLock(err error) bool {
+	var app *temporal.ApplicationError
+	return errors.As(err, &app) && app.Type() == locked
+}
+
+// openFlow gives the flow that is open in the repository, if one is. The lock's parent is the flow that holds it, which
+// Temporal gives without delay. A flow that was lost before it held the lock is only in Temporal's list, which can lag
+// a moment: it is among the open workflows of the repository's Task Queue.
+func openFlow(ctx context.Context, temporal client.Client, repository string) (client.WorkflowRun, bool, error) {
+	lock, err := temporal.DescribeWorkflowExecution(ctx, repository, "")
+	var missing *serviceerror.NotFound
+	switch {
+	case errors.As(err, &missing):
+	case err != nil:
+		return nil, false, err
+	case lock.GetWorkflowExecutionInfo().GetStatus() == enums.WORKFLOW_EXECUTION_STATUS_RUNNING:
+		if parent := lock.GetWorkflowExecutionInfo().GetParentExecution(); parent != nil {
+			open, err := temporal.DescribeWorkflowExecution(ctx, parent.GetWorkflowId(), parent.GetRunId())
+			if err != nil {
+				return nil, false, err
+			}
+			if open.GetWorkflowExecutionInfo().GetStatus() == enums.WORKFLOW_EXECUTION_STATUS_RUNNING {
+				return temporal.GetWorkflow(ctx, parent.GetWorkflowId(), parent.GetRunId()), true, nil
+			}
+		}
+	}
+	query := fmt.Sprintf("TaskQueue = %q AND ExecutionStatus = 'Running'", repository)
+	var page []byte
+	for {
+		answer, err := temporal.ListWorkflow(ctx, &workflowservice.ListWorkflowExecutionsRequest{Query: query, NextPageToken: page})
+		if err != nil {
+			return nil, false, err
+		}
+		for _, w := range answer.GetExecutions() {
+			if w.GetParentExecution() != nil || w.GetType().GetName() == lockType {
+				continue
+			}
+			// The list still shows a flow for a moment after it has ended. Its old result would pass for the asked one's.
+			id, run := w.GetExecution().GetWorkflowId(), w.GetExecution().GetRunId()
+			open, err := temporal.DescribeWorkflowExecution(ctx, id, run)
+			if err != nil {
+				return nil, false, err
+			}
+			if open.GetWorkflowExecutionInfo().GetStatus() == enums.WORKFLOW_EXECUTION_STATUS_RUNNING {
+				return temporal.GetWorkflow(ctx, id, run), true, nil
+			}
+		}
+		if page = answer.GetNextPageToken(); len(page) == 0 {
+			return nil, false, nil
+		}
+	}
+}
+
+// await waits until a flow has ended and gives it, as its memo says, with what came of it.
+func await(ctx context.Context, temporal client.Client, open client.WorkflowRun) (work, Built, error) {
+	left, err := temporal.DescribeWorkflowExecution(ctx, open.GetID(), open.GetRunID())
+	if err != nil {
+		return work{}, Built{}, err
+	}
+	info := left.GetWorkflowExecutionInfo()
+	first := work{Flow: building, Change: Change{Repository: info.GetTaskQueue()}}
+	memo := info.GetMemo().GetFields()
+	if err := converter.GetDefaultDataConverter().FromPayload(memo["issue"], &first.Change.Issue); err != nil {
+		return work{}, Built{}, err
+	}
+	if name := memo["flow"]; name != nil {
+		if err := converter.GetDefaultDataConverter().FromPayload(name, &first.Flow); err != nil {
+			return work{}, Built{}, err
+		}
+	}
+	if commit := memo["commit"]; commit != nil {
+		if err := converter.GetDefaultDataConverter().FromPayload(commit, &first.Change.Commit); err != nil {
+			return work{}, Built{}, err
+		}
+	}
+	var built Built
+	err = open.Get(ctx, &built)
+	return first, built, err
 }
 
 // annotation escapes text as GitHub reads it in a workflow command, so that all of it is on the run

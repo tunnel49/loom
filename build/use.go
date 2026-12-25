@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/url"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -43,25 +44,50 @@ func reportUse(ctx context.Context, now time.Time, getenv func(string) string, o
 
 	repository := getenv("REPOSITORY")
 	thisMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
-	var last, month, all int
-	var lastStart time.Time
+	// A lock counts with the build that held it, which may come later in the list.
+	type counted struct {
+		start   time.Time
+		n       int
+		isBuild bool // of this repository, and no lock
+	}
+	var builds, locks []counted
+	byRun := map[string]int{} // the index in builds, by run
+	var parents []string      // the run of each lock's parent, as in locks
 	err = eachBuild(ctx, temporal, func(b *workflow.WorkflowExecutionInfo) error {
-		n, err := actions(ctx, temporal, b, now)
+		n, parent, err := actions(ctx, temporal, b, now)
 		if err != nil {
 			return err
 		}
-		start := b.GetStartTime().AsTime()
-		all += n
-		if !start.Before(thisMonth) {
-			month += n
+		c := counted{start: b.GetStartTime().AsTime(), n: n}
+		if b.GetType().GetName() == lockType {
+			locks, parents = append(locks, c), append(parents, parent)
+			return nil
 		}
-		if b.GetExecution().GetWorkflowId() == repository && start.After(lastStart) {
-			last, lastStart = n, start
-		}
+		c.isBuild = ofRepository(b.GetExecution().GetWorkflowId(), repository)
+		builds = append(builds, c)
+		byRun[b.GetExecution().GetRunId()] = len(builds) - 1
 		return nil
 	})
 	if err != nil {
 		return err
+	}
+	for i, l := range locks {
+		if held, ok := byRun[parents[i]]; ok {
+			builds[held].n += l.n
+		} else {
+			builds = append(builds, l) // its build is no longer kept
+		}
+	}
+	var last, month, all int
+	var lastStart time.Time
+	for _, b := range builds {
+		all += b.n
+		if !b.start.Before(thisMonth) {
+			month += b.n
+		}
+		if b.isBuild && b.start.After(lastStart) {
+			last, lastStart = b.n, b.start
+		}
 	}
 
 	cost := func(actions int) float64 { return float64(actions) * price / 1e6 }
@@ -138,26 +164,33 @@ func eachBuild(ctx context.Context, temporal client.Client, do func(*workflow.Wo
 
 // actions counts what Temporal bills for a workflow: its start, its timers and signals, and every try
 // of its Activities (https://docs.temporal.io/evaluate/cloud/actions). A build has nothing else.
-func actions(ctx context.Context, temporal client.Client, b *workflow.WorkflowExecutionInfo, now time.Time) (int, error) {
+// It gives the run of the workflow's parent too, if it has one.
+func actions(ctx context.Context, temporal client.Client, b *workflow.WorkflowExecutionInfo, now time.Time) (int, string, error) {
 	type waiting struct {
 		since, until time.Time
 		interval     time.Duration
 		most         int32
 	}
 	n, end := 0, now
+	parent := b.GetParentExecution().GetRunId()
 	open := map[int64]*waiting{} // Activities whose tries aren't in the history (yet), by their event
 	events := temporal.GetWorkflowHistory(ctx, b.GetExecution().GetWorkflowId(), b.GetExecution().GetRunId(),
 		false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
 	for events.HasNext() {
 		e, err := events.Next()
 		if err != nil {
-			return 0, err
+			return 0, "", err
 		}
 		if b.GetCloseTime() != nil {
 			end = e.GetEventTime().AsTime()
 		}
 		switch e.GetEventType() {
-		case enums.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED, enums.EVENT_TYPE_TIMER_STARTED, enums.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED:
+		case enums.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED:
+			n++
+			if parent == "" {
+				parent = e.GetWorkflowExecutionStartedEventAttributes().GetParentWorkflowExecution().GetRunId()
+			}
+		case enums.EVENT_TYPE_TIMER_STARTED, enums.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED:
 			n++
 		case enums.EVENT_TYPE_ACTIVITY_TASK_SCHEDULED:
 			retry := e.GetActivityTaskScheduledEventAttributes().GetRetryPolicy()
@@ -188,7 +221,13 @@ func actions(ctx context.Context, temporal client.Client, b *workflow.WorkflowEx
 		}
 		n += tries
 	}
-	return n, nil
+	return n, parent, nil
+}
+
+// ofRepository says whether a workflow of this name is a flow of the repository: named after it alone, as builds were
+// before they were named after their issue, or after it and an issue, with the flow's name before that.
+func ofRepository(id, repository string) bool {
+	return regexp.MustCompile(`(^|.* )` + regexp.QuoteMeta(repository) + `(#\d+)?$`).MatchString(id)
 }
 
 // openIssueOnce opens an issue unless there is one with this title, open or closed.

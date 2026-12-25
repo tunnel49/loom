@@ -142,7 +142,7 @@ func TestTemporalsPageOfABuild(t *testing.T) {
 		t.Fatal(out)
 	}
 	read := converter.GetDefaultDataConverter().FromPayload
-	about, err := server.Client().DescribeWorkflow(t.Context(), "loom-e2e", "")
+	about, err := server.Client().DescribeWorkflow(t.Context(), "loom-e2e#41", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestTemporalsPageOfABuild(t *testing.T) {
 		t.Errorf("label = %q, %v", label, err)
 	}
 	var named []string
-	events := server.Client().GetWorkflowHistory(t.Context(), "loom-e2e", "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+	events := server.Client().GetWorkflowHistory(t.Context(), "loom-e2e#41", "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
 	for events.HasNext() {
 		event, err := events.Next()
 		if err != nil {
