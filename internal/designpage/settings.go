@@ -82,6 +82,9 @@ func ParseSettings(data []byte) (*Settings, error) {
 		return nil, err
 	}
 	for name, r := range raw.Actors {
+		if name == Narrator {
+			return nil, fmt.Errorf("settings actors.%s: the narrator's voice is set under narrator", name)
+		}
 		v, err := r.resolve("settings actors."+name, "")
 		if err != nil {
 			return nil, err

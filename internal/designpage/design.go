@@ -3,6 +3,7 @@ package designpage
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
@@ -185,13 +186,15 @@ func Parse(md string) ([]Paragraph, error) {
 	scenes, inScene, heard := 0, false, 0
 	for _, it := range *script {
 		if it.level != 0 {
-			if m := sceneRe.FindStringSubmatch(it.text); it.level == 3 && m != nil {
-				if h := clean(it.text); hasWord(h) {
-					out = append(out, Paragraph{Actor: Narrator, Heading: true, Sentences: []string{strings.TrimSpace(strings.TrimLeft(h, "-"))}})
-					scenes++
-					inScene = true
-					continue
-				}
+			if it.level > 3 {
+				continue
+			}
+			inScene = sceneRe.MatchString(it.text)
+			if h := clean(it.text); inScene {
+				out = append(out, Paragraph{Actor: Narrator, Heading: true, Sentences: []string{h}})
+				scenes++
+			} else if strings.HasPrefix(it.text, "Scene ") {
+				return nil, fmt.Errorf("the script's heading %q isn't a scene's: it has to be \"### Scene <number>: <what happens>\"", it.text)
 			}
 			continue
 		}

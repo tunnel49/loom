@@ -255,6 +255,32 @@ func TestCodeInItalicsIsNotHeard(t *testing.T) {
 	eq(t, e.texts(), []string{"Sum.", "Scene 1: A", "B."})
 }
 
+// Case (spec design-page, "A whole design"): a part of the script that is no scene comes after one.
+func TestAPartThatIsNoScene(t *testing.T) {
+	e := newEnv(t, defaultSettings)
+	if err := e.run("## Summary\nSum.\n\n## Script\n### Scene 1: A\nB.\n\n#### Later\nC.\n\n### Notes\nNot heard.\n"); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, e.texts(), []string{"Sum.", "Scene 1: A", "B.", "C."})
+}
+
+// Case (spec design-page, "A design without a summary or script"): a scene's heading in another form.
+func TestASceneWithAnotherHeading(t *testing.T) {
+	e := newEnv(t, defaultSettings)
+	err := e.run("## Summary\nSum.\n\n## Script\n### Scene 1: A\nB.\n\n### Scene 2 - C\nD.\n")
+	if err == nil || !strings.Contains(err.Error(), "Scene 2 - C") || len(e.calls()) > 0 {
+		t.Errorf("error %v, %d calls; want none and the heading named", err, len(e.calls()))
+	}
+}
+
+// Case (spec design-page, "A setting that can't be used"): the narrator among the actors.
+func TestTheNarratorAmongTheActors(t *testing.T) {
+	e := newEnv(t, "actors:\n  Narrator: {voice: bf_emma}\nothers:\n  - {voice: am_michael}\n")
+	if err := e.run(wholeDesign); err == nil || !strings.Contains(err.Error(), "actors.Narrator") {
+		t.Errorf("error %v, want one that names actors.Narrator", err)
+	}
+}
+
 // Case (spec design-page, "Actors in two scenes"): two actors without an empty line between them.
 func TestActorsOnLinesNextToEachOther(t *testing.T) {
 	e := newEnv(t, defaultSettings)

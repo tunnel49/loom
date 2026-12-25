@@ -32,6 +32,7 @@ p{margin:.4rem 0}
 <button id="play" type="button">Play</button>
 <input id="bar" type="range" min="0" max="1000" value="0" aria-label="Position">
 <audio id="audio" preload="auto" data-src="{{.Audio}}"></audio>
+<noscript><p>Open this page in a browser to play it: scripts don't run here.</p></noscript>
 <p id="problem" role="alert" hidden></p>
 <p><a href="{{.PR}}">The pull request</a></p>
 <main>
