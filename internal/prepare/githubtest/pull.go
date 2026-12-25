@@ -80,6 +80,22 @@ func serveChecks(t *testing.T, mux *http.ServeMux, answer func(http.ResponseWrit
 		}
 		answer(w, http.StatusOK, map[string]any{"total_count": len(p.Checks), "check_runs": runs})
 	})
+	mux.HandleFunc("GET /repos/tunnel49/loom-e2e/check-runs/{id}/annotations", func(w http.ResponseWriter, r *http.Request) {
+		notes := []any{}
+		for _, c := range p.Checks {
+			if strconv.FormatInt(c.ID, 10) != r.PathValue("id") {
+				continue
+			}
+			if c.NotesRefusal != "" {
+				answer(w, http.StatusForbidden, map[string]string{"message": c.NotesRefusal})
+				return
+			}
+			for _, n := range c.Notes {
+				notes = append(notes, map[string]string{"annotation_level": "failure", "message": n})
+			}
+		}
+		answer(w, http.StatusOK, notes)
+	})
 	mux.HandleFunc("GET /repos/tunnel49/loom-e2e/actions/jobs/{id}/logs", func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		for _, c := range p.Checks {

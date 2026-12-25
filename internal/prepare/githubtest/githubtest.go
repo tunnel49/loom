@@ -60,6 +60,8 @@ type Check struct {
 	Name, App          string
 	Status, Conclusion string // as completed and failure; Status empty is completed
 	Log, LogRefusal    string
+	Notes              []string // what GitHub noted on it, as why it was cancelled
+	NotesRefusal       string   // why it doesn't give them
 }
 
 // GitHubWith is GitHub with pull request 8 of loom-e2e as well, if pull isn't nil.

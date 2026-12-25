@@ -92,13 +92,43 @@ func TestFixToldOfAFailedCheckOutsideActions(t *testing.T) {
 	}
 }
 
-// Case (spec fix-step, "A failed check"): a check that ran out of time.
+// Case (spec fix-step, "A failed check"): a check that ran out of time. A job of GitHub Actions ends as cancelled
+// then, and only GitHub's note on it says why; another App's check ends as timed_out.
 func TestFixToldOfACheckThatRanOutOfTime(t *testing.T) {
-	c := ciFailed
-	c.Conclusion = "timed_out"
-	j, opened, _ := fixing(t, nil, "7", someone(), withChecks(c))
-	if got := opened("issue.md.sealed"); j.code != 0 || !strings.Contains(got, "The check ci ran out of time; its log:") {
-		t.Errorf("exit code %d, handed on %q\n%s", j.code, got, j.log)
+	late := ciFailed
+	late.Conclusion = "cancelled"
+	late.Notes = []string{"The job has exceeded the maximum execution time of 15m0s", "The operation was canceled."}
+	stopped := githubtest.Check{ID: 13, Name: "stopped", App: actions, Conclusion: "cancelled", Log: "HALF-A-LOG\n",
+		Notes: []string{"The operation was canceled."}}
+	other := githubtest.Check{ID: 14, Name: "lint", App: "some-app", Conclusion: "timed_out"}
+	j, opened, _ := fixing(t, nil, "7", someone(), withChecks(late, stopped, other))
+	want := issueText + failedHead + "\nThe check ci ran out of time; its log:\n\nstep 1\nFAIL: TestCount\n" +
+		"\nThe check lint ran out of time. It has no log, as it didn't run in GitHub Actions.\n"
+	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
+		t.Errorf("exit code %d, handed on %q, want %q\n%s", j.code, got, want, j.log)
+	}
+}
+
+// Case (spec fix-step, "A long log"): many long logs. The agent's command gets the whole prompt as one argument, which
+// Linux limits to 128 KiB, so each check still gets a part and a short log stays whole.
+func TestFixToldOfManyLongLogs(t *testing.T) {
+	cs := []githubtest.Check{ciFailed}
+	for i := range 6 {
+		cs = append(cs, githubtest.Check{ID: int64(20 + i), Name: fmt.Sprintf("long-%d", i), App: actions, Conclusion: "failure",
+			Log: strings.Repeat("a line of the log\n", 4<<10) + fmt.Sprintf("END-%d\n", i)})
+	}
+	j, opened, _ := fixing(t, nil, "7", someone(), withChecks(cs...))
+	got := opened("issue.md.sealed")
+	if j.code != 0 || len(got) > 70<<10 {
+		t.Errorf("exit code %d, handed on %d bytes, want at most 70 KiB\n%s", j.code, len(got), j.log)
+	}
+	if !strings.Contains(got, "The check ci failed; its log:\n\nstep 1\nFAIL: TestCount\n") {
+		t.Error("the short log isn't whole")
+	}
+	for i := range 6 {
+		if !strings.Contains(got, fmt.Sprintf("a line of the log\nEND-%d\n", i)) {
+			t.Errorf("the end of the log of long-%d is missing", i)
+		}
 	}
 }
 
@@ -119,6 +149,11 @@ func TestFixChecksThatCantBeRead(t *testing.T) {
 		"the checks": func(p *githubtest.Pull) {
 			p.Checks, p.ChecksRefusal = []githubtest.Check{ciFailed}, "Resource not accessible by integration"
 		},
+		"why it was cancelled": func(p *githubtest.Pull) {
+			bad := ciFailed
+			bad.Conclusion, bad.NotesRefusal = "cancelled", "Not for this token."
+			p.Checks = []githubtest.Check{bad}
+		},
 		"a log": func(p *githubtest.Pull) {
 			bad := ciFailed
 			bad.LogRefusal = "Must have admin rights to Repository."
@@ -129,7 +164,10 @@ func TestFixChecksThatCantBeRead(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			j, _, _ := fixing(t, nil, "7", someone(), c)
 			want := "Resource not accessible by integration"
-			if name == "a log" {
+			switch name {
+			case "why it was cancelled":
+				want = "Not for this token."
+			case "a log":
 				want = "Must have admin rights to Repository."
 			}
 			wantRefused(t, j, want)

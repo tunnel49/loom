@@ -167,7 +167,9 @@ The repository's own ci runs OpenSpec's validation on the pull request. The agen
   to write counts, as for an issue (an App has the role `none`); the log names whose the others were, and none of their
   text. After them it is told the name of each check that failed or ran out of time in its latest run on that commit, and the
   log of each that ran in GitHub Actions (`GET /commits/{sha}/check-runs`, `GET /actions/jobs/{id}/logs`, where a check run's
-  `id` is its job's); of a log over 32 KiB, the end from the start of a line, with a note that the beginning is left out. A
+  `id` is its job's); of a log over 32 KiB, the end from the start of a line, with a note that the beginning is left out. Many
+  long logs get less each, 64 KiB together, since the whole prompt is one argument of the agent's command and Linux allows it
+  128 KiB. A job that ran out of time ends as `cancelled`; only its annotation says so (`GET /check-runs/{id}/annotations`). A
   check of another App is named, with a note that it has no log. GitHub answers for a log with a redirect to another host,
   and the token isn't sent there. The run stops when no text is left and no check failed; the log names the checks still
   running. A refusal by GitHub of the checks or a log fails the job with its message. The newest commit's time is its `committedDate`.
