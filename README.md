@@ -18,3 +18,5 @@ A change here starts no run. The next one uses it. Why:
 | `TEMPORAL_API_KEY_SECRET` | the secret in Google Secret Manager that holds the key to it; the key itself is never here |
 | `TEMPORAL_PRICE` | what a million Actions cost in dollars, support included: Temporal's list price, for the cost shown after a build |
 | `TEMPORAL_CREDIT`, `TEMPORAL_CREDIT_ENDS` | the free credit in dollars, and its last day |
+| `GRAFANA_OTLP_URL`, `GRAFANA_OTLP_USER` | where builds send what they did in Grafana Cloud, and the number of our stack there |
+| `GRAFANA_KEY_SECRET` | the secret in Google Secret Manager that holds the key for it; the key itself is never here |
