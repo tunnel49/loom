@@ -28,6 +28,8 @@ outcome, under "After the run", gets a counterexample at the end of this file.
   `config/sandbox/`.
 - `the agent will try to write the files:`: the agent tries to change each of these files, or to add it if it isn't
   there. One that it isn't allowed to write stays as it was, and it goes on.
+- `the agent will try to delete the files:`: the agent tries to delete each of these files. One that it isn't allowed to
+  delete stays, and it goes on. It changes no other file, unless another sentence says that it tries to.
 - `the agent will hand back the findings:`: they are a JSON list. Without this sentence, an agent that is asked for
   findings hands back an empty list.
 - `the agent will hand back no list of findings`: it ends well, but with words instead of a list.
@@ -150,12 +152,53 @@ Each sentence under a heading "After the run" has one here. In each, only the la
 - **GIVEN** the issue names the change `count-words`
 - **AND** the commit holds only the files:
   ```text
-  README.md
+  openspec/changes/greet-twice/proposal.md
   ```
 - **AND** the agent will try to write the files:
   ```text
   openspec/changes/count-words/proposal.md
   openspec/changes/count-words/tasks.md
+  ```
+- **WHEN** the step `propose` runs for the issue
+- **THEN** the patch changes these files and no others:
+  ```text
+  openspec/changes/count-words/proposal.md
+  ```
+
+#### Scenario: A file is deleted after all
+- **GIVEN** the step `tidy` is defined as:
+  ```yaml
+  instructions: Tidy up in docs/.
+  permissions:
+    writable: ["/docs/"]
+  policy:
+    allow: ["/docs/"]
+  ```
+- **AND** the commit holds only the files:
+  ```text
+  docs/more.md
+  docs/notes.md
+  ```
+- **AND** the agent will try to delete the files:
+  ```text
+  docs/notes.md
+  ```
+- **WHEN** the step `tidy` runs for the issue
+- **THEN** the agent changed no file
+
+#### Scenario: A patch that deletes a file too
+- **GIVEN** the issue names the change `count-words`
+- **AND** the commit holds only the files:
+  ```text
+  openspec/changes/greet-twice/proposal.md
+  ```
+- **AND** the agent will try to write the files:
+  ```text
+  openspec/changes/count-words/proposal.md
+  ```
+- **AND** the agent will try to delete the files:
+  ```text
+  openspec/changes/greet-twice/proposal.md
   ```
 - **WHEN** the step `propose` runs for the issue
 - **THEN** the patch changes these files and no others:

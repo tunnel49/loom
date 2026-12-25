@@ -24,14 +24,18 @@ None.
 
 ## New sentences
 
-One, which is in the glossary with this proposal: `the glossary's counterexamples are run`, which runs each of them and reports
-as failed one whose last step doesn't fail, or that fails before it.
+Two, which are in the glossary with this proposal:
+- `the glossary's counterexamples are run`: runs each of them, and reports as failed one whose last step doesn't fail, or that
+  fails before it.
+- `the agent will try to delete the files:`: the agent tries to delete these files, and changes no other unless told to. Two
+  counterexamples use it, since a check that saw edits and missed deletions is a fault we have had
+  ([PR 661](https://github.com/tunnel49/loom/pull/661)).
 
 ## Impact
 
 - Built after the change `one-definition-per-sentence`. The package with the definitions runs the counterexamples of
   `openspec/specs/glossary.md` too, each as a test of its own, in a file that imports `internal/specrun`, as ci needs it.
-- The 21 counterexamples for today's sentences are in the glossary with this proposal. The agent that builds the change can read
+- The 23 counterexamples for today's 21 sentences are in the glossary with this proposal. The agent that builds the change can read
   them and can't change them.
 - A scenario in the glossary is a counterexample. A sentence under a heading "After the run" needs one that ends in it.
 - A definition has to return its failure. Some end the test instead, through a helper that calls `t.Fatal`: `what the step hands
