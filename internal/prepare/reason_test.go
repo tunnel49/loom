@@ -72,3 +72,19 @@ func TestNoReasonInTheProposal(t *testing.T) {
 		})
 	}
 }
+
+// Scenarios: A change that is done, The step built no change (spec step-result): what prepare hands on for finalize,
+// the name of the change that the issue names, and none when it names none.
+func TestChangeNameIsHandedOn(t *testing.T) {
+	j, kms := onIssueIn(t, withProposal("## Why\nBecause.\n"), "7", naming("count-words"))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if got := string(open(t, kms, j, "change.md.sealed")); got != "count-words" {
+		t.Errorf("change = %q, want count-words", got)
+	}
+	j, _ = onIssue(t, "7", githubtest.Issue{Title: "Count words", Body: "Count.\n", Author: "ada"})
+	if _, ok := j.upload["change.md.sealed"]; ok {
+		t.Error("prepare handed on a change for an issue that names none")
+	}
+}

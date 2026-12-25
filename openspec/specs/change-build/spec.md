@@ -9,16 +9,20 @@ something is lost or takes too long.
 
 ### Requirement: A build runs the step on its issue
 A build SHALL run the step `implement` in the sandbox on its repository and issue, and SHALL end as
-the step did, with a link to the step's run. When GitHub refuses to start the step, the build SHALL
-fail with GitHub's own message.
+the step did, with a link to the step's run. When the step failed, the build SHALL name the job that failed and give
+that job's own message. When GitHub refuses to start the step, the build SHALL fail with GitHub's own message.
 
 #### Scenario: The step succeeds
 - **WHEN** a build of issue 41 in loom-e2e runs and its step succeeds
 - **THEN** one sandbox run was started, for the step `implement`, the repository `loom-e2e` and the issue 41, and the build succeeds with a link to that run
 
 #### Scenario: The step doesn't succeed
-- **WHEN** the step's run ends as failed, or is cancelled in GitHub
-- **THEN** the build fails, and says how the run ended with a link to it
+- **WHEN** the step's run ends as failed because its job `finalize` failed with "the patch changes nothing", or is cancelled in GitHub
+- **THEN** the build fails, and says how the run ended with a link to it, and for the failed one also the job and its message
+
+#### Scenario: The reason can't be read
+- **WHEN** the step's run ends as failed, and GitHub doesn't give the failed job's message
+- **THEN** the build fails, and says how the run ended with a link to it, and that the reason couldn't be read with GitHub's own message
 
 #### Scenario: GitHub refuses to start the step
 - **WHEN** GitHub refuses the request that starts the step
@@ -129,14 +133,26 @@ SHALL go on with it where it was.
 - **THEN** that job first finishes the build that was left and then runs its own flow, and ends as its own flow did
 
 ### Requirement: A build has its change reviewed
-When the step `implement` has opened a pull request in a repository whose changes are reviewed, the build SHALL run the
-step `review` once, on the commit that step pushed. The run page SHALL link the pull request and the review's run, and
-say how many `block` and `soon` findings there are. Only loom-e2e's changes SHALL be reviewed. What the review finds,
-and a review that fails or takes longer than 30 minutes, SHALL NOT change how the build ends.
+When the step `implement` has opened a pull request in loom or loom-e2e, the build SHALL run every step whose definition has
+findings as its result, one at a time, on the commit that was pushed. The run page SHALL link the pull request, and each
+review's run with its number of `block` and `soon` findings. Other repositories' changes SHALL NOT be reviewed. No finding, and
+no review that fails or takes over 30 minutes, SHALL change how the build ends or stop another review.
 
 #### Scenario: A review with findings
 - **WHEN** a build of issue 41 in loom-e2e has opened a pull request, and its review finds one `block` and two `soon`
 - **THEN** one review was started, for that repository, issue and the commit that was pushed, and the build succeeds with links to the pull request and the review's run and the two numbers
+
+#### Scenario: Two reviewers
+- **WHEN** loom has the definitions `implement`, `review` and `review-two`, of which the last two have findings as their result, and a build has opened a pull request
+- **THEN** `review` and then `review-two` are started for that commit, and the run page has a line for each, with its name, its run and its two numbers
+
+#### Scenario: The flow for a commit
+- **WHEN** loom has two such definitions, and the flow `review` is started for a commit in loom-e2e
+- **THEN** both are started for that commit, and the run page has a line for each
+
+#### Scenario: One of two reviews fails
+- **WHEN** a build has two reviewers, and the first one's run fails
+- **THEN** the second is run all the same, and the build succeeds with the second's line and a warning that names the first and says why it has no result
 
 #### Scenario: The review fails
 - **WHEN** the review's run fails, or GitHub refuses to start it
@@ -154,18 +170,49 @@ and a review that fails or takes longer than 30 minutes, SHALL NOT change how th
 - **WHEN** a build is cancelled while its review runs
 - **THEN** the review's run is cancelled, and the build ends as cancelled once it has ended
 
+#### Scenario: A change to loom
+- **WHEN** a build of issue 41 in loom has opened a pull request
+- **THEN** one review was started, for the repository `loom`, that issue and the commit that was pushed
+
 #### Scenario: Another repository
-- **WHEN** a build of an issue in a repository other than loom-e2e has opened a pull request
+- **WHEN** a build of an issue in tackler or temple has opened a pull request
 - **THEN** no review is started, and the build succeeds with a link to the pull request
 
 ### Requirement: Temporal's page says what a build does
 In Temporal, a build SHALL be labelled with its repository and issue, and each thing it does with what that is in words.
 While it runs, it SHALL say which step it is at, with links to that step's run and to the pull request once there is one.
+The name of a bar in the timeline of a build, or of another flow, SHALL be in plain words: no function's name, and not
+the word "step".
 
 #### Scenario: A build that has ended
 - **WHEN** someone opens a build of issue 41 in loom-e2e on Temporal's page
-- **THEN** it is labelled `loom-e2e#41`, and its timeline names the implement step, the pull request and the review
+- **THEN** it is labelled `loom-e2e#41`, and its timeline has the bars "Start the GitHub run", "Implement", "Find the pull request", "Start the GitHub run", "Review" and "Count the review's findings"
 
 #### Scenario: A build that runs its review
 - **WHEN** someone opens a build on Temporal's page while its review runs
 - **THEN** it says that the review runs, and links the review's run and the pull request
+
+#### Scenario: A bar for anything else
+- **WHEN** a build looks for a run after GitHub's answer was lost, or stops a run
+- **THEN** its timeline has a bar "Look for the GitHub run" or "Stop the GitHub run", with the step's name and `loom-e2e#41`
+
+### Requirement: A step's bar in Temporal shows how the step ended
+In the timeline of a build on Temporal's page, the bar that starts a step's run SHALL link what the run works on. The bar
+that lasts as long as the run SHALL have the step's name and a link to the run. When the step failed, that bar SHALL be
+shown as failed, and SHALL hold the reason. Waiting for the run SHALL not be shown as retries.
+
+#### Scenario: A step that runs
+- **WHEN** someone opens a build of issue 41 in loom-e2e on Temporal's page while its step `implement` runs
+- **THEN** the bar `Implement` has the text `loom-e2e#41` and a link to the step's run, and the bar "Start the GitHub run" before it links issue 41
+
+#### Scenario: A step that takes a while
+- **WHEN** the step's run ends after 10 minutes, and GitHub fails to answer once meanwhile
+- **THEN** the build ends as the step did, its page shows no retries, and Temporal got no more than one heartbeat every 30 seconds
+
+#### Scenario: A review that runs
+- **WHEN** someone opens a build on Temporal's page while the review of its pull request 42 runs
+- **THEN** the bar `Review` links the review's run, and the bar "Start the GitHub run" before it links pull request 42
+
+#### Scenario: A step that failed
+- **WHEN** the step `implement` failed in its job `finalize` with "the patch changes nothing", and someone opens the build on Temporal's page
+- **THEN** the bar `Implement` is shown as failed, and holds that job, that message and a link to the step's run

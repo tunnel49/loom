@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tunnel49/loom/internal/factorymerge"
 	"github.com/tunnel49/loom/internal/finalize"
@@ -40,6 +41,14 @@ type gitHub struct {
 	beforePut func()
 	refusal   string   // why GitHub refuses the merge; empty: it merges
 	merged    []object // what was asked for in each merge
+
+	queue       bool     // whether main has a merge queue
+	rulesError  string   // when set, GitHub doesn't say which rules hold
+	onMainList  []string // the commits on main other than the latest, which the queue accepts as parents
+	queued      []object // what was asked for in each request to the queue
+	answers     []object // what GitHub says to the request, then to each ask after it; the last one repeats
+	asked       int      // how many times GitHub was asked after the request
+	refuseAsync string   // why GitHub refuses the request to the queue
 }
 
 func newGitHub(t *testing.T) *gitHub {
@@ -103,6 +112,53 @@ func newGitHub(t *testing.T) *gitHub {
 		}
 		return object{"workflow_runs": g.ci}
 	})
+	mux.HandleFunc("GET /repos/"+repo+"/rules/branches/main", func(w http.ResponseWriter, r *http.Request) {
+		if g.rulesError != "" {
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(object{"message": g.rulesError})
+			return
+		}
+		rules := []object{{"type": "deletion"}}
+		if g.queue {
+			rules = append(rules, object{"type": "merge_queue"})
+		}
+		json.NewEncoder(w).Encode(rules)
+	})
+	answer("/repos/"+repo+"/compare/{range}", func(r *http.Request) any {
+		for _, c := range g.onMainList {
+			if r.PathValue("range") == c+"...main" {
+				return object{"status": "ahead"}
+			}
+		}
+		return object{"status": "diverged"}
+	})
+	mux.HandleFunc("PUT /repos/"+repo+"/pulls/8/merge-async", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+appToken {
+			t.Error("the queue was asked with another token than the App's")
+		}
+		var asked object
+		if err := json.NewDecoder(r.Body).Decode(&asked); err != nil {
+			t.Error(err)
+		}
+		g.queued = append(g.queued, asked)
+		if g.refuseAsync != "" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			json.NewEncoder(w).Encode(object{"message": g.refuseAsync})
+			return
+		}
+		a := g.answers[0]
+		if a["status"] == "pending" {
+			w.WriteHeader(http.StatusAccepted)
+		}
+		json.NewEncoder(w).Encode(a)
+	})
+	mux.HandleFunc("GET /repos/"+repo+"/pulls/8/merge-async/{uuid}", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+appToken || r.PathValue("uuid") != "u-1" {
+			t.Errorf("asked for %s with %q", r.URL, r.Header.Get("Authorization"))
+		}
+		g.asked++
+		json.NewEncoder(w).Encode(g.answers[min(g.asked, len(g.answers)-1)])
+	})
 	mux.HandleFunc("PUT /repos/"+repo+"/pulls/8/merge", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+appToken {
 			t.Error("the merge was asked for with another token than the App's")
@@ -118,6 +174,9 @@ func newGitHub(t *testing.T) *gitHub {
 			w.WriteHeader(http.StatusConflict)
 			json.NewEncoder(w).Encode(object{"message": "Head branch was modified. Review and try the merge again."})
 			return
+		}
+		if g.queue {
+			t.Error("merged directly, with a merge queue")
 		}
 		if g.refusal != "" {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -366,4 +425,135 @@ func TestOneConditionDoesNotHold(t *testing.T) {
 			}
 		})
 	}
+}
+
+func pending() object { return object{"status": "pending", "details": object{"uuid": "u-1"}} }
+func status(s string) object {
+	return object{"status": s, "details": object{"uuid": "u-1"}}
+}
+
+func withQueue(t *testing.T) *gitHub {
+	t.Helper()
+	g := newGitHub(t)
+	g.queue = true
+	g.onMainList = []string{mainNow}
+	t.Cleanup(factorymerge.SetWaits(time.Millisecond, 50*time.Millisecond))
+	return g
+}
+
+// noMerge checks that the run neither merged directly nor ran into the queue's request.
+func (g *gitHub) noMerge(t *testing.T, o outcome, says ...string) {
+	t.Helper()
+	if o.code == 0 || o.signedIn != "" || len(g.merged) > 0 || len(g.queued) > 0 {
+		t.Fatalf("exit code %d, signed in to %q, %d merges, %d queue requests; want a refusal:\n%s", o.code, o.signedIn, len(g.merged), len(g.queued), o.log)
+	}
+	for _, s := range says {
+		if !strings.HasPrefix(o.log, "::error::Not merged: ") || !strings.Contains(o.log, s) {
+			t.Errorf("the run page doesn't say %q:\n%s", s, o.log)
+		}
+	}
+}
+
+// Scenario: Put in the queue (spec factory-merge): the request names the commit, the queue and the skipped
+// approval, with no title or text; the pending answer is asked for until GitHub says enqueued.
+func TestPutInTheQueue(t *testing.T) {
+	g := withQueue(t)
+	g.answers = []object{pending(), pending(), status("enqueued")}
+	g.pull["title"], g.pull["body"] = "feat: something else", "Closes "+repo+"#99"
+	o := g.start(t, listed, definition)
+	if o.code != 0 || len(g.queued) != 1 || len(g.merged) != 0 {
+		t.Fatalf("exit code %d, %d queue requests, %d direct merges:\n%s", o.code, len(g.queued), len(g.merged), o.log)
+	}
+	want := object{"sha": pushed, "merge_action": "merge_queue", "bypass_rules": true}
+	if len(g.queued[0]) != len(want) || g.queued[0]["sha"] != pushed || g.queued[0]["merge_action"] != "merge_queue" || g.queued[0]["bypass_rules"] != true {
+		t.Errorf("asked for %v, want %v", g.queued[0], want)
+	}
+	if o.signedIn != "loom-e2e" || g.asked != 2 {
+		t.Errorf("signed in to %q, asked %d times after the request", o.signedIn, g.asked)
+	}
+	if !strings.HasPrefix(o.log, "::notice::") || !strings.Contains(o.log, "https://github.com/"+repo+"/pull/8") ||
+		!strings.Contains(o.log, "In the merge queue") || strings.Contains(o.log, "Merged:") {
+		t.Errorf("run page = %q, want a link and that it is in the queue, not merged", o.log)
+	}
+}
+
+// Scenario: Already in the queue (spec factory-merge): GitHub answers 200 at once, and when it merged already.
+func TestAlreadyInTheQueue(t *testing.T) {
+	for s, says := range map[string]string{"enqueued": "In the merge queue, not merged yet: ", "merged": "Merged: "} {
+		t.Run(s, func(t *testing.T) {
+			g := withQueue(t)
+			g.answers = []object{status(s)}
+			o := g.start(t, listed, definition)
+			if o.code != 0 || len(g.merged) != 0 || g.asked != 0 || !strings.HasPrefix(o.log, "::notice::"+says) {
+				t.Errorf("exit code %d, %d direct merges, asked %d times:\n%s", o.code, len(g.merged), g.asked, o.log)
+			}
+		})
+	}
+}
+
+// Scenario: GitHub doesn't take it into the queue (spec factory-merge): it refuses, or takes it and fails.
+func TestGitHubDoesNotQueue(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(g *gitHub)
+		says   string
+	}{
+		"refuses": {func(g *gitHub) { g.refuseAsync = "Pull request is not mergeable" }, "Pull request is not mergeable"},
+		"fails after taking it": {func(g *gitHub) {
+			g.answers = []object{pending(), {"status": "failed", "details": object{"uuid": "u-1", "message": "Required status check is failing."}}}
+		}, "Required status check is failing."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := withQueue(t)
+			c.change(g)
+			o := g.start(t, listed, definition)
+			if o.code == 0 || len(g.merged) != 0 || !strings.HasPrefix(o.log, "::error::") || !strings.Contains(o.log, c.says) {
+				t.Errorf("exit code %d; want a failure that says %q:\n%s", o.code, c.says, o.log)
+			}
+		})
+	}
+}
+
+// Scenario: No answer (spec factory-merge): the waits are shortened, so that the test doesn't take 5 minutes.
+func TestNoAnswerFromTheQueue(t *testing.T) {
+	g := withQueue(t)
+	g.answers = []object{pending()}
+	o := g.start(t, listed, definition)
+	if o.code == 0 || g.asked == 0 || !strings.HasPrefix(o.log, "::error::") || !strings.Contains(o.log, "may still get in the queue") {
+		t.Errorf("exit code %d, asked %d times; want a failure that says it may still get in:\n%s", o.code, g.asked, o.log)
+	}
+}
+
+// Scenario: The rules can't be read (spec factory-merge)
+func TestRulesCannotBeRead(t *testing.T) {
+	g := withQueue(t)
+	g.answers = []object{status("enqueued")}
+	g.rulesError = "Resource not accessible by integration"
+	g.noMerge(t, g.start(t, listed, definition), "Resource not accessible by integration")
+}
+
+// Scenario: Main has moved, and has a queue (spec factory-merge)
+func TestMainHasMovedWithAQueue(t *testing.T) {
+	g := withQueue(t)
+	g.answers = []object{status("enqueued")}
+	g.mainNow = "5ca1e" // the commit still sits on a commit of main
+	o := g.start(t, listed, definition)
+	if o.code != 0 || len(g.queued) != 1 {
+		t.Errorf("exit code %d, %d queue requests; want it in the queue:\n%s", o.code, len(g.queued), o.log)
+	}
+}
+
+// Scenario: A commit on top of one that isn't on main (spec factory-merge), with a queue.
+func TestCommitNotOnMainWithAQueue(t *testing.T) {
+	g := withQueue(t)
+	g.answers = []object{status("enqueued")}
+	g.commit["parents"] = []object{{"sha": "bad"}}
+	g.noMerge(t, g.start(t, listed, definition), "sits on bad", "isn't on main")
+}
+
+// Scenario: A commit with two parents (spec factory-merge), with a queue too.
+func TestTwoParentsWithAQueue(t *testing.T) {
+	g := withQueue(t)
+	g.answers = []object{status("enqueued")}
+	g.commit["parents"] = []object{{"sha": mainNow}, {"sha": "bad"}}
+	g.noMerge(t, g.start(t, listed, definition), "2 parents")
 }

@@ -2,7 +2,12 @@
 
 Design for running one agent step in isolation ([#206](https://github.com/tunnel49/loom/issues/206),
 theme [#204](https://github.com/tunnel49/loom/issues/204)). Terms as in [glossary.md](glossary.md).
-Status: being built, one Task of #206 at a time. An agent runs in it, its patch is checked, and
+
+**Not built, or not used:** the scratch volume, proxies chosen by name and `run-tests` ([#701](https://github.com/tunnel49/loom/issues/701) takes them out), the
+verify job and its collectors, the hook that refuses edits, the managed settings, limits on memory, processors
+and processes, and steps that read something private. The text below still describes them.
+
+Status: an agent runs in it, its patch is checked, and
 for an issue it becomes a pull request: `.github/workflows/sandbox.yaml` runs the prepare job, which uploads the encrypted
 workspace, then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
 runs Claude Code on the step's instructions in the agent's container, makes the patch of its changes
@@ -15,7 +20,9 @@ whose agent builds the change an issue names, in a Go repository: it can change 
 `build/cmd/`, `README.md` and the pages directly in `docs/`, and read
 `FACTORY.md`, the Go module files, the modules they name, `openspec/specs/` and `.github/`, and the specs of
 the change its issue names (`openspec/changes/<change>/specs/*/spec.md`), which prepare adds to the definition it
-hands on. The step
+hands on. It can also change that change's task list (`tasks.md`), to tick what it did: finalize fails the step when
+the patch does anything to a `tasks.md` but turn `[ ]` into `[x]` ([the check](#checks-what-the-result-must-show)). A task
+that stays unticked wasn't done, or the agent couldn't tell, and nothing in the factory ticks it later. The step
 `review` changes nothing and [hands back findings](#a-step-that-reviews). The step
 `propose` [writes the OpenSpec change](#a-step-that-proposes) that an issue names.
 
@@ -92,8 +99,11 @@ instructions. An issue's comments are left out.
 An issue that names an OpenSpec change under `## Change` stands for that change (but see
 [the step that proposes](#a-step-that-proposes)): the agent is told the
 change's proposal, specs and task list from the step's commit, in place of the issue's title and text
-([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The run stops there when the commit lacks the
-change. The act job's log shows all that the agent is told.
+([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The change is in `openspec/changes/<change>/`. Every
+step but `implement` and `propose` also finds it in the archive of the commit, `openspec/changes/archive/<date>-<change>/`
+(the latest, when it was archived more than once), so that a review of the commit that archives its change still has it;
+one beside the archive comes first. `implement` doesn't, so that nothing is built twice. The run stops there when the
+commit lacks the change. The act job's log shows all that the agent is told.
 
 For the step `implement` the run also stops when the change is outdated: a requirement that it modifies, removes or
 renames has another text in the step's commit than in the commit that last edited the change's folder (spaces and line
@@ -174,15 +184,21 @@ The repository's own ci runs OpenSpec's validation on the pull request. The agen
   comment on a line of it and each review's text that was last written after its newest commit, word for word, oldest
   first, with who wrote it and the file and line if it has them. Only text that someone with Write in loom was the last
   to write counts, as for an issue (an App has the role `none`); the log names whose the others were, and none of their
-  text. The run stops when none is left. The newest commit's time is its `committedDate`.
+  text. After them it is told the name of each check that failed or ran out of time in its latest run on that commit, and the
+  log of each that ran in GitHub Actions (`GET /commits/{sha}/check-runs`, `GET /actions/jobs/{id}/logs`, where a check run's
+  `id` is its job's); of a log over 32 KiB, the end from the start of a line, with a note that the beginning is left out. Many
+  long logs get less each, 64 KiB together, since the whole prompt is one argument of the agent's command and Linux allows it
+  128 KiB. A job that ran out of time ends as `cancelled`; only its annotation says so (`GET /check-runs/{id}/annotations`). A
+  check of another App is named, with a note that it has no log. GitHub answers for a log with a redirect to another host,
+  and the token isn't sent there. The run stops when no text is left and no check failed; the log names the checks still
+  running. A refusal by GitHub of the checks or a log fails the job with its message. The newest commit's time is its `committedDate`.
   GraphQL gives the last editor of each text; REST doesn't. A thread of more than 100 comments on a line stops the run.
 - **What it opens:** nothing. finalize pushes the patch as one commit, `fix: <the issue's title>`, on the step's commit to
   the pull request's branch, never forced, and comments the agent's report there. The title and description stay. If the
   pull request has moved or is closed by then, nothing is pushed and the job fails. The artifact `pull-request` names the
   pull request, the pushed commit, `fix` and the issue.
 - **Merging:** `factory-merge` merges only a commit whose parent is on `main`, so a fixed pull request waits for a person.
-- **Not yet:** what failed in ci is not told ([#483](https://github.com/tunnel49/loom/issues/483)), and nothing starts the
-  step but a person ([#536](https://github.com/tunnel49/loom/issues/536)).
+- **Not yet:** nothing starts the step but a person ([#536](https://github.com/tunnel49/loom/issues/536)).
 
 ## Three jobs, three VMs
 
@@ -292,6 +308,12 @@ handed on, and merges only when every condition of the spec
 commit finalize pushed, directly on the latest `main`, and that the repository's own ci passed on it. Otherwise
 it merges nothing and says why, and the pull request needs an approval as any other.
 
+Where the repository's `main` has a merge queue, the workflow doesn't merge: it puts the pull request in the queue
+(`merge-async`, skipping the approval) and passes once GitHub says that it is in the queue or merged, and fails when
+GitHub refuses or doesn't answer within 5 minutes. The commit may then sit on any commit of `main`, since the queue tests
+it on the latest, and the title and text on `main` are the pull request's own. The run page says that the pull request is
+in the queue, not that it is merged. Without a queue nothing changes.
+
 It signs in as the App `tunnel49-loom-merge`, whose bypass covers the approval alone
 ([weave#38](https://github.com/tunnel49/weave/issues/38)). GitHub's own rules still stop a merge with a red
 required check. The App isn't finalize's, since that job handles the agent's patch.
@@ -307,6 +329,19 @@ and uploads it encrypted as `reason.md.sealed`; the act job passes the file on u
 to `reason.md` in `RUNNER_TEMP`, as it does the report, for the second. It never comes from the issue's text or from the
 agent. When the issue names no change, for the step `propose`, or when the proposal has no reason, the file isn't
 there and the Why only links the issue and says that it asks for it.
+
+**How the pull request archives its change.** When the issue names an OpenSpec change and the step isn't `propose`,
+prepare hands the change's name on as `change.md.sealed`, which the act job passes on unchanged. Finalize's first run, once
+the patch has passed, archives the change in the commit it pushes, if the change is still beside the archive and every
+task in its `tasks.md` is ticked. No agent takes part, and the files that the patch may change stay as they are. It
+installs OpenSpec with `npm ci --ignore-scripts` from `config/openspec/` (the version that ci validates with, pinned with
+integrity hashes, `OpenSpecVersion` in `internal/finalize`), on an export of the index's `openspec/` folder, and runs
+`openspec archive <change> -y` from the image of `images/agent/Containerfile`'s node stage, with Podman or Docker, with no
+network, none of the job's environment and only that folder to write to; it all may take three minutes; `OPENSPEC_TELEMETRY` is `0`. When a task isn't
+ticked, when OpenSpec exits with an error or when it can't be run, the change stays and the commit holds the patch's changes
+alone. The reason, with each unticked task or the message of the failed command, is cut at 4 KiB, has its `#<number>`, `@`
+and `://` broken so that it links and closes nothing, goes on the run page, and goes in `not-archived.md` in `RUNNER_TEMP`
+for the second run, which puts it under "Not archived" in the pull request's description, in a code fence.
 
 **What crosses as text.** The act job sets no job output derived from the agent. The agent's report, the `result` of Claude Code's last line,
 travels in the encrypted artifact as `report.sealed`, beside the patch; the act job uploads nothing if it can't

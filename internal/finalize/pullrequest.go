@@ -223,10 +223,10 @@ Refs %s#%s
 
 ## How
 An agent made the change, in the step %s of [this run](%s). Its report, if it left one, is in a comment on this pull request; it is also at the end of its output in the log of the job act.
-
+%s
 ## Testing
 What the agent tested is in its report. This repository's ci runs on the pull request.
 
 Closes %s#%s
-`, getenv("ISSUE_TITLE"), why, getenv("STEP"), run, repo, issue)
+`, getenv("ISSUE_TITLE"), why, getenv("STEP"), run, notArchivedSection(getenv), repo, issue)
 }

@@ -11,7 +11,7 @@ the run SHALL stop before the agent starts. Without the heading, those agents ge
 - **THEN** the model gets the step's instructions, and after them the change's proposal, specs and task list, and neither its design, another change nor the issue's title, text and comments
 
 #### Scenario: A change that isn't in the commit
-- **WHEN** a step runs for an issue whose `## Change` names a change that the commit lacks or holds only in part, an archived one, or none
+- **WHEN** a step runs for an issue whose `## Change` names a change that the commit lacks or holds only in part, or none, or the step `implement` runs for one that is archived
 - **THEN** the prepare job fails, its log says what the issue names and what is missing, and nothing is uploaded
 
 ## ADDED Requirements
