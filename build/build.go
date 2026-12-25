@@ -148,6 +148,12 @@ func BuildChange(ctx workflow.Context, c Change) (Built, error) {
 	if !slices.Contains(reviewed, c.Repository) {
 		return built, nil
 	}
+	return built.reviewed(ctx, c, pr)
+}
+
+// reviewed has the commit that a step pushed to the pull request pr reviewed, by each reviewer one after the other, and
+// gives the build with what each found. Nothing but being cancelled makes it fail.
+func (built Built) reviewed(ctx workflow.Context, c Change, pr PullRequest) (Built, error) {
 	names, err := reviewers(ctx)
 	if err != nil {
 		return built.without(ctx, "the reviewers can't be read", err)
