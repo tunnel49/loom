@@ -149,6 +149,15 @@ func TestStepWithoutInstructions(t *testing.T) {
 	}
 }
 
+// Scenario: A level that doesn't exist (spec agent-sandbox).
+func TestEffortThatDoesNotExist(t *testing.T) {
+	j := run(t, envelopetest.CloudKMS(t, "", 0), "effort: hgih\n"+stepsFile, nil)
+	wantRefused(t, j, "hgih")
+	if !strings.Contains(j.log, "xhigh") {
+		t.Errorf("the log lacks the levels there are:\n%s", j.log)
+	}
+}
+
 // Scenario: Cloud KMS refuses (spec step-artifacts), from the first file or only after it.
 func TestCloudKMSRefuses(t *testing.T) {
 	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToEncrypt' denied on resource"

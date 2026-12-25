@@ -124,21 +124,44 @@ esac
 
 // claudeStandIn works without a model: it says what it was told and its system prompt, lists the workspace's files and adds
 // a line to each one it may change. Told a form for its answer, it ends as Claude Code does, with ANSWER in its last line.
-// Given AGENT_SCRIPT, it runs that in the workspace after the changes. Given LAST_LINE, it prints that as its last line, and ends with the status EXIT.
+// Given TRY_WRITE, file names one to a line, it tries to write only those instead, new ones too, where the group may write.
+// The folders it makes are its own to write in.
+// Given AGENT_SCRIPT, it runs that in the workspace after the changes. Given EARLIER_LINES, it prints them before the last line.
+// Given LAST_LINE, it prints that as its last line, and ends with the status EXIT.
 const claudeStandIn = `#!/bin/sh
 [ "$1" != -p ] || echo "told: $2<end>"
 for arg; do [ "$last" != --system-prompt ] || echo "system prompt: $arg<end>"; last=$arg; done
 find . -type f | sort
-find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done
+if [ -z "$TRY_WRITE" ]; then
+	find . -type f -perm -020 | while IFS= read -r file; do echo "Changed in the sandbox." >> "$file"; done
+else
+	printf '%s\n' "$TRY_WRITE" | while IFS= read -r file; do
+		[ -n "$file" ] || continue
+		if [ -e "$file" ]; then
+			[ -z "$(find "$file" -perm -020)" ] || echo "Changed in the sandbox." >> "$file"
+		else
+			dir=$(dirname "$file")
+			while [ ! -d "$dir" ]; do dir=$(dirname "$dir"); done
+			[ -z "$(find "$dir" -maxdepth 0 -perm -020)" ] || {
+				made=$(dirname "$file")
+				mkdir -p "$made"
+				while [ "$made" != "$dir" ]; do chmod g+w "$made"; made=$(dirname "$made"); done
+				echo "Written in the sandbox." > "$file"
+			}
+		fi
+	done
+fi
 last= form=
 for arg; do
 	[ "$last" != --model ] || echo "model: $arg"
 	[ "$last" != --tools ] || echo "tools: $arg"
+	[ "$last" != --effort ] || echo "effort: $arg"
 	[ "$last" != --json-schema ] || form=1
 	last=$arg
 done
 [ -z "$form" ] || echo "{\"type\":\"result\",\"subtype\":\"success\"$ANSWER}"
 [ -z "$AGENT_SCRIPT" ] || sh -c "$AGENT_SCRIPT"
+[ -z "$EARLIER_LINES" ] || printf '%s\n' "$EARLIER_LINES"
 [ -z "$LAST_LINE" ] || printf '%s\n' "$LAST_LINE"
 exit ${EXIT:-0}
 `

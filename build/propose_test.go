@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -41,7 +42,7 @@ func TestATaskGetsItsChange(t *testing.T) {
 	f := &fakeGitHub{endsAfter: 2}
 	got, err := runPropose(t, f)
 	want := build.Built{Run: runURL(101), PullRequest: pullRequest}
-	if err != nil || got != want {
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
 	}
 	if len(f.starts) != 1 || !maps.Equal(f.starts[0], proposeStarted) {

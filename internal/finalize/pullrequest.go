@@ -210,11 +210,16 @@ The agent can't run OpenSpec's validation. This repository's ci runs it on the p
 Refs %s#%s
 `, getenv("ISSUE_TITLE"), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
 	}
+	why := fmt.Sprintf("[%s#%s](%s/%s/issues/%s) asks for it.", repo, issue, server, repo, issue)
+	// The reason is the Why of a proposal that a person approved on main, from the first run: not from the agent.
+	if reason, err := os.ReadFile(filepath.Join(getenv("RUNNER_TEMP"), ReasonFile)); err == nil && strings.TrimSpace(string(reason)) != "" {
+		why = fmt.Sprintf("%s\n\n[%s#%s](%s/%s/issues/%s) asks for it.", strings.TrimSpace(string(reason)), repo, issue, server, repo, issue)
+	}
 	return fmt.Sprintf(`## What
 %s
 
 ## Why
-[%s#%s](%s/%s/issues/%s) asks for it.
+%s
 
 ## How
 An agent made the change, in the step %s of [this run](%s). Its report, if it left one, is in a comment on this pull request; it is also at the end of its output in the log of the job act.
@@ -223,5 +228,5 @@ An agent made the change, in the step %s of [this run](%s). Its report, if it le
 What the agent tested is in its report. This repository's ci runs on the pull request.
 
 Closes %s#%s
-`, getenv("ISSUE_TITLE"), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
+`, getenv("ISSUE_TITLE"), why, getenv("STEP"), run, repo, issue)
 }

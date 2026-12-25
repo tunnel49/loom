@@ -9,6 +9,8 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -41,9 +43,11 @@ type fakeGitHub struct {
 	endedFirst  bool   // refuses to cancel the run, since it has ended
 	noArtifact  bool   // implement's run has no artifact
 	review      *fakeReview
-	clock       *virtualClock // what the Activities that wait see as time; a new one if nil
-	onStart     func()        // called while a run is being started
-	onRead      func()        // called when a run is read
+	reviews     map[string]*fakeReview // by step, for a reviewer that isn't named review
+	definitions string                 // the directory of definitions the Activities read; oneReviewer if empty
+	clock       *virtualClock          // what the Activities that wait see as time; a new one if nil
+	onStart     func()                 // called while a run is being started
+	onRead      func()                 // called when a run is read
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
@@ -82,12 +86,16 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(w, 422, map[string]any{"message": f.refuse})
 			return
 		}
+		rv := f.reviews[body.Inputs["step"]]
 		if body.Inputs["step"] == "review" && f.review != nil {
-			if f.review.refuse != "" {
-				answer(w, 422, map[string]any{"message": f.review.refuse})
+			rv = f.review
+		}
+		if rv != nil {
+			if rv.refuse != "" {
+				answer(w, 422, map[string]any{"message": rv.refuse})
 				return
 			}
-			f.neverEnds, f.conclusion = f.review.neverEnds, f.review.conclusion
+			f.neverEnds, f.conclusion = rv.neverEnds, rv.conclusion
 		}
 		if len(f.starts) > 0 && f.runs[0]["status"] != "completed" {
 			f.together = true
@@ -156,7 +164,10 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/artifacts", f.runs[0]["id"]):
 		// The artifact's ID is the run's.
 		list := []any{map[string]any{"id": f.runs[0]["id"]}}
-		wanted := map[string]string{"implement": "pull-request", "propose": "pull-request", "review": "review"}[f.starts[len(f.starts)-1]["step"]]
+		wanted := "review"
+		if step := f.starts[len(f.starts)-1]["step"]; step == "implement" || step == "propose" {
+			wanted = "pull-request"
+		}
 		if r.URL.Query().Get("name") != wanted || f.noArtifact {
 			list = []any{}
 		}
@@ -166,10 +177,14 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && path == "/stored":
 		last := f.starts[len(f.starts)-1]
 		name, content := "pull-request.json", fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"c0ff33","step":"implement","issue":41}`, last["repository"])
-		if last["step"] == "review" {
+		if last["step"] != "implement" && last["step"] != "propose" {
 			name, content = "review.json", `{"commit":"c0ff33","block":0,"soon":0,"note":0}`
-			if f.review != nil && f.review.counts != "" {
-				content = f.review.counts
+			rv := f.reviews[last["step"]]
+			if last["step"] == "review" && f.review != nil {
+				rv = f.review
+			}
+			if rv != nil && rv.counts != "" {
+				content = rv.counts
 			}
 		}
 		z := zip.NewWriter(w)
@@ -242,8 +257,9 @@ func activities(server *httptest.Server) *build.Activities {
 
 func activitiesOn(server *httptest.Server, c *virtualClock) *build.Activities {
 	return &build.Activities{
-		GitHub: build.GitHub{URL: server.URL, Repository: "tunnel49/loom", Ref: "main", Token: "a-token"},
-		Clock:  build.Clock{Now: c.now, Sleep: c.sleep},
+		GitHub:      build.GitHub{URL: server.URL, Repository: "tunnel49/loom", Ref: "main", Token: "a-token"},
+		Clock:       build.Clock{Now: c.now, Sleep: c.sleep},
+		Definitions: oneReviewer,
 	}
 }
 
@@ -289,7 +305,9 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
-	activitiesOn(server, cmp.Or(f.clock, new(virtualClock))).Register(env)
+	a := activitiesOn(server, cmp.Or(f.clock, new(virtualClock)))
+	a.Definitions = cmp.Or(f.definitions, oneReviewer)
+	a.Register(env)
 	for _, p := range prepare {
 		p(env)
 	}
@@ -337,7 +355,7 @@ func (f *fakeGitHub) startsOf(step string) []map[string]string {
 func succeeds(t *testing.T, f *fakeGitHub) {
 	t.Helper()
 	built, err := run(t, f)
-	if err != nil || built.Run != runURL(101) || built.NoReview != "" {
+	if err != nil || built.Run != runURL(101) || built.NoReview != "" || missing(built) {
 		t.Errorf("got %+v, %v; want a link to run 101", built, err)
 	}
 }
@@ -480,4 +498,32 @@ func stopped(t *testing.T, f *fakeGitHub) {
 	if f.cancels != 1 || f.runs[0]["status"] != "completed" {
 		t.Errorf("the run was cancelled %d times and is %s", f.cancels, f.runs[0]["status"])
 	}
+}
+
+// missing says whether a reviewer of the build has no result.
+func missing(b build.Built) bool {
+	return slices.ContainsFunc(b.Reviews, func(r build.Review) bool { return r.Missing != "" })
+}
+
+// oneReviewer holds the definitions that a test has unless it says otherwise: `implement` and one reviewer, `review`.
+// They aren't loom's own, so that a new reviewer there changes no test here.
+const oneReviewer = "testdata/one-reviewer"
+
+// reviewersOf writes definitions into a new directory and gives it: each name is a step, and those in findings have
+// findings as their result.
+func reviewersOf(t *testing.T, findings []string, others ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name+".yaml"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range findings {
+		write(name, "instructions: Review it.\nresult: findings\n")
+	}
+	for _, name := range others {
+		write(name, "instructions: Build it.\n")
+	}
+	return dir
 }

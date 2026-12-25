@@ -92,13 +92,16 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      # Specs are the input of these tests. LOOM_CONTAINER_TESTS makes one that needs the agent's
-      # container fail here instead of skipping itself: it then needs a place in `changes`.
+      # Specs are the input of the tests in the files that use the spec runner. The other tests of their
+      # packages run in the job `go`. LOOM_CONTAINER_TESTS makes one that needs the agent's container fail
+      # here instead of skipping itself: it then needs a place in `changes`.
       - name: Go tests that run a spec's scenarios
         run: |
-          folders="$(grep -rl --include='*_test.go' 'loom/internal/specrun"' internal | xargs -n1 dirname | sort -u | sed 's|^|./|')"
-          echo "$folders"
-          xargs env LOOM_CONTAINER_TESTS=1 go test <<<"$folders"
+          files="$(grep -rl --include='*_test.go' 'loom/internal/specrun"' internal)"
+          tests="$(xargs grep -hoP '^func \KTest\w+' <<<"$files" | paste -sd '|')"
+          folders="$(xargs -n1 dirname <<<"$files" | sort -u | sed 's|^|./|')"
+          echo "$tests"
+          xargs env LOOM_CONTAINER_TESTS=1 go test -run "^($tests)\$" <<<"$folders"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

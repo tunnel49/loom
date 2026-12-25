@@ -32,7 +32,7 @@ func TestTheBarsOfABuild(t *testing.T) {
 	if _, err := runSeen(t, &fakeGitHub{endsAfter: 2}, &seen, new(virtualClock)); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Start the GitHub run", "Implement", "Find the pull request",
+	want := []string{"Start the GitHub run", "Implement", "Find the pull request", "Find the reviewers",
 		"Start the GitHub run", "Review", "Count the review's findings"}
 	if !slices.Equal(seen.started, want) {
 		t.Errorf("the timeline has %q, want %q", seen.started, want)

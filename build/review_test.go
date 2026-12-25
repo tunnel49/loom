@@ -3,6 +3,7 @@ package build_test
 import (
 	"maps"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -21,8 +22,9 @@ const pullRequest = "https://github.com/tunnel49/loom-e2e/pull/8"
 func TestAReviewWithFindings(t *testing.T) {
 	f := &fakeGitHub{endsAfter: 2, review: &fakeReview{counts: `{"commit":"c0ff33","block":1,"soon":2,"note":3}`}}
 	got, err := run(t, f)
-	want := build.Built{Run: runURL(101), PullRequest: pullRequest, Review: runURL(102), Findings: build.Count{Block: 1, Soon: 2}}
-	if err != nil || got != want {
+	want := build.Built{Run: runURL(101), PullRequest: pullRequest,
+		Reviews: []build.Review{{Name: "review", Run: runURL(102), Findings: build.Count{Block: 1, Soon: 2}}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
 	}
 	started := map[string]string{"step": "review", "repository": "loom-e2e", "issue": "41", "commit": "c0ff33"}
@@ -35,12 +37,12 @@ func TestAReviewWithFindings(t *testing.T) {
 func wantNoReview(t *testing.T, f *fakeGitHub, why ...string) {
 	t.Helper()
 	got, err := run(t, f)
-	if err != nil || got.PullRequest != pullRequest || got.Review != "" {
+	if err != nil || got.PullRequest != pullRequest || len(got.Reviews) != 1 || got.Reviews[0].Run != "" {
 		t.Errorf("got %+v, %v; want a build without a review", got, err)
 	}
 	for _, w := range why {
-		if !strings.Contains(got.NoReview, w) {
-			t.Errorf("it says %q, want %q", got.NoReview, w)
+		if len(got.Reviews) == 1 && !strings.Contains(got.Reviews[0].Missing, w) {
+			t.Errorf("it says %q, want %q", got.Reviews[0].Missing, w)
 		}
 	}
 }
@@ -83,13 +85,29 @@ func TestTheBuildIsCancelledDuringItsReview(t *testing.T) {
 	stopped(t, f)
 }
 
+// Scenario: A change to loom (spec change-build).
+func TestAChangeToLoom(t *testing.T) {
+	f := &fakeGitHub{endsAfter: 2, review: &fakeReview{counts: `{"commit":"c0ff33","block":1,"soon":2,"note":3}`}}
+	got, err := runIn(t, "loom", f)
+	want := build.Built{Run: runURL(101), PullRequest: "https://github.com/tunnel49/loom/pull/8",
+		Reviews: []build.Review{{Name: "review", Run: runURL(102), Findings: build.Count{Block: 1, Soon: 2}}}}
+	started := map[string]string{"step": "review", "repository": "loom", "issue": "41", "commit": "c0ff33"}
+	if reviews := f.startsOf("review"); err != nil || !reflect.DeepEqual(got, want) || len(reviews) != 1 || !maps.Equal(reviews[0], started) {
+		t.Errorf("got %+v, %v after %v; want %+v and one review, %v", got, err, f.starts, want, started)
+	}
+}
+
 // Scenario: Another repository (spec change-build).
 func TestAnotherRepository(t *testing.T) {
-	f := &fakeGitHub{}
-	got, err := runIn(t, "loom", f)
-	want := build.Built{Run: runURL(101), PullRequest: "https://github.com/tunnel49/loom/pull/8"}
-	if err != nil || got != want || len(f.starts) != 1 {
-		t.Errorf("got %+v, %v after %v; want %+v and no review", got, err, f.starts, want)
+	for _, repository := range []string{"tackler", "temple"} {
+		t.Run(repository, func(t *testing.T) {
+			f := &fakeGitHub{}
+			got, err := runIn(t, repository, f)
+			want := build.Built{Run: runURL(101), PullRequest: "https://github.com/tunnel49/" + repository + "/pull/8"}
+			if err != nil || !reflect.DeepEqual(got, want) || len(f.starts) != 1 {
+				t.Errorf("got %+v, %v after %v; want %+v and no review", got, err, f.starts, want)
+			}
+		})
 	}
 }
 
@@ -100,9 +118,9 @@ func TestTheRunPage(t *testing.T) {
 		review fakeReview
 		says   string
 	}{
-		"findings": {fakeReview{counts: `{"block":1,"soon":2}`}, "::notice::The review found 1 block and 2 soon: " + runURL(102) + "\n"},
+		"findings": {fakeReview{counts: `{"block":1,"soon":2}`}, "::notice::The review by review found 1 block and 2 soon: " + runURL(102) + "\n"},
 		"a failed review": {fakeReview{conclusion: "failure"},
-			"::warning::the change isn't reviewed: the step ended as failure: " + runURL(102) +
+			"::warning::The review by review has no result: the step ended as failure: " + runURL(102) +
 				"; its job finalize failed: the patch changes nothing\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -150,7 +168,7 @@ func TestTemporalsPageOfABuild(t *testing.T) {
 	pull := "[review loom-e2e PR 8](" + pullRequest + ")"
 	want := "Start the GitHub run • [implement loom-e2e#41](https://github.com/tunnel49/loom-e2e/issues/41), " +
 		"Implement • [loom-e2e#41, GitHub run](" + runURL(101) + "), Find the pull request • , " +
-		"Start the GitHub run • " + pull + ", Review • [loom-e2e#41, GitHub run](" + runURL(102) + "), " +
+		"Find the reviewers • , Start the GitHub run • " + pull + ", Review • [loom-e2e#41, GitHub run](" + runURL(102) + "), " +
 		"Count the review's findings • "
 	if got := strings.Join(named, ", "); got != want {
 		t.Errorf("the timeline names\n%s\nwant\n%s", got, want)

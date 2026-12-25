@@ -2,6 +2,7 @@ package build_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"maps"
 	"net"
@@ -27,7 +28,17 @@ func jobOf(ctx context.Context, flows map[string]build.Flow, flow, temporal, git
 
 // jobAt is jobOf when the form gives a commit too.
 func jobAt(ctx context.Context, flows map[string]build.Flow, flow, commit, temporal, github, issue string) (int, string) {
-	env := map[string]string{
+	return jobWith(ctx, flows, flow, commit, "", temporal, github, issue)
+}
+
+// jobIn runs the job of a build of issue 41 with the definitions in dir.
+func jobIn(t *testing.T, dir, commit, temporal, github string) (int, string) {
+	t.Helper()
+	return jobWith(t.Context(), build.Flows, "", commit, dir, temporal, github, "41")
+}
+
+func jobWith(ctx context.Context, flows map[string]build.Flow, flow, commit, definitions, temporal, github, issue string) (int, string) {
+	env := map[string]string{"DEFINITIONS": cmp.Or(definitions, oneReviewer),
 		"TEMPORAL_ADDRESS": temporal, "TEMPORAL_NAMESPACE": "default",
 		"GITHUB_API_URL": github, "GITHUB_REPOSITORY": "tunnel49/loom", "GITHUB_REF_NAME": "main", "GH_TOKEN": "a-token",
 		"FLOW": flow, "REPOSITORY": "loom-e2e", "ISSUE": issue, "COMMIT": commit,

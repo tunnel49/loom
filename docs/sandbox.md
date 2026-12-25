@@ -48,6 +48,7 @@ sandbox definition then adds only the openings it needs, each one named:
 | Permissions: readable and writable files (see [Files](#files-permissions-and-policy)) | `openspec/**` readable, `tests/behaviour/**` writable for a test-writing step |
 | Policy: the changes allowed (same section) | `tests/behaviour/**` for that same step |
 | A scratch volume, by size (see [Files](#files-permissions-and-policy)) | `scratch: 4G` for a step that builds or downloads more than `/tmp` holds |
+| The agent's effort, by level: `low`, `medium`, `high`, `xhigh` or `max`; any other is refused, and none leaves it to Claude Code | `effort: high` for the review step |
 | Limits | a longer timeout or more memory for a heavy build |
 | Checks: what the result must show (see [Checks](#checks-what-the-result-must-show)) | the old tests' killed mutants are still killed, for a test refactor |
 
@@ -97,6 +98,15 @@ step but `implement` and `propose` also finds it in the archive of the commit, `
 one beside the archive comes first. `implement` doesn't, so that nothing is built twice. The run stops there when the
 commit lacks the change. The act job's log shows all that the agent is told.
 
+For the step `implement` the run also stops when the change is outdated: a requirement that it modifies, removes or
+renames has another text in the step's commit than in the commit that last edited the change's folder (spaces and line
+breaks don't count). The change was written from the older text, and archiving it would take the edit away. prepare
+asks GitHub's API for that commit and for the spec as it was then, since its checkout has no history, and its log names
+each such requirement with its spec and links the commit. Bring the change up to date: compare the requirement on `main`
+with the change's, then edit the change's folder (a line in its proposal that says it was compared is enough). A change that only adds
+requirements, or whose requirement or spec wasn't there yet, isn't stopped. If GitHub refuses to give the history, the run
+stops with GitHub's message.
+
 The issue is used only when someone with at least the role Write in loom was the last to write it: to
 open it, change its text or rename it. A later change by anyone else stops the next run. The role that
 counts is the one in loom, whichever repo the issue is in: the job's token can't read roles elsewhere.
@@ -115,11 +125,20 @@ repo and the commit.
 - **What it hands back:** a list of findings, each with a weight (`block`, `soon` or `note`), a place and the
   problem. Claude Code holds the model to that form (`--json-schema`, the schema is in `internal/findings`). There is no
   verdict: in the trial it said "merge" for more than half of the changes that later failed.
-- **What finalize does:** checks the form, and shows the count and each `block` and `soon` on the run page. It signs in
-  as no App and opens nothing. The run's artifact `review` holds `review.json`: the `repository`, the `commit`, and the
+- **What finalize does:** checks the form, and shows the count and each `block` and `soon` on the run page. It opens
+  nothing, and signs in as the App only to comment what was found on the pull request. The run's artifact `review` holds `review.json`: the `repository`, the `commit`, and the
   number of `block`, `soon` and `note`.
 
-The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom-e2e's
+Three reviewers look at the same commit, each a file in `config/sandbox/` (loom#612):
+
+- `review` is asked the question above, on Opus 5.6.
+- `review-second-model` is asked the same, word for word, on `claude-fable-5-2`.
+- `review-general` is asked for any problem that matters (bugs, wrong logic, security, broken error handling), on Opus 5.6,
+  and is told a few facts about the live setup that no file shows. `review` is not told them.
+
+All three have the effort `high`, hand back findings and read the same files.
+
+The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom's and loom-e2e's
 changes until it is settled where other repos' findings go ([#169](https://github.com/tunnel49/loom/issues/169)).
 
 ## A step that proposes
@@ -284,6 +303,14 @@ It trusts the identity token of a job in one workflow file, `finalize.yaml`, in 
 being the App
 ([setup.md](setup.md#the-app-of-finalize)).
 
+**Where the pull request's Why comes from.** When the issue names an OpenSpec change that the step builds, the Why is the
+`## Why` of that change's `proposal.md` in the commit the step worked on, without its `Task:` paragraph, with the lines of
+a paragraph or list item joined, followed by a link to the issue. Prepare, which reads the issue and the commit, finds it
+and uploads it encrypted as `reason.md.sealed`; the act job passes the file on unchanged; finalize's first run decrypts it
+to `reason.md` in `RUNNER_TEMP`, as it does the report, for the second. It never comes from the issue's text or from the
+agent. When the issue names no change, for the step `propose`, or when the proposal has no reason, the file isn't
+there and the Why only links the issue and says that it asks for it.
+
 **What crosses as text.** The act job sets no job output derived from the agent. The agent's report, the `result` of Claude Code's last line,
 travels in the encrypted artifact as `report.sealed`, beside the patch; the act job uploads nothing if it can't
 encrypt either. Finalize's first run, which has the key, decrypts it to `agent-report.md` in `RUNNER_TEMP`; the second,
@@ -293,6 +320,15 @@ becomes the commit message on `main`, where a `Closes #1` in the report would co
 the job still succeeds, with a warning on the run page. Any other text from the agent (and the
 Activity's result, which a later step may get as context) travels in the encrypted artifacts with a size limit, and
 reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line.
+
+**Where a review's findings go.** Finalize's first run passes the findings and leaves them in `review-findings.json` in
+`RUNNER_TEMP`, as it leaves the agent's report. Its second part, `cmd/finalize comment-findings`, has GitHub's token and
+no key. It puts them in one comment on each open pull request whose newest commit is the reviewed one: the reviewer, a
+link to its definition at the commit of loom the run checked out, the run, the count of each weight, and the place and
+text of the `block` and `soon` findings in a code fence they can't close, cut at 16 KiB. The token may write to the pull
+requests of that one repository, not to its code. A comment that isn't made, because no open pull request has the commit
+or GitHub refuses, leaves the job green with a notice or warning on the run page. A second review makes a second comment.
+When the App's sign-in fails, there is no comment and the job stays green too.
 
 ## Inside the act job
 
@@ -408,6 +444,8 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   or need the web. The log gets each thing the agent does, as a line of JSON.
   When Claude Code has ended, a notice on the run page gives its turns, time, tokens and cost at list price, and if it
   failed, the job's error gives its reason. The figures come from the last line of its output (`internal/act`).
+  A notice of its own says how much of the subscription's 5-hour and weekly limits is used, and when each resets (UTC),
+  as the last `rate_limit_event` line of its output gives them, also when it failed. When there is none, the log says so.
   A command that passes its time limit is stopped (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`); otherwise
   Claude Code moves it to the background and waits for it, up to 10 minutes, before it exits.
 - **Environment:** no secrets. The model credential stays with the model proxy.
