@@ -57,6 +57,15 @@ func (g GitHub) list(ctx context.Context) ([]run, error) {
 	return answer.Runs, err
 }
 
+// listRecordings gives the latest runs of the repository's that were started by a repository_dispatch.
+func (g GitHub) listRecordings(ctx context.Context, repository string) ([]run, error) {
+	var answer struct {
+		Runs []run `json:"workflow_runs"`
+	}
+	err := g.call(ctx, "GET", "/repos/"+repository+"/actions/runs?event=repository_dispatch", nil, &answer)
+	return answer.Runs, err
+}
+
 func (g GitHub) cancel(ctx context.Context, id int64) error {
 	return g.call(ctx, "POST", g.actions()+fmt.Sprintf("runs/%d/cancel", id), nil, nil)
 }

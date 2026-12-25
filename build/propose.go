@@ -43,5 +43,5 @@ func proposeChange(ctx workflow.Context, c Change) (Built, error) {
 		return built.without(ctx, "there is no link to the change's pull request, since it can't be read from the step's run", err)
 	}
 	built.PullRequest = pr.url()
-	return built, nil
+	return built.recorded(ctx, c, step)
 }

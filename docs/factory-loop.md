@@ -158,6 +158,16 @@ be read, the flow still succeeds, with the run's link and a warning. The flow do
 the form the flow `propose`, the repository and the issue (spec
 [change-writing](../openspec/specs/change-writing/spec.md)).
 
+The flow also has the design recorded. When the change has a `design.md`, the job finalize of the step asks
+`tunnel49/starling` to record it (`go run ./cmd/finalize request-recording`, after `open-pull-request`) and leaves what came
+of the request in `recording.json` in the artifact `pull-request`; no file means that nothing was asked for. The flow then waits
+up to 30 minutes, with one Activity that looks again by itself, for the run of `tunnel49/starling` titled
+`<repository>#<issue>` that was created after the step's run, and links the page
+`https://tunnel49.github.io/starling/<repository>-<issue>.html` on its run page. When there is no page in the end (the request
+was refused, the run failed, none showed up or it hadn't ended), the flow still succeeds, with a warning that says why. The two
+workflow steps of the job finalize that sign in for `starling` and run the command are added by hand to
+`.github/workflows/finalize.yaml`; until then there is no `recording.json`, and the flow doesn't wait.
+
 **The flow `record`** has a decision that an issue has settled recorded: it runs the step `record` once, on the repository and
 issue it is told, and ends with links to the pull request that the step opened and to the step's run. It runs no other step
 and waits for no person; a person merges the pull request, which makes the decision. It keeps a build's rules for its step: it
