@@ -41,6 +41,8 @@ investigations and rules that every repo follows
   sentence; needing "and also" to describe it means split it. It is too big when its scope
   reads like a list of features, its review would take an afternoon, or part of its tasks
   could ship on their own. A bigger need is several small changes, each its own Task.
+- **A Story describes the value, its Task the work.** A Story often has a single Task, and even then the two
+  differ in text and scope: the Story says who needs what and how we know it is met, the Task what changes.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,
   findings).
 - **A Task is only ever a sub-issue** of the Story or Bug it serves, in any repo, so the parent's
