@@ -299,7 +299,10 @@ func TestFixAndImplementDefinitions(t *testing.T) {
 	if fix.Instructions == "" || fix.Instructions == implement.Instructions {
 		t.Errorf("fix's instructions are %q, want its own", fix.Instructions)
 	}
-	fix.Instructions, implement.Instructions = "", ""
+	if !fix.Answers {
+		t.Error("fix doesn't ask for answers to the threads")
+	}
+	fix.Instructions, implement.Instructions, fix.Answers = "", "", false
 	if !reflect.DeepEqual(fix, implement) {
 		t.Errorf("fix is %+v, implement is %+v; want the same openings, policy and the rest", fix, implement)
 	}
@@ -316,7 +319,13 @@ func TestFixInstructions(t *testing.T) {
 		t.Fatal(err)
 	}
 	const want = "The change below is already built in this repository, and something is wrong with it. Put right what is said about it after the change, and have tests that show it.\n"
-	if d.Instructions != want {
-		t.Errorf("instructions = %q, want %q", d.Instructions, want)
+	if !strings.HasPrefix(d.Instructions, want) {
+		t.Errorf("instructions = %q, want them to start with %q", d.Instructions, want)
+	}
+	// Scenario: The agent is told how to answer (spec fix-step): when a thread is fixed, and when it is for a person.
+	for _, told := range []string{"`fixed`", "`person`", "asks for something other than the change that was approved", "you think is wrong"} {
+		if !strings.Contains(d.Instructions, told) {
+			t.Errorf("the instructions lack %q: %s", told, d.Instructions)
+		}
 	}
 }

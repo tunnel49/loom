@@ -67,6 +67,9 @@ func check(loom string, getenv func(string) string) (string, error) {
 		if err := keepReason(getenv); err != nil {
 			return "", err
 		}
+		if err := keepAnswers(getenv, d); err != nil {
+			return "", err
+		}
 	}
 	if d.Result == definition.Findings {
 		shown, err = checkFindings(getenv, handed, d.Discussion)

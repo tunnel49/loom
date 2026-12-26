@@ -43,6 +43,9 @@ type Definition struct {
 	// Discussion asks for the Task's discussion: the agent is told the issue's title and text and what people with
 	// Write in loom wrote on it, after what else it is told (spec agent-sandbox).
 	Discussion bool `yaml:"discussion"`
+	// Answers asks the agent, besides its changes and its report, for an answer to each open thread of the reviewers on
+	// the pull request it works on (spec fix-step, internal/answers).
+	Answers bool `yaml:"answers"`
 	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
 	Scratch string `yaml:"scratch"`
 }
@@ -113,6 +116,9 @@ func Parse(data []byte) (Definition, error) {
 	}
 	if d.Result != "" && d.Result != Findings {
 		return Definition{}, fmt.Errorf("sandbox definition: result %q is not %s, the only one to name", d.Result, Findings)
+	}
+	if d.Answers && d.Result != "" {
+		return Definition{}, errors.New("sandbox definition: answers is for a step whose result is a patch")
 	}
 	if err := d.checkChecks(); err != nil {
 		return Definition{}, err

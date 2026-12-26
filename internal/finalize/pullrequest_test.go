@@ -40,6 +40,14 @@ type gitHub struct {
 	// dispatches are the repository_dispatch requests that tunnel49/starling got; dispatchRefusal is why it takes none.
 	dispatches      []map[string]any
 	dispatchRefusal string
+	// threads are the review threads of pull request 8 (threads_test.go), replies the answers written in them by the
+	// first comment's ID, resolved the IDs of those resolved, and the refusals why GitHub refuses to reply (by the first
+	// comment's ID) or to resolve (by the thread's ID).
+	threads        []fakeThread
+	replies        map[int64][]string
+	resolved       []string
+	replyRefusal   map[int64]string
+	resolveRefusal map[string]string
 }
 
 // newGitHub gives a GitHub whose repo has main at the commit that checkout has checked out.
@@ -118,6 +126,7 @@ func newGitHub(t *testing.T, checkout string) *gitHub {
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"id": 1}`))
 	})
+	g.serveThreads(mux)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, password, _ := r.BasicAuth()
 		if password != appToken && r.Header.Get("Authorization") != "Bearer "+appToken {

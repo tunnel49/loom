@@ -37,6 +37,7 @@ func GitHub(t *testing.T, issue Issue, roles map[string]string) string {
 // Text is something written on a pull request. Nobody has changed it since Author wrote it at At, unless an Editor did
 // at EditedAt. A comment on a line has the Path and Line.
 type Text struct {
+	ID               int64  // GitHub's database ID of the comment; 0: the stand-in gives one to those in threads (ThreadID)
 	Body, Author, At string // At is as 2026-12-02T12:00:00Z
 	Editor, EditedAt string // empty: never
 	Path             string
@@ -45,6 +46,7 @@ type Text struct {
 }
 
 // Pull is the one pull request the stand-in has, tunnel49/loom-e2e#8. Its newest commit is Head, committed at CommittedAt;
+// A Head that is empty stands for the ID of whatever commit it is asked about.
 // Older are commits before it, which GitHub also lists it for while it is open.
 type Pull struct {
 	State, Author, Branch, Base string // as open, tunnel49-loom-finalize[bot], implement/7-count-words, main
