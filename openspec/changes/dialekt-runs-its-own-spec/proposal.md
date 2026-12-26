@@ -69,7 +69,7 @@ In dialekt's own domain, the cause of a mistake is one of ten:
 - **the stray line:** a line that isn't a step, a line of the list that isn't a name and a version, a second list, or a
   form that dialekt doesn't have yet.
 - **the unreadable block:** a block that isn't one YAML document with a text, a list or a mapping, a table that can't be
-  read, or a step above one of them that doesn't end in `:`. The line is that of its step.
+  read, a step above one of them that doesn't end in `:`, or a step that ends so with nothing under it. The line is that of its step.
 - **the unknown vocabulary:** there is none with that name, or not in that version. The word is the name or the version.
 - **the unknown kind:** a vocabulary on the list uses a kind that none of them brings. The word is the kind.
 - **the clash:** the vocabularies on the list can't be used together. The line of this and of the unknown kind is that
@@ -109,8 +109,11 @@ Feature: lamps
 - "a lamp $A" introduces, with "an" before a vowel, and `$A` alone points. "The lamp $A" is refused, so there is one way
   to write it. A thing that no later step needs can go without a name. Properties follow "with", and are divided by a
   comma or "and": `a lamp $A with watts 40 and label "Desk"`.
-- A step with a block or a table under it ends in `:`, and no other step does. The colon isn't part of the pattern.
-  A pattern, a property or a fixed thing can't contain one. In a string, a block or a cell it is ordinary text.
+- A step with a block or a table under it ends in `:`, and no other step does. The colon belongs to the pattern, as in
+  `<table> equals: <data>`. So `<sign> says <text>` and `<sign> says: <text>` are two patterns, each with a function of its
+  own. A colon has no other use, neither in a pattern nor in a step. In a string, a block or a cell it is ordinary text.
+- dialekt's own clauses exist in both forms: `with label "Desk"` and `with label:`, `the label of $A is "Desk"` and
+  `the label of $A is:`. A property of the type data has only the form with a colon.
 - A block is YAML and has no label. Plain text in it is a YAML string: a line `|`, and the text indented under it. What
   the domain gets is the value, not how it was written.
 - A table stands directly under its step, without a block around it. Our own specifications always write the line of

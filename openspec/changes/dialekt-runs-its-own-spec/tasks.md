@@ -42,6 +42,7 @@ The test list, from the scenarios of the spec, in the order they will be taken.
 - [ ] 5.3 Scenario "Data where the pattern asks for a text, and a text where it asks for data"
 - [ ] 5.4 Scenario "A block that isn't one YAML document"
 - [ ] 5.5 Scenario "A colon announces a block"
+- [ ] 5.6 Scenario "A sentence with a block is another sentence"
 
 ## 6. A table under a step is a list
 

@@ -445,10 +445,10 @@ value of a property is compared as it stands.
 - **THEN** $S passes
 
 ### Requirement: A block under a step is YAML
-A code block under a step SHALL be read as YAML, and it is the last value of that step, which then ends in `:`. A
-string fits where the pattern says `<text>`, with its spaces and lines as YAML keeps them. A list or a mapping fits
-where it says `<data>`, and two of those are equal when they hold the same, however they are written. A block that
-holds anything else than one of these is a mistake.
+A code block under a step SHALL be read as YAML, and it is the last value of that step. The step ends in `:`, and so
+does its pattern, before a last `<text>` or `<data>`. A colon has no other use there. A string fits `<text>`, with its
+spaces and lines as YAML keeps them. A list or a mapping fits `<data>`, and two of those are equal when they hold the
+same, however they are written. A block that holds anything else than one of these is a mistake.
 
 #### Scenario: A text of several lines
 - **GIVEN** a specification $S with text:
@@ -600,7 +600,45 @@ holds anything else than one of these is a mistake.
 - **WHEN** $S is read
 - **THEN** $S has a mistake with line 6 and cause the unreadable block
 - **AND** $S has a mistake with line 13 and cause the unreadable block
-- **AND** $S has a mistake with line 20, word ":" and cause the unknown word
+- **AND** $S has a mistake with line 20 and cause the unreadable block
+
+#### Scenario: A sentence with a block is another sentence
+- **GIVEN** a vocabulary $V with name "signs", version "v0" and text:
+  ````
+  |
+    Kinds
+      sign:
+    Checks
+      <sign> says <text>
+      <sign> shows: <text>
+  ````
+- **AND** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        signs v0
+
+      Scenario: as the vocabulary has them
+        Given a sign $A
+        Then $A says "Open"
+        And $A shows:
+          ```
+          Open
+          ```
+
+      Scenario: the other way round
+        Given a sign $A
+        Then $A shows "Open"
+        And $A says:
+          ```
+          Open
+          ```
+  ````
+- **WHEN** $S is read
+- **THEN** $S has a mistake with line 15 and cause the unknown word
+- **AND** $S has a mistake with line 16 and cause the unknown word
+- **AND** $S has 2 mistakes
 
 ### Requirement: A table under a step is a list
 Rows between `|` directly under a step SHALL be read as the YAML list that they stand for, and that list is the last
@@ -760,8 +798,8 @@ when there is none. What it finds can be given a name. In the opposite wording i
 ### Requirement: A step has exactly one meaning
 A vocabulary in which one clause can be read in two ways SHALL be refused before anything runs, wherever the two
 readings come from: an action, a check, or what every kind can do. A name in a clause can stand for a thing of any
-kind. A `:` in a pattern is refused too, since the language needs it. A step that fits no pattern is a mistake that
-names the word where it went wrong. Neither the keyword nor the steps around it change what a step means.
+kind. A step that fits no pattern is a mistake that names the word where it went wrong. Neither the keyword nor the
+steps around it change what a step means.
 
 #### Scenario: A pattern overlaps with a longer one
 - **GIVEN** a vocabulary $V with text:
@@ -811,12 +849,23 @@ names the word where it went wrong. Neither the keyword nor the steps around it 
   ````
   |
     Kinds
-      lamp:
+      sign:
     Checks
-      <lamp> is: lit
+      <sign> says <text>
+      <sign> says: <text>
+  ````
+- **AND** a vocabulary $W with text:
+  ````
+  |
+    Kinds
+      sign:
+    Checks
+      <sign> says: <text> twice
   ````
 - **WHEN** $V is checked
-- **THEN** $V isn't sound
+- **THEN** $V is sound
+- **WHEN** $W is checked
+- **THEN** $W isn't sound
 
 #### Scenario: Two kinds share a fixed thing
 - **GIVEN** a vocabulary $V with text:
