@@ -103,6 +103,7 @@ type Built struct {
 	NoReview    string   // why a change that should have been reviewed wasn't, or why there is no link to its pull request
 	Recording   string   `json:",omitempty"` // the page that plays the design, when it was recorded
 	NoRecording string   `json:",omitempty"` // why a design that was to be recorded isn't, with the link to its run if there is one
+	NoComment   string   `json:",omitempty"` // why the Task's issue has no comment with the page, when it should have one
 }
 
 // Review is what came of one reviewer: its run and what it found, or why it has no result.
@@ -508,6 +509,7 @@ func (a *Activities) Register(r registry) {
 	named(a.FindPhase, phaseType)
 	named(a.AskedRecording, askedType)
 	named(a.Recorded, recordedType)
+	named(a.CommentPage, commentType)
 	named(a.SendToGrafana, grafanaType)
 	// Every definition's step, so that a build that goes on in a job of a later main finds its reviewers' Activities.
 	names, _, _ := a.definitions() // what is wrong with one shows when a build looks for its reviewers

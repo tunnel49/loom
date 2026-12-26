@@ -168,9 +168,15 @@ of the request in `recording.json` in the artifact `pull-request`; no file means
 up to 30 minutes, with one Activity that looks again by itself, for the run of `tunnel49/starling` titled
 `<repository>#<issue>` that was created after the step's run, and links the page
 `https://tunnel49.github.io/starling/<repository>-<issue>.html` on its run page. When there is no page in the end (the request
-was refused, the run failed, none showed up or it hadn't ended), the flow still succeeds, with a warning that says why. The two
-workflow steps of the job finalize that sign in for `starling` and run the command are added by hand to
-`.github/workflows/finalize.yaml`; until then there is no `recording.json`, and the flow doesn't wait.
+was refused, the run failed, none showed up or it hadn't ended), the flow still succeeds, with a warning that says why. The
+job finalize signs in for `starling` and runs the command in two steps of `.github/workflows/finalize.yaml`.
+
+The link to the page is also where people look. The description of the pull request of a proposal whose change has a
+`design.md` ends its `## What` with the paragraph "Listen to the design: <address> (the page comes a few minutes after this
+pull request)." (`internal/finalize`; spec [step-result](../openspec/specs/step-result/spec.md)). For a Task in loom, once the
+design is recorded the flow adds one comment with the address and the pull request to the Task's issue, unless its own comment
+(marked by an HTML comment) is there; the issue's text isn't changed. A Task in another repository gets no comment, since the
+flow's token writes issues in loom only, and a refused comment is a warning on the flow's run page.
 
 **The flow `record`** has a decision that an issue has settled recorded: it runs the step `record` once, on the repository and
 issue it is told, and ends with links to the pull request that the step opened and to the step's run. It runs no other step

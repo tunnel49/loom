@@ -17,6 +17,7 @@ import (
 const (
 	askedType    = "Read whether a recording was asked for"
 	recordedType = "Wait for the recording"
+	commentType  = "Comment the page on the Task"
 )
 
 // recordingLimit is how long the flow waits for the run that records a design.
@@ -93,8 +94,71 @@ func (b Built) recorded(ctx workflow.Context, c Change, step run) (Built, error)
 		b.NoRecording = fmt.Sprintf("the design wasn't recorded: its run ended as %s: %s", r.Done, r.Run)
 	default:
 		b.Recording = pageOf(c)
+		return b.commented(ctx, c)
 	}
 	return b, nil
+}
+
+// commented has the page of the recorded design linked in a comment on the Task's issue, which only a Task in loom has.
+// Why it can't is a warning on the build; nothing but being cancelled makes it fail.
+func (b Built) commented(ctx workflow.Context, c Change) (Built, error) {
+	if c.Repository != "loom" {
+		return b, nil
+	}
+	var why string
+	err := workflow.ExecuteActivity(labelled(single(ctx, 5*time.Minute), "Comment the page on "+c.String()), commentType, c, b.PullRequest).Get(ctx, &why)
+	if err != nil {
+		if ctx.Err() != nil || temporal.IsCanceledError(err) {
+			return Built{}, err
+		}
+		why = Reason(err)
+	}
+	if why != "" {
+		b.NoComment = "the page of the design isn't linked on the Task's issue: " + why
+	}
+	return b, nil
+}
+
+// commentMark is in the comment that the flow makes, and in no one else's: a person who writes the page's address
+// doesn't make the flow's comment unneeded.
+const commentMark = "<!-- loom: the page of the recorded design -->"
+
+// CommentPage comments the page of the recorded design of c, a Task in loom, on its issue, unless the flow's comment
+// with that address is there already. It leaves the issue's title and text. It gives GitHub's message when GitHub refuses,
+// and fails when GitHub doesn't answer as it should, so that Temporal tries again: then it looks for the comment first.
+func (a *Activities) CommentPage(ctx context.Context, c Change, pullRequest string) (string, error) {
+	issue := fmt.Sprintf("/repos/%s/issues/%d/comments", a.GitHub.Repository, c.Issue)
+	page := pageOf(c)
+	for n := 1; ; n++ {
+		var comments []struct {
+			Body string `json:"body"`
+		}
+		if err := a.GitHub.call(ctx, "GET", fmt.Sprintf("%s?per_page=100&page=%d", issue, n), nil, &comments); err != nil {
+			return refusal(err)
+		}
+		for _, m := range comments {
+			if strings.Contains(m.Body, commentMark) && strings.Contains(m.Body, page) {
+				return "", nil
+			}
+		}
+		if len(comments) < 100 {
+			break
+		}
+	}
+	body := fmt.Sprintf("The design is recorded: listen to it at %s\n\nIt is in %s.\n\n%s", page, pullRequest, commentMark)
+	if err := a.GitHub.call(ctx, "POST", issue, map[string]string{"body": body}, nil); err != nil {
+		return refusal(err)
+	}
+	return "", nil
+}
+
+// refusal gives GitHub's message when err is that it refused, and err itself when another try can go better.
+func refusal(err error) (string, error) {
+	var answer *badAnswer
+	if errors.As(err, &answer) && answer.status/100 == 4 {
+		return err.Error(), nil
+	}
+	return "", err
 }
 
 // AskedRecording reads what the run of a step says of the recording. A run that says nothing asked for none.

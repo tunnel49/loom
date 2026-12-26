@@ -96,7 +96,20 @@ func requestRecording(getenv func(string) string) (*Recording, error) {
 // designedChange gives the name of the change that the commit adds or changes under openspec/changes, and whether
 // the commit has a design.md for it. The step's patch has been checked to touch one change only.
 func designedChange(checkout, commit string) (string, bool, error) {
-	out, err := exec.Command("git", "-C", checkout, "diff", "--name-only", "-z", "--no-renames", commit+"^", commit).Output()
+	return designed(checkout, []string{commit + "^", commit}, commit+":")
+}
+
+// stagedDesign says whether the patch in the index of checkout changes one change that has a design.md, which the
+// description of the pull request says before there is a commit.
+func stagedDesign(checkout string) (bool, error) {
+	_, found, err := designed(checkout, []string{"--cached"}, ":")
+	return found, err
+}
+
+// designed is designedChange for the files that git diff takes the revisions in diff for, and for the tree that
+// tree names, such as "<commit>:" or ":" for the index.
+func designed(checkout string, diff []string, tree string) (string, bool, error) {
+	out, err := exec.Command("git", append([]string{"-C", checkout, "diff", "--name-only", "-z", "--no-renames"}, diff...)...).Output()
 	if err != nil {
 		return "", false, fmt.Errorf("reading what the commit changes: %w", err)
 	}
@@ -115,7 +128,7 @@ func designedChange(checkout, commit string) (string, bool, error) {
 	if change == "" {
 		return "", false, nil
 	}
-	err = exec.Command("git", "-C", checkout, "cat-file", "-e", commit+":openspec/changes/"+change+"/design.md").Run()
+	err = exec.Command("git", "-C", checkout, "cat-file", "-e", tree+"openspec/changes/"+change+"/design.md").Run()
 	var failed *exec.ExitError
 	if errors.As(err, &failed) {
 		return change, false, nil
