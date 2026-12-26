@@ -2,633 +2,532 @@
 Says how dialekt, the language for specifications that run, reads a specification, what a step in it means, and when a
 scenario passes. Its scenarios are written in dialekt, and dialekt runs them.
 
+The specifications inside the scenarios are about lamps, only because something has to be specified there: a lamp is lit
+once it has been switched on, and a room has the lamps that it got.
+
 ## ADDED Requirements
 
 ### Requirement: A domain brings a vocabulary
 A domain SHALL bring three lists: kinds, actions and checks. A kind has properties, each a number, a text or another
 kind, or it is a list of fixed things. An action or a check is a pattern with one function behind it. In a pattern,
-`<box>` points at a thing, `<new ball>` introduces one, `<it: box | ball>` is the word "it", and `[is | isn't]` holds
-a wording and its opposite. Every kind can be introduced ("a box $A with label "x""), and its properties can be
-checked.
+`<lamp>` points at a thing, `<new lamp>` introduces one, and `[is | isn't]` holds a wording and its opposite. Every
+kind can be introduced ("a lamp $A with watts 40"), and its properties can be checked.
 
-#### Scenario: The vocabulary that most scenarios here use
-- **WHEN** the box vocabulary is read
-- **THEN** the box vocabulary isn't refused
-- **AND** the text of the box vocabulary is
+#### Scenario: The vocabulary that the examples use
+- **WHEN** the lamp vocabulary is read
+- **THEN** the lamp vocabulary isn't refused
+- **AND** the text of the lamp vocabulary is
   ````
   Kinds
-    ball: weight <number>, label <text>
-    box: label <text>
-    place: the shelf | the floor
-    person:
+    room:
+    lamp: watts <number>, label <text>
   Actions
-    <person> drops <new ball>
-    <box> is put on <place>
-    <ball> is put in <box>
+    <lamp> is switched on
+    <room> gets <new lamp>
   Checks
-    <box> [stands | doesn't stand] on <place>
-    <box> [contains | doesn't contain] <ball>
-    <box> [contains | doesn't contain] <new ball>
-    <it: box | ball> [is | isn't] labelled <text>
+    <lamp> [is | isn't] lit
+    <room> [has | doesn't have] <new lamp>
   ````
 
-### Requirement: A step points at a thing in two ways
-A step SHALL point at a thing by its variable, as in "the box $A", or as the last thing on the stack, as in "the box"
-or "it". A step puts a thing on the stack only when it introduces or finds it. A variable is given once in a
-scenario. A step that points at nothing, or at a thing of another kind, is refused before anything runs.
+### Requirement: A step points at a thing by its name
+A step that introduces or finds a thing SHALL be able to give it a name, as in "a lamp $A". Later steps point at it by
+its kind and that name, as in "the lamp $A", and in no other way. A name is given once in a scenario, whatever the
+kind. A step that points at a name nobody gave, or at a thing of another kind, is refused before anything runs.
 
-#### Scenario: A thing is pointed at by its name
-- **GIVEN** a feature $S with text
+#### Scenario: Two things of one kind
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: two boxes
-      Given a box $A
-      And a box $B
-      And the box $A is put on the shelf
-      Then the box $A stands on the shelf
-      And the box $B doesn't stand on the shelf
+  Feature: lamps
+    Scenario: two lamps
+      Given a lamp $A
+      And a lamp $B
+      When the lamp $A is switched on
+      Then the lamp $A is lit
+      And the lamp $B isn't lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "two boxes" passes
-
-#### Scenario: Without a name it is the last thing on the stack
-- **GIVEN** a feature $S with text
-  ````
-  Feature: boxes
-    Scenario: the last box
-      Given a box $A
-      And a box $B
-      And the box $B is put on the shelf
-      Then the box stands on the shelf
-  ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "the last box" passes
-
-#### Scenario: The last thing on the stack is of another kind
-- **GIVEN** a feature $S with text
-  ````
-  Feature: boxes
-    Scenario: a ball in between
-      Given a box $A
-      And a ball $red
-      Then the box doesn't stand on the shelf
-  ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake with line 5 and cause the unknown thing
-- **AND** the feature $S runs 0 steps
-
-#### Scenario: Mentioning or checking a thing doesn't put it on the stack
-- **GIVEN** a feature $S with text
-  ````
-  Feature: boxes
-    Scenario: still box B
-      Given a box $A
-      And the box $A is put on the shelf
-      And a box $B
-      Then the box $A stands on the shelf
-      And the box doesn't stand on the shelf
-  ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "still box B" passes
-
-#### Scenario: "It" is the last thing on the stack, of any kind that the pattern lists
-- **GIVEN** a feature $S with text
-  ````
-  Feature: boxes
-    Scenario: a box and a ball
-      Given a box $A with label "Fragile"
-      Then it is labelled "Fragile"
-      Given a ball $red with label "Heavy"
-      Then it is labelled "Heavy"
-      And it isn't labelled "Fragile"
-  ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "a box and a ball" passes
-
-#### Scenario: "It" is of a kind that the pattern doesn't list
-- **GIVEN** a feature $S with text
-  ````
-  Feature: boxes
-    Scenario: a person
-      Given a box $A
-      And a person $Ada
-      Then it is labelled "Ada"
-  ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake with line 5, word "it" and cause the unknown thing
-- **AND** the feature $S runs 0 steps
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the scenario "two lamps" passes
 
 #### Scenario: A name that no step has given
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: no box B
-      Given a box $A
-      Then the box $B doesn't stand on the shelf
+  Feature: lamps
+    Scenario: no lamp B
+      Given a lamp $A
+      Then the lamp $B isn't lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake with line 4, word "$B" and cause the unknown thing
-- **AND** the feature $S runs 0 steps
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 4, word "$B" and cause the unknown name
+
+#### Scenario: The name of a thing of another kind
+- **GIVEN** a specification $S with text
+  ````
+  Feature: lamps
+    Scenario: a room for a lamp
+      Given a room $R
+      Then the lamp $R isn't lit
+  ````
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 4, word "$R" and cause the unknown name
 
 #### Scenario: A name is given once
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: twice
-      Given a box $A
-      And a box $A
-      Then the box $A doesn't stand on the shelf
+  Feature: lamps
+    Scenario: a lamp and a room
+      Given a lamp $A
+      And a room $A
+      Then the lamp $A isn't lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake with line 4, word "$A" and cause the taken name
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 4, word "$A" and cause the taken name
+
+#### Scenario: A thing can't be pointed at without its name
+- **GIVEN** a specification $S with text
+  ````
+  Feature: lamps
+    Scenario: only the kind
+      Given a lamp $A
+      Then the lamp isn't lit
+
+    Scenario: only a pronoun
+      Given a lamp $A
+      Then it isn't lit
+  ````
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 4 and cause the unknown word
+- **AND** the specification $S has a mistake with line 8 and cause the unknown word
 
 ### Requirement: A check that isn't so fails its scenario
 A scenario SHALL fail at the first check that isn't so, and a check in its opposite wording fails when it is so. The
 value of a property is compared as it stands. A block under a step is the last text of that step, with every space
 and line of it.
 
-#### Scenario: A fact that isn't so fails
-- **GIVEN** a feature $S with text
+#### Scenario: A check that isn't so
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: empty
-      Given a box $A
-      And a ball $red
-      Then the box $A contains the ball $red
+  Feature: lamps
+    Scenario: never switched on
+      Given a lamp $A
+      Then the lamp $A is lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "empty" fails at line 5
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the scenario "never switched on" fails at line 4
 
-#### Scenario: A negative that isn't so fails
-- **GIVEN** a feature $S with text
+#### Scenario: The opposite wording of what is so
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: on the shelf
-      Given a box $A
-      And the box $A is put on the shelf
-      Then the box $A doesn't stand on the shelf
+  Feature: lamps
+    Scenario: switched on
+      Given a lamp $A
+      When the lamp $A is switched on
+      Then the lamp $A isn't lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "on the shelf" fails at line 5
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the scenario "switched on" fails at line 5
 
 #### Scenario: The value of a property
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
+  Feature: lamps
     Scenario: right
-      Given a ball $red with weight 3 and label "Handle with care"
-      Then the weight of the ball $red is 3
-      And the label of the ball $red is "Handle with care"
+      Given a lamp $A with watts 40 and label "Desk"
+      Then the watts of the lamp $A is 40
+      And the label of the lamp $A is "Desk"
 
     Scenario: wrong
-      Given a ball $red with weight 3
-      Then the weight of the ball $red is 4
+      Given a lamp $A with watts 40
+      Then the watts of the lamp $A is 60
   ````
-- **WHEN** the feature $S is run with the box vocabulary
+- **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "right" passes
-- **AND** the scenario "wrong" doesn't pass
+- **AND** the scenario "wrong" fails at line 9
 
 #### Scenario: A block is the last text of its step, exactly as it stands
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
+  Feature: lamps
     Background:
-      Given a ball $red with label
+      Given a lamp $A with label
         ```
-        Handle
-          with "care"
+        Desk
+          "by the window"
         ```
 
     Scenario: the same
-      Then the label of the ball is
+      Then the label of the lamp $A is
         ```
-        Handle
-          with "care"
+        Desk
+          "by the window"
         ```
 
     Scenario: other spaces
-      Then the label of the ball is
+      Then the label of the lamp $A is
         ```
-        Handle
-        with "care"
+        Desk
+        "by the window"
         ```
   ````
-- **WHEN** the feature $S is run with the box vocabulary
+- **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "the same" passes
-- **AND** the scenario "other spaces" doesn't pass
+- **AND** the scenario "other spaces" fails at line 17
 
 ### Requirement: A step can find a thing
 A check whose pattern ends in `<new …>` SHALL look for such a thing with the properties that the step gives, and fail
-when there is none. What it finds goes on the stack and can be given a variable. In the opposite wording it fails when
+when there is none. What it finds can be given a name. In the opposite wording it fails when
 there is one.
 
-#### Scenario: What a step finds can be spoken of afterwards
-- **GIVEN** a feature $S with text
+#### Scenario: What a step finds can be pointed at afterwards
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: found
-      Given a box $A
-      And a ball $red with weight 3
-      And the ball $red is put in the box $A
-      Then the box $A contains a ball $inside
-      And the weight of the ball $inside is 3
-
-    Scenario: found without a name
-      Given a box $A
-      And a ball $red with weight 3
-      And the ball $red is put in the box $A
-      And a ball $blue with weight 5
-      Then the box $A contains a ball
-      And the weight of the ball is 3
-
-    Scenario: another weight
-      Given a box $A
-      And a ball $red with weight 3
-      And the ball $red is put in the box $A
-      Then the box $A contains a ball with weight 4
+  Feature: lamps
+    Scenario: two lamps
+      Given a room $R
+      When the room $R gets a lamp $A with watts 40
+      And the room $R gets a lamp $B with watts 60
+      Then the room $R has a lamp $C with watts 40
+      And the watts of the lamp $C is 40
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "found" passes
-- **AND** the scenario "found without a name" passes
-- **AND** the scenario "another weight" fails at line 21
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the scenario "two lamps" passes
 
-#### Scenario: Finding nothing
-- **GIVEN** a feature $S with text
+#### Scenario: There is none, or there is one
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: empty
-      Given a box $A
-      Then the box $A doesn't contain a ball
+  Feature: lamps
+    Scenario: none, as said
+      Given a room $R
+      Then the room $R doesn't have a lamp
 
-    Scenario: not empty
-      Given a box $A
-      And a ball $red with weight 3
-      And the ball $red is put in the box $A
-      Then the box $A doesn't contain a ball
+    Scenario: none
+      Given a room $R
+      Then the room $R has a lamp
 
-    Scenario: nothing to find
-      Given a box $A
-      Then the box $A contains a ball
+    Scenario: one
+      Given a room $R
+      When the room $R gets a lamp with watts 40
+      Then the room $R doesn't have a lamp
+
+    Scenario: only another one
+      Given a room $R
+      When the room $R gets a lamp with watts 40
+      Then the room $R has a lamp with watts 60
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "empty" passes
-- **AND** the scenario "not empty" fails at line 10
-- **AND** the scenario "nothing to find" fails at line 14
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the scenario "none, as said" passes
+- **AND** the scenario "none" fails at line 8
+- **AND** the scenario "one" fails at line 13
+- **AND** the scenario "only another one" fails at line 18
 
 ### Requirement: A step has exactly one meaning
 A vocabulary in which one clause can be read in two ways SHALL be refused before anything runs, wherever the two
 readings come from: an action, a check, or what every kind can do. A step that fits no pattern is a mistake that names
 the word where it went wrong. Neither the keyword nor the steps around it change what a step means.
 
+#### Scenario: A pattern overlaps with a longer one
+- **GIVEN** a vocabulary $V with text
+  ````
+  Kinds
+    lamp: watts <number>
+    room:
+  Actions
+    <room> gets <new lamp>
+    <room> gets a lamp with watts <number>
+  ````
+- **WHEN** the vocabulary $V is read
+- **THEN** the vocabulary $V is refused
+
+#### Scenario: An action and a check in the same words
+- **GIVEN** a vocabulary $V with text
+  ````
+  Kinds
+    lamp:
+    room:
+  Actions
+    <room> gets <lamp>
+  Checks
+    <room> gets <lamp>
+  ````
+- **WHEN** the vocabulary $V is read
+- **THEN** the vocabulary $V is refused
+
+#### Scenario: Two kinds share a fixed thing
+- **GIVEN** a vocabulary $V with text
+  ````
+  Kinds
+    lamp:
+    colour: the light
+    weight: the light
+  Checks
+    <lamp> has <colour>
+    <lamp> has <weight>
+  ````
+- **WHEN** the vocabulary $V is read
+- **THEN** the vocabulary $V is refused
+
+#### Scenario: A kind that isn't there, and one that is there twice
+- **GIVEN** a vocabulary $V with text
+  ````
+  Kinds
+    lamp:
+  Checks
+    <lamp> is in <room>
+  ````
+- **AND** a vocabulary $W with text
+  ````
+  Kinds
+    lamp: watts <number>
+    lamp: label <text>
+  ````
+- **WHEN** the vocabulary $V is read
+- **THEN** the vocabulary $V is refused
+- **WHEN** the vocabulary $W is read
+- **THEN** the vocabulary $W is refused
+
+#### Scenario: Nothing runs with a refused vocabulary
+- **GIVEN** a vocabulary $V with text
+  ````
+  Kinds
+    lamp: watts <number>
+    lamp: label <text>
+  ````
+- **AND** a specification $S with text
+  ````
+  Feature: lamps
+    Scenario: a lamp
+      Given a lamp $A with watts 40
+      Then the watts of the lamp $A is 40
+  ````
+- **WHEN** the specification $S is run with the vocabulary $V
+- **THEN** the vocabulary $V is refused
+- **AND** the specification $S runs 0 steps
+
 #### Scenario: A word that isn't known
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
+  Feature: lamps
     Scenario: misspelled
-      Given a box $A
-      Then the box $A stands on the shlef
+      Given a lamp $A
+      Then the lamp $A isn't litt
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake
-- **AND** the cause of the mistake is the unknown word
-- **AND** the word of the mistake is "shlef"
-- **AND** the line of the mistake is 4
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 4, word "litt" and cause the unknown word
 
 #### Scenario: A thing of the wrong kind
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: a ball on the shelf
-      Given a ball $red
-      Then the ball $red stands on the shelf
+  Feature: lamps
+    Scenario: a room
+      Given a room $R
+      Then the room $R isn't lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake
-- **AND** the line of the mistake is 4
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 4 and cause the unknown word
 
 #### Scenario: The keyword doesn't change what a step does
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
+  Feature: lamps
     Scenario: a check after Given
-      Given a box $A
-      And the box $A stands on the shelf
-      Then the box $A doesn't stand on the shelf
+      Given a lamp $A
+      And the lamp $A is lit
+      Then the lamp $A isn't lit
 
     Scenario: an action after Then
-      Given a box $A
-      Then the box $A is put on the shelf
-      And the box $A stands on the shelf
+      Given a lamp $A
+      Then the lamp $A is switched on
+      And the lamp $A is lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
+- **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "a check after Given" fails at line 4
 - **AND** the scenario "an action after Then" passes
 
-#### Scenario: Two clauses of different length that overlap
-- **GIVEN** a vocabulary $likes with text
+#### Scenario: A name, a string and a word are never taken for each other
+- **GIVEN** a specification $S with text
   ````
-  Kinds
-    ball: weight <number>
-    person:
-  Actions
-    <person> drops <new ball>
-    <person> drops a ball with weight <number>
-  ````
-- **AND** a feature $S with text
-  ````
-  Feature: boxes
-    Scenario: a person
-      Given a person $Ada
-      And a ball $red with weight 3
-      Then the weight of the ball is 3
-  ````
-- **WHEN** the feature $S is run with the vocabulary $likes
-- **THEN** the vocabulary $likes is refused
-- **AND** the feature $S runs 0 steps
+  Feature: lamps
+    Scenario: a string for a name
+      Given a lamp $A
+      Then the lamp "A" isn't lit
 
-#### Scenario: What is done and what is true need different words
-- **GIVEN** a vocabulary $drops with text
-  ````
-  Kinds
-    ball: weight <number>
-    person:
-  Actions
-    <person> drops <ball>
-  Checks
-    <person> drops <ball>
-  ````
-- **AND** a feature $S with text
-  ````
-  Feature: boxes
-    Scenario: a ball
-      Given a ball $red with weight 3
-      Then the weight of the ball is 3
-  ````
-- **WHEN** the feature $S is run with the vocabulary $drops
-- **THEN** the vocabulary $drops is refused
-- **AND** the feature $S runs 0 steps
+    Scenario: a word for a name
+      Given a lamp $A
+      Then the lamp A isn't lit
 
-#### Scenario: A variable, a string and a word are never taken for each other
-- **GIVEN** a feature $S with text
+    Scenario: a name for a string
+      Given a lamp $A with label "A"
+      Then the label of the lamp $A is $A
   ````
-  Feature: boxes
-    Scenario: a string for a variable
-      Given a box $A
-      Then the box "A" stands on the shelf
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 4 and word "A"
+- **AND** the specification $S has a mistake with line 8 and word "A"
+- **AND** the specification $S has a mistake with line 12 and word "$A"
 
-    Scenario: a word for a variable
-      Given a box $A
-      Then the box A stands on the shelf
-
-    Scenario: a variable for a string
-      Given a box $A with label "A"
-      Then the label of the box $A is $A
+#### Scenario: A name can be the same as a word of the vocabulary
+- **GIVEN** a specification $S with text
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake with line 4 and word "A"
-- **AND** the feature $S has a mistake with line 8 and word "A"
-- **AND** the feature $S has a mistake with line 12 and word "$A"
-
-#### Scenario: A variable can be called like a word of the vocabulary
-- **GIVEN** a feature $S with text
+  Feature: lamps
+    Scenario: a lamp called lit
+      Given a lamp $lit
+      Then the lamp $lit isn't lit
   ````
-  Feature: boxes
-    Scenario: a box called stands
-      Given a box $stands
-      And the box $stands is put on the shelf
-      Then the box $stands stands on the shelf
-  ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "a box called stands" passes
-
-#### Scenario: A vocabulary with a kind that isn't there
-- **GIVEN** a vocabulary $V with text
-  ````
-  Kinds
-    box: weight <number>
-  Checks
-    <box> contains <ball>
-  ````
-- **AND** a feature $S with text
-  ````
-  Feature: boxes
-    Scenario: a box
-      Given a box $A with weight 1
-      Then the weight of the box $A is 1
-  ````
-- **WHEN** the feature $S is run with the vocabulary $V
-- **THEN** the vocabulary $V is refused
-- **AND** the feature $S runs 0 steps
-
-#### Scenario: Words that clash
-- **GIVEN** a vocabulary $lights with text
-  ````
-  Kinds
-    box: weight <number>
-    lamp: the light
-    colour: the light
-  Checks
-    <box> has <lamp>
-    <box> has <colour>
-  ````
-- **AND** a feature $S with text
-  ````
-  Feature: boxes
-    Scenario: a box
-      Given a box $A with weight 1
-      Then the weight of the box $A is 1
-  ````
-- **WHEN** the feature $S is run with the vocabulary $lights
-- **THEN** the vocabulary $lights is refused
-- **AND** the feature $S runs 0 steps
-
-#### Scenario: A kind that is defined twice
-- **GIVEN** a vocabulary $V with text
-  ````
-  Kinds
-    box: weight <number>
-    box: label <text>
-  ````
-- **AND** a feature $S with text
-  ````
-  Feature: boxes
-    Scenario: a box
-      Given a box $A with weight 1
-      Then the weight of the box $A is 1
-  ````
-- **WHEN** the feature $S is run with the vocabulary $V
-- **THEN** the vocabulary $V is refused
-- **AND** the feature $S runs 0 steps
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the specification $S passes
 
 ### Requirement: Nothing is passed over
-A feature with a mistake SHALL be refused as a whole, and none of its steps run. A mistake is a step without a
+A specification with a mistake SHALL be refused as a whole, and none of its steps run. A mistake is a step without a
 meaning, a line that isn't a step where steps are, a scenario without a check, or a form that dialekt doesn't have
 yet. Every mistake is named with its line, but lines that aren't steps come first: the steps are read once those are
 right.
 
 #### Scenario: One mistake stops everything
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: fine
-      Given a box $A
-      Then the box $A doesn't stand on the shelf
+  Feature: lamps
+    Scenario: right
+      Given a lamp $A
+      Then the lamp $A isn't lit
 
-    Scenario: not fine
+    Scenario: wrong
+      Given a lamp $A
       Then the moon is full
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S is refused
-- **AND** the feature $S runs 0 steps
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the specification $S is refused
+- **AND** the specification $S runs 0 steps
 
 #### Scenario: Every mistake is named
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: two
+  Feature: lamps
+    Scenario: two mistakes
       Given the sun is out
       Then the moon is full
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has 2 mistakes
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has 2 mistakes
 
 #### Scenario: A line that isn't a step
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: a typing mistake
-      Given a box $A
-      Adn the box $A is put on the shelf
-      Then the box $A doesn't stand on the shelf
+  Feature: lamps
+    Scenario: a misspelled keyword
+      Given a lamp $A
+      Adn the lamp $A is switched on
+      Then the lamp $A is lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake
-- **AND** the cause of the mistake is the stray line
-- **AND** the line of the mistake is 4
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 4 and cause the stray line
 
 #### Scenario: A misspelled keyword on the first line
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: a typing mistake
-      Givn a box $A
-      And a ball $red with weight 3
-      Then the weight of the ball is 3
+  Feature: lamps
+    Scenario: a misspelled keyword
+      Givn a lamp $A
+      And a room $R
+      Then the room $R doesn't have a lamp
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake with line 3 and cause the stray line
-- **AND** the feature $S runs 0 steps
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 3 and cause the stray line
 
 #### Scenario: A scenario that checks nothing
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
+  Feature: lamps
     Scenario: no check
-      Given a box $A
-      Then the box $A is put on the shelf
+      Given a lamp $A
+      Then the lamp $A is switched on
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake
-- **AND** the cause of the mistake is the missing check
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 2 and cause the missing check
 
 #### Scenario: What dialekt can't do yet is refused
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
+  Feature: lamps
     Scenario: a table
-      Given a box $A
-        | weight | 3 |
-      Then the box $A stands on the shelf
+      Given a lamp $A
+        | watts | 40 |
+      Then the lamp $A isn't lit
 
-    Scenario Outline: many boxes
-      Given a box $A
-      Then the box $A stands on <place>
+    Scenario Outline: examples
+      Given a lamp $A
+      Then the lamp $A isn't lit
 
       Examples:
-        | place     |
-        | the shelf |
+        | watts |
+        | 40    |
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake with line 3 and cause the stray line
-- **AND** the feature $S has a mistake with line 9 and cause the unknown word
-- **AND** the feature $S has a mistake with line 11 and cause the stray line
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 3 and cause the stray line
+- **AND** the specification $S has a mistake with line 11 and cause the stray line
 
 ### Requirement: Every scenario runs on its own
-Every scenario SHALL run in a domain made for it, with no variable, thing or stack from another scenario. The steps of
+Every scenario SHALL run in a domain made for it, with no thing or name from another scenario. The steps of
 the background come first in each. A scenario stops at its first failure.
 
-#### Scenario: It stops at the first failure
-- **GIVEN** a feature $S with text
+#### Scenario: A scenario begins from nothing
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: fails early
-      Given a box $A
-      Then the box $A stands on the shelf
-      And the box $A doesn't stand on the shelf
-  ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "fails early" fails at line 4
-- **AND** the feature $S runs 2 steps
+  Feature: lamps
+    Scenario: a lamp in the room
+      Given a room $R
+      When the room $R gets a lamp
+      Then the room $R has a lamp
 
-#### Scenario: Each scenario begins from nothing
-- **GIVEN** a feature $S with text
+    Scenario: another room
+      Given a room $R
+      Then the room $R doesn't have a lamp
   ````
-  Feature: boxes
-    Scenario: one
-      Given a box $A
-      And the box $A is put on the shelf
-      Then the box $A stands on the shelf
-
-    Scenario: two
-      Given a box $A
-      Then the box $A doesn't stand on the shelf
-  ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S passes
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the specification $S passes
 
 #### Scenario: A name belongs to its scenario
-- **GIVEN** a feature $S with text
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
+  Feature: lamps
     Scenario: one
-      Given a box $A
-      Then the box $A doesn't stand on the shelf
+      Given a lamp $A
+      Then the lamp $A isn't lit
 
     Scenario: two
-      Given a box $B
-      Then the box $A doesn't stand on the shelf
+      Given a lamp $B
+      Then the lamp $A isn't lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake with line 8, word "$A" and cause the unknown thing
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 8, word "$A" and cause the unknown name
 
-#### Scenario: A background begins every scenario
-- **GIVEN** a feature $S with text
+#### Scenario: The background comes first in every scenario
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
+  Feature: lamps
     Background:
-      Given a box $A
+      Given a lamp $A
 
     Scenario: one
-      Then the box $A doesn't stand on the shelf
+      Then the lamp $A isn't lit
 
     Scenario: two
-      Then the box $A doesn't stand on the floor
+      When the lamp $A is switched on
+      Then the lamp $A is lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S passes
-- **AND** the feature $S runs 4 steps
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the specification $S passes
+- **AND** the specification $S runs 5 steps
 
-#### Scenario: Something new can come into being in what somebody does
-- **GIVEN** a feature $S with text
+#### Scenario: It stops at the first failure
+- **GIVEN** a specification $S with text
   ````
-  Feature: boxes
-    Scenario: a dropped ball
-      Given a person $Ada
-      When the person $Ada drops a ball $red with weight 3
-      Then the weight of the ball is 3
+  Feature: lamps
+    Scenario: fails early
+      Given a lamp $A
+      Then the lamp $A is lit
+      And the lamp $A isn't lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "a dropped ball" passes
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the scenario "fails early" fails at line 4
+- **AND** the specification $S runs 2 steps
 
 ### Requirement: An OpenSpec specification runs as it stands
 dialekt SHALL run the scenarios in an OpenSpec `spec.md` as it runs those of a feature. A requirement is a rule, a
@@ -636,49 +535,48 @@ bullet that begins with a bold keyword is a step, and a code block under it is t
 failure names its line in the `spec.md`.
 
 #### Scenario: The scenarios of every requirement are run
-- **GIVEN** a feature $S with OpenSpec text
+- **GIVEN** a specification $S with OpenSpec text
   ````
-  # boxes Specification
+  # lamps Specification
 
   ## Purpose
-  What can be done with boxes.
+  What a lamp does.
 
   ## Requirements
 
-  ### Requirement: A box stands where it is put
-  A box SHALL stay on its shelf.
+  ### Requirement: A lamp is lit once it is switched on
+  A lamp SHALL be lit once it is switched on.
 
-  #### Scenario: put on the shelf
-  - **GIVEN** a box $A
-  - **WHEN** the box $A is put on the shelf
-  - **THEN** the box $A stands on the shelf
+  #### Scenario: switched on
+  - **GIVEN** a lamp $A
+  - **WHEN** the lamp $A is switched on
+  - **THEN** the lamp $A is lit
 
-  #### Scenario: never put anywhere
-  - **GIVEN** a box $A with label
+  #### Scenario: not switched on
+  - **GIVEN** a lamp $A with label
     ```
-    Fragile
+    Desk
     ```
-  - **THEN** it is labelled "Fragile"
-  - **AND** the box $A stands on the shelf
+  - **THEN** the label of the lamp $A is "Desk"
+  - **AND** the lamp $A is lit
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the scenario "put on the shelf" passes
-- **AND** the scenario "never put anywhere" fails at line 22
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the scenario "switched on" passes
+- **AND** the scenario "not switched on" fails at line 22
 
-#### Scenario: A mistake in an OpenSpec specification keeps its line
-- **GIVEN** a feature $S with OpenSpec text
+#### Scenario: A mistake keeps its line
+- **GIVEN** a specification $S with OpenSpec text
   ````
-  # boxes Specification
+  # lamps Specification
 
   ## Requirements
 
-  ### Requirement: A box stands where it is put
-  A box SHALL stay on its shelf.
+  ### Requirement: A lamp is lit once it is switched on
+  A lamp SHALL be lit once it is switched on.
 
-  #### Scenario: a typing mistake
-  - **GIVEN** a box $A
-  - **THEN** the box $A stands on the shlef
+  #### Scenario: misspelled
+  - **GIVEN** a lamp $A
+  - **THEN** the lamp $A isn't litt
   ````
-- **WHEN** the feature $S is run with the box vocabulary
-- **THEN** the feature $S has a mistake with line 10 and cause the unknown word
-- **AND** the feature $S runs 0 steps
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 10 and cause the unknown word

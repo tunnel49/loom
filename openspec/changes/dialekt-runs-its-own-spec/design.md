@@ -2,7 +2,7 @@
 
 Today, our specifications say what the code should do. But most of them can't check it. A person or an agent reads the
 text, writes a test, and hopes that the two mean the same. What if the specification were the test? That is what dialekt
-is for. It is a small language that runs. It knows nothing about boxes, or trades, or our factory. Each subject brings its
+is for. It is a small language that runs. It knows nothing about lamps, or trades, or our factory. Each subject brings its
 own words, and for every word there is a piece of code behind it. dialekt sees to it that a sentence can only ever mean one
 thing. And who checks dialekt? It does so itself: its first specification is its own. So what could go wrong? A language
 that ignores its own failures would find that everything is fine. That is why a few ordinary tests stand outside, and look
@@ -13,30 +13,45 @@ say yes, you approve the language as it is described here, and the factory build
 
 Setting: a desk, with a specification on it that nobody has run yet.
 
-Actors: Narrator; Writer, who writes a specification; dialekt, which runs it; Domain, which knows about boxes.
+Actors: Narrator; Writer, who writes a specification; dialekt, which runs it; Domain, which knows about lamps.
 
 ### Scene 1: The first run
 
-**Writer:** Here is a box. I put it on the shelf. Then it stands on the shelf.
+**Writer:** Here is a lamp. I call it A. Here is another one, and I call it B. The lamp A is switched on. Then the lamp A
+is lit, and the lamp B isn't.
 
-**dialekt:** I don't know what a shelf is. But I know who does. Domain, put this box on the shelf, please.
+**dialekt:** I don't know what a lamp is. But I know who does. Domain, switch on the first one, please.
 
 **Domain:** Done.
 
-**dialekt:** And does it stand there?
+**dialekt:** And is it lit?
 
-**Domain:** It does.
+**Domain:** It is. The other one is dark.
 
-**Narrator:** So the scenario passes. Nobody wrote a test for it. The three sentences were the test.
+**Narrator:** So the scenario passes. Nobody wrote a test for it. Those sentences were the test.
 
-*A thing is pointed at by its name, The scenarios of every requirement are run*
+*Two things of one kind, The scenarios of every requirement are run*
 
-### Scene 2: A slip of the pen
+### Scene 2: Which lamp?
 
-**Writer:** The box doesn't stand on the shlef.
+**Writer:** Here is a lamp, A. Here is a lamp, B. The lamp is lit.
 
-**Narrator:** Read that again. Is it true? In a way it is, for no box ever stood on a shlef. A careless language would
-nod, and pass.
+**dialekt:** Which one?
+
+**Writer:** The one I just spoke of. Anyone can see that.
+
+**dialekt:** You gave them names. Use one.
+
+**Narrator:** It is a little stiff, and that is the point. Nobody who reads the sentence later has to work out what it was
+about.
+
+*A thing can't be pointed at without its name*
+
+### Scene 3: A slip of the pen
+
+**Writer:** The lamp A isn't litt. With two T's.
+
+**Narrator:** Is that true? In a way it is, for no lamp was ever litt. A careless language would nod, and pass.
 
 **dialekt:** I don't know that word. It is on line four. I haven't run anything.
 
@@ -46,11 +61,11 @@ nod, and pass.
 
 *A word that isn't known, One mistake stops everything*
 
-### Scene 3: Two readings
+### Scene 4: Two readings
 
-**Domain:** I have a new sentence for you. A person drops a ball with a weight.
+**Domain:** I have a new sentence for you. A room gets a lamp with a number of watts.
 
-**dialekt:** But I have that one already. A person drops a ball, and every ball can have a weight.
+**dialekt:** But I have that one already. A room gets a lamp, and every lamp can have its watts.
 
 **Domain:** You could take the one that fits best.
 
@@ -58,7 +73,7 @@ nod, and pass.
 
 **Narrator:** So the vocabulary is refused, long before anyone is misled by it.
 
-*Two clauses of different length that overlap*
+*A pattern overlaps with a longer one*
 
 ## What happens to a specification
 
@@ -77,8 +92,11 @@ The principles behind the language are on [a page of their own](https://claude.a
 ## Decisions
 
 1. **The specification stays in OpenSpec's format,** although OpenSpec has no background. A change that holds one fails the
-   strict check, and archiving drops it. What the scenarios share is therefore one step, "the box vocabulary".
+   strict check, and archiving drops it. What the scenarios share is therefore one step, "the lamp vocabulary".
 2. **Patterns have a small syntax of their own instead of regular expressions.** Two regular expressions can't be compared
    for a common match in any simple way. These patterns can, so a clash is found in the vocabulary and not in a sentence.
-3. **A few tests stay outside dialekt.** In a trial, 23 faults were planted, and dialekt's own specification noticed 20. The
+3. **A thing is pointed at by its name only.** "The lamp" could also mean the last lamp, or the last thing if it is a
+   lamp. Each needs rules that a reader has to know. The scenarios of all four trial domains could be written with names,
+   and a form without a name can be added later without changing what is already written.
+4. **A few tests stay outside dialekt.** In a trial, 24 faults were planted, and dialekt's own specification noticed 21. The
    other three let a failing check pass, or went on after one. Only the tests outside saw those.
