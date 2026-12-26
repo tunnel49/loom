@@ -74,6 +74,10 @@ design nor any other change.
   when the commit lacks it. A person writes it, or the step `propose` does for a Task that names it: its agent is
   told the Task, and its pull request waits for a person's approval and leaves the Task open
   ([sandbox.md](sandbox.md#a-step-that-proposes)).
+- **The step `discuss`** answers what people wrote on an issue, of any type: it is told the issue's title and text, never
+  a change in their place, and the discussion, with the factory's own earlier answers in it. It changes nothing and hands back an
+  answer, which finalize checks and shows on the run page ([sandbox.md](sandbox.md#a-step-that-discusses)). No flow runs it yet:
+  [#479](https://github.com/tunnel49/loom/issues/479) will, and write the answer as a comment.
 - **A decision record** that a change rests on is written by a person, or by the step `record` for an issue that settles
   the decision: its pull request closes the issue, and merging it, by a person, makes the decision
   ([sandbox.md](sandbox.md#a-step-that-records)).

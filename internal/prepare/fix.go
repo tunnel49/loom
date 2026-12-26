@@ -92,6 +92,7 @@ type connection[T any] struct {
 
 type written struct {
 	Body         string
+	URL          string // its address, when the query asks for it
 	CreatedAt    string
 	Author       user
 	LastEditedAt string

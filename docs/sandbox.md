@@ -23,7 +23,8 @@ the change its issue names (`openspec/changes/<change>/specs/*/spec.md`), which 
 hands on. It can also change that change's task list (`tasks.md`), to tick what it did: finalize fails the step when
 the patch does anything to a `tasks.md` but turn `[ ]` into `[x]` ([the check](#checks-what-the-result-must-show)). A task
 that stays unticked wasn't done, or the agent couldn't tell, and nothing in the factory ticks it later. The step
-`review` changes nothing and [hands back findings](#a-step-that-reviews). The step
+`review` changes nothing and [hands back findings](#a-step-that-reviews). The step `discuss` changes nothing either and
+[hands back an answer](#a-step-that-discusses). The step
 `propose` [writes the OpenSpec change](#a-step-that-proposes) that an issue names.
 `record` [writes the decision record](#a-step-that-records) that an issue settles.
 
@@ -96,16 +97,21 @@ pattern matches files.
 A step is started for a repo and, if it needs one, an issue there. prepare reads the issue's title and
 text and hands them on beside the definition, and the agent is told them after the step's
 instructions. An issue's comments are left out, unless the step's definition says `discussion: true`: the agent is
-then also told what people with Write in loom wrote on the issue, oldest first and each with its writer, after the
-change or the issue (all comments, 100 at a time; a comment that someone without Write in loom, or an App, was the
-last to write is left out, and the prepare job's log names whose it was, not what it said). The step then needs an
+then also told what people with Write in loom wrote on the issue, oldest first and each with its writer and its address,
+after the change or the issue (all comments, 100 at a time; a comment that someone without Write in loom, or an App, was the
+last to write is left out, and the prepare job's log names whose it was, not what it said). The one exception is an answer
+of the factory: on loom's own issues, a comment that `github-actions[bot]` (the name of a workflow's own token) was the last
+to write and that begins with `<!-- loom:answer`. The agent is told it as the factory's. The mark alone proves nothing, since
+anyone can copy it, and `github-actions[bot]` is any workflow's name in any repository, so it counts only in loom, where every
+workflow is loom's. A comment of the factory that anyone edits is told as that person's, or left out. The step then needs an
 issue. Only the Task's own issue is read, not the one above it, nor any pull request.
 
 An issue that names an OpenSpec change under `## Change` stands for that change (but see
 [the step that proposes](#a-step-that-proposes)): the agent is told the
 change's proposal, specs and task list from the step's commit, in place of the issue's title and text
-([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The change is in `openspec/changes/<change>/`. Every
-step but `implement` and `propose` also finds it in the archive of the commit, `openspec/changes/archive/<date>-<change>/`
+([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The steps `propose` and `discuss` are told the issue's title and text,
+whatever stands under `## Change`. The change is in `openspec/changes/<change>/`. Every
+step but `implement`, `propose` and `discuss` also finds it in the archive of the commit, `openspec/changes/archive/<date>-<change>/`
 (the latest, when it was archived more than once), so that a review of the commit that archives its change still has it;
 one beside the archive comes first. `implement` doesn't, so that nothing is built twice. The run stops there when the
 commit lacks the change. The act job's log shows all that the agent is told.
@@ -163,6 +169,36 @@ back a patch start with no such setting.
 
 The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom's and loom-e2e's
 changes until it is settled where other repos' findings go ([#169](https://github.com/tunnel49/loom/issues/169)).
+
+## A step that discusses
+
+`discuss` answers what people wrote on an issue, for every type of issue. Its definition is `config/sandbox/discuss.yaml`, spec
+`discuss-step`.
+
+- **What it says of the result:** `result: answer`. A step's result is then neither a patch nor findings.
+- **What the agent is told:** the issue's title and text and the whole discussion (`discussion: true`), with the factory's own
+  earlier answers in it, told as the factory's, and the address of each comment. The issue's text is told also when it names
+  an OpenSpec change, which the commit may not have yet. The last answer of the factory names the comment up to which it had
+  read, and the agent takes up what came after.
+- **What the agent sees and can change:** the whole repository, to read. Nothing is writable. The model is Opus 5.6.
+- **What it hands back:** an answer, with four lists, each of which may be empty: `replies` (what somebody asked, and the reply),
+  `understood`, `questions` (each with the option the agent suggests) and `open`. When all four are empty, nothing needs an
+  answer. Claude Code holds the model to that form (`--json-schema`, the schema is in `internal/answer`), and the agent has the tools
+  Bash and Read. Unlike a review the step may go on with another model after a refusal, and it hands on no report.
+- **Its prompt:** `config/sandbox/prompt-answer.md`, beside `prompt.md` and `prompt-findings.md`.
+- **What the jobs do:** the act job uploads `answer.sealed`. Finalize checks the form, shows the answer on the run page (or says
+  that nothing needs one), and fails when the form is wrong. It never signs in as the App: every sign-in in `finalize.yaml` asks
+  for `patch` or `findings`, so with an answer the job has no token that can write, pushes nothing and writes no comment. It
+  leaves `answer.json` in `UPLOAD_DIR`: the four lists, `needed`, and `read_to`, the address of the newest comment that
+  the agent was given, empty when it was given none. `read_to` can't come from the agent: the prepare job hands it on
+  encrypted (`read-to.md.sealed`) and the act job passes it on unopened, as it does the name of the change. A comment that is
+  edited after it was read isn't noticed by it.
+- **The artifact `answer`:** `finalize.yaml` uploads `UPLOAD_DIR` as the artifact `answer` when the check's output `result` is
+  `answer`, as it does for `review`. It isn't encrypted, since it holds only the checked
+  answer, which is meant for a public comment, and a comment's address.
+- **Reviewers:** a build's reviewers are the steps whose result is `findings`, so a build doesn't run this one.
+- **Started by:** nothing yet; the flow of [#479](https://github.com/tunnel49/loom/issues/479) will run it, write the comment
+  (which has to begin with `<!-- loom:answer` and name `read_to`) and start the step again when a comment came after `read_to`.
 
 ## A step that proposes
 
@@ -294,12 +330,12 @@ can't make a path look like another. A patch that changes nothing is rejected to
 `100755`), never from the sandbox. Any check that fails rejects the whole patch and stops the step before the push; nothing is
 filtered out to push the rest.
 
-**Every artifact is encrypted, but for the one that names the pull request and the one that counts findings.** Artifacts exist so later stages can read them; encryption exists
+**Every artifact is encrypted, but for the one that names the pull request, the one that counts findings and the one with a checked answer.** Artifacts exist so later stages can read them; encryption exists
 only to keep secrets from leaking to third parties, since in a public repository anyone signed in
 to GitHub can download a run's artifacts. Every artifact is treated the same: the workspace, the patch,
 the facts, and the output of a step that read anything non-public are all encrypted before upload. The
 artifact `pull-request` isn't: it says only what is public on the pull request. Nor is `review`, which holds no
-finding's text. Envelope encryption with
+finding's text, nor `answer`, which holds the checked answer, meant for a public comment, and that comment's address. Envelope encryption with
 AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
 key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). Each
 job fetches its own run's artifacts, so a file from another run would take a broken pipeline; files
@@ -321,7 +357,7 @@ an agent may work for longer. Each file still gets a data key of its own, used o
 memory of the act job's process; the agent's container and the patch's never get them, and they are never written to disk or
 printed. When Cloud KMS refuses, the job fails before the agent has cost anything.
 
-The act job uploads `patch.sealed`, or `findings.sealed` from a step that reviews, as the artifact `result`,
+The act job uploads `patch.sealed`, or `findings.sealed` from a step that reviews, or `answer.sealed` from one that discusses, as the artifact `result`,
 once the step's command has succeeded; when the command fails or Cloud KMS refuses, it uploads nothing.
 
 The finalize job (`internal/finalize`) checks out the commit whose SHA prepare gave as a job output,
@@ -523,7 +559,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
 - **Instructions:** the `instructions` in the step's definition, as Claude Code's prompt. prepare
   refuses a definition without them.
 - **Prompt:** `config/sandbox/prompt.md` on loom's `main`, the same for every step whose result is a patch, and
-  `prompt-findings.md` beside it for one that reviews, in place of Claude
+  `prompt-findings.md` beside it for one that reviews and `prompt-answer.md` for one that answers, in place of Claude
   Code's built-in system prompt; its git and pull request instructions are off too
   (`CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS`). It says what any step's result must be and what the agent
   can't know otherwise. Leave out what the sandbox enforces, what one step needs (its `instructions`)
@@ -532,7 +568,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   instructions when the definition opens that file. A repo without one doesn't stop the step; the log says so.
   No `CLAUDE.md` is loaded, at the root or in a folder (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`): it is for work
   outside the factory ([ADR 0024](decisions/0024-factory-agents-get-factory-md/adr.md)).
-- **Tools:** Claude Code's Bash, Edit, Read and Write; Bash and Read for a step that reviews. Its others start other agents, plan later runs
+- **Tools:** Claude Code's Bash, Edit, Read and Write; Bash and Read for a step that reviews or answers. Its others start other agents, plan later runs
   or need the web. The log gets each thing the agent does, as a line of JSON.
   When Claude Code has ended, a notice on the run page gives its turns, time, tokens and cost at list price, and if it
   failed, the job's error gives its reason. The figures come from the last line of its output (`internal/act`).

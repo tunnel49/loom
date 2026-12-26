@@ -20,18 +20,18 @@ import (
 // one stands for all of it.
 //
 // With discussion, the text ends with the Task's discussion (discussion.go), and an ISSUE is needed. What is left out
-// of it is named in out.
-func readIssue(getenv func(string) string, out io.Writer, discussion bool) (title, text, change string, err error) {
+// of it is named in out. readTo is the address of the newest comment that the discussion holds, empty when it holds none.
+func readIssue(getenv func(string) string, out io.Writer, discussion bool) (title, text, change, readTo string, err error) {
 	if getenv("ISSUE") == "" {
 		if discussion {
-			return "", "", "", errors.New("prepare: the step asks for the Task's discussion, and there is no issue to read it on")
+			return "", "", "", "", errors.New("prepare: the step asks for the Task's discussion, and there is no issue to read it on")
 		}
-		return "", "", "", nil
+		return "", "", "", "", nil
 	}
 	repo := getenv("REPOSITORY")
 	number, err := strconv.Atoi(getenv("ISSUE"))
 	if err != nil {
-		return "", "", "", fmt.Errorf("prepare: ISSUE: %w", err)
+		return "", "", "", "", fmt.Errorf("prepare: ISSUE: %w", err)
 	}
 	owner, name, _ := strings.Cut(repo, "/")
 	var answer struct {
@@ -46,37 +46,38 @@ func readIssue(getenv func(string) string, out io.Writer, discussion bool) (titl
 		"variables": map[string]any{"owner": owner, "name": name, "number": number},
 	}, &answer)
 	if err != nil {
-		return "", "", "", fmt.Errorf("prepare: reading %s#%d: %w", repo, number, err)
+		return "", "", "", "", fmt.Errorf("prepare: reading %s#%d: %w", repo, number, err)
 	}
 	i := answer.Data.Repository.Issue
 	if err := checkWrite(getenv, i.lastWriter()); err != nil {
-		return "", "", "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
+		return "", "", "", "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
 	}
 	var said string
 	if discussion {
-		if said, err = readDiscussion(getenv, out, number); err != nil {
-			return "", "", "", err
+		if said, readTo, err = readDiscussion(getenv, out, number); err != nil {
+			return "", "", "", "", err
 		}
 	}
 	if getenv("STEP") == definition.Propose {
 		change, _ := changeNamed(i.Body)
 		if !definition.ChangeName.MatchString(change) || change == "archive" {
-			return "", "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name, so the step %s has no change to write", repo, number, change, definition.Propose)
+			return "", "", "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name, so the step %s has no change to write", repo, number, change, definition.Propose)
 		}
-		return i.Title, fmt.Sprintf("The Task to write the OpenSpec change %s for, %s#%d:\n\n# %s\n\n%s\n", change, repo, number, i.Title, i.Body) + said, "", nil
+		return i.Title, fmt.Sprintf("The Task to write the OpenSpec change %s for, %s#%d:\n\n# %s\n\n%s\n", change, repo, number, i.Title, i.Body) + said, "", readTo, nil
 	}
-	// The step record needs the issue's own text: the decision is settled there, not in a change it may name.
-	if change, ok := changeNamed(i.Body); ok && getenv("STEP") != definition.Record {
+	// The steps record and discuss need the issue's own text: the decision is settled there, and the discussion is on it, not
+	// on a change it may name, which the commit may not have yet.
+	if change, ok := changeNamed(i.Body); ok && getenv("STEP") != definition.Record && getenv("STEP") != definition.Discuss {
 		if !definition.ChangeName.MatchString(change) {
-			return "", "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name", repo, number, change)
+			return "", "", "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name", repo, number, change)
 		}
 		told, err := readChange(getenv("COMMIT_DIR"), getenv("STEP"), change)
 		if err != nil {
-			return "", "", "", fmt.Errorf("prepare: %s#%d names the change %s, which the commit lacks: %w", repo, number, change, err)
+			return "", "", "", "", fmt.Errorf("prepare: %s#%d names the change %s, which the commit lacks: %w", repo, number, change, err)
 		}
-		return i.Title, fmt.Sprintf("The OpenSpec change to build, %s, for %s#%d:\n%s", change, repo, number, told) + taskOf(repo, number, i, discussion) + said, change, nil
+		return i.Title, fmt.Sprintf("The OpenSpec change to build, %s, for %s#%d:\n%s", change, repo, number, told) + taskOf(repo, number, i, discussion) + said, change, readTo, nil
 	}
-	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body) + said, "", nil
+	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body) + said, "", readTo, nil
 }
 
 // taskOf gives the issue's title and text as the last of what the agent is told, when it is given the discussion and
