@@ -8,8 +8,8 @@ once it has been switched on, and a room has the lamps that it got.
 ## ADDED Requirements
 
 ### Requirement: A domain brings a vocabulary
-A domain SHALL bring three lists: kinds, actions and checks. A kind has properties, each a number, a text or another
-kind, or it is a list of fixed things. An action or a check is a pattern with one function behind it. In a pattern,
+A domain SHALL bring three lists: kinds, actions and checks. A kind has properties, each a number, a text, data or
+another kind, or it is a list of fixed things. An action or a check is a pattern with one function behind it. In a pattern,
 `<lamp>` points at a thing, `<new lamp>` introduces one, and `[is | isn't]` holds a wording and its opposite. Every
 kind can be introduced ("a lamp $A with watts 40"), and its properties can be checked.
 
@@ -18,15 +18,16 @@ kind can be introduced ("a lamp $A with watts 40"), and its properties can be ch
 - **THEN** the lamp vocabulary isn't refused
 - **AND** the text of the lamp vocabulary is
   ````
-  Kinds
-    room:
-    lamp: watts <number>, label <text>
-  Actions
-    <lamp> is switched on
-    <room> gets <new lamp>
-  Checks
-    <lamp> [is | isn't] lit
-    <room> [has | doesn't have] <new lamp>
+  |
+    Kinds
+      room:
+      lamp: watts <number>, label <text>, timer <data>
+    Actions
+      <lamp> is switched on
+      <room> gets <new lamp>
+    Checks
+      <lamp> [is | isn't] lit
+      <room> [has | doesn't have] <new lamp>
   ````
 
 ### Requirement: A step points at a thing by its name
@@ -37,13 +38,14 @@ kind. A step that points at a name nobody gave, or at a thing of another kind, i
 #### Scenario: Two things of one kind
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: two lamps
-      Given a lamp $A
-      And a lamp $B
-      When the lamp $A is switched on
-      Then the lamp $A is lit
-      And the lamp $B isn't lit
+  |
+    Feature: lamps
+      Scenario: two lamps
+        Given a lamp $A
+        And a lamp $B
+        When the lamp $A is switched on
+        Then the lamp $A is lit
+        And the lamp $B isn't lit
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "two lamps" passes
@@ -51,10 +53,11 @@ kind. A step that points at a name nobody gave, or at a thing of another kind, i
 #### Scenario: A name that no step has given
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: no lamp B
-      Given a lamp $A
-      Then the lamp $B isn't lit
+  |
+    Feature: lamps
+      Scenario: no lamp B
+        Given a lamp $A
+        Then the lamp $B isn't lit
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 4, word "$B" and cause the unknown name
@@ -62,10 +65,11 @@ kind. A step that points at a name nobody gave, or at a thing of another kind, i
 #### Scenario: The name of a thing of another kind
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: a room for a lamp
-      Given a room $R
-      Then the lamp $R isn't lit
+  |
+    Feature: lamps
+      Scenario: a room for a lamp
+        Given a room $R
+        Then the lamp $R isn't lit
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 4, word "$R" and cause the unknown name
@@ -73,11 +77,12 @@ kind. A step that points at a name nobody gave, or at a thing of another kind, i
 #### Scenario: A name is given once
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: a lamp and a room
-      Given a lamp $A
-      And a room $A
-      Then the lamp $A isn't lit
+  |
+    Feature: lamps
+      Scenario: a lamp and a room
+        Given a lamp $A
+        And a room $A
+        Then the lamp $A isn't lit
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 4, word "$A" and cause the taken name
@@ -85,14 +90,15 @@ kind. A step that points at a name nobody gave, or at a thing of another kind, i
 #### Scenario: A thing can't be pointed at without its name
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: only the kind
-      Given a lamp $A
-      Then the lamp isn't lit
+  |
+    Feature: lamps
+      Scenario: only the kind
+        Given a lamp $A
+        Then the lamp isn't lit
 
-    Scenario: only a pronoun
-      Given a lamp $A
-      Then it isn't lit
+      Scenario: only a pronoun
+        Given a lamp $A
+        Then it isn't lit
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 4 and cause the unknown word
@@ -100,16 +106,16 @@ kind. A step that points at a name nobody gave, or at a thing of another kind, i
 
 ### Requirement: A check that isn't so fails its scenario
 A scenario SHALL fail at the first check that isn't so, and a check in its opposite wording fails when it is so. The
-value of a property is compared as it stands. A block under a step is the last text of that step, with every space
-and line of it.
+value of a property is compared as it stands.
 
 #### Scenario: A check that isn't so
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: never switched on
-      Given a lamp $A
-      Then the lamp $A is lit
+  |
+    Feature: lamps
+      Scenario: never switched on
+        Given a lamp $A
+        Then the lamp $A is lit
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "never switched on" fails at line 4
@@ -117,11 +123,12 @@ and line of it.
 #### Scenario: The opposite wording of what is so
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: switched on
-      Given a lamp $A
-      When the lamp $A is switched on
-      Then the lamp $A isn't lit
+  |
+    Feature: lamps
+      Scenario: switched on
+        Given a lamp $A
+        When the lamp $A is switched on
+        Then the lamp $A isn't lit
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "switched on" fails at line 5
@@ -129,64 +136,152 @@ and line of it.
 #### Scenario: The value of a property
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: right
-      Given a lamp $A with watts 40 and label "Desk"
-      Then the watts of the lamp $A is 40
-      And the label of the lamp $A is "Desk"
+  |
+    Feature: lamps
+      Scenario: right
+        Given a lamp $A with watts 40 and label "Desk"
+        Then the watts of the lamp $A is 40
+        And the label of the lamp $A is "Desk"
 
-    Scenario: wrong
-      Given a lamp $A with watts 40
-      Then the watts of the lamp $A is 60
+      Scenario: wrong
+        Given a lamp $A with watts 40
+        Then the watts of the lamp $A is 60
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "right" passes
 - **AND** the scenario "wrong" fails at line 9
 
-#### Scenario: A block is the last text of its step, exactly as it stands
+### Requirement: A block under a step is YAML
+A code block under a step SHALL be read as YAML, and it is the last value of that step. A string fits where the pattern
+says `<text>`, with its spaces and lines as YAML keeps them. A list or a mapping fits where it says `<data>`, and two of
+those are equal when they hold the same, however they are written. A block that holds anything else than one of these is
+a mistake.
+
+#### Scenario: A text of several lines
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Background:
-      Given a lamp $A with label
-        ```
-        Desk
-          "by the window"
-        ```
+  |
+    Feature: lamps
+      Background:
+        Given a lamp $A with label
+          ```
+          |
+            Desk
+              "by the window"
+          ```
 
-    Scenario: the same
-      Then the label of the lamp $A is
-        ```
-        Desk
-          "by the window"
-        ```
+      Scenario: the same
+        Then the label of the lamp $A is
+          ```
+          |
+            Desk
+              "by the window"
+          ```
 
-    Scenario: other spaces
-      Then the label of the lamp $A is
-        ```
-        Desk
-        "by the window"
-        ```
+      Scenario: other spaces
+        Then the label of the lamp $A is
+          ```
+          |
+            Desk
+            "by the window"
+          ```
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "the same" passes
-- **AND** the scenario "other spaces" fails at line 17
+- **AND** the scenario "other spaces" fails at line 19
+
+#### Scenario: Data is compared by what it holds
+- **GIVEN** a specification $S with text
+  ````
+  |
+    Feature: lamps
+      Background:
+        Given a lamp $A with timer
+          ```
+          - start: "18:00"
+            end: "23:00"
+          ```
+
+      Scenario: written another way
+        Then the timer of the lamp $A is
+          ```
+          [{end: "23:00", start: "18:00"}]
+          ```
+
+      Scenario: another end
+        Then the timer of the lamp $A is
+          ```
+          - start: "18:00"
+            end: "22:00"
+          ```
+  ````
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the scenario "written another way" passes
+- **AND** the scenario "another end" fails at line 16
+
+#### Scenario: Data where the pattern asks for a text, and a text where it asks for data
+- **GIVEN** a specification $S with text
+  ````
+  |
+    Feature: lamps
+      Scenario: a list for a label
+        Given a lamp $A
+        Then the label of the lamp $A is
+          ```
+          - Desk
+          ```
+
+      Scenario: a text for a timer
+        Given a lamp $A
+        Then the timer of the lamp $A is
+          ```
+          evening
+          ```
+  ````
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 4 and cause the unknown word
+- **AND** the specification $S has a mistake with line 11 and cause the unknown word
+
+#### Scenario: A block that isn't one YAML document
+- **GIVEN** a specification $S with text
+  ````
+  |
+    Feature: lamps
+      Scenario: a colon too many
+        Given a lamp $A
+        Then the label of the lamp $A is
+          ```
+          Desk: by: the window
+          ```
+
+      Scenario: two documents
+        Given a lamp $A
+        Then the timer of the lamp $A is
+          ```
+          start: "18:00"
+          ---
+          end: "23:00"
+          ```
+  ````
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 4 and cause the unreadable block
+- **AND** the specification $S has a mistake with line 11 and cause the unreadable block
 
 ### Requirement: A step can find a thing
 A check whose pattern ends in `<new …>` SHALL look for such a thing with the properties that the step gives, and fail
-when there is none. What it finds can be given a name. In the opposite wording it fails when
-there is one.
+when there is none. What it finds can be given a name. In the opposite wording it fails when there is one.
 
 #### Scenario: What a step finds can be pointed at afterwards
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: two lamps
-      Given a room $R
-      When the room $R gets a lamp $A with watts 40
-      And the room $R gets a lamp $B with watts 60
-      Then the room $R has a lamp $C with watts 40
-      And the watts of the lamp $C is 40
+  |
+    Feature: lamps
+      Scenario: two lamps
+        Given a room $R
+        When the room $R gets a lamp $A with watts 40
+        And the room $R gets a lamp $B with watts 60
+        Then the room $R has a lamp $C with watts 40
+        And the watts of the lamp $C is 40
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "two lamps" passes
@@ -194,24 +289,25 @@ there is one.
 #### Scenario: There is none, or there is one
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: none, as said
-      Given a room $R
-      Then the room $R doesn't have a lamp
+  |
+    Feature: lamps
+      Scenario: none, as said
+        Given a room $R
+        Then the room $R doesn't have a lamp
 
-    Scenario: none
-      Given a room $R
-      Then the room $R has a lamp
+      Scenario: none
+        Given a room $R
+        Then the room $R has a lamp
 
-    Scenario: one
-      Given a room $R
-      When the room $R gets a lamp with watts 40
-      Then the room $R doesn't have a lamp
+      Scenario: one
+        Given a room $R
+        When the room $R gets a lamp with watts 40
+        Then the room $R doesn't have a lamp
 
-    Scenario: only another one
-      Given a room $R
-      When the room $R gets a lamp with watts 40
-      Then the room $R has a lamp with watts 60
+      Scenario: only another one
+        Given a room $R
+        When the room $R gets a lamp with watts 40
+        Then the room $R has a lamp with watts 60
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "none, as said" passes
@@ -227,12 +323,13 @@ the word where it went wrong. Neither the keyword nor the steps around it change
 #### Scenario: A pattern overlaps with a longer one
 - **GIVEN** a vocabulary $V with text
   ````
-  Kinds
-    lamp: watts <number>
-    room:
-  Actions
-    <room> gets <new lamp>
-    <room> gets a lamp with watts <number>
+  |
+    Kinds
+      lamp: watts <number>
+      room:
+    Actions
+      <room> gets <new lamp>
+      <room> gets a lamp with watts <number>
   ````
 - **WHEN** the vocabulary $V is read
 - **THEN** the vocabulary $V is refused
@@ -240,13 +337,14 @@ the word where it went wrong. Neither the keyword nor the steps around it change
 #### Scenario: An action and a check in the same words
 - **GIVEN** a vocabulary $V with text
   ````
-  Kinds
-    lamp:
-    room:
-  Actions
-    <room> gets <lamp>
-  Checks
-    <room> gets <lamp>
+  |
+    Kinds
+      lamp:
+      room:
+    Actions
+      <room> gets <lamp>
+    Checks
+      <room> gets <lamp>
   ````
 - **WHEN** the vocabulary $V is read
 - **THEN** the vocabulary $V is refused
@@ -254,13 +352,14 @@ the word where it went wrong. Neither the keyword nor the steps around it change
 #### Scenario: Two kinds share a fixed thing
 - **GIVEN** a vocabulary $V with text
   ````
-  Kinds
-    lamp:
-    colour: the light
-    weight: the light
-  Checks
-    <lamp> has <colour>
-    <lamp> has <weight>
+  |
+    Kinds
+      lamp:
+      colour: the light
+      weight: the light
+    Checks
+      <lamp> has <colour>
+      <lamp> has <weight>
   ````
 - **WHEN** the vocabulary $V is read
 - **THEN** the vocabulary $V is refused
@@ -268,16 +367,18 @@ the word where it went wrong. Neither the keyword nor the steps around it change
 #### Scenario: A kind that isn't there, and one that is there twice
 - **GIVEN** a vocabulary $V with text
   ````
-  Kinds
-    lamp:
-  Checks
-    <lamp> is in <room>
+  |
+    Kinds
+      lamp:
+    Checks
+      <lamp> is in <room>
   ````
 - **AND** a vocabulary $W with text
   ````
-  Kinds
-    lamp: watts <number>
-    lamp: label <text>
+  |
+    Kinds
+      lamp: watts <number>
+      lamp: label <text>
   ````
 - **WHEN** the vocabulary $V is read
 - **THEN** the vocabulary $V is refused
@@ -287,16 +388,18 @@ the word where it went wrong. Neither the keyword nor the steps around it change
 #### Scenario: Nothing runs with a refused vocabulary
 - **GIVEN** a vocabulary $V with text
   ````
-  Kinds
-    lamp: watts <number>
-    lamp: label <text>
+  |
+    Kinds
+      lamp: watts <number>
+      lamp: label <text>
   ````
 - **AND** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: a lamp
-      Given a lamp $A with watts 40
-      Then the watts of the lamp $A is 40
+  |
+    Feature: lamps
+      Scenario: a lamp
+        Given a lamp $A with watts 40
+        Then the watts of the lamp $A is 40
   ````
 - **WHEN** the specification $S is run with the vocabulary $V
 - **THEN** the vocabulary $V is refused
@@ -305,10 +408,11 @@ the word where it went wrong. Neither the keyword nor the steps around it change
 #### Scenario: A word that isn't known
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: misspelled
-      Given a lamp $A
-      Then the lamp $A isn't litt
+  |
+    Feature: lamps
+      Scenario: misspelled
+        Given a lamp $A
+        Then the lamp $A isn't litt
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 4, word "litt" and cause the unknown word
@@ -316,10 +420,11 @@ the word where it went wrong. Neither the keyword nor the steps around it change
 #### Scenario: A thing of the wrong kind
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: a room
-      Given a room $R
-      Then the room $R isn't lit
+  |
+    Feature: lamps
+      Scenario: a room
+        Given a room $R
+        Then the room $R isn't lit
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 4 and cause the unknown word
@@ -327,16 +432,17 @@ the word where it went wrong. Neither the keyword nor the steps around it change
 #### Scenario: The keyword doesn't change what a step does
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: a check after Given
-      Given a lamp $A
-      And the lamp $A is lit
-      Then the lamp $A isn't lit
+  |
+    Feature: lamps
+      Scenario: a check after Given
+        Given a lamp $A
+        And the lamp $A is lit
+        Then the lamp $A isn't lit
 
-    Scenario: an action after Then
-      Given a lamp $A
-      Then the lamp $A is switched on
-      And the lamp $A is lit
+      Scenario: an action after Then
+        Given a lamp $A
+        Then the lamp $A is switched on
+        And the lamp $A is lit
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "a check after Given" fails at line 4
@@ -345,18 +451,19 @@ the word where it went wrong. Neither the keyword nor the steps around it change
 #### Scenario: A name, a string and a word are never taken for each other
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: a string for a name
-      Given a lamp $A
-      Then the lamp "A" isn't lit
+  |
+    Feature: lamps
+      Scenario: a string for a name
+        Given a lamp $A
+        Then the lamp "A" isn't lit
 
-    Scenario: a word for a name
-      Given a lamp $A
-      Then the lamp A isn't lit
+      Scenario: a word for a name
+        Given a lamp $A
+        Then the lamp A isn't lit
 
-    Scenario: a name for a string
-      Given a lamp $A with label "A"
-      Then the label of the lamp $A is $A
+      Scenario: a name for a string
+        Given a lamp $A with label "A"
+        Then the label of the lamp $A is $A
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 4 and word "A"
@@ -366,10 +473,11 @@ the word where it went wrong. Neither the keyword nor the steps around it change
 #### Scenario: A name can be the same as a word of the vocabulary
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: a lamp called lit
-      Given a lamp $lit
-      Then the lamp $lit isn't lit
+  |
+    Feature: lamps
+      Scenario: a lamp called lit
+        Given a lamp $lit
+        Then the lamp $lit isn't lit
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the specification $S passes
@@ -383,14 +491,15 @@ right.
 #### Scenario: One mistake stops everything
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: right
-      Given a lamp $A
-      Then the lamp $A isn't lit
+  |
+    Feature: lamps
+      Scenario: right
+        Given a lamp $A
+        Then the lamp $A isn't lit
 
-    Scenario: wrong
-      Given a lamp $A
-      Then the moon is full
+      Scenario: wrong
+        Given a lamp $A
+        Then the moon is full
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the specification $S is refused
@@ -399,10 +508,11 @@ right.
 #### Scenario: Every mistake is named
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: two mistakes
-      Given the sun is out
-      Then the moon is full
+  |
+    Feature: lamps
+      Scenario: two mistakes
+        Given the sun is out
+        Then the moon is full
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has 2 mistakes
@@ -410,11 +520,12 @@ right.
 #### Scenario: A line that isn't a step
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: a misspelled keyword
-      Given a lamp $A
-      Adn the lamp $A is switched on
-      Then the lamp $A is lit
+  |
+    Feature: lamps
+      Scenario: a misspelled keyword
+        Given a lamp $A
+        Adn the lamp $A is switched on
+        Then the lamp $A is lit
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 4 and cause the stray line
@@ -422,11 +533,12 @@ right.
 #### Scenario: A misspelled keyword on the first line
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: a misspelled keyword
-      Givn a lamp $A
-      And a room $R
-      Then the room $R doesn't have a lamp
+  |
+    Feature: lamps
+      Scenario: a misspelled keyword
+        Givn a lamp $A
+        And a room $R
+        Then the room $R doesn't have a lamp
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 3 and cause the stray line
@@ -434,10 +546,11 @@ right.
 #### Scenario: A scenario that checks nothing
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: no check
-      Given a lamp $A
-      Then the lamp $A is switched on
+  |
+    Feature: lamps
+      Scenario: no check
+        Given a lamp $A
+        Then the lamp $A is switched on
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 2 and cause the missing check
@@ -445,19 +558,20 @@ right.
 #### Scenario: What dialekt can't do yet is refused
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: a table
-      Given a lamp $A
-        | watts | 40 |
-      Then the lamp $A isn't lit
+  |
+    Feature: lamps
+      Scenario: a table
+        Given a lamp $A
+          | watts | 40 |
+        Then the lamp $A isn't lit
 
-    Scenario Outline: examples
-      Given a lamp $A
-      Then the lamp $A isn't lit
+      Scenario Outline: examples
+        Given a lamp $A
+        Then the lamp $A isn't lit
 
-      Examples:
-        | watts |
-        | 40    |
+        Examples:
+          | watts |
+          | 40    |
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 3 and cause the stray line
@@ -470,15 +584,16 @@ the background come first in each. A scenario stops at its first failure.
 #### Scenario: A scenario begins from nothing
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: a lamp in the room
-      Given a room $R
-      When the room $R gets a lamp
-      Then the room $R has a lamp
+  |
+    Feature: lamps
+      Scenario: a lamp in the room
+        Given a room $R
+        When the room $R gets a lamp
+        Then the room $R has a lamp
 
-    Scenario: another room
-      Given a room $R
-      Then the room $R doesn't have a lamp
+      Scenario: another room
+        Given a room $R
+        Then the room $R doesn't have a lamp
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the specification $S passes
@@ -486,14 +601,15 @@ the background come first in each. A scenario stops at its first failure.
 #### Scenario: A name belongs to its scenario
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: one
-      Given a lamp $A
-      Then the lamp $A isn't lit
+  |
+    Feature: lamps
+      Scenario: one
+        Given a lamp $A
+        Then the lamp $A isn't lit
 
-    Scenario: two
-      Given a lamp $B
-      Then the lamp $A isn't lit
+      Scenario: two
+        Given a lamp $B
+        Then the lamp $A isn't lit
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 8, word "$A" and cause the unknown name
@@ -501,16 +617,17 @@ the background come first in each. A scenario stops at its first failure.
 #### Scenario: The background comes first in every scenario
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Background:
-      Given a lamp $A
+  |
+    Feature: lamps
+      Background:
+        Given a lamp $A
 
-    Scenario: one
-      Then the lamp $A isn't lit
+      Scenario: one
+        Then the lamp $A isn't lit
 
-    Scenario: two
-      When the lamp $A is switched on
-      Then the lamp $A is lit
+      Scenario: two
+        When the lamp $A is switched on
+        Then the lamp $A is lit
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the specification $S passes
@@ -519,11 +636,12 @@ the background come first in each. A scenario stops at its first failure.
 #### Scenario: It stops at the first failure
 - **GIVEN** a specification $S with text
   ````
-  Feature: lamps
-    Scenario: fails early
-      Given a lamp $A
-      Then the lamp $A is lit
-      And the lamp $A isn't lit
+  |
+    Feature: lamps
+      Scenario: fails early
+        Given a lamp $A
+        Then the lamp $A is lit
+        And the lamp $A isn't lit
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "fails early" fails at line 4
@@ -537,28 +655,29 @@ failure names its line in the `spec.md`.
 #### Scenario: The scenarios of every requirement are run
 - **GIVEN** a specification $S with OpenSpec text
   ````
-  # lamps Specification
+  |
+    # lamps Specification
 
-  ## Purpose
-  What a lamp does.
+    ## Purpose
+    What a lamp does.
 
-  ## Requirements
+    ## Requirements
 
-  ### Requirement: A lamp is lit once it is switched on
-  A lamp SHALL be lit once it is switched on.
+    ### Requirement: A lamp is lit once it is switched on
+    A lamp SHALL be lit once it is switched on.
 
-  #### Scenario: switched on
-  - **GIVEN** a lamp $A
-  - **WHEN** the lamp $A is switched on
-  - **THEN** the lamp $A is lit
+    #### Scenario: switched on
+    - **GIVEN** a lamp $A
+    - **WHEN** the lamp $A is switched on
+    - **THEN** the lamp $A is lit
 
-  #### Scenario: not switched on
-  - **GIVEN** a lamp $A with label
-    ```
-    Desk
-    ```
-  - **THEN** the label of the lamp $A is "Desk"
-  - **AND** the lamp $A is lit
+    #### Scenario: not switched on
+    - **GIVEN** a lamp $A with label
+      ```
+      Desk
+      ```
+    - **THEN** the label of the lamp $A is "Desk"
+    - **AND** the lamp $A is lit
   ````
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "switched on" passes
@@ -567,16 +686,17 @@ failure names its line in the `spec.md`.
 #### Scenario: A mistake keeps its line
 - **GIVEN** a specification $S with OpenSpec text
   ````
-  # lamps Specification
+  |
+    # lamps Specification
 
-  ## Requirements
+    ## Requirements
 
-  ### Requirement: A lamp is lit once it is switched on
-  A lamp SHALL be lit once it is switched on.
+    ### Requirement: A lamp is lit once it is switched on
+    A lamp SHALL be lit once it is switched on.
 
-  #### Scenario: misspelled
-  - **GIVEN** a lamp $A
-  - **THEN** the lamp $A isn't litt
+    #### Scenario: misspelled
+    - **GIVEN** a lamp $A
+    - **THEN** the lamp $A isn't litt
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
 - **THEN** the specification $S has a mistake with line 10 and cause the unknown word

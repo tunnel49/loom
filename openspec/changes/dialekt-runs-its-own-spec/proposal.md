@@ -36,7 +36,7 @@ about: specifications, vocabularies, steps and mistakes.
 Kinds
   vocabulary: the lamp vocabulary, text <text>
   specification: text <text>, OpenSpec text <text>
-  cause: the unknown word | the unknown name | the taken name | the missing check | the stray line
+  cause: the unknown word | the unknown name | the taken name | the missing check | the stray line | the unreadable block
   mistake: line <number>, word <text>, cause <cause>
 Actions
   <vocabulary> is read
@@ -56,13 +56,14 @@ Checks
 **The lamp vocabulary** is only an example, since the specifications inside the scenarios have to be about something. The
 first scenario shows its whole text. A lamp is lit once it has been switched on, and a room has the lamps that it got.
 
-In dialekt's own domain, the cause of a mistake is one of five:
+In dialekt's own domain, the cause of a mistake is one of six:
 
 - **the unknown word:** no pattern fits. The word is the first one that didn't fit.
 - **the unknown name:** nobody gave that name, or a thing of another kind has it. The word is the name with its marker.
 - **the taken name:** the name was already given in this scenario.
 - **the missing check:** the scenario checks nothing.
 - **the stray line:** a line that isn't a step, or a form that dialekt doesn't have yet.
+- **the unreadable block:** a block that isn't one YAML document with a text, a list or a mapping. The line is that of its step.
 
 `has <new mistake>` takes the next mistake that no step has taken yet, in the order of their lines.
 
@@ -72,6 +73,8 @@ In dialekt's own domain, the cause of a mistake is one of five:
   stands in one place in the code, since it may change.
 - "a lamp $A" introduces, with "an" before a vowel, and "the lamp $A" points. A thing that no later step needs can go
   without a name. Properties follow "with", and are divided by a comma or "and": `a lamp $A with watts 40 and label "Desk"`.
+- A block is YAML and has no label. Plain text in it is a YAML string: a line `|`, and the text indented under it. What
+  the domain gets is the value, not how it was written.
 - What every kind can do without a pattern: be introduced by a step of its own, and have a property checked, as in
   `the watts of the lamp $A is 40`.
 - Clauses clash when any text fits both, also through a fixed thing, a number or a property. The check therefore compares
@@ -93,7 +96,7 @@ In dialekt's own domain, the cause of a mistake is one of five:
 
 ## Impact
 
-- A new package in `internal/`. The factory builds it.
+- A new package in `internal/`. The factory builds it. YAML is read with the package that Loom already uses.
 - By hand, before the build: Gherkin's parser in `go.mod`, with a first import, since the agent has no network. That is
   [PR 767](https://github.com/tunnel49/loom/pull/767).
 - No workflow changes. ci already runs every test that reads a spec through `internal/specrun`.
