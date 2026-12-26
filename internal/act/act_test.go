@@ -57,7 +57,10 @@ type step struct {
 	definition string
 	commit     map[string]string
 	parent     map[string]string // the files of the commit before it; nil: the checkout has no git
-	first      bool              // without parent: the checkout has git, and the commit is its first
+	before     map[string]string // the files of the commit before the parent, when there is one
+	// made is called with the checkout's folder, once its commits are made.
+	made  func(dir string)
+	first bool // without parent: the checkout has git, and the commit is its first
 	// prepareFails: the prepare job is to fail, and runStep gives its log and what it left to upload.
 	prepareFails bool
 }
@@ -255,10 +258,22 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	kms := envelopetest.CloudKMS(t, "", 0)
 	commit := t.TempDir()
 	if s.parent != nil {
+		if s.before != nil {
+			gittest.Commit(t, commit, s.before)
+		}
 		gittest.Commit(t, commit, s.parent)
 		gittest.Commit(t, commit, s.commit)
 	} else if s.first {
 		gittest.Commit(t, commit, s.commit)
+	}
+	if s.parent != nil || s.first {
+		// As the checkout of a job has it: GitHub's repository is its origin.
+		if out, err := exec.Command("git", "-C", commit, "remote", "add", "origin", "file://"+commit).CombinedOutput(); err != nil {
+			t.Fatalf("git remote add: %v: %s", err, out)
+		}
+		if s.made != nil {
+			s.made(commit)
+		}
 	}
 	for name, content := range s.commit {
 		path := filepath.Join(commit, filepath.FromSlash(name))
