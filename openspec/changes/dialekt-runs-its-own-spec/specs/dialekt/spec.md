@@ -6,6 +6,7 @@ The specifications inside the scenarios are about lamps, only because something 
 once it has been switched on, and a room has the lamps that it got.
 
 Uses:
+  data v0
   dialekt v0
 
 ## ADDED Requirements
@@ -14,25 +15,24 @@ Uses:
 A domain SHALL bring a vocabulary, which has a name, a version and three lists: kinds, actions and checks. A kind has
 properties, each of a type of YAML's or another kind, or it is a list of fixed things. An action or a check is a
 pattern with one function behind it. In a pattern, `<lamp>` points at a thing, `<new lamp>` introduces one, and
-`[is | isn't]` holds a wording and its opposite. Every kind can be introduced, and its properties can be checked.
+`[is | isn't]` holds a wording and its opposite. Every kind can be introduced.
 
 #### Scenario: The vocabularies that the examples use
 - **WHEN** the lamp vocabulary is checked
 - **THEN** the lamp vocabulary is sound
-- **AND** the text of the lamp vocabulary is:
+- **AND** the text of the lamp vocabulary equals:
   ````
   |
     Kinds
-      lamp: watts <int>, label <str>, timer <seq>
+      lamp: watts <number>, label <str>, timer <seq>
     Actions
       <lamp> is switched on
       <lamp> gets lost
       the label of <lamp> is read as <new str>
     Checks
       <lamp> [is | isn't] lit
-      <lamp> [is | isn't] labelled <value>
   ````
-- **AND** the text of the room vocabulary is:
+- **AND** the text of the room vocabulary equals:
   ````
   |
     Kinds
@@ -41,6 +41,13 @@ pattern with one function behind it. In a pattern, `<lamp>` points at a thing, `
       <room> gets <new lamp>
     Checks
       <room> [has | doesn't have] <new lamp>
+  ````
+- **AND** the text of the data vocabulary equals:
+  ````
+  |
+    Checks
+      <value> [equals | doesn't equal] <value>
+      <value> [equals | doesn't equal]: <value>
   ````
 
 ### Requirement: A specification names its vocabularies
@@ -374,8 +381,7 @@ that points at a name nobody gave, or at a thing of a kind that doesn't fit ther
 - **AND** $S has a mistake with line 15 and cause the unknown word
 
 ### Requirement: A check that isn't so fails its scenario
-A scenario SHALL fail at the first check that isn't so, and a check in its opposite wording fails when it is so. The
-value of a property is compared as it stands.
+A scenario SHALL fail at the first check that isn't so, and a check in its opposite wording fails when it is so.
 
 #### Scenario: A check that isn't so
 - **GIVEN** a specification $S with text:
@@ -408,50 +414,10 @@ value of a property is compared as it stands.
 - **WHEN** $S is run
 - **THEN** the scenario "switched on" fails at line 8
 
-#### Scenario: The value of a property
-- **GIVEN** a specification $S with text:
-  ````
-  |
-    Feature: lamps
-      Uses:
-        lamps v0
-
-      Scenario: right
-        Given a lamp $A with watts 40 and label "Desk"
-        Then the watts of $A is 40
-        And the label of $A is "Desk"
-
-      Scenario: wrong
-        Given a lamp $A with watts 40
-        Then the watts of $A is 60
-  ````
-- **WHEN** $S is run
-- **THEN** the scenario "right" passes
-- **AND** the scenario "wrong" fails at line 12
-
-#### Scenario: A property that two kinds have
-- **GIVEN** a specification $S with text:
-  ````
-  |
-    Feature: lamps
-      Uses:
-        lamps v0
-        rooms v0
-
-      Scenario: a room and a lamp
-        Given a room $R with label "Study"
-        And a lamp $A with label "Desk: left"
-        Then the label of $R is "Study"
-        And the label of $A is "Desk: left"
-  ````
-- **WHEN** $S is run
-- **THEN** $S passes
-
 ### Requirement: An error is never an answer
 A function that can't answer a check SHALL give an error, and the scenario then stops at that step, whichever wording
 it has. An action that can't be done stops it too. The failure says "it couldn't be answered" or "it couldn't be done",
-with the error's own text. Two values of different types, such as `40`, `40.0` and `"40"`, can't be compared, also not
-inside a seq or a map: that is such an error.
+with the error's own text.
 
 #### Scenario: A check that can't be answered
 - **GIVEN** a specification $S with text:
@@ -474,31 +440,6 @@ inside a seq or a map: that is such an error.
 - **WHEN** $S is run
 - **THEN** the scenario "one wording" stops at line 10 with "it couldn't be answered: the lamp is lost"
 - **AND** the scenario "the opposite wording" stops at line 13 with "it couldn't be answered: the lamp is lost"
-
-#### Scenario: Two values of different types
-- **GIVEN** a specification $S with text:
-  ````
-  |
-    Feature: lamps
-      Uses:
-        lamps v0
-
-      Background:
-        Given a lamp $A with label "40"
-
-      Scenario: one wording
-        Then $A is labelled 40
-
-      Scenario: the opposite wording
-        Then $A isn't labelled 40
-
-      Scenario: one type
-        Then $A isn't labelled "60"
-  ````
-- **WHEN** $S is run
-- **THEN** the scenario "one wording" stops at line 9 with "it couldn't be answered: a str can't be compared with an int"
-- **AND** the scenario "the opposite wording" stops at line 12 with "it couldn't be answered: a str can't be compared with an int"
-- **AND** the scenario "one type" passes
 
 #### Scenario: Looking for a thing that can't be read
 - **GIVEN** a specification $S with text:
@@ -530,15 +471,16 @@ inside a seq or a map: that is such an error.
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
 
       Scenario: lost
         Given a lamp $A with watts 40
         When $A gets lost
-        Then the watts of $A is 40
+        Then the watts of $A equals 40
   ````
 - **WHEN** $S is run
-- **THEN** the scenario "lost" stops at line 8 with "it couldn't be answered: the lamp is lost"
+- **THEN** the scenario "lost" stops at line 9 with "it couldn't be answered: the lamp is lost"
 
 #### Scenario: An action that can't be done
 - **GIVEN** a specification $S with text:
@@ -557,11 +499,11 @@ inside a seq or a map: that is such an error.
 - **WHEN** $S is run
 - **THEN** the scenario "lost" stops at line 8 with "it couldn't be done: the lamp is lost"
 
-### Requirement: A name can hold a value
-Where a pattern has a type, such as `<str>`, a step SHALL be able to give the value itself or a name that holds one, as
-in "$t". It is the same clause with the same function, which gets the value and can't tell which way it was written.
-`<value>` takes a value of any type. An action whose pattern has `<new str>`, or another type, gives a value a name. A
-name that holds another type is refused before anything runs.
+### Requirement: A value is written out, or held by a name or a thing
+Where a pattern has a type, such as `<str>`, a step SHALL be able to give a value of it in three ways: written out, as
+a name that holds one, as in "$t", or as a property of a thing, as in "the label of $A". It is the same clause with the
+same function, which gets the value and can't tell which way it was written. An action whose pattern has `<new str>`,
+or another type, gives a value a name.
 
 #### Scenario: A value written out, and a name that holds it
 - **GIVEN** a specification $S with text:
@@ -569,6 +511,7 @@ name that holds another type is refused before anything runs.
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
 
       Background:
@@ -576,23 +519,101 @@ name that holds another type is refused before anything runs.
         When the label of $A is read as $t
 
       Scenario: written out
-        Then the label of $A is "Desk"
+        Then the label of $A equals "Desk"
 
       Scenario: held by a name
         Given a lamp $B with label $t
-        Then the label of $A is $t
-        And the label of $B is "Desk"
+        Then the label of $A equals $t
+        And the label of $B equals "Desk"
+
+      Scenario: held by a thing
+        Given a lamp $B with label the label of $A
+        Then the label of $B equals the label of $A
 
       Scenario: another text
         Given a lamp $B with label "Shelf"
-        Then the label of $B is $t
+        Then the label of $B equals $t
   ````
 - **WHEN** $S is run
 - **THEN** the scenario "written out" passes
 - **AND** the scenario "held by a name" passes
-- **AND** the scenario "another text" fails at line 19
+- **AND** the scenario "held by a thing" passes
+- **AND** the scenario "another text" fails at line 24
 
-#### Scenario: A name that holds another type
+#### Scenario: The value of a property
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        data v0
+        lamps v0
+
+      Scenario: right
+        Given a lamp $A with watts 40 and label "Desk"
+        Then the watts of $A equals 40
+        And the label of $A equals "Desk"
+
+      Scenario: wrong
+        Given a lamp $A with watts 40
+        Then the watts of $A equals 60
+  ````
+- **WHEN** $S is run
+- **THEN** the scenario "right" passes
+- **AND** the scenario "wrong" fails at line 13
+
+#### Scenario: A property that two kinds have
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        data v0
+        lamps v0
+        rooms v0
+
+      Scenario: a room and a lamp
+        Given a room $R with label "Study"
+        And a lamp $A with label "Desk: left"
+        Then the label of $R equals "Study"
+        And the label of $A equals "Desk: left"
+  ````
+- **WHEN** $S is run
+- **THEN** $S passes
+
+### Requirement: A pattern says which types it takes
+A pattern SHALL take only values of the types that it names, and nothing is converted to fit. `<value>` takes any type,
+but every `<value>` of one pattern takes the same one. `<number>` takes an int or a float, and those two are one type
+to `<value>`. A type that doesn't fit is refused before anything runs. dialekt itself compares nothing: "equals" comes
+from the data vocabulary, which gives an error when two types meet inside a seq or a map.
+
+#### Scenario: Two values of different types
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        data v0
+        lamps v0
+
+      Background:
+        Given a lamp $A with watts 40 and label "40"
+
+      Scenario: one wording
+        Then the watts of $A equals "40"
+
+      Scenario: the opposite wording
+        Then the watts of $A doesn't equal "40"
+
+      Scenario: two properties
+        Then the watts of $A equals the label of $A
+  ````
+- **WHEN** $S is read
+- **THEN** $S has a mistake with line 10, word "40" and cause the wrong kind
+- **AND** $S has a mistake with line 13, word "40" and cause the wrong kind
+- **AND** $S has a mistake with line 16, word "$A" and cause the wrong kind
+
+#### Scenario: A name or a property of another type
 - **GIVEN** a specification $S with text:
   ````
   |
@@ -601,9 +622,15 @@ name that holds another type is refused before anything runs.
         lamps v0
 
       Scenario: a text for a number
-        Given a lamp $A with watts 40 and label "40"
+        Given a lamp $A with label "40"
         When the label of $A is read as $t
-        Then the watts of $A is $t
+        And a lamp $B with watts $t
+        Then $B isn't lit
+
+      Scenario: a number for a text
+        Given a lamp $A with watts 40
+        And a lamp $B with label the watts of $A
+        Then $B isn't lit
 
       Scenario: a text for a lamp
         Given a lamp $A with label "40"
@@ -612,7 +639,120 @@ name that holds another type is refused before anything runs.
   ````
 - **WHEN** $S is read
 - **THEN** $S has a mistake with line 8, word "$t" and cause the wrong kind
-- **AND** $S has a mistake with line 13, word "$t" and cause the wrong kind
+- **AND** $S has a mistake with line 13, word "$A" and cause the wrong kind
+- **AND** $S has a mistake with line 19, word "$t" and cause the wrong kind
+
+#### Scenario: A value of another type
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        lamps v0
+
+      Scenario: a text for a number
+        Given a lamp $A
+        And a lamp $B with watts "40"
+        Then $B isn't lit
+
+      Scenario: true for a text
+        Given a lamp $A
+        And a lamp $B with label true
+        Then $B isn't lit
+  ````
+- **WHEN** $S is read
+- **THEN** $S has a mistake with line 7, word "40" and cause the unknown word
+- **AND** $S has a mistake with line 12, word "true" and cause the unknown word
+
+#### Scenario: A whole number and a decimal
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        data v0
+        lamps v0
+
+      Scenario: two lamps
+        Given a lamp $A with watts 40
+        And a lamp $B with watts 40.5
+        Then the watts of $A equals 40.0
+        And the watts of $A doesn't equal the watts of $B
+  ````
+- **WHEN** $S is run
+- **THEN** $S passes
+
+#### Scenario: A block of another type
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        data v0
+        lamps v0
+
+      Scenario: a list for a label
+        Given a lamp $A with label:
+          ```
+          - Desk
+          ```
+        Then $A isn't lit
+
+      Scenario: a text compared with a list
+        Given a lamp $A
+        Then the label of $A equals:
+          ```
+          - Desk
+          ```
+  ````
+- **WHEN** $S is read
+- **THEN** $S has a mistake with line 7 and cause the unknown word
+- **AND** $S has a mistake with line 15 and cause the wrong kind
+
+#### Scenario: The types inside a table
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        data v0
+        lamps v0
+
+      Background:
+        Given a lamp $A with timer:
+          | from  | watts |
+          |-------|-------|
+          | 18:00 | 40    |
+
+      Scenario: quotes around a text
+        Then the timer of $A equals:
+          | from    | watts |
+          |---------|-------|
+          | "18:00" | 40    |
+
+      Scenario: quotes around a number
+        Then the timer of $A equals:
+          | from  | watts |
+          |-------|-------|
+          | 18:00 | "40"  |
+
+      Scenario: another number
+        Then the timer of $A equals:
+          | from  | watts |
+          |-------|-------|
+          | 18:00 | 60    |
+
+      Scenario: another way to write a number
+        Then the timer of $A equals:
+          | from  | watts |
+          |-------|-------|
+          | 18:00 | 40.0  |
+  ````
+- **WHEN** $S is run
+- **THEN** the scenario "quotes around a text" passes
+- **AND** the scenario "quotes around a number" stops at line 19 with "it couldn't be answered: an int can't be compared with a str"
+- **AND** the scenario "another number" fails at line 25
+- **AND** the scenario "another way to write a number" passes
 
 #### Scenario: Two types in the same words
 - **GIVEN** a vocabulary $V with text:
@@ -645,6 +785,7 @@ as in `equals: <map>`. A colon has no other use in a step.
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
 
       Background:
@@ -655,16 +796,16 @@ as in `equals: <map>`. A colon has no other use in a step.
           ```
 
       Scenario: on the line
-        Then the watts of $B is 40
+        Then the watts of $B equals 40
 
       Scenario: in a block
-        Then the watts of $A is:
+        Then the watts of $A equals:
           ```
           40
           ```
 
       Scenario: another number
-        Then the watts of $A is:
+        Then the watts of $A equals:
           ```
           60
           ```
@@ -672,71 +813,7 @@ as in `equals: <map>`. A colon has no other use in a step.
 - **WHEN** $S is run
 - **THEN** the scenario "on the line" passes
 - **AND** the scenario "in a block" passes
-- **AND** the scenario "another number" fails at line 22
-
-#### Scenario: The types inside a table
-- **GIVEN** a specification $S with text:
-  ````
-  |
-    Feature: lamps
-      Uses:
-        lamps v0
-
-      Background:
-        Given a lamp $A with timer:
-          | from  | watts |
-          |-------|-------|
-          | 18:00 | 40    |
-
-      Scenario: quotes around a text
-        Then the timer of $A is:
-          | from    | watts |
-          |---------|-------|
-          | "18:00" | 40    |
-
-      Scenario: quotes around a number
-        Then the timer of $A is:
-          | from  | watts |
-          |-------|-------|
-          | 18:00 | "40"  |
-
-      Scenario: another number
-        Then the timer of $A is:
-          | from  | watts |
-          |-------|-------|
-          | 18:00 | 60    |
-
-      Scenario: a float
-        Then the timer of $A is:
-          | from  | watts |
-          |-------|-------|
-          | 18:00 | 40.0  |
-  ````
-- **WHEN** $S is run
-- **THEN** the scenario "quotes around a text" passes
-- **AND** the scenario "quotes around a number" stops at line 18 with "it couldn't be answered: an int can't be compared with a str"
-- **AND** the scenario "another number" fails at line 24
-- **AND** the scenario "a float" stops at line 30 with "it couldn't be answered: an int can't be compared with a float"
-
-#### Scenario: A value of another type
-- **GIVEN** a specification $S with text:
-  ````
-  |
-    Feature: lamps
-      Uses:
-        lamps v0
-
-      Scenario: a text for a number
-        Given a lamp $A
-        Then the watts of $A is "40"
-
-      Scenario: true for a text
-        Given a lamp $A
-        Then the label of $A is true
-  ````
-- **WHEN** $S is read
-- **THEN** $S has a mistake with line 7, word "40" and cause the unknown word
-- **AND** $S has a mistake with line 11, word "true" and cause the unknown word
+- **AND** the scenario "another number" fails at line 23
 
 #### Scenario: A text of several lines
 - **GIVEN** a specification $S with text:
@@ -744,6 +821,7 @@ as in `equals: <map>`. A colon has no other use in a step.
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
 
       Background:
@@ -755,7 +833,7 @@ as in `equals: <map>`. A colon has no other use in a step.
           ```
 
       Scenario: the same
-        Then the label of $A is:
+        Then the label of $A equals:
           ```
           |
             Desk
@@ -763,7 +841,7 @@ as in `equals: <map>`. A colon has no other use in a step.
           ```
 
       Scenario: other spaces
-        Then the label of $A is:
+        Then the label of $A equals:
           ```
           |
             Desk
@@ -772,7 +850,7 @@ as in `equals: <map>`. A colon has no other use in a step.
   ````
 - **WHEN** $S is run
 - **THEN** the scenario "the same" passes
-- **AND** the scenario "other spaces" fails at line 22
+- **AND** the scenario "other spaces" fails at line 23
 
 #### Scenario: Data is compared by what it holds
 - **GIVEN** a specification $S with text:
@@ -780,6 +858,7 @@ as in `equals: <map>`. A colon has no other use in a step.
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
 
       Background:
@@ -790,47 +869,39 @@ as in `equals: <map>`. A colon has no other use in a step.
           ```
 
       Scenario: written another way
-        Then the timer of $A is:
+        Then the timer of $A equals:
           ```
           [{end: "23:00", start: "18:00"}]
           ```
 
       Scenario: another end
-        Then the timer of $A is:
+        Then the timer of $A equals:
           ```
           - start: "18:00"
             end: "22:00"
           ```
+
+      Scenario: no end
+        Then the timer of $A equals:
+          ```
+          - start: "18:00"
+            off: "23:00"
+          ```
+
+      Scenario: one more
+        Then the timer of $A equals:
+          ```
+          - start: "18:00"
+            end: "23:00"
+          - start: "05:00"
+            end: "07:00"
+          ```
   ````
 - **WHEN** $S is run
 - **THEN** the scenario "written another way" passes
-- **AND** the scenario "another end" fails at line 19
-
-#### Scenario: A block of another type
-- **GIVEN** a specification $S with text:
-  ````
-  |
-    Feature: lamps
-      Uses:
-        lamps v0
-
-      Scenario: a list for a label
-        Given a lamp $A
-        Then the label of $A is:
-          ```
-          - Desk
-          ```
-
-      Scenario: a text for a timer
-        Given a lamp $A
-        Then the timer of $A is:
-          ```
-          evening
-          ```
-  ````
-- **WHEN** $S is read
-- **THEN** $S has a mistake with line 7 and cause the unknown word
-- **AND** $S has a mistake with line 14 and cause the unknown word
+- **AND** the scenario "another end" fails at line 20
+- **AND** the scenario "no end" fails at line 27
+- **AND** the scenario "one more" fails at line 34
 
 #### Scenario: A block that isn't one YAML document
 - **GIVEN** a specification $S with text:
@@ -838,18 +909,19 @@ as in `equals: <map>`. A colon has no other use in a step.
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
 
       Scenario: a colon too many
         Given a lamp $A
-        Then the label of $A is:
+        Then the label of $A equals:
           ```
           Desk: by: the window
           ```
 
       Scenario: two documents
         Given a lamp $A
-        Then the timer of $A is:
+        Then the timer of $A equals:
           ```
           start: "18:00"
           ---
@@ -857,8 +929,8 @@ as in `equals: <map>`. A colon has no other use in a step.
           ```
   ````
 - **WHEN** $S is read
-- **THEN** $S has a mistake with line 7 and cause the unreadable block
-- **AND** $S has a mistake with line 14 and cause the unreadable block
+- **THEN** $S has a mistake with line 8 and cause the unreadable block
+- **AND** $S has a mistake with line 15 and cause the unreadable block
 
 #### Scenario: A colon announces a block
 - **GIVEN** a specification $S with text:
@@ -866,6 +938,7 @@ as in `equals: <map>`. A colon has no other use in a step.
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
 
       Scenario: a block without a colon
@@ -883,12 +956,12 @@ as in `equals: <map>`. A colon has no other use in a step.
 
       Scenario: a colon without a block
         Given a lamp $A
-        Then the label of $A is:
+        Then the label of $A equals:
   ````
 - **WHEN** $S is read
-- **THEN** $S has a mistake with line 6 and cause the unreadable block
-- **AND** $S has a mistake with line 13 and cause the unreadable block
-- **AND** $S has a mistake with line 20 and cause the unreadable block
+- **THEN** $S has a mistake with line 7 and cause the unreadable block
+- **AND** $S has a mistake with line 14 and cause the unreadable block
+- **AND** $S has a mistake with line 21 and cause the unreadable block
 
 #### Scenario: A sentence with a block is another sentence
 - **GIVEN** a vocabulary $V with name "signs", version "v0" and text:
@@ -939,6 +1012,7 @@ YAML would drop it. A line of dashes under the names is allowed and adds nothing
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
 
       Background:
@@ -949,20 +1023,20 @@ YAML would drop it. A line of dashes under the names is allowed and adds nothing
           ```
 
       Scenario: with a line of dashes
-        Then the timer of $A is:
+        Then the timer of $A equals:
           | start | watts |
           |-------|-------|
           | 18:00 | 40    |
           | 23:00 | 0     |
 
       Scenario: without it
-        Then the timer of $A is:
+        Then the timer of $A equals:
           | start | watts |
           | 18:00 | 40    |
           | 23:00 | 0     |
 
       Scenario: a text where the number was
-        Then the timer of $A is:
+        Then the timer of $A equals:
           | start | watts |
           |-------|-------|
           | 18:00 | "40"  |
@@ -971,7 +1045,7 @@ YAML would drop it. A line of dashes under the names is allowed and adds nothing
 - **WHEN** $S is run
 - **THEN** the scenario "with a line of dashes" passes
 - **AND** the scenario "without it" passes
-- **AND** the scenario "a text where the number was" stops at line 26 with "it couldn't be answered: an int can't be compared with a str"
+- **AND** the scenario "a text where the number was" stops at line 27 with "it couldn't be answered: an int can't be compared with a str"
 
 #### Scenario: Names without rows are an empty list
 - **GIVEN** a specification $S with text:
@@ -979,13 +1053,14 @@ YAML would drop it. A line of dashes under the names is allowed and adds nothing
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
 
       Scenario: empty
         Given a lamp $A with timer:
           | start | watts |
           |-------|-------|
-        Then the timer of $A is:
+        Then the timer of $A equals:
           ```
           []
           ```
@@ -999,33 +1074,34 @@ YAML would drop it. A line of dashes under the names is allowed and adds nothing
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
 
       Scenario: a colon too many
         Given a lamp $A
-        Then the timer of $A is:
+        Then the timer of $A equals:
           | start |
           |-------|
           | a: b  |
 
       Scenario: one name twice
         Given a lamp $A
-        Then the timer of $A is:
+        Then the timer of $A equals:
           | start | start |
           |-------|-------|
           | 18:00 | 23:00 |
 
       Scenario: a comment
         Given a lamp $A
-        Then the timer of $A is:
+        Then the timer of $A equals:
           | start      |
           |------------|
           | at dusk #2 |
   ````
 - **WHEN** $S is read
-- **THEN** $S has a mistake with line 7 and cause the unreadable block
-- **AND** $S has a mistake with line 14 and cause the unreadable block
-- **AND** $S has a mistake with line 21 and cause the unreadable block
+- **THEN** $S has a mistake with line 8 and cause the unreadable block
+- **AND** $S has a mistake with line 15 and cause the unreadable block
+- **AND** $S has a mistake with line 22 and cause the unreadable block
 
 ### Requirement: A step can find a thing
 A check whose pattern ends in `<new …>` SHALL look for such a thing with the properties that the step gives, and fail
@@ -1037,6 +1113,7 @@ when there is none. What it finds can be given a name. In the opposite wording i
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
         rooms v0
 
@@ -1045,7 +1122,7 @@ when there is none. What it finds can be given a name. In the opposite wording i
         When $R gets a lamp $A with watts 40
         And $R gets a lamp $B with watts 60
         Then $R has a lamp $C with watts 40
-        And the watts of $C is 40
+        And the watts of $C equals 40
   ````
 - **WHEN** $S is run
 - **THEN** the scenario "two lamps" passes
@@ -1085,7 +1162,7 @@ when there is none. What it finds can be given a name. In the opposite wording i
 
 ### Requirement: A step has exactly one meaning
 A vocabulary in which one clause can be read in two ways SHALL be refused before anything runs, wherever the two
-readings come from: an action, a check, or what every kind can do. A name in a clause can stand for a thing of any
+readings come from: an action, a check, or the introduction of a thing. A name in a clause can stand for a thing of any
 kind. A step that fits no pattern is a mistake that names the word where it went wrong. Neither the keyword nor the
 steps around it change what a step means.
 
@@ -1099,6 +1176,19 @@ steps around it change what a step means.
     Actions
       <room> gets <new lamp>
       <room> gets a lamp with watts <int>
+  ````
+- **WHEN** $V is checked
+- **THEN** $V isn't sound
+
+#### Scenario: A property and a pattern in the same words
+- **GIVEN** a vocabulary $V with text:
+  ````
+  |
+    Kinds
+      lamp: watts <number>
+    Checks
+      <number> is high
+      the watts of <lamp> is high
   ````
 - **WHEN** $V is checked
 - **THEN** $V isn't sound
@@ -1234,6 +1324,7 @@ steps around it change what a step means.
   |
     Feature: lamps
       Uses:
+        data v0
         lamps v0
 
       Scenario: a string for a name
@@ -1246,12 +1337,12 @@ steps around it change what a step means.
 
       Scenario: a name for a string
         Given a lamp $A with label "A"
-        Then the label of $A is $A
+        Then the label of $A equals $A
   ````
 - **WHEN** $S is read
-- **THEN** $S has a mistake with line 7 and word "A"
-- **AND** $S has a mistake with line 11 and word "A"
-- **AND** $S has a mistake with line 15 and word "$A"
+- **THEN** $S has a mistake with line 8 and word "isn't"
+- **AND** $S has a mistake with line 12 and word "A"
+- **AND** $S has a mistake with line 16 and word "$A"
 
 #### Scenario: A name can be the same as a word of the vocabulary
 - **GIVEN** a specification $S with text:
@@ -1473,6 +1564,7 @@ table under it belongs to that step. A mistake or a failure names its line in th
     What a lamp does.
 
     Uses:
+      data v0
       lamps v0
 
     ## Requirements
@@ -1490,12 +1582,12 @@ table under it belongs to that step. A mistake or a failure names its line in th
       ```
       Desk
       ```
-    - **THEN** the label of $A is "Desk"
+    - **THEN** the label of $A equals "Desk"
     - **AND** $A is lit
   ````
 - **WHEN** $S is run
 - **THEN** the scenario "switched on" passes
-- **AND** the scenario "not switched on" fails at line 25
+- **AND** the scenario "not switched on" fails at line 26
 
 #### Scenario: A table stands under its bullet
 - **GIVEN** a specification $S with OpenSpec text:
@@ -1504,6 +1596,7 @@ table under it belongs to that step. A mistake or a failure names its line in th
     # lamps Specification
 
     Uses:
+      data v0
       lamps v0
 
     ## Requirements
@@ -1516,7 +1609,7 @@ table under it belongs to that step. A mistake or a failure names its line in th
       | start | end   |
       |-------|-------|
       | 18:00 | 23:00 |
-    - **THEN** the timer of $A is:
+    - **THEN** the timer of $A equals:
       | start | end   |
       |-------|-------|
       | 18:00 | 23:00 |

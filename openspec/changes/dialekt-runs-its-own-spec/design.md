@@ -133,17 +133,19 @@ The principles behind the language are on [a page of their own](https://claude.a
    also mean the last lamp, or the last thing if it is a lamp. Each needs rules that a reader has to know. The scenarios
    of all four trial domains could be written with names, and a form without a name can be added later without changing
    what is already written.
-4. **Values are YAML's, and dialekt has no types of its own.** A scenario that needs more than those describes details
-   instead of behaviour. A block therefore needs no label, and a table is only a shorter way to write a seq. The price
-   is a line `|` above a text of several lines.
+4. **dialekt has values, but no relation between them.** The types are YAML's. A scenario that needs more than those
+   describes details instead of behaviour. "Equals" is a word of a vocabulary, and so is every later relation. The price
+   is one more line in most lists. In return, "greater than" can be added without touching dialekt.
 5. **A specification lists its vocabularies, and clashes count only among those.** Otherwise every new vocabulary in a
    repository could break specifications that have nothing to do with it. The price is that the same sentence can mean
    something else in another file, so the list stands at the top.
 6. **The list names the version of the language, and `go.mod` pins the release.** The version says what a specification
    is written against. The pin makes sure that nothing changes until someone changes it, so even an alpha is safe to
    use.
-7. **An error is never an answer.** With only yes and no, "isn't lit" would pass when the lamp couldn't be read.
-   Comparing two types is an error for the same reason. The price is that `40` can't be compared with `40.0`, so a
-   number has to be written as the domain gives it.
-8. **A few tests stay outside dialekt.** In a trial, 67 faults were planted, and dialekt's own specification noticed 64.
-   The other three let a failing check pass, or went on after one. Only the tests outside saw those.
+7. **An error is never an answer, and neither are two types.** With only yes and no, "isn't lit" would pass when the
+   lamp couldn't be read, and "doesn't equal" when a number was compared with a text. Types are known from the text
+   alone, so nearly all of those are refused before anything runs. `<number>` is wider than YAML's types, so that nobody
+   has to write the same pattern four times for whole numbers and decimals.
+8. **A few tests stay outside dialekt.** In a trial, 71 faults were planted, and dialekt's own specification noticed 67.
+   Three of the others let a failing check pass, or went on after one, and the fourth gave a function another type than
+   its pattern names. Only the tests outside saw those.

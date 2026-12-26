@@ -14,8 +14,8 @@ Task: [loom#762](https://github.com/tunnel49/loom/issues/762), part of
 
 ## What Changes
 
-dialekt becomes a Go package that runs a specification as Go tests. Its first specification is the one in this change.
-No other spec changes, and today's spec runner stays as it is.
+dialekt becomes a Go package that runs a specification as Go tests. A small vocabulary for data comes with it. Its first
+specification is the one in this change. No other spec changes, and today's spec runner stays as it is.
 
 ## Capabilities
 
@@ -27,14 +27,14 @@ No other spec changes, and today's spec runner stays as it is.
 
 None.
 
-## Two domains
+## The vocabularies
 
 The scenarios need two domains. **dialekt's own** is the one that they are written in, and its things are what dialekt
 is about: specifications, vocabularies, steps and mistakes.
 
 ```text
 Kinds
-  vocabulary: the lamp vocabulary, the room vocabulary, name <str>, version <str>, text <str>
+  vocabulary: the lamp vocabulary, the room vocabulary, the data vocabulary, name <str>, version <str>, text <str>
   specification: text <str>, OpenSpec text <str>
   cause: the unknown word | the unknown name | the wrong kind | the taken name | the missing check | the stray line | the unreadable block | the unknown vocabulary | the unknown kind | the clash
   mistake: line <int>, word <str>, cause <cause>
@@ -54,18 +54,32 @@ Checks
   <specification> has <new mistake>
 ```
 
-This vocabulary is `dialekt v0`. **The lamp vocabulary, `lamps v0`, and the room vocabulary, `rooms v0`,** are only
-examples, since the specifications inside the scenarios have to be about something. The first scenario shows their whole
-text. A lamp is lit once it has been switched on, and a room has the lamps that it got. A lamp that got lost can't be
-read or switched on. A specification that is read finds these two, and the vocabularies that the scenario has introduced
-with a name.
+This vocabulary is `dialekt v0`. dialekt's specification also uses **the data vocabulary, `data v0`**, which is the one
+that other specifications will compare values with:
+
+```text
+Checks
+  <value> [equals | doesn't equal] <value>
+  <value> [equals | doesn't equal]: <value>
+```
+
+Two values are equal when they hold the same, piece by piece. An int and a float are compared as numbers, so `40` equals
+`40.0`. When a number meets a text inside a seq or a map, the function gives an error. This vocabulary is a package of
+its own beside dialekt, and this change needs nothing more in it.
+
+**The lamp vocabulary, `lamps v0`, and the room vocabulary, `rooms v0`,** are only examples, since the specifications
+inside the scenarios have to be about something. The first scenario shows their whole text. A lamp is lit once it has
+been switched on, and a room has the lamps that it got. A lamp that got lost can't be read or switched on. A
+specification that is read finds the lamp, room and data vocabularies, and those that the scenario has introduced with a
+name.
 
 In dialekt's own domain, the cause of a mistake is one of ten:
 
 - **the unknown word:** no pattern fits. The word is the first one that didn't fit.
 - **the unknown name:** nobody gave that name. The word is the name with its marker. If a step with a mistake may have
   given it, only that step is named.
-- **the wrong kind:** the clause exists, but not for a thing of this kind. The word is the name with its marker.
+- **the wrong kind:** the clause exists, but not for a thing of this kind or a value of this type. The word is the name
+  with its marker, or the value.
 - **the taken name:** the name was already given in this scenario, or the vocabulary is already on the list.
 - **the missing check:** the scenario checks nothing.
 - **the stray line:** a line that isn't a step, a line of the list that isn't a name and a version, a second list, or a
@@ -110,19 +124,24 @@ Feature: lamps
 ## How a step is written
 
 - A name is `$` and letters or digits. The marker `$` stands in one place in the code, since it may change.
-- dialekt has no types of values of its own, only YAML's, as the package that Loom already uses reads them. `09:30` is a
-  str, and `2026-12-26` without quotes is a date, which only `<value>` takes. On the step's line a str stands in double
-  quotes, so that it can't be taken for a word of the pattern.
-- dialekt compares two values piece by piece and never turns one type into another. `40`, `40.0` and `"40"` have three
-  types, so comparing them is an error. A domain's functions compare with the same function as dialekt.
+- The types of values are YAML's, as the package that Loom already uses reads them: `<str>`, `<int>`, `<float>`,
+  `<bool>`, `<seq>`, `<map>`. `09:30` is a str, and `2026-12-26` without quotes is a date, which only `<value>` takes.
+  On the step's line a str stands in double quotes, so that it can't be taken for a word of the pattern.
+- `<number>` takes an int or a float. So `<number> is greater than <number>` would be one pattern with one function. A
+  function always gets the type that its pattern names, and for `<number>` that is one Go type, whatever was written.
+  With an `<int>` and a `<number>` it gets two types, which Go won't compare or add. `<value>` takes any type and
+  changes nothing.
+- dialekt has no relation of its own between values, not even "equals". That is a word of the data vocabulary.
+  "Equals" between a text and a number is refused before anything runs, in both wordings, since every `<value>` of
+  one pattern takes the same type.
 - "a lamp $A" introduces, with "an" before a vowel, and `$A` alone points. "The lamp $A" is refused, so there is one way
   to write it. A thing that no later step needs can go without a name. Properties follow "with", and are divided by a
   comma or "and": `a lamp $A with watts 40 and label "Desk"`.
 - A step with a block or a table under it ends in `:`, and no other step does. The colon belongs to the pattern, as in
-  `<value> equals: <seq>`. So `<sign> says <str>` and `<sign> says: <str>` are two patterns, each with a function of its
-  own. A colon has no other use, neither in a pattern nor in a step. In a string, a block or a cell it is ordinary text.
-- dialekt's own clauses exist in both forms: `with label "Desk"` and `with label:`, `the label of $A is "Desk"` and
-  `the label of $A is:`.
+  `<value> equals: <value>`. So `<sign> says <str>` and `<sign> says: <str>` are two patterns, each with a function of
+  its own. A colon has no other use, neither in a pattern nor in a step. In a string, a block or a cell it is ordinary
+  text.
+- Giving a property exists in both forms: `with label "Desk"` and `with label:`.
 - A block has no label. A text of several lines begins with a line `|`, and the text stands indented under it. What the
   domain gets is the value, not how it was written.
 - A table stands directly under its step, without a block around it. Our own specifications always write the line of
@@ -132,11 +151,14 @@ Feature: lamps
   and never learns which way they were written.
 - A seq or a map is written out only in a block, so a `<seq>` on the line takes a name. If a function gives a value of
   another type than its pattern promises, the step fails.
-- What every kind can do without a pattern: be introduced by a step of its own, and have a property checked, as in
-  `the watts of $A is 40`. That is one clause of the language, whichever kinds have the property.
+- A property of a thing can stand wherever a value of its type can: `the watts of $A equals 40`, or `the watts of $A` in
+  any other pattern. Nothing has to be written in a vocabulary for that. A property whose type is a kind stands where
+  such a thing can.
+- What every kind can do without a pattern is to be introduced, by a step of its own.
 - Clauses clash when any text fits both, also through a fixed thing, a number or a property. The check therefore
-  compares what the patterns allow, not example sentences. A name fits a place for any kind, so `<lamp> is ready` and
-  `<room> is ready` clash. So do `<str> equals <str>` and `<int> equals <int>`, which is what `<value>` is for.
+  compares what the patterns allow, not example sentences. A name fits a place for any kind or type, and so does a
+  property, so `<lamp> is ready` and `<room> is ready` clash. So do `<str> equals <str>` and `<int> equals <int>`, which
+  is what `<value>` is for.
 
 ## Limits to hold to
 
@@ -161,10 +183,11 @@ Feature: lamps
 
 ## Impact
 
-- A new package in `internal/`. The factory builds it. YAML is read with the package that Loom already uses.
+- New packages in `internal/`, for dialekt and for the data vocabulary. The factory builds it. YAML is read with the
+  package that Loom already uses.
 - By hand, before the build: Gherkin's parser in `go.mod`, with a first import, since the agent has no network. That is
   [PR 767](https://github.com/tunnel49/loom/pull/767).
 - No workflow changes. ci already runs every test that reads a spec through `internal/specrun`.
 - Not in this change: a vocabulary under another name (`grafana v1alpha1 as dashboards`, then "on dashboards: …"),
-  pointing at the last thing without its name ("the lamp", "it"), "every", comparing amounts, time and outlines. They
-  are dialekt's backlog.
+  pointing at the last thing without its name ("the lamp", "it"), "every", "greater than", time and outlines. They are
+  dialekt's backlog.
