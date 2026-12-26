@@ -78,6 +78,10 @@ jobs:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
+          # Asked for by name, so that this step fails when the App lacks one. Without Issues write GitHub
+          # answers that an issue was moved, and then moves it back.
+          permission-issues: write
+          permission-organization-projects: write
 
       - name: Add issues to the project
         if: github.event_name != 'workflow_run'
