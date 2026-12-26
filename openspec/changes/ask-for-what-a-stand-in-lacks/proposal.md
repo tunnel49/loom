@@ -14,8 +14,9 @@ Task: [loom#787](https://github.com/tunnel49/loom/issues/787), part of
 
 ## What Changes
 
-- Stand-ins for real services get a folder of their own at the top of the repository, `scaffold/`. The stand-in for GitHub
-  moves there, as `scaffold/githubtest`. What it answers stays the same.
+- What only tests use to stand in for the outside gets a folder of its own at the top of the repository, `scaffold/`. It holds
+  no production code, and no production code imports it. The stand-in for GitHub moves there, as `scaffold/githubtest`. What
+  it answers stays the same.
 - The agents of the steps `implement` and `fix` can read `scaffold/` and not change it.
 - Both are told what to do when a stand-in lacks something: build the rest, leave the task unticked, and say in the report
   what the service has to be asked, what it should answer, and why.
@@ -26,6 +27,10 @@ archived", and has the report as a comment.
 This is a trial. The first requests are met by hand: somebody extends the stand-in on the pull request's branch and says so in
 a comment, and the flow `fix` goes on from there. If agents ask clearly, a step that extends stand-ins is worth building. If
 they build stand-ins of their own in their tests instead, that has to be refused first.
+
+The stand-in speaks HTTP, as GitHub does. That is what the thin layer that talks to GitHub is tested with. Behaviour tests are to
+slot loom's own logic straight into a scaffold later, without HTTP. Such a scaffold goes in the same folder, under the same
+rule. None is made in this change.
 
 ## The behaviour case
 
