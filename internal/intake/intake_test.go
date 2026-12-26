@@ -40,11 +40,24 @@ type gitHub struct {
 	listed     []string
 	nodeOfItem map[string]string
 
+	issues       []*issue // open or closed, on the project
+	refuseIssues string   // message for listing the issues
+
 	noKind      bool                // the project has no field PR kind
 	kindOptions []string            // the options of the field
 	files       map[string][]string // "repo#number" to the names of its files
 	refuseFiles map[string]string   // "repo#number" to message
 	setKinds    []string            // "node=kind" for each PR kind set
+}
+
+// issue is an issue on the project; closers is how many open pull requests close it.
+type issue struct {
+	node     string
+	repo     string
+	number   int
+	closed   bool
+	archived bool
+	closers  int
 }
 
 func newGitHub() *gitHub {
@@ -59,7 +72,7 @@ func newGitHub() *gitHub {
 		files:       map[string][]string{},
 		refuseFiles: map[string]string{},
 		kindOptions: []string{"Decision", "Design", "Code", "Other", "Recipe", "Rest"},
-		options:     []object{{"id": "o1", "name": "Todo"}, {"id": "o2", "name": "In progress"}, {"id": "o3", "name": "In review"}},
+		options:     []object{{"id": "o1", "name": "Todo"}, {"id": "o2", "name": "In progress"}, {"id": "o3", "name": "In review"}, {"id": "o4", "name": "Backlog"}},
 	}
 }
 
@@ -125,6 +138,36 @@ func (g *gitHub) serve(t *testing.T) func(string) string {
 		answer := func(data object) { json.NewEncoder(w).Encode(object{"data": data}) }
 		fail := func(msg string) { json.NewEncoder(w).Encode(object{"errors": []object{{"message": msg}}}) }
 		switch {
+		case strings.Contains(req.Query, "items(first"):
+			if g.refuseIssues != "" {
+				fail(g.refuseIssues)
+				return
+			}
+			// like GitHub: only open issues, not archived, 100 at a time
+			var open []*issue
+			for _, is := range g.issues {
+				if !is.closed && !is.archived {
+					open = append(open, is)
+				}
+			}
+			from := 0
+			if a, ok := v["after"].(string); ok {
+				from, _ = strconv.Atoi(a)
+			}
+			to := min(from+100, len(open))
+			nodes := []object{}
+			for _, is := range open[from:to] {
+				it := g.items[is.node]
+				var status any
+				if it.status != "" {
+					status = object{"name": it.status}
+				}
+				nodes = append(nodes, object{"id": it.id, "fieldValueByName": status, "content": object{
+					"number": is.number, "state": "OPEN", "repository": object{"name": is.repo},
+					"closedByPullRequestsReferences": object{"totalCount": is.closers}}})
+			}
+			answer(object{"organization": object{"projectV2": object{"items": object{
+				"pageInfo": object{"hasNextPage": to < len(open), "endCursor": strconv.Itoa(to)}, "nodes": nodes}}}})
 		case strings.HasPrefix(req.Query, "query"):
 			var p any
 			if !g.noProject {
@@ -577,5 +620,200 @@ func TestRefusedFiles(t *testing.T) {
 	}
 	if g.kind("listed", 2) != "Code" {
 		t.Errorf("the other has kind %q", g.kind("listed", 2))
+	}
+}
+
+// addIssue puts an issue on the project with a Status ("" for none), closed by closers open pull requests.
+func (g *gitHub) addIssue(repo string, number int, status string, closers int) *issue {
+	node := fmt.Sprintf("ISSUE_%s_%d", repo, number)
+	is := &issue{node: node, repo: repo, number: number, closers: closers}
+	g.items[node] = &item{id: "I_" + node, status: status}
+	g.nodeOfItem["I_"+node] = node
+	g.issues = append(g.issues, is)
+	return is
+}
+
+func (g *gitHub) issueStatus(repo string, number int) string {
+	return g.items[fmt.Sprintf("ISSUE_%s_%d", repo, number)].status
+}
+
+func (g *gitHub) wasSet(repo string, number int) bool {
+	id := fmt.Sprintf("I_ISSUE_%s_%d", repo, number)
+	for _, s := range g.set {
+		if s == id {
+			return true
+		}
+	}
+	return false
+}
+
+// Scenario: A pull request that closes an issue (spec project-intake).
+func TestPullRequestClosesIssues(t *testing.T) {
+	g := newGitHub()
+	g.pull("listed", 1, true)
+	g.addIssue("listed", 10, "Backlog", 1)
+	g.addIssue("listed", 11, "Todo", 1)
+	code, log := run(t, g)
+	if code != 0 {
+		t.Fatalf("code %d: %s", code, log)
+	}
+	for _, n := range []int{10, 11} {
+		if s := g.issueStatus("listed", n); s != "In progress" {
+			t.Errorf("issue %d: %q", n, s)
+		}
+		if !strings.Contains(log, fmt.Sprintf("listed#%d has the Status In progress", n)) {
+			t.Errorf("log lacks issue %d: %s", n, log)
+		}
+	}
+}
+
+// Scenario: A pull request that is ready (spec project-intake).
+func TestReadyPullRequestKeepsIssueInProgress(t *testing.T) {
+	g := newGitHub()
+	g.pull("listed", 1, false)
+	g.addIssue("listed", 10, "In review", 1)
+	if code, log := run(t, g); code != 0 {
+		t.Fatalf("code %d: %s", code, log)
+	}
+	if s := g.issueStatus("listed", 10); s != "In progress" {
+		t.Errorf("issue: %q", s)
+	}
+	if s := g.status("listed", 1); s != "In review" {
+		t.Errorf("pull request: %q", s)
+	}
+}
+
+// Scenario: A pull request in another repository (spec project-intake).
+func TestPullRequestInAnotherRepository(t *testing.T) {
+	g := newGitHub()
+	g.pull("both", 1, true)
+	g.addIssue("listed", 10, "Backlog", 1)
+	if code, log := run(t, g); code != 0 || g.issueStatus("listed", 10) != "In progress" {
+		t.Errorf("code %d, status %q: %s", code, g.issueStatus("listed", 10), log)
+	}
+}
+
+// Scenario: A pull request that only mentions an issue (spec project-intake).
+func TestPullRequestOnlyMentions(t *testing.T) {
+	g := newGitHub()
+	g.pull("listed", 1, true)
+	g.addIssue("listed", 10, "Backlog", 0)
+	if code, log := run(t, g); code != 0 || g.wasSet("listed", 10) || g.issueStatus("listed", 10) != "Backlog" {
+		t.Errorf("code %d: %s", code, log)
+	}
+}
+
+// Scenario: An issue that is In progress already (spec project-intake).
+func TestIssueInProgressAlready(t *testing.T) {
+	g := newGitHub()
+	g.pull("listed", 1, true)
+	g.addIssue("listed", 10, "In progress", 1)
+	if code, log := run(t, g); code != 0 || g.wasSet("listed", 10) {
+		t.Errorf("code %d: %s", code, log)
+	}
+}
+
+// Scenario: More issues than GitHub gives at once (spec project-intake).
+func TestMoreIssuesThanOnePage(t *testing.T) {
+	g := newGitHub()
+	g.pull("listed", 1, true)
+	for i := 1; i <= 100; i++ {
+		g.addIssue("listed", i, "Backlog", 0)
+	}
+	g.addIssue("listed", 101, "Backlog", 1)
+	if code, log := run(t, g); code != 0 || g.issueStatus("listed", 101) != "In progress" {
+		t.Errorf("code %d, status %q: %s", code, g.issueStatus("listed", 101), log)
+	}
+}
+
+// Scenario: The pull request was closed without a merge (spec project-intake).
+func TestPullRequestClosedWithoutMerge(t *testing.T) {
+	g := newGitHub()
+	g.addIssue("listed", 10, "In progress", 0)
+	code, log := run(t, g)
+	if code != 0 || g.issueStatus("listed", 10) != "Backlog" || !strings.Contains(log, "listed#10 has the Status Backlog") {
+		t.Errorf("code %d, status %q: %s", code, g.issueStatus("listed", 10), log)
+	}
+}
+
+// Scenario: One of two pull requests was closed (spec project-intake).
+func TestOneOfTwoPullRequestsClosed(t *testing.T) {
+	g := newGitHub()
+	g.pull("listed", 1, true)
+	g.addIssue("listed", 10, "In progress", 1)
+	if code, log := run(t, g); code != 0 || g.wasSet("listed", 10) {
+		t.Errorf("code %d: %s", code, log)
+	}
+}
+
+// Scenario: In review without a pull request (spec project-intake).
+func TestInReviewWithoutPullRequest(t *testing.T) {
+	g := newGitHub()
+	g.addIssue("listed", 10, "In review", 0)
+	if code, log := run(t, g); code != 0 || g.issueStatus("listed", 10) != "Backlog" {
+		t.Errorf("code %d, status %q: %s", code, g.issueStatus("listed", 10), log)
+	}
+}
+
+// Scenario: The pull request was merged (spec project-intake). The issue is closed, so the project doesn't list it.
+func TestPullRequestMerged(t *testing.T) {
+	g := newGitHub()
+	g.addIssue("listed", 10, "In progress", 0).closed = true
+	g.addIssue("listed", 11, "In progress", 0).archived = true
+	if code, log := run(t, g); code != 0 || len(g.set) != 0 {
+		t.Errorf("code %d, set %v: %s", code, g.set, log)
+	}
+}
+
+// Scenario: A Status that is already set (spec project-intake), for Todo and for none, with no pull request.
+func TestTodoAndNoStatusStay(t *testing.T) {
+	g := newGitHub()
+	g.addIssue("listed", 10, "Todo", 0)
+	g.addIssue("listed", 11, "", 0)
+	if code, log := run(t, g); code != 0 || len(g.set) != 0 {
+		t.Errorf("code %d, set %v: %s", code, g.set, log)
+	}
+}
+
+// Scenario: GitHub refuses one issue (spec project-intake).
+func TestRefusedIssue(t *testing.T) {
+	g := newGitHub()
+	g.pull("listed", 1, true)
+	g.addIssue("listed", 10, "Backlog", 1)
+	g.addIssue("listed", 11, "Backlog", 1)
+	g.refuseSet["I_ISSUE_listed_10"] = "no way"
+	code, log := run(t, g)
+	if code == 0 || !strings.Contains(log, "no way") || !strings.Contains(log, "listed#10") {
+		t.Errorf("code %d: %s", code, log)
+	}
+	if s := g.issueStatus("listed", 11); s != "In progress" {
+		t.Errorf("the other: %q", s)
+	}
+}
+
+// Scenario: GitHub refuses the project's issues (spec project-intake).
+func TestRefusedIssueList(t *testing.T) {
+	g := newGitHub()
+	g.pull("listed", 1, true)
+	g.pull("both", 2, false)
+	g.refuseIssues = "no issues"
+	code, log := run(t, g)
+	if code == 0 || !strings.Contains(log, "no issues") {
+		t.Errorf("code %d: %s", code, log)
+	}
+	if g.status("listed", 1) != "In progress" || g.status("both", 2) != "In review" {
+		t.Errorf("statuses %q %q", g.status("listed", 1), g.status("both", 2))
+	}
+}
+
+// Scenario: A Status option is missing (spec project-intake), for Backlog.
+func TestBacklogMissing(t *testing.T) {
+	g := newGitHub()
+	g.options = g.options[:3]
+	g.pull("listed", 1, true)
+	g.addIssue("listed", 10, "In review", 0)
+	code, log := run(t, g)
+	if code == 0 || !strings.Contains(log, "Backlog") || len(g.set) != 0 || len(g.adds) != 0 || len(g.listed) != 0 {
+		t.Errorf("code %d: %s", code, log)
 	}
 }
