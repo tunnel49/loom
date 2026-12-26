@@ -75,7 +75,7 @@ for sharing only by staying free of loom's names. Tackler has a larger stand-in 
 
 | Rule | Held by |
 |---|---|
-| The core reads no environment and opens no connection | A linter, switched on job by job. It can't tell a settings file from other files |
+| Only the commands in `cmd/` read the environment and make connections | A linter, switched on job by job. It can't tell a settings file from other files |
 | Core and scaffold don't import each other | A linter can. No Task has it yet |
 | No branch only for a test, and no decision in an adapter | Whoever reviews. No linter sees it |
 | The code's agent can't change the scaffold | The step's definition, which doesn't open `scaffold/` for writing |
@@ -92,11 +92,11 @@ for sharing only by staying free of loom's names. Tackler has a larger stand-in 
 
 **Core**
 1. [loom#790](https://github.com/tunnel49/loom/issues/790): retries of Cloud KMS move into the core.
-2. [loom#793](https://github.com/tunnel49/loom/issues/793): `prepare` reads its environment only at its start. It needs the
+2. [loom#794](https://github.com/tunnel49/loom/issues/794), [loom#795](https://github.com/tunnel49/loom/issues/795) and
+   [loom#796](https://github.com/tunnel49/loom/issues/796): the three branches that only tests or a local server use
+   come out.
+3. [loom#793](https://github.com/tunnel49/loom/issues/793): `prepare` reads its environment only at its start. It needs the
    linter from [loom#503](https://github.com/tunnel49/loom/issues/503), and shows the form for the rest.
-3. [loom#794](https://github.com/tunnel49/loom/issues/794), [loom#795](https://github.com/tunnel49/loom/issues/795) and
-   [loom#796](https://github.com/tunnel49/loom/issues/796): `finalize`, `act` and `build`, each with a value that may no
-   longer be missing.
 4. The other jobs, under [loom#792](https://github.com/tunnel49/loom/issues/792).
 
 The two lists don't wait for each other. The stand-ins for Cloud KMS and the model, and those for GitHub inside other
