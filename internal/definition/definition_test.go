@@ -332,9 +332,16 @@ func TestFixInstructions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = "The change below is already built in this repository, and something is wrong with it. Put right what is said about it after the change, and have tests that show it.\n"
-	if !strings.HasPrefix(d.Instructions, want) {
-		t.Errorf("instructions = %q, want them to start with %q", d.Instructions, want)
+	const want = "The change below is already built in this repository, and something is wrong with it. Put right what is said about it after the change, and have tests that show it.\n" +
+		"\n" +
+		"You are told the open threads of the reviewers, each with an ID. Hand back, in the form you are asked for, your report and an answer for each of them, by its ID:\n" +
+		"\n" +
+		"- `fixed`: your change puts right what the thread says, and a test shows it. Say what you changed.\n" +
+		"- `person`: a person has to decide. Use it for a finding that you think is wrong, and for one that asks for something other than the change that was approved: do not change code for either. Say why.\n" +
+		"\n" +
+		"A thread is resolved when you say `fixed`, so say it only when it is. A fault that is still there comes back as a new thread. Answer every thread you were told, and none that you weren't.\n"
+	if d.Instructions != want {
+		t.Errorf("instructions = %q, want %q", d.Instructions, want)
 	}
 	// Scenario: The agent is told how to answer (spec fix-step): when a thread is fixed, and when it is for a person.
 	for _, told := range []string{"`fixed`", "`person`", "asks for something other than the change that was approved", "you think is wrong"} {
