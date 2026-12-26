@@ -263,6 +263,34 @@ func TestGitHubHangsWhenAskedForTheThemes(t *testing.T) {
 	}
 }
 
+// Case: GitHub refuses at the first step only. The next step has its Themes, and GitHub isn't asked again after that.
+func TestGitHubGivesTheThemesLater(t *testing.T) {
+	g := newGrafana(t)
+	f := &fakeGitHub{themesRefuse: "try again", themes: []fakeTheme{theme(1, "Tests", "loom-e2e#41")}}
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	a := activities(server)
+	a.Grafana = g.settings()
+	send := func(name string) {
+		if sent, err := a.SendToGrafana(t.Context(), []build.Span{{Service: "step", Name: name, Change: "loom-e2e#41"}}); !sent || err != nil {
+			t.Fatalf("sent %v, %v; want the step sent", sent, err)
+		}
+	}
+	send("implement")
+	f.themesRefuse = ""
+	send("review")
+	asked := f.themeAsks
+	send("review-general")
+	for name, want := range map[string][]string{"implement": nil, "review": {"Tests"}, "review-general": {"Tests"}} {
+		if got := g.themed(name); !slices.Equal(got, want) {
+			t.Errorf("%s is in the Themes %q, want %q", name, got, want)
+		}
+	}
+	if len(g.warnings) != 1 || f.themeAsks != asked {
+		t.Errorf("the warnings are %q, and GitHub was asked %d times more; want one and none", g.warnings, f.themeAsks-asked)
+	}
+}
+
 // Scenario: No settings and no Themes (spec runs-in-grafana).
 func TestWithoutSettingsGitHubIsNotAskedForThemes(t *testing.T) {
 	f := &fakeGitHub{themesRefuse: "no"}

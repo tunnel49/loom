@@ -34,7 +34,7 @@ type themeSet struct {
 	err    error
 }
 
-// themeCache keeps the answer for each change, so that a flow asks GitHub once, and the warning comes once.
+// themeCache keeps what GitHub gave for each change, so that a flow asks once, and has one warning when GitHub refuses.
 type themeCache struct {
 	mu     sync.Mutex
 	sets   map[string]*themeSet
@@ -137,14 +137,12 @@ func (a *Activities) themesOf(ctx context.Context, change string) *themeSet {
 	s := &themeSet{}
 	s.themes, s.err = a.lookUpThemes(ctx, change, s)
 	if s.err != nil {
-		s.themes, s.of = nil, nil
+		return &themeSet{err: s.err} // not kept: the next step asks again
 	}
 	if c.sets == nil {
 		c.sets = map[string]*themeSet{}
 	}
-	if ctx.Err() == nil {
-		c.sets[change] = s
-	}
+	c.sets[change] = s
 	return s
 }
 
