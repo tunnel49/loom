@@ -34,10 +34,10 @@ is about: specifications, vocabularies, steps and mistakes.
 
 ```text
 Kinds
-  vocabulary: the lamp vocabulary, the room vocabulary, name <text>, version <text>, text <text>
-  specification: text <text>, OpenSpec text <text>
+  vocabulary: the lamp vocabulary, the room vocabulary, name <str>, version <str>, text <str>
+  specification: text <str>, OpenSpec text <str>
   cause: the unknown word | the unknown name | the wrong kind | the taken name | the missing check | the stray line | the unreadable block | the unknown vocabulary | the unknown kind | the clash
-  mistake: line <number>, word <text>, cause <cause>
+  mistake: line <int>, word <str>, cause <cause>
 Actions
   <vocabulary> is checked
   <specification> is read
@@ -46,10 +46,10 @@ Checks
   <vocabulary> [is | isn't] sound
   <specification> [is | isn't] refused
   <specification> [passes | doesn't pass]
-  <specification> runs <number> steps
-  <specification> has <number> mistakes
-  the scenario <text> passes
-  the scenario <text> fails at line <number>
+  <specification> runs <int> steps
+  <specification> has <int> mistakes
+  the scenario <str> passes
+  the scenario <str> fails at line <int>
   <specification> has <new mistake>
 ```
 
@@ -68,9 +68,8 @@ In dialekt's own domain, the cause of a mistake is one of ten:
 - **the missing check:** the scenario checks nothing.
 - **the stray line:** a line that isn't a step, a line of the list that isn't a name and a version, a second list, or a
   form that dialekt doesn't have yet.
-- **the unreadable block:** a block that isn't one YAML document with a text, a list or a mapping, a table that can't be
-  read, a step above one of them that doesn't end in `:`, or a step that ends so with nothing under it. The line is that of
-  its step.
+- **the unreadable block:** a block that isn't one YAML document, a table that can't be read, a step above one of them
+  that doesn't end in `:`, or a step that ends so with nothing under it. The line is that of its step.
 - **the unknown vocabulary:** there is none with that name, or not in that version. The word is the name or the version.
 - **the unknown kind:** a vocabulary on the list uses a kind that none of them brings. The word is the kind.
 - **the clash:** the vocabularies on the list can't be used together. The line of this and of the unknown kind is that
@@ -105,30 +104,33 @@ Feature: lamps
 
 ## How a step is written
 
-- A name is `$` and letters or digits, a string stands in double quotes, and a number is a whole number. The marker `$`
-  stands in one place in the code, since it may change.
+- A name is `$` and letters or digits. The marker `$` stands in one place in the code, since it may change.
+- dialekt has no types of values of its own and no rules for comparing them. Both are YAML's, as the package that Loom
+  already uses reads it. So `40`, `40.0` and `"40"` are three different values, `09:30` is a str, and `2026-12-26`
+  without quotes is a date, which only `<value>` takes. On the step's line a str stands in double quotes, so that it
+  can't be taken for a word of the pattern.
 - "a lamp $A" introduces, with "an" before a vowel, and `$A` alone points. "The lamp $A" is refused, so there is one way
   to write it. A thing that no later step needs can go without a name. Properties follow "with", and are divided by a
   comma or "and": `a lamp $A with watts 40 and label "Desk"`.
 - A step with a block or a table under it ends in `:`, and no other step does. The colon belongs to the pattern, as in
-  `<value> equals: <data>`. So `<sign> says <text>` and `<sign> says: <text>` are two patterns, each with a function of
-  its own. A colon has no other use, neither in a pattern nor in a step. In a string, a block or a cell it is ordinary text.
+  `<value> equals: <seq>`. So `<sign> says <str>` and `<sign> says: <str>` are two patterns, each with a function of its
+  own. A colon has no other use, neither in a pattern nor in a step. In a string, a block or a cell it is ordinary text.
 - dialekt's own clauses exist in both forms: `with label "Desk"` and `with label:`, `the label of $A is "Desk"` and
   `the label of $A is:`.
-- A block is YAML and has no label. Plain text in it is a YAML string: a line `|`, and the text indented under it. What
-  the domain gets is the value, not how it was written.
+- A block has no label. A text of several lines begins with a line `|`, and the text stands indented under it. What the
+  domain gets is the value, not how it was written.
 - A table stands directly under its step, without a block around it. Our own specifications always write the line of
   dashes under the names, and dialekt reads a table without it too.
-- A name can also hold a value: a text, a number or data. `the panel <text> is rendered as <new data>` gives one a name,
-  as in `is rendered as $t`. Then `$t equals "apa"` and `$t equals $apa` are both `<value> equals <value>`, with one
-  function that gets the values and never learns which way they were written.
-- Data is written out only in a block, so a `<data>` on the line takes a name. If a function gives a value of another type
-  than its pattern promises, the step fails.
+- A name can also hold a value. `the panel <str> is rendered as <new seq>` gives one a name, as in `is rendered as $t`.
+  Then `$t equals "apa"` and `$t equals $apa` are both `<value> equals <value>`, with one function that gets the values
+  and never learns which way they were written.
+- A seq or a map is written out only in a block, so a `<seq>` on the line takes a name. If a function gives a value of
+  another type than its pattern promises, the step fails.
 - What every kind can do without a pattern: be introduced by a step of its own, and have a property checked, as in
   `the watts of $A is 40`. That is one clause of the language, whichever kinds have the property.
 - Clauses clash when any text fits both, also through a fixed thing, a number or a property. The check therefore
   compares what the patterns allow, not example sentences. A name fits a place for any kind, so `<lamp> is ready` and
-  `<room> is ready` clash. So do `<text> equals <text>` and `<number> equals <number>`, which is what `<value>` is for.
+  `<room> is ready` clash. So do `<str> equals <str>` and `<int> equals <int>`, which is what `<value>` is for.
 
 ## Limits to hold to
 
@@ -136,8 +138,9 @@ Feature: lamps
   so that another form can take its place.
 - Gherkin takes an unknown first line of a scenario for a description, and says nothing. dialekt therefore refuses a
   description under a scenario or a background.
-- A vocabulary is plain text. Reading a specification takes the vocabularies that there are, each as a name, a version and
-  that text, and needs none of their functions. So a specification can be checked against words that nobody has built yet.
+- A vocabulary is plain text. Reading a specification takes the vocabularies that there are, each as a name, a version
+  and that text, and needs none of their functions. So a specification can be checked against words that nobody has
+  built yet.
 - dialekt passes on what a domain's function gives back for a thing and never looks into it. A function never sees the
   name that the specification gave a thing.
 - Each scenario runs as a Go test of its own, and its domain gets that test. What a function starts can then be stopped
@@ -153,5 +156,5 @@ Feature: lamps
   [PR 767](https://github.com/tunnel49/loom/pull/767).
 - No workflow changes. ci already runs every test that reads a spec through `internal/specrun`.
 - Not in this change: a vocabulary under another name (`grafana v1alpha1 as dashboards`, then "on dashboards: …"),
-  pointing at the last thing without its name ("the lamp", "it"), "every", comparing amounts, time, decimals and
-  outlines. They are dialekt's backlog.
+  pointing at the last thing without its name ("the lamp", "it"), "every", comparing amounts, time and outlines. They
+  are dialekt's backlog.

@@ -12,7 +12,7 @@ Uses:
 
 ### Requirement: A domain brings a vocabulary
 A domain SHALL bring a vocabulary, which has a name, a version and three lists: kinds, actions and checks. A kind has
-properties, each a number, a text, data or another kind, or it is a list of fixed things. An action or a check is a
+properties, each of a type of YAML's or another kind, or it is a list of fixed things. An action or a check is a
 pattern with one function behind it. In a pattern, `<lamp>` points at a thing, `<new lamp>` introduces one, and
 `[is | isn't]` holds a wording and its opposite. Every kind can be introduced, and its properties can be checked.
 
@@ -23,10 +23,10 @@ pattern with one function behind it. In a pattern, `<lamp>` points at a thing, `
   ````
   |
     Kinds
-      lamp: watts <number>, label <text>, timer <data>
+      lamp: watts <int>, label <str>, timer <seq>
     Actions
       <lamp> is switched on
-      the label of <lamp> is read as <new text>
+      the label of <lamp> is read as <new str>
     Checks
       <lamp> [is | isn't] lit
   ````
@@ -34,7 +34,7 @@ pattern with one function behind it. In a pattern, `<lamp>` points at a thing, `
   ````
   |
     Kinds
-      room: label <text>
+      room: label <str>
     Actions
       <room> gets <new lamp>
     Checks
@@ -446,10 +446,10 @@ value of a property is compared as it stands.
 - **THEN** $S passes
 
 ### Requirement: A name can hold a value
-Where a pattern has `<text>`, `<number>` or `<data>`, a step SHALL be able to give the value itself or a name that
-holds one, as in "$t". It is the same clause with the same function, which gets the value and can't tell which way it
-was written. `<value>` takes a value of any type. An action whose pattern has `<new text>`, or another type, gives a
-value a name. A name that holds another type is refused before anything runs.
+Where a pattern has a type, such as `<str>`, a step SHALL be able to give the value itself or a name that holds one, as
+in "$t". It is the same clause with the same function, which gets the value and can't tell which way it was written.
+`<value>` takes a value of any type. An action whose pattern has `<new str>`, or another type, gives a value a name. A
+name that holds another type is refused before anything runs.
 
 #### Scenario: A value written out, and a name that holds it
 - **GIVEN** a specification $S with text:
@@ -507,8 +507,8 @@ value a name. A name that holds another type is refused before anything runs.
   ````
   |
     Checks
-      <text> equals <text>
-      <number> equals <number>
+      <str> equals <str>
+      <int> equals <int>
   ````
 - **AND** a vocabulary $W with text:
   ````
@@ -521,11 +521,104 @@ value a name. A name that holds another type is refused before anything runs.
 - **WHEN** $W is checked
 - **THEN** $W is sound
 
-### Requirement: A block under a step is YAML
-A code block under a step SHALL be read as YAML, and it is the last value of that step. The step ends in `:`, and so
-does its pattern, before a last `<text>` or `<data>`. A colon has no other use there. A string fits `<text>`, with its
-spaces and lines as YAML keeps them. A list or a mapping fits `<data>`, and two of those are equal when they hold the
-same, however they are written. A block that holds anything else than one of these is a mistake.
+### Requirement: A value is YAML, wherever it stands
+A value has one of YAML's types: `<str>`, `<int>`, `<float>`, `<bool>`, `<seq>` or `<map>`. It SHALL mean the same on
+the step's line, in a table cell and in a block. On the line a str stands in quotes, and a seq or a map can't be
+written. Two values are equal when YAML says so: `40` is neither `"40"` nor `40.0`. A block is one YAML document and
+the last value of its step. That step ends in `:`, and so does its pattern, as in `equals: <map>`. A colon has no other
+use in a step.
+
+#### Scenario: The same value on the line and in a block
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        lamps v0
+
+      Background:
+        Given a lamp $A with watts 40
+        And a lamp $B with watts:
+          ```
+          40
+          ```
+
+      Scenario: on the line
+        Then the watts of $B is 40
+
+      Scenario: in a block
+        Then the watts of $A is:
+          ```
+          40
+          ```
+
+      Scenario: another number
+        Then the watts of $A is:
+          ```
+          60
+          ```
+  ````
+- **WHEN** $S is run
+- **THEN** the scenario "on the line" passes
+- **AND** the scenario "in a block" passes
+- **AND** the scenario "another number" fails at line 22
+
+#### Scenario: When two values are equal
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        lamps v0
+
+      Background:
+        Given a lamp $A with timer:
+          | from  | watts |
+          |-------|-------|
+          | 18:00 | 40    |
+
+      Scenario: quotes around a text
+        Then the timer of $A is:
+          | from    | watts |
+          |---------|-------|
+          | "18:00" | 40    |
+
+      Scenario: quotes around a number
+        Then the timer of $A is:
+          | from  | watts |
+          |-------|-------|
+          | 18:00 | "40"  |
+
+      Scenario: a float
+        Then the timer of $A is:
+          | from  | watts |
+          |-------|-------|
+          | 18:00 | 40.0  |
+  ````
+- **WHEN** $S is run
+- **THEN** the scenario "quotes around a text" passes
+- **AND** the scenario "quotes around a number" fails at line 18
+- **AND** the scenario "a float" fails at line 24
+
+#### Scenario: A value of another type
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        lamps v0
+
+      Scenario: a text for a number
+        Given a lamp $A
+        Then the watts of $A is "40"
+
+      Scenario: true for a text
+        Given a lamp $A
+        Then the label of $A is true
+  ````
+- **WHEN** $S is read
+- **THEN** $S has a mistake with line 7, word "40" and cause the unknown word
+- **AND** $S has a mistake with line 11, word "true" and cause the unknown word
 
 #### Scenario: A text of several lines
 - **GIVEN** a specification $S with text:
@@ -595,7 +688,7 @@ same, however they are written. A block that holds anything else than one of the
 - **THEN** the scenario "written another way" passes
 - **AND** the scenario "another end" fails at line 19
 
-#### Scenario: Data where the pattern asks for a text, and a text where it asks for data
+#### Scenario: A block of another type
 - **GIVEN** a specification $S with text:
   ````
   |
@@ -686,8 +779,8 @@ same, however they are written. A block that holds anything else than one of the
     Kinds
       sign:
     Checks
-      <sign> says <text>
-      <sign> shows: <text>
+      <sign> says <str>
+      <sign> shows: <str>
   ````
 - **AND** a specification $S with text:
   ````
@@ -719,8 +812,8 @@ same, however they are written. A block that holds anything else than one of the
 
 ### Requirement: A table under a step is a list
 Rows between `|` directly under a step SHALL be read as the YAML list that they stand for, and that list is the last
-value of the step. The first row has the names, and every other row is a mapping. A cell is read as YAML reads a value,
-so `40` is a number, and a comment in a cell is refused. A line of dashes under the names is allowed and adds nothing.
+value of the step. The first row has the names, and every other row is a mapping. A comment in a cell is refused, since
+YAML would drop it. A line of dashes under the names is allowed and adds nothing.
 
 #### Scenario: The same list, written in three ways
 - **GIVEN** a specification $S with text:
@@ -883,11 +976,11 @@ steps around it change what a step means.
   ````
   |
     Kinds
-      lamp: watts <number>
+      lamp: watts <int>
       room:
     Actions
       <room> gets <new lamp>
-      <room> gets a lamp with watts <number>
+      <room> gets a lamp with watts <int>
   ````
 - **WHEN** $V is checked
 - **THEN** $V isn't sound
@@ -928,8 +1021,8 @@ steps around it change what a step means.
     Kinds
       sign:
     Checks
-      <sign> says <text>
-      <sign> says: <text>
+      <sign> says <str>
+      <sign> says: <str>
   ````
 - **AND** a vocabulary $W with text:
   ````
@@ -937,7 +1030,7 @@ steps around it change what a step means.
     Kinds
       sign:
     Checks
-      <sign> says: <text> twice
+      <sign> says: <str> twice
   ````
 - **WHEN** $V is checked
 - **THEN** $V is sound
@@ -972,8 +1065,8 @@ steps around it change what a step means.
   ````
   |
     Kinds
-      lamp: watts <number>
-      lamp: label <text>
+      lamp: watts <int>
+      lamp: label <str>
   ````
 - **WHEN** $V is checked
 - **THEN** $V isn't sound

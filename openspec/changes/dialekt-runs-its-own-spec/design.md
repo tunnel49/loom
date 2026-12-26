@@ -119,14 +119,14 @@ The principles behind the language are on [a page of their own](https://claude.a
    also mean the last lamp, or the last thing if it is a lamp. Each needs rules that a reader has to know. The scenarios
    of all four trial domains could be written with names, and a form without a name can be added later without changing
    what is already written.
-4. **A block is always YAML.** It has one type, so it needs no label, and the domain gets data instead of parsing text
-   itself. A table is a shorter way to write the same data. The price is a line `|` above plain text. Raw text now and
-   YAML later would have changed what a block already written means.
+4. **Values are YAML's, and dialekt has no types of its own.** A scenario that needs more than those describes details
+   instead of behaviour. A block therefore needs no label, and a table is only a shorter way to write a seq. The price
+   is a line `|` above a text of several lines.
 5. **A specification lists its vocabularies, and clashes count only among those.** Otherwise every new vocabulary in a
    repository could break specifications that have nothing to do with it. The price is that the same sentence can mean
    something else in another file, so the list stands at the top.
 6. **The list names the version of the language, and `go.mod` pins the release.** The version says what a specification
    is written against. The pin makes sure that nothing changes until someone changes it, so even an alpha is safe to
    use.
-7. **A few tests stay outside dialekt.** In a trial, 57 faults were planted, and dialekt's own specification noticed 54.
+7. **A few tests stay outside dialekt.** In a trial, 59 faults were planted, and dialekt's own specification noticed 56.
    The other three let a failing check pass, or went on after one. Only the tests outside saw those.
