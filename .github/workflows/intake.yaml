@@ -1,6 +1,7 @@
 # intake — puts the open issues of Loom's repos on the Weave project (ADR 0013), and gives those
 # there without a Status the Status Backlog. It puts their open pull requests there too, a draft as
-# In progress and a ready one as In review.
+# In progress and a ready one as In review. In the same runs an open issue on the project is moved to
+# In progress while an open pull request closes it, and back to Backlog when none does any more.
 #
 # An issue opened or reopened in loom is added at once. Every 15 minutes a sweep adds any open
 # issue of a Loom repo (topic `loom`, config/planning.json) that isn't on the project yet: issues
@@ -11,13 +12,14 @@
 # check of a loom pull request finishes. A workflow_run job always runs this file from main, never the
 # pull request's copy, and takes nothing from the event, so the key stays out of reach of PR code.
 #
-# Runs as tunnel49-loom-intake (org Projects write, Issues read), from environment `intake`:
+# Runs as tunnel49-loom-intake (org Projects write, Issues write), from environment `intake`:
 # no reviewer, main only (app-setup creates it so). No approval, because it only adds items to
-# the project, never changes an issue's Status that is set, and gives a pull request only the
-# Status that its draft state says. GitHub has no permission narrower than Projects
-# write, so the key stays in an environment that only workflows on main can use; this job also
-# refuses any other ref. Anyone can open an issue in a public repo, so issue text is never put in
-# a command: only the issue's node id and number, from the event, through env.
+# the project and gives them the Status that the open pull requests say. Issues write is for that
+# Status alone: GitHub moves an issue back when whoever moved it can't write the issue. GitHub has
+# no narrower permissions, and with these the App could also edit and close issues, so the key
+# stays in an environment that only workflows on main can use; this job also refuses any other ref.
+# Anyone can open an issue in a public repo, so issue text is never put in a command: only the
+# issue's node id and number, from the event, through env.
 name: "Setup · Add issues and PRs to the project"
 
 on:
