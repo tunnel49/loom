@@ -281,18 +281,21 @@ func TestNothingPushedNothingAnswered(t *testing.T) {
 
 func TestARejectedPatchLeavesTheThreadsAlone(t *testing.T) {
 	kms := envelopetest.CloudKMS(t, "", 3)
-	sealed, err := envelope.Seal(context.Background(), kms, []byte(""))
-	if err != nil {
-		t.Fatal(err)
+	seal := func(content string) string {
+		sealed, err := envelope.Seal(context.Background(), kms, []byte(content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(sealed)
 	}
 	artifact, loom, temp := t.TempDir(), t.TempDir(), t.TempDir()
-	write(t, artifact, map[string]string{"patch.sealed": string(sealed), "answers.sealed": string(sealed)})
+	write(t, artifact, map[string]string{"patch.sealed": seal(""), "answers.sealed": seal("[]")})
 	write(t, loom, map[string]string{"config/sandbox/fix.yaml": fixDefinition})
 	env := map[string]string{"STEP": "fix", "COMMIT_DIR": checkout(t), "ARTIFACT_DIR": artifact, "RUNNER_TEMP": temp,
 		"GITHUB_OUTPUT": filepath.Join(t.TempDir(), "outputs"), "ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL}
 	var log bytes.Buffer
-	if code := finalize.Main(loom, func(name string) string { return env[name] }, &log); code == 0 {
-		t.Errorf("exit code 0, want a failure:\n%s", &log)
+	if code := finalize.Main(loom, func(name string) string { return env[name] }, &log); code == 0 || !strings.Contains(log.String(), "the patch changes nothing") {
+		t.Errorf("exit code %d, want a failure that says that the patch changes nothing:\n%s", code, &log)
 	}
 }
 
