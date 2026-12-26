@@ -38,8 +38,8 @@ None.
 - An issue can be in several Themes, so its step then has several of these spans.
 - The spans have `service.name` `theme` and the attributes `theme`, `change` and `link`, and `at`, a number: the step's start in milliseconds since 1970.
   A span of a step has the step's name, start, end and failure. One without length is named `idle` and is at the flow's end, with `at` 0 and no link.
-- `theme` is the Theme's title without `Theme: ` in front. Work in no Theme has `~ No Theme` there, which can't be a real Theme's name: a Theme's
-  title starts with a letter or a digit. That is a rule for people, and the flow doesn't check it.
+- `theme` is the Theme's title without `Theme: ` in front. Work in no Theme has `~ No Theme` there, which can't be a real Theme's name: no Theme's
+  title starts with `~`. That is a rule for people, and the flow doesn't check it.
 - These spans of one flow are a trace of their own, so that the trace of the change shows each step once. Their IDs are computed, like
   the others.
 - They go in the requests that are sent anyway, and Temporal bills no Activity more. The calls to GitHub use the token that the job has.
