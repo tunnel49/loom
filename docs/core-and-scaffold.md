@@ -52,6 +52,29 @@ In dialekt, our own language for scenarios ([proposed](https://github.com/tunnel
 sentence does that. So a specification stays the same when an address, a key or an adapter changes. The scaffold's own
 specification can be written in the same language. There, the scaffold is what is tested.
 
+## A scaffold in two parts
+
+**This is a direction and not decided.** Nothing moves for now.
+
+| Part | What it is | Where |
+|---|---|---|
+| Stand-in | Behaves like the real thing, such as GitHub. Has its own specification, and the dialekt sentences about GitHub. Knows nothing of any repo | Shared between repos, once it is mature |
+| Test setup | Starts this repo's core and plugs the stand-in in. Has the sentences of the repo's own domain | In each repo |
+
+Tackler has a stand-in for GitHub too, `internal/testsupport/githubapi`. The two on 2026-12-26:
+
+| | loom | tackler |
+|---|---|---|
+| Size | About 500 lines | About 3,700 lines, and tests of its own |
+| Knows its repo | Yes: fixed names, one issue, one pull request | Hardly: a test gives it the repos |
+| Keeps what is written to it | No, it is only read | Yes, such as labels and rulesets |
+| Can stay silent | No | Yes |
+
+They share two requests: a person's role in a repo, and the list of pull requests. So tackler is the second repo already,
+but there is little to share yet. Its stand-in is the better one to start from. What is decided now is only that a
+stand-in stays free of what belongs to its repo. Sharing starts when one repo needs what the other's already does. It
+then takes a Go module of its own, and a way for every repo to stay on the latest.
+
 ## What holds each rule
 
 | Rule | Held by |
@@ -60,6 +83,7 @@ specification can be written in the same language. There, the scaffold is what i
 | Core and scaffold don't import each other | A linter can. No Task has it yet |
 | No branch only for a test, and no decision in an adapter | Whoever reviews. No linter sees it |
 | The code's agent can't change the scaffold | The step's definition, which doesn't open `scaffold/` for writing |
+| A stand-in knows nothing of its repo | A linter sees imports. Names and assumptions take a reviewer |
 | The scaffold behaves like GitHub | Its scenarios. For now a thread or a workflow compares them with GitHub's answers |
 | The program's start is right | Only a real run ([loom#638](https://github.com/tunnel49/loom/issues/638)) |
 
