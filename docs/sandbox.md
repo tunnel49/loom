@@ -138,8 +138,10 @@ our merged pull requests chose the question and the model, Opus 5.6. It is start
 repo and the commit.
 
 - **What it says of the result:** `result: findings` in its definition. Without it, a step's result is a patch.
-- **What the agent sees:** the whole commit, and `change.diff` in the root, which prepare makes: what the commit changed
-  from its parent. It can write only in `/tmp`.
+- **What the agent sees:** the whole commit, and `change.diff` in the root, which prepare makes: what the pull request
+  changes from `main`: from the commit where it left `main` to this one, as GitHub's compare API names it, which prepare
+  fetches (`git fetch --depth=1`) when the checkout lacks it. For a commit on `main` it is what that commit changed from
+  its parent. When GitHub doesn't say where the commit left `main`, prepare fails. It can write only in `/tmp`.
 - **What it hands back:** a list of findings, each with a weight (`block`, `soon` or `note`), a place and the
   problem. Claude Code holds the model to that form (`--json-schema`, the schema is in `internal/findings`). There is no
   verdict: in the trial it said "merge" for more than half of the changes that later failed.

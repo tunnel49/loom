@@ -201,6 +201,7 @@ func TestTheTwoReviewersDefinitions(t *testing.T) {
 func TestTheSameCommitWithAndWithoutTheHistory(t *testing.T) {
 	issue := naming("count-words")
 	issue.Comments = []githubtest.Text{say("wren", "Not with -w.", 1)}
+	issue.Compare = &githubtest.Compare{MergeBase: func(commit string) string { return commit }} // the commit is on main
 	checkout := t.TempDir()
 	gittest.Commit(t, checkout, nil)
 	gittest.Commit(t, checkout, countWords)

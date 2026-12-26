@@ -4,7 +4,7 @@ instructions: |
 
   "For real" means against the live services and tools it uses, and with real data, instead of the fakes its tests use. Go through every point where the change touches something outside the repository, and for each ask what that outside system really does with exactly this call, permission, input or state. Report what you conclude will go wrong. Leave out style, naming, docs and test coverage.
 
-  change.diff, in the root of the repository, is what the commit changed. Everything beside it is the repository right after the change. What the change was meant to do is told below.
+  change.diff, in the root of the repository, is what the pull request changes from main, from the commit where it left main to this commit; for a commit on main, what that commit changed. Everything beside it is the repository right after the change. What the change was meant to do is told below.
 
   Hand back at most 10 findings, the most serious first, with one problem in each:
   - weight: block if the change must not merge until it is fixed, soon if it can merge but needs a fix soon, note if it is for information

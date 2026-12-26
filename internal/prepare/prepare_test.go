@@ -41,7 +41,7 @@ func TestCommitChangesItsOwnDefinition(t *testing.T) {
 		"internal/run.go":                 "package run\n",
 	})
 	out := t.TempDir()
-	if _, err := prepare.Run(loom, "write-tests", commit, out, ""); err != nil {
+	if _, err := prepare.Run(loom, "write-tests", commit, out, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(out, "definition.yaml"))
@@ -87,7 +87,7 @@ func TestArchiveSymlinkAndEnvFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := t.TempDir()
-	if _, err := prepare.Run(loom, "s", commit, out, ""); err != nil {
+	if _, err := prepare.Run(loom, "s", commit, out, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	got := archive(t, out)
@@ -102,7 +102,7 @@ func TestRecordsArchiveHash(t *testing.T) {
 	loom := tree(t, map[string]string{"config/sandbox/s.yaml": "instructions: Write it.\npermissions:\n  readable: [\"/\"]\n"})
 	commit := tree(t, map[string]string{"README.md": "hi\n"})
 	out := t.TempDir()
-	got, err := prepare.Run(loom, "s", commit, out, "")
+	got, err := prepare.Run(loom, "s", commit, out, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,7 +27,7 @@ func TestProposeSpec(t *testing.T) {
 // TestReviewSpec runs the spec review-step, with the change that rewrites its scenarios.
 func TestReviewSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/review-step/spec.md", func() specrun.Steps { return stepSteps(t) },
-		"run-the-review-spec")
+		"review-the-whole-change")
 }
 
 // stepSteps are the step definitions for the scenarios of a step that runs on an issue: they run the prepare and the
@@ -39,7 +40,12 @@ func stepSteps(t *testing.T) specrun.Steps {
 		// changed is the file that the commit changed; noParent, that it is the first commit.
 		changedFile string
 		noParent    bool
-		defined     = map[string]string{}
+		// onMain: the commit is on main. parentFile: its parent isn't, and changed this file. refused: why GitHub
+		// won't compare the commit with main.
+		onMain     bool
+		parentFile string
+		refused    string
+		defined    = map[string]string{}
 		// handBack is the agent's answer in its last line. Without a sentence, an empty list of findings.
 		handBack = `,"structured_output":{"findings":[]}`
 		// Without the sentence that names its change, the issue names none.
@@ -65,9 +71,47 @@ func stepSteps(t *testing.T) specrun.Steps {
 		}
 		return nil
 	}
+	// diffHolds checks that the file holds the change of each of files, whole, in their order and with nothing more.
+	diffHolds := func(name string, files []string) error {
+		if err := succeeded(); err != nil {
+			return err
+		}
+		diff, err := os.ReadFile(filepath.Join(j.workspace, name))
+		if err != nil {
+			return err
+		}
+		var got, want []string
+		for line := range strings.Lines(string(diff)) {
+			if strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") {
+				got = append(got, strings.TrimSpace(line))
+			}
+		}
+		for _, f := range slices.Sorted(slices.Values(files)) {
+			want = append(want, "--- a/"+f, "+++ b/"+f, "-# "+f+" before", "+# "+f)
+		}
+		if !slices.Equal(got, want) || strings.Count(string(diff), "diff --git") != len(files) {
+			return fmt.Errorf("%s is %q, want only the lines %q", name, diff, want)
+		}
+		return nil
+	}
 	return specrun.Steps{
 		"the commit changed only the file {}": func(s specrun.Step) error {
 			changedFile = s.Args[0]
+			return nil
+		},
+		"the commit is on {}": func(s specrun.Step) error {
+			if s.Args[0] != "main" {
+				return fmt.Errorf("the step only knows the branch main, not %q", s.Args[0])
+			}
+			onMain = true
+			return nil
+		},
+		"its parent isn't on {} and changed only the file {}": func(s specrun.Step) error {
+			parentFile = s.Args[1]
+			return nil
+		},
+		"GitHub refuses to compare the commit with {} and says {}": func(s specrun.Step) error {
+			refused = s.Args[1]
 			return nil
 		},
 		"the commit has no parent": func(specrun.Step) error {
@@ -118,13 +162,39 @@ func stepSteps(t *testing.T) specrun.Steps {
 			if commit == nil { // the files don't matter to the scenario
 				commit = map[string]string{"README.md": "# Greet\n"}
 			}
-			st := step{definition: definition, commit: commit, first: noParent, prepareFails: noParent}
+			changed := slices.DeleteFunc([]string{changedFile, parentFile}, func(f string) bool { return f == "" })
+			for _, f := range changed {
+				commit[f] = "# " + f + "\n"
+			}
+			st := step{definition: definition, commit: commit, first: noParent, prepareFails: noParent || refused != ""}
 			if !noParent {
 				st.parent = maps.Clone(commit)
 				if changedFile != "" {
 					st.parent[changedFile] = "# " + changedFile + " before\n"
 				}
+				if parentFile != "" {
+					st.before = maps.Clone(st.parent)
+					st.before[parentFile] = "# " + parentFile + " before\n"
+				}
 			}
+			// Where GitHub says the commit left main.
+			var base string
+			st.made = func(dir string) {
+				rev := "HEAD"
+				switch {
+				case onMain:
+				case parentFile != "":
+					rev = "HEAD~2"
+				default:
+					rev = "HEAD^"
+				}
+				out, err := exec.Command("git", "-C", dir, "rev-parse", rev).Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				base = strings.TrimSpace(string(out))
+			}
+			issue.Compare = &githubtest.Compare{MergeBase: func(string) string { return base }, Refusal: refused}
 			t.Setenv("TRY_WRITE", strings.Join(tries, "\n"))
 			t.Setenv("ANSWER", handBack)
 			j = runStep(t, st, map[string]string{
@@ -173,24 +243,10 @@ func stepSteps(t *testing.T) specrun.Steps {
 			return sameFiles("the agent found", found, lines(s.Block))
 		},
 		"the agent finds in {} what the commit changed": func(s specrun.Step) error {
-			if err := succeeded(); err != nil {
-				return err
-			}
-			diff, err := os.ReadFile(filepath.Join(j.workspace, s.Args[0]))
-			if err != nil {
-				return err
-			}
-			var got []string
-			for line := range strings.Lines(string(diff)) {
-				if strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") {
-					got = append(got, strings.TrimSpace(line))
-				}
-			}
-			want := []string{"--- a/" + changedFile, "+++ b/" + changedFile, "-# " + changedFile + " before", "+# " + changedFile}
-			if !slices.Equal(got, want) || strings.Count(string(diff), "diff --git") != 1 {
-				return fmt.Errorf("%s is %q, want only the lines %q", s.Args[0], diff, want)
-			}
-			return nil
+			return diffHolds(s.Args[0], []string{changedFile})
+		},
+		"the agent finds in {} what both commits changed": func(s specrun.Step) error {
+			return diffHolds(s.Args[0], []string{changedFile, parentFile})
 		},
 		"the agent changed no file": func(specrun.Step) error {
 			if err := succeeded(); err != nil {

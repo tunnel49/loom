@@ -55,9 +55,12 @@ var toldGreetIssue = "The issue to work on, tunnel49/loom-e2e#7:\n\n# Greet by n
 // onGreetIssue gives the environment of the prepare job for greetIssue.
 func onGreetIssue(t *testing.T) map[string]string {
 	t.Helper()
+	// The commit is on main.
+	issue := greetIssue
+	issue.Compare = &githubtest.Compare{MergeBase: func(commit string) string { return commit }}
 	return map[string]string{
 		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
-		"GITHUB_API_URL": githubtest.GitHub(t, greetIssue, map[string]string{"ada": "admin"}),
+		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin"}),
 	}
 }
 

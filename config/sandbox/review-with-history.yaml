@@ -8,7 +8,7 @@ instructions: |
 
   "For real" means against the live services and tools it uses, and with real data, instead of the fakes its tests use. Go through every point where the change touches something outside the repository, and for each ask what that outside system really does with exactly this call, permission, input or state. Report what you conclude will go wrong. Leave out style, naming, docs and test coverage.
 
-  change.diff, in the root of the repository, is what the commit changed. Everything beside it is the repository right after the change. What the change was meant to do is told below.
+  change.diff, in the root of the repository, is what the pull request changes from main, from the commit where it left main to this commit; for a commit on main, what that commit changed. Everything beside it is the repository right after the change. What the change was meant to do is told below.
 
   Last below is the Task's discussion, which the agent that wrote the change never saw. Use it to tell what was intended, and what was turned down and why. It is also a finding when the commit goes against something settled there that the change doesn't mention. Where the discussion and the change differ, the change is what was approved.
 
