@@ -58,7 +58,9 @@ type Span struct {
 	Reason   string `json:",omitempty"` // why it failed
 	Link     string `json:",omitempty"`
 	Change   string
-	Findings *Count `json:",omitempty"` // of a review
+	Findings *Count  `json:",omitempty"` // of a review
+	Theme    *string `json:",omitempty"` // of a span of service serviceTheme: the Theme's title; nil for work in no Theme
+	At       int64   `json:",omitempty"` // of such a span: the step's start in milliseconds since 1970
 
 	run int64 // the GitHub run of a step's span
 }
@@ -218,7 +220,7 @@ func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (bool, err
 		a.warn("Grafana gets no runs: the setting " + strings.Join(missing, " and ") + " is missing")
 		return false, nil
 	}
-	body, err := json.Marshal(otlp(spans))
+	body, err := json.Marshal(otlp(a.withThemes(ctx, spans)))
 	if err != nil {
 		a.warn("Grafana gets no runs: " + err.Error())
 		return false, nil
@@ -311,6 +313,7 @@ type (
 )
 
 func text(key, value string) otlpAttribute { return otlpAttribute{key, otlpValue{String: &value}} }
+func ptr(s string) *string                 { return &s }
 func number(key string, n int) otlpAttribute {
 	s := strconv.Itoa(n)
 	return otlpAttribute{key, otlpValue{Int: &s}}
@@ -319,7 +322,7 @@ func number(key string, n int) otlpAttribute {
 // otlp gives spans as one request, with a resource for each service.
 func otlp(spans []Span) otlpRequest {
 	var req otlpRequest
-	for _, service := range []string{serviceFlow, serviceStep, servicePull} {
+	for _, service := range []string{serviceFlow, serviceStep, servicePull, serviceTheme} {
 		var out []otlpSpan
 		for _, s := range spans {
 			if s.Service != service {
@@ -330,6 +333,12 @@ func otlp(spans []Span) otlpRequest {
 				Attributes: []otlpAttribute{text("change", s.Change)}}
 			if s.Link != "" {
 				o.Attributes = append(o.Attributes, text("link", s.Link))
+			}
+			if s.Service == serviceTheme {
+				if s.Theme != nil {
+					o.Attributes = append(o.Attributes, text("theme", *s.Theme))
+				}
+				o.Attributes = append(o.Attributes, otlpAttribute{"at", otlpValue{Int: ptr(strconv.FormatInt(s.At, 10))}})
 			}
 			if s.Findings != nil {
 				o.Attributes = append(o.Attributes, number("findings.block", s.Findings.Block), number("findings.soon", s.Findings.Soon))

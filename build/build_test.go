@@ -57,6 +57,10 @@ type fakeGitHub struct {
 	onStarling     func()                 // called when they are listed
 	starlingReads  int                    // how many times they were listed
 	starlingRefuse string                 // refuses to list them, with this message
+	themes         []fakeTheme            // the open Themes, in tunnel49/loom
+	themesRefuse   string                 // refuses to list them with 403, with this message
+	parents        map[string]string      // the issue above each issue, as "tunnel49/loom#41"
+	themeAsks      int                    // how often GitHub was asked about Themes or parents
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
@@ -246,10 +250,40 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]any{"workflow_runs": f.starling})
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/issues"):
+		f.themeAsks++
+		if q := r.URL.Query(); q.Get("type") != "Theme" || q.Get("state") != "open" {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		if f.themesRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.themesRefuse})
+			return
+		}
+		list := []any{}
+		if path == "/repos/tunnel49/loom/issues" {
+			for _, th := range f.themes {
+				list = append(list, map[string]any{"html_url": th.url, "title": th.title, "body": th.body})
+			}
+		}
+		answer(w, 200, list)
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/parent"):
+		f.themeAsks++
+		parts := strings.Split(path, "/") // "", repos, owner, repo, issues, number, parent
+		parent, ok := f.parents[parts[2]+"/"+parts[3]+"#"+parts[5]]
+		if !ok {
+			answer(w, 404, map[string]any{"message": "Not Found"})
+			return
+		}
+		repo, number, _ := strings.Cut(parent, "#")
+		answer(w, 200, map[string]any{"html_url": "https://github.com/" + repo + "/issues/" + number})
 	default:
 		answer(w, 404, map[string]any{"message": "Not Found"})
 	}
 }
+
+// fakeTheme is an open Theme: its page, its title and its text.
+type fakeTheme struct{ url, title, body string }
 
 // recordingRun is a run of tunnel49/starling that was created at the time, with the status and conclusion given.
 func recordingRun(id int, title string, created time.Time, status, conclusion string) map[string]any {

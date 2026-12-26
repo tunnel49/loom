@@ -247,6 +247,21 @@ three nothing is sent, and the run page has a warning that names the missing one
 refuses a request or can't be reached for a minute, the flow goes on and ends as it would have, nothing more is sent, and
 the run page has one warning with Grafana's answer. The key is in neither the log nor what Temporal keeps.
 
+**Themes.** The graph "What the factory worked on" has a row for each open Theme, so the same request also holds spans of
+`service.name` `theme`, in a trace of their own for each flow, so that the change's trace shows each step once. Their attributes
+are `theme` (the Theme's title without `Theme: `), `change`, `link` and `at` (the step's start in milliseconds since 1970). The
+flow sends one for each step and each open Theme that lists the step's issue or an issue above it, with the step's name, start,
+end and failure; one without `theme` when no Theme does. When it ends, it sends a span `idle` without length, with `at` 0 and
+no link, for every open Theme and one without `theme`, so that a Theme without work is known too.
+
+The open Themes are the open issues of the type Theme in `tunnel49/loom` and `tunnel49/weave`
+(`GET /repos/{owner}/{repo}/issues?type=Theme&state=open`). A Theme lists an issue when a list item under its heading
+`## Issues` (up to the next heading of that level, smaller headings included) begins with the issue's link. Only a list item's
+first link counts, and a mention elsewhere doesn't. The issue above one is `GET /repos/{owner}/{repo}/issues/{number}/parent`,
+which answers 404 when there is none; it may be in another repository and have one above it in turn. The Activity reads all of this with the job's
+token, so Temporal bills nothing more. Without Grafana's settings, GitHub isn't asked. When GitHub refuses, the flow sends everything
+else, no span for a Theme, and the run page has one warning with GitHub's status and answer.
+
 ## Decisions behind it
 
 | Decision | Where |
