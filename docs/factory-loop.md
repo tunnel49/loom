@@ -268,6 +268,14 @@ which answers 404 when there is none; it may be in another repository and have o
 token, so Temporal bills nothing more. Without Grafana's settings, GitHub isn't asked. When GitHub refuses, or takes longer
 than half a minute, the flow sends everything else, no span for a Theme, and the run page has one warning that says why.
 
+**Title.** Every span that names a change also has the attribute `title`, the title of the change's issue, so that Grafana
+can show what the work was and not only its number; the spans for Themes have it too, those without length included. The first
+request of a flow asks GitHub (`GET /repos/{owner}/{repo}/issues/{number}`), with the job's token, so Temporal bills nothing
+more, and all spans of that flow have what it gave. When the issue is renamed while the flow runs, the flow keeps the title it
+had at its first request, and the new one shows from the next flow on. When GitHub doesn't give the title, the spans have none,
+the flow ends as it would have, and the run page has one warning with GitHub's status and text. Without Grafana's settings,
+GitHub isn't asked.
+
 ## Decisions behind it
 
 | Decision | Where |

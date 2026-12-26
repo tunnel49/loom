@@ -68,6 +68,9 @@ type fakeGitHub struct {
 	comments       []string               // the bodies of the comments on the issue of the Task in loom, oldest first
 	commentRefuse  string                 // refuses to make a comment, with this message
 	commentFails   int                    // how many times it answers 502 before a comment is made
+	title          string                 // the title of the issue of loom-e2e#41; "Tally counts words too" if empty
+	titleRefuse    string                 // refuses to give it with 403, with this message
+	titleAsks      int                    // how often GitHub was asked for it
 	writes         []string               // every request that wasn't a GET to an issue's comments, as "METHOD path"
 
 	mu      sync.Mutex
@@ -326,6 +329,13 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.comments = append(f.comments, body.Body)
 		answer(w, 201, map[string]any{"id": 1})
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/loom-e2e/issues/") && strings.Count(path, "/") == 5:
+		f.titleAsks++
+		if f.titleRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.titleRefuse})
+			return
+		}
+		answer(w, 200, map[string]any{"number": 41, "title": cmp.Or(f.title, "Tally counts words too")})
 	default:
 		if r.Method != "GET" {
 			f.writes = append(f.writes, r.Method+" "+path)

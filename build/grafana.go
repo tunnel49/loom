@@ -58,6 +58,7 @@ type Span struct {
 	Reason   string `json:",omitempty"` // why it failed
 	Link     string `json:",omitempty"`
 	Change   string
+	Title    string  `json:",omitempty"` // the title of the change's issue; empty when GitHub didn't give it
 	Findings *Count  `json:",omitempty"` // of a review
 	Theme    *string `json:",omitempty"` // of a span of service serviceTheme: the Theme's title; nil for work in no Theme
 	At       int64   `json:",omitempty"` // of such a span: the step's start in milliseconds since 1970
@@ -220,7 +221,7 @@ func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (bool, err
 		a.warn("Grafana gets no runs: the setting " + strings.Join(missing, " and ") + " is missing")
 		return false, nil
 	}
-	body, err := json.Marshal(otlp(a.withThemes(ctx, spans)))
+	body, err := json.Marshal(otlp(a.withThemes(ctx, a.withTitles(ctx, spans))))
 	if err != nil {
 		a.warn("Grafana gets no runs: " + err.Error())
 		return false, nil
@@ -331,6 +332,9 @@ func otlp(spans []Span) otlpRequest {
 			o := otlpSpan{Trace: s.Trace, ID: s.ID, Parent: s.Parent, Name: s.Name, Kind: 1,
 				Start: strconv.FormatInt(s.Start.UnixNano(), 10), End: strconv.FormatInt(s.End.UnixNano(), 10),
 				Attributes: []otlpAttribute{text("change", s.Change)}}
+			if s.Title != "" {
+				o.Attributes = append(o.Attributes, text("title", s.Title))
+			}
 			if s.Link != "" {
 				o.Attributes = append(o.Attributes, text("link", s.Link))
 			}

@@ -38,6 +38,8 @@ type span struct {
 	Failed                           bool
 	Message                          string
 	Link, Change                     string
+	Title                            string
+	Titled                           bool // it has the attribute title
 	Block, Soon                      string
 	Theme, At                        string
 	Themed                           bool // it has the attribute theme
@@ -117,6 +119,8 @@ func (g *fakeGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					switch a.Key {
 					case "link":
 						got.Link = a.Value.String
+					case "title":
+						got.Title, got.Titled = a.Value.String, true
 					case "change":
 						got.Change = a.Value.String
 					case "theme":
