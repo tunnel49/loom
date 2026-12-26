@@ -26,9 +26,11 @@ pattern with one function behind it. In a pattern, `<lamp>` points at a thing, `
       lamp: watts <int>, label <str>, timer <seq>
     Actions
       <lamp> is switched on
+      <lamp> gets lost
       the label of <lamp> is read as <new str>
     Checks
       <lamp> [is | isn't] lit
+      <lamp> [is | isn't] labelled <value>
   ````
 - **AND** the text of the room vocabulary is:
   ````
@@ -445,6 +447,116 @@ value of a property is compared as it stands.
 - **WHEN** $S is run
 - **THEN** $S passes
 
+### Requirement: An error is never an answer
+A function that can't answer a check SHALL give an error, and the scenario then stops at that step, whichever wording
+it has. An action that can't be done stops it too. The failure says "it couldn't be answered" or "it couldn't be done",
+with the error's own text. Two values of different types, such as `40`, `40.0` and `"40"`, can't be compared, also not
+inside a seq or a map: that is such an error.
+
+#### Scenario: A check that can't be answered
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        lamps v0
+
+      Background:
+        Given a lamp $A
+        When $A gets lost
+
+      Scenario: one wording
+        Then $A is lit
+
+      Scenario: the opposite wording
+        Then $A isn't lit
+  ````
+- **WHEN** $S is run
+- **THEN** the scenario "one wording" stops at line 10 with "it couldn't be answered: the lamp is lost"
+- **AND** the scenario "the opposite wording" stops at line 13 with "it couldn't be answered: the lamp is lost"
+
+#### Scenario: Two values of different types
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        lamps v0
+
+      Background:
+        Given a lamp $A with label "40"
+
+      Scenario: one wording
+        Then $A is labelled 40
+
+      Scenario: the opposite wording
+        Then $A isn't labelled 40
+
+      Scenario: one type
+        Then $A isn't labelled "60"
+  ````
+- **WHEN** $S is run
+- **THEN** the scenario "one wording" stops at line 9 with "it couldn't be answered: a str can't be compared with an int"
+- **AND** the scenario "the opposite wording" stops at line 12 with "it couldn't be answered: a str can't be compared with an int"
+- **AND** the scenario "one type" passes
+
+#### Scenario: Looking for a thing that can't be read
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        lamps v0
+        rooms v0
+
+      Background:
+        Given a room $R
+        When $R gets a lamp $A with watts 40
+        And $A gets lost
+
+      Scenario: one wording
+        Then $R has a lamp with watts 40
+
+      Scenario: the opposite wording
+        Then $R doesn't have a lamp with watts 40
+  ````
+- **WHEN** $S is run
+- **THEN** the scenario "one wording" stops at line 12 with "it couldn't be answered: the lamp is lost"
+- **AND** the scenario "the opposite wording" stops at line 15 with "it couldn't be answered: the lamp is lost"
+
+#### Scenario: A property that can't be read
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        lamps v0
+
+      Scenario: lost
+        Given a lamp $A with watts 40
+        When $A gets lost
+        Then the watts of $A is 40
+  ````
+- **WHEN** $S is run
+- **THEN** the scenario "lost" stops at line 8 with "it couldn't be answered: the lamp is lost"
+
+#### Scenario: An action that can't be done
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        lamps v0
+
+      Scenario: lost
+        Given a lamp $A
+        When $A gets lost
+        And $A is switched on
+        Then $A isn't lit
+  ````
+- **WHEN** $S is run
+- **THEN** the scenario "lost" stops at line 8 with "it couldn't be done: the lamp is lost"
+
 ### Requirement: A name can hold a value
 Where a pattern has a type, such as `<str>`, a step SHALL be able to give the value itself or a name that holds one, as
 in "$t". It is the same clause with the same function, which gets the value and can't tell which way it was written.
@@ -524,9 +636,8 @@ name that holds another type is refused before anything runs.
 ### Requirement: A value is YAML, wherever it stands
 A value has one of YAML's types: `<str>`, `<int>`, `<float>`, `<bool>`, `<seq>` or `<map>`. It SHALL mean the same on
 the step's line, in a table cell and in a block. On the line a str stands in quotes, and a seq or a map can't be
-written. Two values are equal when YAML says so: `40` is neither `"40"` nor `40.0`. A block is one YAML document and
-the last value of its step. That step ends in `:`, and so does its pattern, as in `equals: <map>`. A colon has no other
-use in a step.
+written. A block is one YAML document and the last value of its step. That step ends in `:`, and so does its pattern,
+as in `equals: <map>`. A colon has no other use in a step.
 
 #### Scenario: The same value on the line and in a block
 - **GIVEN** a specification $S with text:
@@ -563,7 +674,7 @@ use in a step.
 - **AND** the scenario "in a block" passes
 - **AND** the scenario "another number" fails at line 22
 
-#### Scenario: When two values are equal
+#### Scenario: The types inside a table
 - **GIVEN** a specification $S with text:
   ````
   |
@@ -589,6 +700,12 @@ use in a step.
           |-------|-------|
           | 18:00 | "40"  |
 
+      Scenario: another number
+        Then the timer of $A is:
+          | from  | watts |
+          |-------|-------|
+          | 18:00 | 60    |
+
       Scenario: a float
         Then the timer of $A is:
           | from  | watts |
@@ -597,8 +714,9 @@ use in a step.
   ````
 - **WHEN** $S is run
 - **THEN** the scenario "quotes around a text" passes
-- **AND** the scenario "quotes around a number" fails at line 18
-- **AND** the scenario "a float" fails at line 24
+- **AND** the scenario "quotes around a number" stops at line 18 with "it couldn't be answered: an int can't be compared with a str"
+- **AND** the scenario "another number" fails at line 24
+- **AND** the scenario "a float" stops at line 30 with "it couldn't be answered: an int can't be compared with a float"
 
 #### Scenario: A value of another type
 - **GIVEN** a specification $S with text:
@@ -853,7 +971,7 @@ YAML would drop it. A line of dashes under the names is allowed and adds nothing
 - **WHEN** $S is run
 - **THEN** the scenario "with a line of dashes" passes
 - **AND** the scenario "without it" passes
-- **AND** the scenario "a text where the number was" fails at line 26
+- **AND** the scenario "a text where the number was" stops at line 26 with "it couldn't be answered: an int can't be compared with a str"
 
 #### Scenario: Names without rows are an empty list
 - **GIVEN** a specification $S with text:

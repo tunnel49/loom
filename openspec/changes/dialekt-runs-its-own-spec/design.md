@@ -92,6 +92,20 @@ was about.
 
 *Two vocabularies with the same sentence*
 
+### Scene 6: The lamp that is gone
+
+**Writer:** A isn't lit.
+
+**dialekt:** Domain, is it lit?
+
+**Domain:** I can't find it. Somebody lost it.
+
+**Writer:** Then it surely isn't lit. Let it pass.
+
+**dialekt:** That was no answer. Nobody has seen that lamp dark. The scenario stops here, and it says why.
+
+*A check that can't be answered*
+
 ## What happens to a specification
 
 ```mermaid
@@ -128,5 +142,8 @@ The principles behind the language are on [a page of their own](https://claude.a
 6. **The list names the version of the language, and `go.mod` pins the release.** The version says what a specification
    is written against. The pin makes sure that nothing changes until someone changes it, so even an alpha is safe to
    use.
-7. **A few tests stay outside dialekt.** In a trial, 59 faults were planted, and dialekt's own specification noticed 56.
+7. **An error is never an answer.** With only yes and no, "isn't lit" would pass when the lamp couldn't be read.
+   Comparing two types is an error for the same reason. The price is that `40` can't be compared with `40.0`, so a
+   number has to be written as the domain gives it.
+8. **A few tests stay outside dialekt.** In a trial, 67 faults were planted, and dialekt's own specification noticed 64.
    The other three let a failing check pass, or went on after one. Only the tests outside saw those.

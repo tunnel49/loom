@@ -50,13 +50,15 @@ Checks
   <specification> has <int> mistakes
   the scenario <str> passes
   the scenario <str> fails at line <int>
+  the scenario <str> stops at line <int> with <str>
   <specification> has <new mistake>
 ```
 
 This vocabulary is `dialekt v0`. **The lamp vocabulary, `lamps v0`, and the room vocabulary, `rooms v0`,** are only
 examples, since the specifications inside the scenarios have to be about something. The first scenario shows their whole
-text. A lamp is lit once it has been switched on, and a room has the lamps that it got. A specification that is read
-finds these two, and the vocabularies that the scenario has introduced with a name.
+text. A lamp is lit once it has been switched on, and a room has the lamps that it got. A lamp that got lost can't be
+read or switched on. A specification that is read finds these two, and the vocabularies that the scenario has introduced
+with a name.
 
 In dialekt's own domain, the cause of a mistake is one of ten:
 
@@ -74,6 +76,9 @@ In dialekt's own domain, the cause of a mistake is one of ten:
 - **the unknown kind:** a vocabulary on the list uses a kind that none of them brings. The word is the kind.
 - **the clash:** the vocabularies on the list can't be used together. The line of this and of the unknown kind is that
   of `Uses:`, and the message names both sides.
+
+"Fails at line" is for a check that isn't so, or a thing that isn't found. "Stops at line" is for an error, and the text
+is the whole of what the failure says after the step.
 
 `has <new mistake>` takes the next mistake that no step has taken yet, in the order of their lines.
 
@@ -105,10 +110,11 @@ Feature: lamps
 ## How a step is written
 
 - A name is `$` and letters or digits. The marker `$` stands in one place in the code, since it may change.
-- dialekt has no types of values of its own and no rules for comparing them. Both are YAML's, as the package that Loom
-  already uses reads it. So `40`, `40.0` and `"40"` are three different values, `09:30` is a str, and `2026-12-26`
-  without quotes is a date, which only `<value>` takes. On the step's line a str stands in double quotes, so that it
-  can't be taken for a word of the pattern.
+- dialekt has no types of values of its own, only YAML's, as the package that Loom already uses reads them. `09:30` is a
+  str, and `2026-12-26` without quotes is a date, which only `<value>` takes. On the step's line a str stands in double
+  quotes, so that it can't be taken for a word of the pattern.
+- dialekt compares two values piece by piece and never turns one type into another. `40`, `40.0` and `"40"` have three
+  types, so comparing them is an error. A domain's functions compare with the same function as dialekt.
 - "a lamp $A" introduces, with "an" before a vowel, and `$A` alone points. "The lamp $A" is refused, so there is one way
   to write it. A thing that no later step needs can go without a name. Properties follow "with", and are divided by a
   comma or "and": `a lamp $A with watts 40 and label "Desk"`.
@@ -141,6 +147,10 @@ Feature: lamps
 - A vocabulary is plain text. Reading a specification takes the vocabularies that there are, each as a name, a version
   and that text, and needs none of their functions. So a specification can be checked against words that nobody has
   built yet.
+- The function behind a check gives back its answer and an error, apart from each other. dialekt looks at the error
+  first, so that "isn't lit" never passes because the lamp couldn't be read. The function behind an action gives back an
+  error too, and so does the one that reads a property. dialekt's own functions follow this as well: "the scenario …
+  passes" is an error when no such scenario ran.
 - dialekt passes on what a domain's function gives back for a thing and never looks into it. A function never sees the
   name that the specification gave a thing.
 - Each scenario runs as a Go test of its own, and its domain gets that test. What a function starts can then be stopped
