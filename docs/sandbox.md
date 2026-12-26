@@ -193,8 +193,8 @@ changes until it is settled where other repos' findings go ([#169](https://githu
   the agent was given, empty when it was given none. `read_to` can't come from the agent: the prepare job hands it on
   encrypted (`read-to.md.sealed`) and the act job passes it on unopened, as it does the name of the change. A comment that is
   edited after it was read isn't noticed by it.
-- **The artifact `answer`:** `finalize.yaml` is to upload `UPLOAD_DIR` as the artifact `answer` when the check's output `result` is
-  `answer`, as it does for `review` (not done yet: it is to be added by hand). It isn't encrypted, since it holds only the checked
+- **The artifact `answer`:** `finalize.yaml` uploads `UPLOAD_DIR` as the artifact `answer` when the check's output `result` is
+  `answer`, as it does for `review`. It isn't encrypted, since it holds only the checked
   answer, which is meant for a public comment, and a comment's address.
 - **Reviewers:** a build's reviewers are the steps whose result is `findings`, so a build doesn't run this one.
 - **Started by:** nothing yet; the flow of [#479](https://github.com/tunnel49/loom/issues/479) will run it, write the comment
