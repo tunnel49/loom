@@ -24,7 +24,7 @@ type Definition struct {
 	Model string `yaml:"model"`
 	// Effort is the effort the agent makes, one of Efforts; empty: what Claude Code picks.
 	Effort string `yaml:"effort"`
-	// Result is what the agent hands back: a patch of what it changed, when empty, or Findings.
+	// Result is what the agent hands back: a patch of what it changed, when empty, Findings, or an Answer.
 	Result      string `yaml:"result"`
 	Permissions struct {
 		Readable []string `yaml:"readable"`
@@ -77,6 +77,16 @@ var ChangeName = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 // Findings is the Result of a step whose agent reviews: a list of what it found (internal/findings).
 const Findings = "findings"
 
+// Answer is the Result of a step whose agent answers a discussion: what it says to the people in it (internal/answer).
+const Answer = "answer"
+
+// Discuss is the name of the step whose agent answers what people wrote on an issue (spec discuss-step). Its message holds
+// the issue's own text, whatever change the issue names.
+const Discuss = "discuss"
+
+// Results are the kinds of result a definition may name, beside the patch that it gives by naming none.
+var Results = []string{Findings, Answer}
+
 // Efforts are the levels of effort that Claude Code takes as --effort.
 var Efforts = []string{"low", "medium", "high", "xhigh", "max"}
 
@@ -114,8 +124,8 @@ func Parse(data []byte) (Definition, error) {
 	if d.Effort != "" && !slices.Contains(Efforts, d.Effort) {
 		return Definition{}, fmt.Errorf("sandbox definition: effort %q is not one of %s", d.Effort, strings.Join(Efforts, ", "))
 	}
-	if d.Result != "" && d.Result != Findings {
-		return Definition{}, fmt.Errorf("sandbox definition: result %q is not %s, the only one to name", d.Result, Findings)
+	if d.Result != "" && !slices.Contains(Results, d.Result) {
+		return Definition{}, fmt.Errorf("sandbox definition: result %q is not one of %s", d.Result, strings.Join(Results, ", "))
 	}
 	if d.Answers && d.Result != "" {
 		return Definition{}, errors.New("sandbox definition: answers is for a step whose result is a patch")

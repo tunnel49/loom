@@ -5,7 +5,7 @@
 # the definition opens, checks and pulls the agent's image pinned in config/sandbox/agent-image,
 # runs Claude Code on the step's instructions and the issue in its container, with the model proxy beside it, makes
 # the patch of its changes in another one and uploads it, encrypted, as the run's artifact
-# `result`, where a step that reviews hands back findings instead.
+# `result`, where a step that reviews hands back findings instead, and one that discusses an answer.
 # finalize, in finalize.yaml, checks what it gets and, when it is a patch for an issue, opens a pull request with it.
 #
 # Runs on main only: by hand for a step, a repo of the organization and an issue there, or, when the
@@ -28,6 +28,7 @@ on:
       - cmd/finalize/**
       - cmd/prepare/**
       - internal/act/**
+      - internal/answer/**
       - internal/answers/**
       - internal/container/**
       - internal/definition/**

@@ -146,3 +146,24 @@ func TestAppSetupsWorkflow(t *testing.T) {
 		t.Error("the workflow reads a repository variable")
 	}
 }
+
+// Scenario: No right to write (spec step-result), as far as finalize.yaml goes: every sign-in as the App asks for a patch or
+// findings, so that with an answer the job gets no token that can write.
+func TestNoTokenThatCanWriteForAnAnswer(t *testing.T) {
+	var w workflow
+	read(t, "workflows/finalize.yaml", &w)
+	tokens := 0
+	for _, s := range w.Jobs["finalize"].Steps {
+		if !using("actions/create-github-app-token")(s) {
+			continue
+		}
+		tokens++
+		patch, findings := strings.Contains(s.If, "steps.check.outputs.result == 'patch'"), strings.Contains(s.If, "steps.check.outputs.result == 'findings'")
+		if patch == findings || strings.Contains(s.If, "||") || strings.Contains(s.If, "!=") || strings.Contains(s.If, "answer") {
+			t.Errorf("the sign-in as the App %q runs under %q, which isn't for a patch or findings alone", s.Name, s.If)
+		}
+	}
+	if tokens == 0 {
+		t.Error("finalize doesn't sign in as the App")
+	}
+}

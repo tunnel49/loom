@@ -8,14 +8,14 @@ public repository.
 ## Requirements
 
 ### Requirement: Every artifact is encrypted
-Every artifact a step uploads SHALL be encrypted with a key no one outside the pipeline's
-trusted jobs can use; no key SHALL be stored in GitHub. There are two exceptions. The artifact
-that names the run's pull request and commit SHALL hold nothing that isn't public on that pull request. The one that
-counts a review's findings SHALL hold nothing of what they say.
+Every artifact a step uploads SHALL be encrypted with a key no one outside the pipeline's trusted jobs can use; no key SHALL
+be stored in GitHub. There are three exceptions. The artifact that names the run's pull request and commit SHALL hold nothing
+that isn't public on that pull request. The one that counts a review's findings SHALL hold nothing of what they say. The one
+with a checked answer SHALL hold only that answer, which is meant for a public comment, and a comment's address.
 
 #### Scenario: Downloading a run's artifacts
 - **WHEN** anyone signed in to GitHub downloads a step's artifacts
-- **THEN** none of them is plaintext but `pull-request`, which says only what is public on the pull request, and `review`, which only counts findings
+- **THEN** none of them is plaintext but `pull-request`, which says only what is public on the pull request, `review`, which only counts findings, and `answer`, which holds the checked answer and the address of a public comment
 
 ### Requirement: The prepare job hands on the step's commit
 The prepare job SHALL upload the files of the commit the step works on, the step's definition

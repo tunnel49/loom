@@ -15,7 +15,7 @@ import (
 
 const asking = "discussion: true\n" + stepsFile
 
-var roles = map[string]string{"ada": "admin", "wren": "write", "eve": "read", "tunnel49-bot[bot]": "none"}
+var roles = map[string]string{"ada": "admin", "wren": "write", "eve": "read", "tunnel49-bot[bot]": "none", "github-actions[bot]": "none"}
 
 // say is a comment by author, on the day of the given hour.
 func say(author, body string, hour int) githubtest.Text {
@@ -36,6 +36,11 @@ func onDiscussion(t *testing.T, definition string, files map[string]string, issu
 	return runOn(t, kms, definition, files, env), kms
 }
 
+// url is the address that the stand-in GitHub gives the comment at index i of an issue of loom-e2e.
+func url(i int) string {
+	return fmt.Sprintf("https://github.com/tunnel49/loom-e2e/issues/7#issuecomment-%d", 4_000_000_000+i)
+}
+
 var commitFiles = map[string]string{"internal/run.go": "package run\n"}
 
 // Scenario: A Task with a discussion (spec agent-sandbox).
@@ -47,7 +52,7 @@ func TestATaskWithADiscussion(t *testing.T) {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
 	got := string(open(t, kms, j, "issue.md.sealed"))
-	order := []string{"The OpenSpec change to build, count-words", "proposal.md", "tasks.md", "# Count words", "Seen in #3.", "wren wrote this comment:\n\nNot with -w.", "ada wrote this comment:\n\nFine, as wc does."}
+	order := []string{"The OpenSpec change to build, count-words", "proposal.md", "tasks.md", "# Count words", "Seen in #3.", "wren wrote this comment (" + url(0) + "):\n\nNot with -w.", "ada wrote this comment (" + url(1) + "):\n\nFine, as wc does."}
 	at := 0
 	for _, part := range order {
 		i := strings.Index(got[at:], part)
@@ -79,7 +84,7 @@ func TestADiscussionOnAnIssueWithoutAChange(t *testing.T) {
 	j, kms := onDiscussion(t, asking, commitFiles, issue, nil)
 	want := "The issue to work on, tunnel49/loom-e2e#7:\n\n# Count words\n\nAs wc does.\n"
 	got := string(open(t, kms, j, "issue.md.sealed"))
-	if !strings.HasPrefix(got, want) || strings.Count(got, "As wc does.") != 1 || !strings.HasSuffix(got, "wren wrote this comment:\n\nNot with -w.\n") {
+	if !strings.HasPrefix(got, want) || strings.Count(got, "As wc does.") != 1 || !strings.HasSuffix(got, "wren wrote this comment ("+url(0)+"):\n\nNot with -w.\n") {
 		t.Errorf("handed on %q", got)
 	}
 }
@@ -92,7 +97,7 @@ func TestALongDiscussion(t *testing.T) {
 	}
 	j, kms := onDiscussion(t, asking, commitFiles, issue, nil)
 	got := string(open(t, kms, j, "issue.md.sealed"))
-	if n := strings.Count(got, "wren wrote this comment:"); j.code != 0 || n != 101 || !strings.Contains(got, "remark 100.") {
+	if n := strings.Count(got, "wren wrote this comment ("); j.code != 0 || n != 101 || !strings.Contains(got, "remark 100.") {
 		t.Errorf("exit code %d, %d comments handed on; want 101", j.code, n)
 	}
 }

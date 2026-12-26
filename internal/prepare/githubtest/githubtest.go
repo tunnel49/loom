@@ -24,6 +24,16 @@ type Issue struct {
 	// Comments are the comments on it, oldest first. CommentsRefusal is why GitHub gives none of them; empty: it does.
 	Comments        []Text
 	CommentsRefusal string
+	// InLoom: the issue is tunnel49/loom#7, where the factory's own answers count, and not tunnel49/loom-e2e#7.
+	InLoom bool
+}
+
+// repository is the name of the repository in tunnel49 that the issue is in.
+func (i Issue) repository() string {
+	if i.InLoom {
+		return "loom"
+	}
+	return "loom-e2e"
 }
 
 // GitHub serves issue, and the role in tunnel49/loom of each user in roles; it doesn't know another.
@@ -39,6 +49,8 @@ func GitHub(t *testing.T, issue Issue, roles map[string]string) string {
 type Text struct {
 	ID               int64  // GitHub's database ID of the comment; 0: the stand-in gives one to those in threads (ThreadID)
 	Body, Author, At string // At is as 2026-12-02T12:00:00Z
+	// URL is the comment's address; empty: one is made up, with a number above 32 bits, as GitHub's are.
+	URL              string
 	Editor, EditedAt string // empty: never
 	Path             string
 	Line             int
@@ -158,7 +170,7 @@ func GitHubWithHistory(t *testing.T, issue Issue, roles map[string]string, pull 
 					"errors": []any{map[string]string{"type": "FORBIDDEN", "message": issue.CommentsRefusal}}})
 				return
 			}
-			answerComments(w, answer, issue.Comments, in.Variables.After)
+			answerComments(w, answer, issue.repository(), issue.Comments, in.Variables.After)
 			return
 		}
 		if strings.Contains(in.Query, "pullRequest(") {
@@ -169,7 +181,7 @@ func GitHubWithHistory(t *testing.T, issue Issue, roles map[string]string, pull 
 			answerPull(w, answer, pull, in.Query, in.Variables.After)
 			return
 		}
-		if v := in.Variables; v.Owner != "tunnel49" || v.Name != "loom-e2e" || v.Number != 7 {
+		if v := in.Variables; v.Owner != "tunnel49" || v.Name != issue.repository() || v.Number != 7 {
 			answer(w, http.StatusOK, map[string]any{
 				"data":   map[string]any{"repository": map[string]any{"issue": nil}},
 				"errors": []any{map[string]string{"type": "NOT_FOUND", "message": NoSuchIssue}}})

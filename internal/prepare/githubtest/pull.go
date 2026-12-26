@@ -1,6 +1,7 @@
 package githubtest
 
 import (
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -223,7 +224,7 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 }
 
 // answerComments gives a page of an issue's comments.
-func answerComments(w http.ResponseWriter, answer func(http.ResponseWriter, int, any), texts []Text, after string) {
+func answerComments(w http.ResponseWriter, answer func(http.ResponseWriter, int, any), repo string, texts []Text, after string) {
 	user := func(login string) any {
 		if login == "" {
 			return nil
@@ -236,12 +237,16 @@ func answerComments(w http.ResponseWriter, answer func(http.ResponseWriter, int,
 	start, _ := strconv.Atoi(after)
 	end := min(start+PageSize, len(texts))
 	nodes := []any{}
-	for _, t := range texts[start:end] {
+	for i, t := range texts[start:end] {
 		var edited any
 		if t.EditedAt != "" {
 			edited = t.EditedAt
 		}
-		nodes = append(nodes, map[string]any{"body": t.Body, "createdAt": t.At, "author": user(t.Author), "lastEditedAt": edited, "editor": user(t.Editor)})
+		url := t.URL
+		if url == "" {
+			url = fmt.Sprintf("https://github.com/tunnel49/%s/issues/7#issuecomment-%d", repo, 4_000_000_000+start+i)
+		}
+		nodes = append(nodes, map[string]any{"body": t.Body, "url": url, "createdAt": t.At, "author": user(t.Author), "lastEditedAt": edited, "editor": user(t.Editor)})
 	}
 	comments := map[string]any{"nodes": nodes, "pageInfo": map[string]any{"hasNextPage": end < len(texts), "endCursor": strconv.Itoa(end)}}
 	answer(w, http.StatusOK, map[string]any{"data": map[string]any{"repository": map[string]any{"issue": map[string]any{"comments": comments}}}})

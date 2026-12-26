@@ -94,6 +94,7 @@ type connection[T any] struct {
 type written struct {
 	FullDatabaseID int64 `json:"fullDatabaseId,string"` // as a string, since it no longer fits GraphQL's Int, databaseId
 	Body           string
+	URL            string // its address, when the query asks for it
 	CreatedAt      string
 	Author         user
 	LastEditedAt   string

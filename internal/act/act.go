@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tunnel49/loom/internal/answer"
 	"github.com/tunnel49/loom/internal/answers"
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
@@ -35,7 +36,7 @@ import (
 // 128 KiB on Linux and an issue's discussion can be longer. It runs with system in place of its built-in
 // system prompt and nobody there to ask: its container is what holds it, not its permissions. The four
 // tools are those that make sense there. It prints each thing it does, as a line of JSON.
-// For a step d whose result is findings, it has the model hand them back in their form, and leaves out the
+// For a step d whose result is findings or an answer, it has the model hand it back in its form, and leaves out the
 // tools that change files.
 func claude(d definition.Definition, system string) []string {
 	model, tools := d.Model, "Bash,Edit,Read,Write"
@@ -43,8 +44,11 @@ func claude(d definition.Definition, system string) []string {
 		model = "sonnet"
 	}
 	var form []string
-	if d.Result == definition.Findings {
+	switch d.Result {
+	case definition.Findings:
 		tools, form = "Bash,Read", []string{"--json-schema", findings.Schema}
+	case definition.Answer:
+		tools, form = "Bash,Read", []string{"--json-schema", answer.Schema}
 	}
 	// A fix hands back its report and its answers to the reviewers' threads in one form, and still changes files.
 	if d.Answers {
@@ -159,7 +163,7 @@ func prompt(instructions, factory, issue string) string {
 }
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It leaves the
-// patch of what the agent changed, with its report if it left one, or its findings, encrypted, in UPLOAD_DIR. Its messages and those of the
+// patch of what the agent changed, with its report if it left one, or its findings or its answer, encrypted, in UPLOAD_DIR. Its messages and those of the
 // programs it runs go to out, some at the same time.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	if err := run(loom, getenv, out); err != nil {
@@ -199,9 +203,9 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("act: preparing the key for the result: %w", err)
 	}
-	// A step that hands back findings has no report.
+	// A step that hands back findings or an answer has no report.
 	var reportKey, answersKey *envelope.Key
-	if d.Result != definition.Findings {
+	if d.Result == "" {
 		if reportKey, err = envelope.NewKey(context.Background(), kms); err != nil {
 			return fmt.Errorf("act: preparing the key for the report: %w", err)
 		}
@@ -233,8 +237,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		return err
 	}
 	resultName, promptName := "patch", "prompt.md"
-	if d.Result == definition.Findings {
+	switch d.Result {
+	case definition.Findings:
 		resultName, promptName = "findings", "prompt-findings.md"
+	case definition.Answer:
+		resultName, promptName = "answer", "prompt-answer.md"
 	}
 	system, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", promptName))
 	if err != nil {
@@ -270,8 +277,12 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 			agentErr = runErr
 			return runErr
 		}
-		if d.Result == definition.Findings {
+		switch d.Result {
+		case definition.Findings:
 			handOn, err = handedBack(output.Bytes(), "a list of findings")
+			return err
+		case definition.Answer:
+			handOn, err = handedBack(output.Bytes(), "an answer")
 			return err
 		}
 		if d.Answers {
@@ -334,6 +345,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	// So does the address of the newest comment that the agent was told, for an answer.
+	readTo, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "read-to.md.sealed"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	// Both are encrypted before either is written: when one can't be, nothing is uploaded.
 	var sealedReport []byte
 	said := report(output.Bytes())
@@ -355,7 +371,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if len(sentences) > 0 {
 		said = []byte(strings.TrimSpace(strings.Join(sentences, "\n") + "\n\n" + string(said)))
 	}
-	if said != nil && d.Result != definition.Findings {
+	if said != nil && d.Result == "" {
 		if sealedReport, err = reportKey.Seal(said); err != nil {
 			return fmt.Errorf("act: encrypting the report: %w", err)
 		}
@@ -377,6 +393,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	if change != nil {
 		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "change.md.sealed"), change, 0o644); err != nil {
+			return err
+		}
+	}
+	if readTo != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "read-to.md.sealed"), readTo, 0o644); err != nil {
 			return err
 		}
 	}

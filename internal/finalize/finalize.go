@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/tunnel49/loom/internal/answer"
 	"github.com/tunnel49/loom/internal/checks"
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
@@ -23,7 +24,8 @@ import (
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. For a step whose result is
 // a patch, it checks the one in ARTIFACT_DIR on COMMIT_DIR, a checkout of the commit that step STEP worked on,
 // and leaves its changes in the index there. For one whose result is findings, it checks their form and leaves
-// how many there are in UPLOAD_DIR as review.json, for a later workflow. The job output result says which it was.
+// how many there are in UPLOAD_DIR as review.json, for a later workflow. For one whose result is an answer, it checks the
+// form and leaves the answer in UPLOAD_DIR as answer.json, and writes nothing to GitHub. The job output result says which it was.
 // What it found goes to out as one annotation, which GitHub shows on the run page.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	shown, err := check(loom, getenv)
@@ -52,15 +54,18 @@ func check(loom string, getenv func(string) string) (string, error) {
 		return "", err
 	}
 	kind := "patch"
-	if d.Result == definition.Findings {
+	switch d.Result {
+	case definition.Findings:
 		kind = "findings"
+	case definition.Answer:
+		kind = "answer"
 	}
 	handed, err := open(getenv, kind)
 	if err != nil {
 		return "", err
 	}
 	var shown string
-	if d.Result != definition.Findings {
+	if d.Result == "" {
 		if err := keepReport(getenv); err != nil {
 			return "", err
 		}
@@ -71,15 +76,18 @@ func check(loom string, getenv func(string) string) (string, error) {
 			return "", err
 		}
 	}
-	if d.Result == definition.Findings {
+	switch d.Result {
+	case definition.Findings:
 		shown, err = checkFindings(getenv, handed, d.Discussion)
-	} else {
+	case definition.Answer:
+		shown, err = checkAnswer(getenv, handed)
+	default:
 		shown, err = checkPatch(d, getenv, handed)
 	}
 	if err != nil {
 		return "", err
 	}
-	if d.Result != definition.Findings {
+	if d.Result == "" {
 		why, err := archiveBuilt(loom, getenv)
 		if err != nil {
 			return "", err
@@ -274,6 +282,28 @@ func checkFindings(getenv func(string) string, handed []byte, discussion bool) (
 		}
 	}
 	return shown, nil
+}
+
+// checkAnswer gives the answer, in words, if it is in its form, and leaves it in UPLOAD_DIR as answer.json, with whether
+// anything needed one and the address of the newest comment that the prepare job told the agent, which the agent
+// can't change.
+func checkAnswer(getenv func(string) string, handed []byte) (string, error) {
+	a, err := answer.Parse(handed)
+	if err != nil {
+		return "", err
+	}
+	readTo, err := open(getenv, "read-to.md")
+	if err != nil {
+		return "", err
+	}
+	handOn, err := answer.HandOn(a, string(readTo))
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "answer.json"), handOn, 0o644); err != nil {
+		return "", err
+	}
+	return answer.Text(a), nil
 }
 
 // list gives the paths, one per line and quoted: the agent chose them.
