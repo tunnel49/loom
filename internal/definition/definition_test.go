@@ -236,6 +236,20 @@ func TestUnknownResult(t *testing.T) {
 	}
 }
 
+// Scenario: A definition with a result that is none of the kinds (spec agent-sandbox, task 2.6): it is refused, and the message
+// names the kinds there are; the two there are can be named.
+func TestResultsThereAre(t *testing.T) {
+	_, err := definition.Parse([]byte("result: patch\n"))
+	if err == nil || !strings.Contains(err.Error(), "findings, answer") {
+		t.Errorf("error = %v, want one that names findings and answer", err)
+	}
+	for _, kind := range []string{"findings", "answer"} {
+		if d, err := definition.Parse([]byte("result: " + kind + "\n")); err != nil || d.Result != kind {
+			t.Errorf("result %s: %+v, %v", kind, d, err)
+		}
+	}
+}
+
 // Scenario: A definition with checks that can't be used (spec step-checks), a case for each fault.
 func TestChecksThatCannotBeUsed(t *testing.T) {
 	cases := map[string]struct{ yaml, want string }{

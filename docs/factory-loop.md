@@ -74,6 +74,10 @@ design nor any other change.
   when the commit lacks it. A person writes it, or the step `propose` does for a Task that names it: its agent is
   told the Task, and its pull request waits for a person's approval and leaves the Task open
   ([sandbox.md](sandbox.md#a-step-that-proposes)).
+- **The step `discuss`** answers what people wrote on an issue, of any type: it is told the issue's title and text, never
+  a change in their place, and the discussion, with the factory's own earlier answers in it. It changes nothing and hands back an
+  answer, which finalize checks and shows on the run page ([sandbox.md](sandbox.md#a-step-that-discusses)). No flow runs it yet:
+  [#479](https://github.com/tunnel49/loom/issues/479) will, and write the answer as a comment.
 - **A decision record** that a change rests on is written by a person, or by the step `record` for an issue that settles
   the decision: its pull request closes the issue, and merging it, by a person, makes the decision
   ([sandbox.md](sandbox.md#a-step-that-records)).
@@ -209,8 +213,11 @@ reason and a link to what the Task waits for, when the issue is closed, lacks th
 of the factory for the Task (a branch `propose/<issue>-…` or `implement/<issue>-…`, opened by `tunnel49-loom-finalize[bot]`)
 is open, when open issues block it, or when its change is archived. It fails, and starts nothing, when the Task names no
 change or when GitHub doesn't say what the flow has to know. A phase runs within the flow, since the
-lock keeps a repository to one flow at a time. To start it, give the form the flow `task`, the repository and the issue. The form is the only start
-so far (spec [active-tasks](../openspec/specs/active-tasks/spec.md)).
+lock keeps a repository to one flow at a time. For loom's own Tasks it starts by itself (`start-task.yaml`): when someone with
+Write in loom sets the label, and when the pull request in which the factory wrote the Task's change is merged. After
+anything else, such as a merged change that a person wrote or a blocking issue that was closed, and for another
+repository's Task, give the form the flow `task`, the repository and the issue (spec
+[active-tasks](../openspec/specs/active-tasks/spec.md)).
 
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
 name before that, such as `review loom-e2e#41`. Beside each in the list is a second entry, the lock, of the type "Lock the

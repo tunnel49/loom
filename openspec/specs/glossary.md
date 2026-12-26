@@ -22,6 +22,10 @@ that doesn't fit is reworded first, and a new sentence is added here in the pull
 - `the commit changed only the file {}`: every other file was the same in the commit's parent. Without this sentence the
   commit has a parent, and what it changed doesn't matter to the scenario.
 - `the commit has no parent`: it is the first commit of its repository.
+- `the commit is on {}`: that branch has the commit. Without this sentence the commit is on none, and its parent is on `main`.
+- `its parent isn't on {} and changed only the file {}`: the parent is on no branch of that name, its own parent is, and
+  every other file was the same there.
+- `GitHub refuses to compare the commit with {} and says {}`: it answers so when asked where the commit left that branch.
 - `the step {} is defined as:`: loom's `main` has this definition for that step. Without this sentence it has the one in
   `config/sandbox/`.
 - `the agent will try to write the files:`: the agent tries to change each of these files, or to add it if it isn't
@@ -40,6 +44,8 @@ that doesn't fit is reworded first, and a new sentence is added here in the pull
 - `the agent finds these files and no others:`: the workspace holds exactly these files when the agent starts.
 - `the agent finds in {} what the commit changed`: that file is the diff from the commit's parent, whole and with
   nothing more.
+- `the agent finds in {} what both commits changed`: that file is the diff from the parent's parent, whole and with nothing
+  more.
 - `the agent changed no file`: the workspace holds the same files with the same content as when the agent started.
 - `the patch changes these files and no others:`: the step succeeded, and its patch changes, adds or deletes exactly
   these files.
