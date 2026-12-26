@@ -29,7 +29,7 @@ const threadsQuery = `query($owner: String!, $name: String!, $number: Int!, $aft
         nodes {
           id isResolved
           comments(first: 100) {
-            nodes { databaseId url author { __typename login } editor { __typename login } }
+            nodes { fullDatabaseId url author { __typename login } editor { __typename login } }
             pageInfo { hasNextPage }
           }
         }
@@ -71,10 +71,10 @@ func ReviewThreads(getenv func(string) string, repo string, number int) ([]Revie
 								IsResolved bool
 								Comments   struct {
 									Nodes []struct {
-										DatabaseID int64
-										URL        string
-										Author     *graphqlUser
-										Editor     *graphqlUser
+										FullDatabaseID int64 `json:"fullDatabaseId,string"` // as a string, since it no longer fits GraphQL's Int, databaseId
+										URL            string
+										Author         *graphqlUser
+										Editor         *graphqlUser
 									}
 									PageInfo struct{ HasNextPage bool }
 								}
@@ -100,7 +100,7 @@ func ReviewThreads(getenv func(string) string, repo string, number int) ([]Revie
 			if len(n.Comments.Nodes) == 0 {
 				continue
 			}
-			t := ReviewThread{ID: n.ID, Resolved: n.IsResolved, First: n.Comments.Nodes[0].DatabaseID, URL: n.Comments.Nodes[0].URL,
+			t := ReviewThread{ID: n.ID, Resolved: n.IsResolved, First: n.Comments.Nodes[0].FullDatabaseID, URL: n.Comments.Nodes[0].URL,
 				Starter: n.Comments.Nodes[0].Author.rest(), Whole: !n.Comments.PageInfo.HasNextPage}
 			for _, c := range n.Comments.Nodes {
 				t.Writers = append(t.Writers, c.Author.rest())

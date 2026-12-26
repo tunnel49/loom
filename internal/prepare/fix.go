@@ -92,15 +92,15 @@ type connection[T any] struct {
 }
 
 type written struct {
-	DatabaseID   int64
-	Body         string
-	CreatedAt    string
-	Author       user
-	LastEditedAt string
-	Editor       user
-	Path         string
-	Line         *int
-	OriginalLine *int
+	FullDatabaseID int64 `json:"fullDatabaseId,string"` // as a string, since it no longer fits GraphQL's Int, databaseId
+	Body           string
+	CreatedAt      string
+	Author         user
+	LastEditedAt   string
+	Editor         user
+	Path           string
+	Line           *int
+	OriginalLine   *int
 }
 
 // pullLists are the lists of a pull request that the queries ask for, one each.
@@ -139,7 +139,7 @@ var (
 }`
 	commentsQuery = pullQuery("comments", written_)
 	reviewsQuery  = pullQuery("reviews", written_)
-	threadsQuery  = pullQuery("reviewThreads", "isResolved subjectType comments(first: 100) { nodes { databaseId "+written_+" path line originalLine } pageInfo { hasNextPage endCursor } }")
+	threadsQuery  = pullQuery("reviewThreads", "isResolved subjectType comments(first: 100) { nodes { fullDatabaseId "+written_+" path line originalLine } pageInfo { hasNextPage endCursor } }")
 )
 
 // pages reads every page of the list that query asks for.
@@ -274,7 +274,7 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 			}
 			for _, w := range th.Comments.Nodes {
 				t := inThread(th, w)
-				t.thread = th.Comments.Nodes[0].DatabaseID
+				t.thread = th.Comments.Nodes[0].FullDatabaseID
 				reviewers = append(reviewers, t)
 			}
 			continue

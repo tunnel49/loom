@@ -156,7 +156,7 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 		if t.EditedAt != "" {
 			edited = t.EditedAt
 		}
-		n := map[string]any{"databaseId": t.ID, "body": t.Body, "createdAt": t.At, "author": user(t.Author), "lastEditedAt": edited, "editor": user(t.Editor)}
+		n := map[string]any{"fullDatabaseId": strconv.FormatInt(t.ID, 10), "body": t.Body, "createdAt": t.At, "author": user(t.Author), "lastEditedAt": edited, "editor": user(t.Editor)}
 		if t.Path != "" {
 			n["path"] = t.Path
 			n["line"], n["originalLine"] = max(t.Line, 1), max(t.Line, 1) // GitHub gives a whole file's comment line 1
@@ -249,4 +249,4 @@ func answerComments(w http.ResponseWriter, answer func(http.ResponseWriter, int,
 
 // ThreadID is the ID that the stand-in gives the first comment of the thread at place i, from 0, of its list: the threads
 // that are comments on lines first, then Threads.
-func ThreadID(i int) int64 { return int64(1001 + i) }
+func ThreadID(i int) int64 { return 5058081001 + int64(i) }

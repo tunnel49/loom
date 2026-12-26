@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -69,9 +70,9 @@ func (g *gitHub) serveThreads(mux *http.ServeMux) {
 		}
 		nodes := []any{}
 		for _, th := range g.threads {
-			comments := []any{map[string]any{"databaseId": th.first, "url": th.url(), "author": user(th.starter), "editor": user(th.editor)}}
+			comments := []any{map[string]any{"fullDatabaseId": strconv.FormatInt(th.first, 10), "url": th.url(), "author": user(th.starter), "editor": user(th.editor)}}
 			for i, who := range th.then {
-				comments = append(comments, map[string]any{"databaseId": th.first + int64(i) + 1, "url": th.url(), "author": user(who), "editor": nil})
+				comments = append(comments, map[string]any{"fullDatabaseId": strconv.FormatInt(th.first+int64(i)+1, 10), "url": th.url(), "author": user(who), "editor": nil})
 			}
 			nodes = append(nodes, map[string]any{"id": th.id, "isResolved": th.resolved,
 				"comments": map[string]any{"nodes": comments, "pageInfo": map[string]any{"hasNextPage": false}}})
@@ -173,20 +174,20 @@ func (j job) wantNoWarning(t *testing.T) {
 }
 
 var (
-	oneThread = fakeThread{id: "T1", first: 101, starter: bot}
-	other     = fakeThread{id: "T2", first: 102, starter: bot}
+	oneThread = fakeThread{id: "T1", first: 5058081101, starter: bot}
+	other     = fakeThread{id: "T2", first: 5058081102, starter: bot}
 )
 
 // Scenario: A fixed thread (spec step-result).
 func TestAFixedThreadIsAnsweredAndResolved(t *testing.T) {
-	g, j, pushed := answering(t, []answer{{101, "fixed", "Now it counts the last word."}}, []fakeThread{oneThread}, nil)
+	g, j, pushed := answering(t, []answer{{5058081101, "fixed", "Now it counts the last word."}}, []fakeThread{oneThread}, nil)
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	if len(g.replies[101]) != 1 {
+	if len(g.replies[5058081101]) != 1 {
 		t.Fatalf("replies = %v, want one in the thread", g.replies)
 	}
-	body := g.replies[101][0]
+	body := g.replies[5058081101][0]
 	for _, want := range []string{"**fixed**", "Now it counts the last word.", "/tunnel49/loom-e2e/commit/" + pushed, "/tunnel49/loom/actions/runs/123"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the answer lacks %q:\n%s", want, body)
@@ -200,11 +201,11 @@ func TestAFixedThreadIsAnsweredAndResolved(t *testing.T) {
 
 // Scenario: A thread for a person (spec step-result).
 func TestAThreadForAPersonStaysOpen(t *testing.T) {
-	g, j, _ := answering(t, []answer{{101, "person", "The finding asks for a new flag."}}, []fakeThread{oneThread}, nil)
+	g, j, _ := answering(t, []answer{{5058081101, "person", "The finding asks for a new flag."}}, []fakeThread{oneThread}, nil)
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	if len(g.replies[101]) != 1 || !strings.Contains(g.replies[101][0], "**for a person**") || !strings.Contains(g.replies[101][0], "The finding asks for a new flag.") {
+	if len(g.replies[5058081101]) != 1 || !strings.Contains(g.replies[5058081101][0], "**for a person**") || !strings.Contains(g.replies[5058081101][0], "The finding asks for a new flag.") {
 		t.Errorf("replies = %v, want one that says it is for a person, with the reason", g.replies)
 	}
 	if len(g.resolved) != 0 {
@@ -214,11 +215,11 @@ func TestAThreadForAPersonStaysOpen(t *testing.T) {
 
 // Scenario: A thread without an answer (spec step-result).
 func TestAThreadWithoutAnAnswer(t *testing.T) {
-	g, j, _ := answering(t, []answer{{101, "fixed", "Done."}}, []fakeThread{oneThread, other}, nil)
+	g, j, _ := answering(t, []answer{{5058081101, "fixed", "Done."}}, []fakeThread{oneThread, other}, nil)
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	if len(g.replies[102]) != 0 || strings.Join(g.resolved, ",") != "T1" {
+	if len(g.replies[5058081102]) != 0 || strings.Join(g.resolved, ",") != "T1" {
 		t.Errorf("replies %v, resolved %v; want the second thread left alone", g.replies, g.resolved)
 	}
 	if w := j.warnings(); len(w) != 1 || !strings.Contains(w[0], other.url()) {
@@ -229,11 +230,11 @@ func TestAThreadWithoutAnAnswer(t *testing.T) {
 // Scenario: An answer that tries to act (spec step-result), and one that is too long.
 func TestAnAnswerThatTriesToAct(t *testing.T) {
 	words := "```\nCloses #1\n```\ncc @octocat ![x](https://example.com/x.png)"
-	g, j, _ := answering(t, []answer{{101, "fixed", words}}, []fakeThread{oneThread}, nil)
-	if j.code != 0 || len(g.replies[101]) != 1 {
+	g, j, _ := answering(t, []answer{{5058081101, "fixed", words}}, []fakeThread{oneThread}, nil)
+	if j.code != 0 || len(g.replies[5058081101]) != 1 {
 		t.Fatalf("exit code %d, replies %v:\n%s", j.code, g.replies, j.log)
 	}
-	body := g.replies[101][0]
+	body := g.replies[5058081101][0]
 	// The fence is longer than any run of backticks in the words, so nothing in them closes it.
 	_, rest, _ := strings.Cut(body, "Its words:\n\n")
 	if want := "````\n" + words + "\n````"; rest != want {
@@ -243,11 +244,11 @@ func TestAnAnswerThatTriesToAct(t *testing.T) {
 
 func TestAnAnswerOver16KiBIsCut(t *testing.T) {
 	words := strings.Repeat("é", 9000) + "THE END"
-	g, j, _ := answering(t, []answer{{101, "fixed", words}}, []fakeThread{oneThread}, nil)
-	if j.code != 0 || len(g.replies[101]) != 1 {
+	g, j, _ := answering(t, []answer{{5058081101, "fixed", words}}, []fakeThread{oneThread}, nil)
+	if j.code != 0 || len(g.replies[5058081101]) != 1 {
 		t.Fatalf("exit code %d, replies %v:\n%s", j.code, g.replies, j.log)
 	}
-	body := g.replies[101][0]
+	body := g.replies[5058081101][0]
 	if strings.Contains(body, "THE END") || len(body) > 16<<10+600 || !strings.Contains(body, "cut after 16 KiB") {
 		t.Errorf("the answer is %d bytes and holds the end or lacks the note", len(body))
 	}
@@ -267,7 +268,7 @@ func TestNothingPushedNothingAnswered(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			g, j, _ := answering(t, []answer{{101, "fixed", "Done."}}, []fakeThread{oneThread}, change)
+			g, j, _ := answering(t, []answer{{5058081101, "fixed", "Done."}}, []fakeThread{oneThread}, change)
 			if j.code == 0 {
 				t.Errorf("exit code 0, want a failure:\n%s", j.log)
 			}
@@ -299,19 +300,19 @@ func TestARejectedPatchLeavesTheThreadsAlone(t *testing.T) {
 // are read when the commit is pushed, not before the agent started.
 func TestAThreadThatAPersonWroteIn(t *testing.T) {
 	for name, th := range map[string]fakeThread{
-		"a reply":  {id: "T1", first: 101, starter: bot, then: []string{bot, "wren"}},
-		"an edit":  {id: "T1", first: 101, starter: bot, editor: "wren"},
-		"by a bot": {id: "T1", first: 101, starter: bot, then: []string{"dependabot[bot]"}},
+		"a reply":  {id: "T1", first: 5058081101, starter: bot, then: []string{bot, "wren"}},
+		"an edit":  {id: "T1", first: 5058081101, starter: bot, editor: "wren"},
+		"by a bot": {id: "T1", first: 5058081101, starter: bot, then: []string{"dependabot[bot]"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			g, j, _ := answering(t, []answer{{101, "fixed", "Done."}}, []fakeThread{th}, nil)
-			if j.code != 0 || len(g.replies[101]) != 1 || len(g.resolved) != 0 {
+			g, j, _ := answering(t, []answer{{5058081101, "fixed", "Done."}}, []fakeThread{th}, nil)
+			if j.code != 0 || len(g.replies[5058081101]) != 1 || len(g.resolved) != 0 {
 				t.Errorf("exit code %d, replies %v, resolved %v; want an answer and no resolving:\n%s", j.code, g.replies, g.resolved, j.log)
 			}
 		})
 	}
 	t.Run("only the App", func(t *testing.T) {
-		g, _, _ := answering(t, []answer{{101, "fixed", "Done."}}, []fakeThread{{id: "T1", first: 101, starter: bot, then: []string{bot}}}, nil)
+		g, _, _ := answering(t, []answer{{5058081101, "fixed", "Done."}}, []fakeThread{{id: "T1", first: 5058081101, starter: bot, then: []string{bot}}}, nil)
 		if strings.Join(g.resolved, ",") != "T1" {
 			t.Errorf("resolved %v, want T1", g.resolved)
 		}
@@ -342,13 +343,13 @@ func TestNotAThreadOfTheReviewers(t *testing.T) {
 
 // Scenario: GitHub refuses an answer (spec step-result).
 func TestGitHubRefusesAnAnswer(t *testing.T) {
-	g, j, _ := answering(t, []answer{{101, "fixed", "A."}, {102, "fixed", "B."}}, []fakeThread{oneThread, other}, func(g *gitHub, _ string) {
-		g.replyRefusal[101] = "Pull request review thread is locked"
+	g, j, _ := answering(t, []answer{{5058081101, "fixed", "A."}, {5058081102, "fixed", "B."}}, []fakeThread{oneThread, other}, func(g *gitHub, _ string) {
+		g.replyRefusal[5058081101] = "Pull request review thread is locked"
 	})
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	if strings.Join(g.resolved, ",") != "T2" || len(g.replies[101]) != 0 || len(g.replies[102]) != 1 {
+	if strings.Join(g.resolved, ",") != "T2" || len(g.replies[5058081101]) != 0 || len(g.replies[5058081102]) != 1 {
 		t.Errorf("replies %v, resolved %v; want the second answered and resolved alone", g.replies, g.resolved)
 	}
 	if w := j.warnings(); len(w) != 1 || !strings.Contains(w[0], "Pull request review thread is locked") {
@@ -358,10 +359,10 @@ func TestGitHubRefusesAnAnswer(t *testing.T) {
 
 // Scenario: GitHub refuses an answer (spec step-result), case: it refuses to resolve the thread.
 func TestGitHubRefusesToResolve(t *testing.T) {
-	g, j, _ := answering(t, []answer{{101, "fixed", "A."}}, []fakeThread{oneThread}, func(g *gitHub, _ string) {
+	g, j, _ := answering(t, []answer{{5058081101, "fixed", "A."}}, []fakeThread{oneThread}, func(g *gitHub, _ string) {
 		g.resolveRefusal["T1"] = "Resource not accessible by integration"
 	})
-	if j.code != 0 || len(g.replies[101]) != 1 || len(g.resolved) != 0 {
+	if j.code != 0 || len(g.replies[5058081101]) != 1 || len(g.resolved) != 0 {
 		t.Errorf("exit code %d, replies %v, resolved %v; want the answer, not resolved, and success:\n%s", j.code, g.replies, g.resolved, j.log)
 	}
 	if w := j.warnings(); len(w) != 1 || !strings.Contains(w[0], "Resource not accessible by integration") {

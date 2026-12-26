@@ -44,7 +44,7 @@ func TestTheFixAgentIsToldHowToAnswer(t *testing.T) {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
 	for _, want := range []string{
-		"wrote this in thread 1001 on internal/greet/greet.go, line 3:", "wrote this in thread 1002 on tests/greet_test.go, line 1:",
+		"wrote this in thread 5058081001 on internal/greet/greet.go, line 3:", "wrote this in thread 5058081002 on tests/greet_test.go, line 1:",
 		"`fixed`: your change puts right", "`person`: a person has to decide", "asks for something other than the change that was approved",
 		"form: " + answers.Schema,
 	} {
@@ -83,7 +83,7 @@ func TestTheFixAgentHasNoOpenThreads(t *testing.T) {
 
 // Scenario: A fix's answers are handed on (spec step-artifacts).
 func TestAFixsAnswersAreHandedOn(t *testing.T) {
-	handed := `{"answers":[{"thread":1001,"state":"fixed","words":"Now it greets."},{"thread":1002,"state":"person","words":"Not in the change."}],"report":"Changed greet."}`
+	handed := `{"answers":[{"thread":5058081001,"state":"fixed","words":"Now it greets."},{"thread":5058081002,"state":"person","words":"Not in the change."}],"report":"Changed greet."}`
 	t.Setenv("ANSWER", `,"structured_output":`+handed)
 	s, env := fixing(t, twoThreads(), nil)
 	j := runStep(t, s, env, nil)
@@ -109,7 +109,7 @@ func TestAFixsAnswersAreHandedOn(t *testing.T) {
 	if got := handedBackFile(t, j, "report.sealed"); got != "Changed greet." {
 		t.Errorf("report = %q, want the agent's words", got)
 	}
-	want := `[{"thread":1001,"state":"fixed","words":"Now it greets."},{"thread":1002,"state":"person","words":"Not in the change."}]`
+	want := `[{"thread":5058081001,"state":"fixed","words":"Now it greets."},{"thread":5058081002,"state":"person","words":"Not in the change."}]`
 	if got := handedBackFile(t, j, "answers.sealed"); got != want {
 		t.Errorf("answers = %s, want %s", got, want)
 	}

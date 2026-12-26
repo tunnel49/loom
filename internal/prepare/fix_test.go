@@ -248,7 +248,7 @@ func TestFixToldAReviewersThread(t *testing.T) {
 	j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
 		p.Threads = []githubtest.Thread{{Comments: []githubtest.Text{{Body: "Off by one.", Author: app, At: before, Path: "internal/tally/tally.go", Line: 12}}}}
 	})
-	want := issueText + inThread(app+" wrote this in thread 1001 on internal/tally/tally.go, line 12:\n\nOff by one.")
+	want := issueText + inThread(app+" wrote this in thread 5058081001 on internal/tally/tally.go, line 12:\n\nOff by one.")
 	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
 		t.Errorf("exit code %d, handed on %q, want %q:\n%s", j.code, got, want, j.log)
 	}
@@ -264,7 +264,7 @@ func TestFixToldAnAnswerInAThread(t *testing.T) {
 					{Body: "Not so.", Author: "wren", At: at, Path: "a.go", Line: 3},
 				}}}
 			})
-			want := issueText + inThread(app+" wrote this in thread 1001 on a.go, line 3:\n\nOff by one.\n\nwren wrote this in thread 1001 on a.go, line 3:\n\nNot so.")
+			want := issueText + inThread(app+" wrote this in thread 5058081001 on a.go, line 3:\n\nOff by one.\n\nwren wrote this in thread 5058081001 on a.go, line 3:\n\nNot so.")
 			if got := opened("issue.md.sealed"); j.code != 0 || got != want {
 				t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
 			}
@@ -283,7 +283,7 @@ func TestFixLeavesOutAResolvedThread(t *testing.T) {
 			{Comments: []githubtest.Text{{Body: "Open.", Author: app, At: before, Path: "b.go", Line: 2}}},
 		}
 	})
-	want := issueText + inThread(app+" wrote this in thread 1002 on b.go, line 2:\n\nOpen.")
+	want := issueText + inThread(app+" wrote this in thread 5058081002 on b.go, line 2:\n\nOpen.")
 	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
 		t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
 	}
@@ -294,7 +294,7 @@ func TestFixToldAThreadOnAWholeFile(t *testing.T) {
 	j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
 		p.Threads = []githubtest.Thread{{Comments: []githubtest.Text{{Body: "No tests.", Author: app, At: before, Path: "a.go"}}}}
 	})
-	want := issueText + inThread(app+" wrote this in thread 1001 on a.go, on no line:\n\nNo tests.")
+	want := issueText + inThread(app+" wrote this in thread 5058081001 on a.go, on no line:\n\nNo tests.")
 	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
 		t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
 	}
@@ -305,7 +305,7 @@ func TestFixToldAThreadWhoseLineIsGone(t *testing.T) {
 	j, opened, _ := fixing(t, nil, "7", someone(), func(p *githubtest.Pull) {
 		p.Threads = []githubtest.Thread{{Comments: []githubtest.Text{{Body: "Off by one.", Author: app, At: before, Path: "a.go", Line: 12, Outdated: true}}}}
 	})
-	want := issueText + inThread(app+" wrote this in thread 1001 on a.go, line 12 of an older commit:\n\nOff by one.")
+	want := issueText + inThread(app+" wrote this in thread 5058081001 on a.go, line 12 of an older commit:\n\nOff by one.")
 	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
 		t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
 	}
@@ -319,7 +319,7 @@ func TestFixLeavesOutSomeoneWithoutWriteInAThread(t *testing.T) {
 			{Body: "SECRET-EVE", Author: "eve", At: after1, Path: "a.go", Line: 3},
 		}}}
 	})
-	want := issueText + inThread(app+" wrote this in thread 1001 on a.go, line 3:\n\nOff by one.")
+	want := issueText + inThread(app+" wrote this in thread 5058081001 on a.go, line 3:\n\nOff by one.")
 	if got := opened("issue.md.sealed"); j.code != 0 || got != want {
 		t.Errorf("exit code %d, handed on %q, want %q", j.code, got, want)
 	}
