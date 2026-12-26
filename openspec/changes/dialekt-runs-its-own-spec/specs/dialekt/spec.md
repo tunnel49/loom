@@ -26,6 +26,7 @@ pattern with one function behind it. In a pattern, `<lamp>` points at a thing, `
       lamp: watts <number>, label <text>, timer <data>
     Actions
       <lamp> is switched on
+      the label of <lamp> is read as <new text>
     Checks
       <lamp> [is | isn't] lit
   ````
@@ -443,6 +444,82 @@ value of a property is compared as it stands.
   ````
 - **WHEN** $S is run
 - **THEN** $S passes
+
+### Requirement: A name can hold a value
+Where a pattern has `<text>`, `<number>` or `<data>`, a step SHALL be able to give the value itself or a name that
+holds one, as in "$t". It is the same clause with the same function, which gets the value and can't tell which way it
+was written. `<value>` takes a value of any type. An action whose pattern has `<new text>`, or another type, gives a
+value a name. A name that holds another type is refused before anything runs.
+
+#### Scenario: A value written out, and a name that holds it
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        lamps v0
+
+      Background:
+        Given a lamp $A with label "Desk"
+        When the label of $A is read as $t
+
+      Scenario: written out
+        Then the label of $A is "Desk"
+
+      Scenario: held by a name
+        Given a lamp $B with label $t
+        Then the label of $A is $t
+        And the label of $B is "Desk"
+
+      Scenario: another text
+        Given a lamp $B with label "Shelf"
+        Then the label of $B is $t
+  ````
+- **WHEN** $S is run
+- **THEN** the scenario "written out" passes
+- **AND** the scenario "held by a name" passes
+- **AND** the scenario "another text" fails at line 19
+
+#### Scenario: A name that holds another type
+- **GIVEN** a specification $S with text:
+  ````
+  |
+    Feature: lamps
+      Uses:
+        lamps v0
+
+      Scenario: a text for a number
+        Given a lamp $A with watts 40 and label "40"
+        When the label of $A is read as $t
+        Then the watts of $A is $t
+
+      Scenario: a text for a lamp
+        Given a lamp $A with label "40"
+        When the label of $A is read as $t
+        Then $t isn't lit
+  ````
+- **WHEN** $S is read
+- **THEN** $S has a mistake with line 8, word "$t" and cause the wrong kind
+- **AND** $S has a mistake with line 13, word "$t" and cause the wrong kind
+
+#### Scenario: Two types in the same words
+- **GIVEN** a vocabulary $V with text:
+  ````
+  |
+    Checks
+      <text> equals <text>
+      <number> equals <number>
+  ````
+- **AND** a vocabulary $W with text:
+  ````
+  |
+    Checks
+      <value> equals <value>
+  ````
+- **WHEN** $V is checked
+- **THEN** $V isn't sound
+- **WHEN** $W is checked
+- **THEN** $W is sound
 
 ### Requirement: A block under a step is YAML
 A code block under a step SHALL be read as YAML, and it is the last value of that step. The step ends in `:`, and so
