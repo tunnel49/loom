@@ -1,11 +1,13 @@
 package build_test
 
 import (
+	"context"
 	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tunnel49/loom/build"
 )
@@ -130,7 +132,8 @@ func TestAThemeThatNothingWasDoneFor(t *testing.T) {
 func TestAThemeThatOnlyMentionsTheIssue(t *testing.T) {
 	g := newGrafana(t)
 	mention := fakeTheme{"https://github.com/tunnel49/loom/issues/1", "Theme: Mentions",
-		"See [loom-e2e#41](https://github.com/tunnel49/loom-e2e/issues/41).\n\n## Issues\n- [loom#99](https://github.com/tunnel49/loom/issues/99)\n\n" +
+		"See:\n- [loom-e2e#41](https://github.com/tunnel49/loom-e2e/issues/41)\n\n## Issues\n" +
+			"- [loom#99](https://github.com/tunnel49/loom/issues/99): before [loom-e2e#41](https://github.com/tunnel49/loom-e2e/issues/41)\n\n" +
 			"## Later\n- [loom-e2e#41](https://github.com/tunnel49/loom-e2e/issues/41)\n"}
 	if _, err := run(t, &fakeGitHub{grafana: g, themes: []fakeTheme{mention}}); err != nil {
 		t.Fatal(err)
@@ -169,19 +172,24 @@ func TestTheTraceOfAChangeHasEachStepOnce(t *testing.T) {
 	}
 }
 
-// Case: a Theme that lists the Task itself, one that lists an issue two levels above it in another repository, and one
-// whose list has smaller headings.
+// Case: a Theme that lists the Task itself, one that lists an issue two levels above it in another repository, one
+// whose list has smaller headings, one that is in weave, and one on GitHub's second page.
 func TestWhereAThemeListsTheTask(t *testing.T) {
 	g := newGrafana(t)
 	small := theme(3, "Small", "loom#99")
 	small.body = "## Issues\n\n### Open\n- [loom-e2e#41](https://github.com/tunnel49/loom-e2e/issues/41): the task\n\n### Done\n- [loom#99](https://github.com/tunnel49/loom/issues/99)\n\n## Notes\n"
 	f := &fakeGitHub{grafana: g,
 		parents: map[string]string{"tunnel49/loom-e2e#41": "tunnel49/weave#5", "tunnel49/weave#5": "tunnel49/loom#9"},
-		themes:  []fakeTheme{theme(1, "Itself", "loom-e2e#41"), theme(2, "Far", "loom#9"), small, theme(4, "Other", "weave#6")}}
+		themes: []fakeTheme{theme(1, "Itself", "loom-e2e#41"), theme(2, "Far", "loom#9"), small, theme(4, "Other", "weave#6"),
+			{"https://github.com/tunnel49/weave/issues/4", "Theme: In weave", theme(4, "", "loom-e2e#41").body}}}
+	for n := range 100 {
+		f.themes = append(f.themes, theme(1000+n, "Other", "weave#6"))
+	}
+	f.themes = append(f.themes, theme(2000, "Second page", "loom-e2e#41"))
 	if _, err := run(t, f); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := g.themed("implement"), []string{"Far", "Itself", "Small"}; !slices.Equal(got, want) {
+	if got, want := g.themed("implement"), []string{"Far", "In weave", "Itself", "Second page", "Small"}; !slices.Equal(got, want) {
 		t.Errorf("implement is in the Themes %q, want %q", got, want)
 	}
 }
@@ -207,23 +215,51 @@ func TestAFailedStepFailsInItsThemes(t *testing.T) {
 	}
 }
 
-// Scenario: GitHub refuses (spec runs-in-grafana).
+// Scenario: GitHub refuses (spec runs-in-grafana). Also when it gives the Themes, but not the issue above.
 func TestGitHubRefusesTheThemes(t *testing.T) {
+	for name, f := range map[string]*fakeGitHub{
+		"the Themes":      {themesRefuse: "Resource not accessible by integration"},
+		"the issue above": {themes: []fakeTheme{theme(1, "Tests", "loom-e2e#41")}, parentsRefuse: "Resource not accessible by integration"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGrafana(t)
+			f.grafana = g
+			got, err := run(t, f)
+			if err != nil || got.PullRequest != pullRequest {
+				t.Fatalf("got %+v, %v; want the build to end well", got, err)
+			}
+			g.wellFormed(t)
+			if want := []string{"PR 8 opened", "build loom-e2e#41", "implement", "review"}; !slices.Equal(g.names(), slices.Sorted(slices.Values(want))) {
+				t.Errorf("Grafana has %q, want the steps", g.names())
+			}
+			if spans := g.themeSpans(); len(spans) != 0 {
+				t.Errorf("Grafana has the Theme spans %+v, want none", spans)
+			}
+			if len(g.warnings) != 1 || !strings.Contains(g.warnings[0], "403") || !strings.Contains(g.warnings[0], "Resource not accessible by integration") {
+				t.Errorf("the warnings are %q, want one with the status and the text", g.warnings)
+			}
+		})
+	}
+}
+
+// Case: GitHub never answers when it is asked for the Themes. Grafana still gets the step in the time that is left.
+func TestGitHubHangsWhenAskedForTheThemes(t *testing.T) {
 	g := newGrafana(t)
-	f := &fakeGitHub{grafana: g, themesRefuse: "Resource not accessible by integration"}
-	got, err := run(t, f)
-	if err != nil || got.PullRequest != pullRequest {
-		t.Fatalf("got %+v, %v; want the build to end well", got, err)
+	server := httptest.NewServer(&fakeGitHub{themesHang: true})
+	t.Cleanup(server.Close)
+	a := activities(server)
+	a.Grafana = g.settings()
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	sent, err := a.SendToGrafana(ctx, []build.Span{{Service: "step", Name: "implement", Change: "loom-e2e#41"}})
+	if !sent || err != nil {
+		t.Fatalf("sent %v, %v; want the step sent", sent, err)
 	}
-	g.wellFormed(t)
-	if want := []string{"PR 8 opened", "build loom-e2e#41", "implement", "review"}; !slices.Equal(g.names(), slices.Sorted(slices.Values(want))) {
-		t.Errorf("Grafana has %q, want the steps and no Theme", g.names())
+	if got := g.names(); !slices.Equal(got, []string{"implement"}) || len(g.themeSpans()) != 0 {
+		t.Errorf("Grafana has %q and the Theme spans %+v, want only the step", got, g.themeSpans())
 	}
-	if spans := g.themeSpans(); len(spans) != 0 {
-		t.Errorf("Grafana has the Theme spans %+v, want none", spans)
-	}
-	if len(g.warnings) != 1 || !strings.Contains(g.warnings[0], "403") || !strings.Contains(g.warnings[0], "Resource not accessible by integration") {
-		t.Errorf("the warnings are %q, want one with the status and the text", g.warnings)
+	if len(g.warnings) != 1 || !strings.Contains(g.warnings[0], "no Themes") {
+		t.Errorf("the warnings are %q, want one about the Themes", g.warnings)
 	}
 }
 

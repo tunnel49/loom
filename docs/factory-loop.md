@@ -259,8 +259,8 @@ The open Themes are the open issues of the type Theme in `tunnel49/loom` and `tu
 `## Issues` (up to the next heading of that level, smaller headings included) begins with the issue's link. Only a list item's
 first link counts, and a mention elsewhere doesn't. The issue above one is `GET /repos/{owner}/{repo}/issues/{number}/parent`,
 which answers 404 when there is none; it may be in another repository and have one above it in turn. The Activity reads all of this with the job's
-token, so Temporal bills nothing more. Without Grafana's settings, GitHub isn't asked. When GitHub refuses, the flow sends everything
-else, no span for a Theme, and the run page has one warning with GitHub's status and answer.
+token, so Temporal bills nothing more. Without Grafana's settings, GitHub isn't asked. When GitHub refuses, or takes longer
+than half a minute, the flow sends everything else, no span for a Theme, and the run page has one warning that says why.
 
 ## Decisions behind it
 

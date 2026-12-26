@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 )
 
 // serviceTheme is the service of the spans that say which Theme a step worked for.
@@ -152,6 +153,12 @@ func (a *Activities) lookUpThemes(ctx context.Context, change string, s *themeSe
 	i := strings.LastIndex(change, "#")
 	if i < 0 {
 		return nil, fmt.Errorf("the change %q has no issue", change)
+	}
+	if end, ok := ctx.Deadline(); ok {
+		// When GitHub doesn't answer, most of the Activity's time is left for Grafana.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Until(end)/4)
+		defer cancel()
 	}
 	themes, err := a.GitHub.openThemes(ctx, owner)
 	if err != nil {

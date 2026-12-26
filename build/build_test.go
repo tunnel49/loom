@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -57,8 +59,10 @@ type fakeGitHub struct {
 	onStarling     func()                 // called when they are listed
 	starlingReads  int                    // how many times they were listed
 	starlingRefuse string                 // refuses to list them, with this message
-	themes         []fakeTheme            // the open Themes, in tunnel49/loom
+	themes         []fakeTheme            // the open Themes, each in the repository of its page
 	themesRefuse   string                 // refuses to list them with 403, with this message
+	themesHang     bool                   // never answers when they are asked for
+	parentsRefuse  string                 // refuses to give the issue above with 403, with this message
 	parents        map[string]string      // the issue above each issue, as "tunnel49/loom#41"
 	themeAsks      int                    // how often GitHub was asked about Themes or parents
 
@@ -260,15 +264,30 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(w, 403, map[string]any{"message": f.themesRefuse})
 			return
 		}
+		if f.themesHang {
+			io.Copy(io.Discard, r.Body) // else the server doesn't notice that the client has gone
+			<-r.Context().Done()
+			return
+		}
 		list := []any{}
-		if path == "/repos/tunnel49/loom/issues" {
-			for _, th := range f.themes {
+		for _, th := range f.themes {
+			if strings.HasPrefix(th.url, "https://github.com"+strings.TrimPrefix(path, "/repos")+"/") {
 				list = append(list, map[string]any{"html_url": th.url, "title": th.title, "body": th.body})
 			}
 		}
-		answer(w, 200, list)
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		size, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+		if page < 1 || size < 1 || size > 100 {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		answer(w, 200, list[min((page-1)*size, len(list)):min(page*size, len(list))])
 	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/parent"):
 		f.themeAsks++
+		if f.parentsRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.parentsRefuse})
+			return
+		}
 		parts := strings.Split(path, "/") // "", repos, owner, repo, issues, number, parent
 		parent, ok := f.parents[parts[2]+"/"+parts[3]+"#"+parts[5]]
 		if !ok {
