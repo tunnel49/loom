@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"go.temporal.io/sdk/activity"
@@ -463,9 +464,9 @@ type Activities struct {
 	Clock       Clock // the time that waiting is measured by; the real one when empty
 	Grafana     Grafana
 
-	warned grafanaWarned
-	themes themeCache
-	titles titleCache
+	warned   grafanaWarned
+	themes   themeCache
+	untitled sync.Once // warns once that GitHub gave no title
 }
 
 // Clock is time as an Activity that waits sees it, which a test can replace.

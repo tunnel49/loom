@@ -1,9 +1,11 @@
 package build_test
 
 import (
+	"context"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tunnel49/loom/build"
 )
@@ -93,6 +95,70 @@ func TestGitHubDoesNotGiveTheTitle(t *testing.T) {
 	}
 }
 
+// Case: GitHub never answers when it is asked for the title. Grafana still gets the span in the time that is left.
+func TestGitHubHangsWhenAskedForTheTitle(t *testing.T) {
+	g := newGrafana(t)
+	server := httptest.NewServer(&fakeGitHub{titleHangs: true})
+	t.Cleanup(server.Close)
+	a := activities(server)
+	a.Grafana = g.settings()
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	sent, err := a.SendToGrafana(ctx, []build.Span{{Service: "step", Name: "implement", Parent: "1", Change: "loom-e2e#41"}})
+	if !sent.OK || err != nil {
+		t.Fatalf("sent %v, %v; want the step sent", sent, err)
+	}
+	if s := g.span(t, "implement"); s.Titled {
+		t.Errorf("the span has the title %q, want none", s.Title)
+	}
+	if len(g.warnings) != 1 || !strings.Contains(g.warnings[0], "no titles") {
+		t.Errorf("the warnings are %q, want one about the title", g.warnings)
+	}
+}
+
+// Case: another job goes on with the flow, and has only what the flow keeps. Titles that were found and not found stay,
+// and a program that sends for two flows warns once.
+func TestAnotherJobSendsWithTheFlowsTitle(t *testing.T) {
+	for _, c := range []struct{ name, refuse, title string }{
+		{"found", "", "Tally counts words"}, {"not found", "Resource not accessible by integration", ""}} {
+		t.Run(c.name, func(t *testing.T) {
+			g := newGrafana(t)
+			f := &fakeGitHub{title: "Tally counts words", titleRefuse: c.refuse}
+			server := httptest.NewServer(f)
+			t.Cleanup(server.Close)
+			send := func(a *build.Activities, name string, title *string) *string {
+				t.Helper()
+				sent, err := a.SendToGrafana(t.Context(), []build.Span{{Service: "step", Name: name, Parent: "1", Change: "loom-e2e#41", Title: title}})
+				if !sent.OK || err != nil {
+					t.Fatalf("sent %v, %v; want the step sent", sent, err)
+				}
+				return sent.Title
+			}
+			first, second := activities(server), activities(server)
+			first.Grafana, second.Grafana = g.settings(), g.settings()
+			kept := send(first, "first job", nil)
+			send(first, "another flow", nil)
+			f.titleRefuse, f.title = "", "Tally counts words too"
+			send(second, "second job", kept)
+			for _, name := range []string{"first job", "second job"} {
+				if s := g.span(t, name); s.Title != c.title || s.Titled != (c.title != "") {
+					t.Errorf("the span %q has the title %q (present: %v), want %q", name, s.Title, s.Titled, c.title)
+				}
+			}
+			if f.titleAsks != 2 {
+				t.Errorf("GitHub was asked %d times, want once for each flow", f.titleAsks)
+			}
+			warnings := 0
+			if c.refuse != "" {
+				warnings = 1
+			}
+			if len(g.warnings) != warnings {
+				t.Errorf("the warnings are %q, want %d", g.warnings, warnings)
+			}
+		})
+	}
+}
+
 // Scenario: No settings and no title (spec runs-in-grafana).
 func TestWithoutSettingsGitHubIsNotAskedForTheTitle(t *testing.T) {
 	f := &fakeGitHub{titleRefuse: "no"}
@@ -104,7 +170,7 @@ func TestWithoutSettingsGitHubIsNotAskedForTheTitle(t *testing.T) {
 	var warnings []string
 	a := activities(server)
 	a.Grafana = build.Grafana{Warn: func(text string) { warnings = append(warnings, text) }}
-	if sent, err := a.SendToGrafana(t.Context(), []build.Span{{Service: "flow", ID: "1", Name: "build", Change: "loom-e2e#41"}}); sent || err != nil {
+	if sent, err := a.SendToGrafana(t.Context(), []build.Span{{Service: "flow", ID: "1", Name: "build", Change: "loom-e2e#41"}}); sent.OK || err != nil {
 		t.Fatalf("sent %v, %v", sent, err)
 	}
 	if f.titleAsks != 0 || len(warnings) != 0 {

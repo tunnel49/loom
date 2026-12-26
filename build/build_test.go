@@ -70,6 +70,7 @@ type fakeGitHub struct {
 	commentFails   int                    // how many times it answers 502 before a comment is made
 	title          string                 // the title of the issue of loom-e2e#41; "Tally counts words too" if empty
 	titleRefuse    string                 // refuses to give it with 403, with this message
+	titleHangs     bool                   // never answers when it is asked for
 	titleAsks      int                    // how often GitHub was asked for it
 	writes         []string               // every request that wasn't a GET to an issue's comments, as "METHOD path"
 
@@ -333,6 +334,11 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.titleAsks++
 		if f.titleRefuse != "" {
 			answer(w, 403, map[string]any{"message": f.titleRefuse})
+			return
+		}
+		if f.titleHangs {
+			io.Copy(io.Discard, r.Body) // else the server doesn't notice that the client has gone
+			<-r.Context().Done()
 			return
 		}
 		answer(w, 200, map[string]any{"number": 41, "title": cmp.Or(f.title, "Tally counts words too")})
