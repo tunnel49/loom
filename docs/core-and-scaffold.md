@@ -54,26 +54,22 @@ specification can be written in the same language. There, the scaffold is what i
 
 ## A scaffold in two parts
 
-**This is a direction and not decided.** Nothing moves for now.
+**This is a direction and not decided.**
 
-| Part | What it is | Where |
-|---|---|---|
-| Stand-in | Behaves like the real thing, such as GitHub. Has its own specification, and the dialekt sentences about GitHub. Knows nothing of any repo | Shared between repos, once it is mature |
-| Test setup | Starts this repo's core and plugs the stand-in in. Has the sentences of the repo's own domain | In each repo |
+- **Stand-in:** behaves like the real thing, such as GitHub. It has its own specification, with the dialekt sentences about
+  GitHub, and knows nothing of any repo. Repos could share it one day.
+- **Test setup:** starts this repo's core and plugs the stand-in in. It has the sentences of the repo's own domain.
 
-Tackler has a stand-in for GitHub too, `internal/testsupport/githubapi`. The two on 2026-12-26:
+**First a proof of concept, in loom alone.** A shared component is slow to change, so it has to be mature before it is
+shared. It is proven when loom's stand-in for GitHub
 
-| | loom | tackler |
-|---|---|---|
-| Size | About 500 lines | About 3,700 lines, and tests of its own |
-| Knows its repo | Yes: fixed names, one issue, one pull request | Hardly: a test gives it the repos |
-| Keeps what is written to it | No, it is only read | Yes, such as labels and rulesets |
-| Can stay silent | No | Yes |
+1. has a specification and tests of its own ([loom#786](https://github.com/tunnel49/loom/issues/786)),
+2. has been compared with the real GitHub, and
+3. has been extended at least three times because a building agent asked for something
+   ([loom#787](https://github.com/tunnel49/loom/issues/787)).
 
-They share two requests: a person's role in a repo, and the list of pull requests. So tackler is the second repo already,
-but there is little to share yet. Its stand-in is the better one to start from. What is decided now is only that a
-stand-in stays free of what belongs to its repo. Sharing starts when one repo needs what the other's already does. It
-then takes a Go module of its own, and a way for every repo to stay on the latest.
+Only then do we look at whether something general comes of it. Until then the stand-in does what loom needs, and prepares
+for sharing only by staying free of loom's names. Tackler has a larger stand-in for GitHub of its own, which stays as it is.
 
 ## What holds each rule
 
