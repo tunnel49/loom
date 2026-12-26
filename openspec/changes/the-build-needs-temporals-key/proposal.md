@@ -42,7 +42,8 @@ Limits to hold to:
 
 - The authorities to trust are a value that the caller hands in, as it does the environment. The two commands hand in the
   machine's public authorities by name (`x509.SystemCertPool`), and fail when those can't be read. No environment variable
-  of ours names them.
+  of ours names them. Without authorities, connecting fails before anything is sent, as it does without a key: Go would
+  silently use the public ones. A unit test covers that.
 - Nothing switches encryption or the check of the certificate off, for a test either: no `TLSDisabled` and no
   `InsecureSkipVerify`. Such a switch could send the real key unencrypted, or to the wrong server.
 - With a key, a build and the report do what they did.
