@@ -24,6 +24,15 @@ type Issue struct {
 	// Comments are the comments on it, oldest first. CommentsRefusal is why GitHub gives none of them; empty: it does.
 	Comments        []Text
 	CommentsRefusal string
+	// Compare is what it answers when asked where a commit of tunnel49/loom-e2e left main; nil: it knows no commit.
+	Compare *Compare
+}
+
+// Compare says where a commit left main: MergeBase gives the commit where it did, from the commit asked about. Refusal,
+// when it isn't empty, is why GitHub gives none: it answers 500.
+type Compare struct {
+	MergeBase func(commit string) string
+	Refusal   string
 }
 
 // GitHub serves issue, and the role in tunnel49/loom of each user in roles; it doesn't know another.
@@ -108,6 +117,20 @@ func GitHubWithHistory(t *testing.T, issue Issue, roles map[string]string, pull 
 		}
 		answer(w, http.StatusOK, map[string]string{"role_name": role, "permission": "write"})
 	})
+	if c := issue.Compare; c != nil {
+		mux.HandleFunc("GET /repos/tunnel49/loom-e2e/compare/{range}", func(w http.ResponseWriter, r *http.Request) {
+			if c.Refusal != "" {
+				answer(w, http.StatusInternalServerError, map[string]string{"message": c.Refusal})
+				return
+			}
+			commit, ok := strings.CutPrefix(r.PathValue("range"), "main...")
+			if !ok {
+				answer(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
+				return
+			}
+			answer(w, http.StatusOK, map[string]any{"merge_base_commit": map[string]string{"sha": c.MergeBase(commit)}})
+		})
+	}
 	if history != nil {
 		mux.HandleFunc("GET /repos/tunnel49/loom-e2e/commits", func(w http.ResponseWriter, r *http.Request) {
 			if history.CommitsRefusal != "" {

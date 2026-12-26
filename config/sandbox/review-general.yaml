@@ -3,7 +3,7 @@
 instructions: |
   Review the change in change.diff before it is merged. Find the problems in it that matter: bugs, wrong logic, security problems, broken error handling, and anything else that will cause trouble. Leave out style, naming and docs.
 
-  change.diff, in the root of the repository, is what the commit changed. Everything beside it is the repository right after the change. What the change was meant to do is told below.
+  change.diff, in the root of the repository, is what the pull request changes from main, from the commit where it left main to this commit; for a commit on main, what that commit changed. Everything beside it is the repository right after the change. What the change was meant to do is told below.
 
   Facts about the live setup that no file shows:
   - A commit's id has 64 hexadecimal digits here, not 40.
