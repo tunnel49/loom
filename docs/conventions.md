@@ -15,16 +15,15 @@ issues of one type apart is an issue field, such as Capture kind. The Signal and
 were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)).
 
 **An issue lives in the repo its pull request will land in.** One that concerns several repos, or
-none yet, lives in [weave](https://github.com/tunnel49/weave/issues): Goals, Themes, ideas,
+none yet, lives in [weave](https://github.com/tunnel49/weave/issues): Themes, ideas,
 investigations and rules that every repo follows
 ([#111](https://github.com/tunnel49/loom/issues/111)).
 
 | Type | What it is |
 |---|---|
-| Goal | What must be reached for a release: the Themes it needs, listed by reference, with text and links |
 | Theme | A grouping of issues by reference: a current focus or a long-lived area |
 | Capture | Captured, not yet work; its **Capture kind** field says which: a Signal (something observed, owed triage) or an Idea (something wanted, owed nothing). Stays in Backlog until refined |
-| Proposal | A design discussion (RFC); produces stories and an ADR when accepted |
+| Proposal | A design discussion (RFC). Once accepted, it has Stories as sub-issues, and it produces an ADR |
 | Story | A need plus acceptance criteria: a unit of **value**; may span repos |
 | Bug | Something is wrong; same role as a story |
 | Task | A unit of **work**: exactly one change, done in one PR |
@@ -42,21 +41,23 @@ investigations and rules that every repo follows
   sentence; needing "and also" to describe it means split it. It is too big when its scope
   reads like a list of features, its review would take an afternoon, or part of its tasks
   could ship on their own. A bigger need is several small changes, each its own Task.
+- **A Story describes the value, its Task the work.** A Story often has a single Task, and even then the two
+  differ in text and scope: the Story says who needs what and how we know it is met, the Task what changes.
+  A Story opens with "As a … I want … in order to …": who gets the value (a person or an AI agent), what they want,
+  and the value itself. Keep it minimal: a Story that needs much explaining is too big or not clear yet.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,
   findings).
-- **A Task is only ever a sub-issue** of the issue it serves (a Story, Bug or Proposal,
-  in any repo), so the parent's progress shows the work. Exception: routine maintenance with
-  nothing above it, such as a Renovate or Dependabot update, may be a Task on its own. A
-  `chore` PR still needs no issue at all.
+- **A Task is only ever a sub-issue** of the Story or Bug it serves, in any repo, so the parent's
+  progress shows the work. A Proposal generally has Stories, not Tasks: a Story is the smallest
+  unit of value, so it comes before the work. Exception: routine maintenance with nothing above
+  it, such as a Renovate or Dependabot update, may be a Task on its own. A `chore` PR still needs
+  no issue at all.
 
 How the types relate. Between issues, a solid arrow is a sub-issue (parent to child) and a
 dashed arrow is a reference or a refinement, not a sub-issue.
 
 ```mermaid
 flowchart TB
-  Goal["Goal<br/>what a release needs"]
-  Theme["Theme<br/>a focus or an area"]
-
   subgraph captured["Capture: not yet work"]
     Signal["kind Signal<br/>owed triage"]
     Idea["kind Idea<br/>owed nothing"]
@@ -74,31 +75,27 @@ flowchart TB
   Art["Issue artifacts<br/>research, plans, findings"]
   ADR
 
-  Goal -. lists by reference .-> Theme
-  Theme -. lists by reference .-> planned
   Signal -. refined into .-> Proposal
   Signal -.-> Story
   Signal -.-> Bug
   Idea -. becomes .-> Proposal
   Idea -.-> Story
-  Proposal -. accepted: produces .-> Story
+  Proposal -- accepted --> Story
   Proposal -.-> ADR
   Story --> Task
   Bug --> Task
-  Proposal --> Task
   Task == "one change,<br/>one PR" ==> PR
   Task ==> Art
   Maint ==> PR
 ```
 
-A Goal says what must be reached for a release and lists the Themes needed to reach it, by
-reference, as a Theme lists its issues. Not every Theme belongs to a Goal, and one Theme can
-serve two Goals; an issue has only one parent, so sub-issues can't express that. A Goal needs
-no board: its text and links are the roadmap to that release
-([#310](https://github.com/tunnel49/loom/issues/310)). A Theme lists issues by reference rather than as sub-issues. A Capture issue is not yet work:
-it waits in Backlog and turns into planned issues. Of kind Signal (something observed), it is
-owed triage: refine it or close it. Of kind Idea (something wanted), it is owed nothing and may
-wait. Every piece of work hangs under a Task (bold arrows): the Task holds
+**Themes are not a level in this picture.** A Task has one Story or Bug above it, as a sub-issue. A Theme
+links Stories and Bugs by reference, many to many: it holds several of them, and each can be in several
+Themes or in none. It doesn't list their Tasks.
+
+A Capture issue is not yet work: it waits in Backlog and turns into planned issues. Of kind Signal
+(something observed), it is owed triage: refine it or close it. Of kind Idea (something wanted), it is
+owed nothing and may wait. Every piece of work hangs under a Task (bold arrows): the Task holds
 its one PR and its issue artifacts, and that PR closes it. A PR closes only its Task: the
 issue above it is closed by hand, by an operator or by a Claude session working on Loom, once its
 outcome holds in use, with a comment saying how that was seen.
