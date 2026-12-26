@@ -59,12 +59,13 @@ The test list, from the scenarios of the spec, in the order they will be taken.
 - [ ] 8.1 Scenario "A pattern overlaps with a longer one"
 - [ ] 8.2 Scenario "An action and a check in the same words"
 - [ ] 8.3 Scenario "Two kinds in the same words"
-- [ ] 8.4 Scenario "Two kinds share a fixed thing"
-- [ ] 8.5 Scenario "A kind that isn't there, and one that is there twice"
-- [ ] 8.6 Scenario "A word that isn't known"
-- [ ] 8.7 Scenario "The keyword doesn't change what a step does"
-- [ ] 8.8 Scenario "A name, a string and a word are never taken for each other"
-- [ ] 8.9 Scenario "A name can be the same as a word of the vocabulary"
+- [ ] 8.4 Scenario "A colon in a pattern"
+- [ ] 8.5 Scenario "Two kinds share a fixed thing"
+- [ ] 8.6 Scenario "A kind that isn't there, and one that is there twice"
+- [ ] 8.7 Scenario "A word that isn't known"
+- [ ] 8.8 Scenario "The keyword doesn't change what a step does"
+- [ ] 8.9 Scenario "A name, a string and a word are never taken for each other"
+- [ ] 8.10 Scenario "A name can be the same as a word of the vocabulary"
 
 ## 9. Nothing is passed over
 

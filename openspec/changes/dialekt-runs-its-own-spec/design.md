@@ -128,5 +128,5 @@ The principles behind the language are on [a page of their own](https://claude.a
 6. **The list names the version of the language, and `go.mod` pins the release.** The version says what a specification
    is written against. The pin makes sure that nothing changes until someone changes it, so even an alpha is safe to
    use.
-7. **A few tests stay outside dialekt.** In a trial, 49 faults were planted, and dialekt's own specification noticed 46.
+7. **A few tests stay outside dialekt.** In a trial, 50 faults were planted, and dialekt's own specification noticed 47.
    The other three let a failing check pass, or went on after one. Only the tests outside saw those.

@@ -110,6 +110,7 @@ Feature: lamps
   to write it. A thing that no later step needs can go without a name. Properties follow "with", and are divided by a
   comma or "and": `a lamp $A with watts 40 and label "Desk"`.
 - A step with a block or a table under it ends in `:`, and no other step does. The colon isn't part of the pattern.
+  A pattern, a property or a fixed thing can't contain one. In a string, a block or a cell it is ordinary text.
 - A block is YAML and has no label. Plain text in it is a YAML string: a line `|`, and the text indented under it. What
   the domain gets is the value, not how it was written.
 - A table stands directly under its step, without a block around it. Our own specifications always write the line of
@@ -126,7 +127,8 @@ Feature: lamps
   so that another form can take its place.
 - Gherkin takes an unknown first line of a scenario for a description, and says nothing. dialekt therefore refuses a
   description under a scenario or a background.
-- A vocabulary is plain text, and a specification can be checked against it without running any function of the domain.
+- A vocabulary is plain text. Reading a specification takes the vocabularies that there are, each as a name, a version and
+  that text, and needs none of their functions. So a specification can be checked against words that nobody has built yet.
 - dialekt passes on what a domain's function gives back for a thing and never looks into it. A function never sees the
   name that the specification gave a thing.
 - Each scenario runs as a Go test of its own, and its domain gets that test. What a function starts can then be stopped
@@ -141,6 +143,6 @@ Feature: lamps
 - By hand, before the build: Gherkin's parser in `go.mod`, with a first import, since the agent has no network. That is
   [PR 767](https://github.com/tunnel49/loom/pull/767).
 - No workflow changes. ci already runs every test that reads a spec through `internal/specrun`.
-- Not in this change: a vocabulary under another name (`grafana v1alpha1 as dashboards`, then "on dashboards, …"),
+- Not in this change: a vocabulary under another name (`grafana v1alpha1 as dashboards`, then "on dashboards: …"),
   pointing at the last thing without its name ("the lamp", "it"), "every", comparing amounts, time, decimals and
   outlines. They are dialekt's backlog.

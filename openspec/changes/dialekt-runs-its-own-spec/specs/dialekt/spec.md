@@ -437,9 +437,9 @@ value of a property is compared as it stands.
 
       Scenario: a room and a lamp
         Given a room $R with label "Study"
-        And a lamp $A with label "Desk"
+        And a lamp $A with label "Desk: left"
         Then the label of $R is "Study"
-        And the label of $A is "Desk"
+        And the label of $A is "Desk: left"
   ````
 - **WHEN** $S is run
 - **THEN** $S passes
@@ -760,8 +760,8 @@ when there is none. What it finds can be given a name. In the opposite wording i
 ### Requirement: A step has exactly one meaning
 A vocabulary in which one clause can be read in two ways SHALL be refused before anything runs, wherever the two
 readings come from: an action, a check, or what every kind can do. A name in a clause can stand for a thing of any
-kind. A step that fits no pattern is a mistake that names the word where it went wrong. Neither the keyword nor the
-steps around it change what a step means.
+kind. A `:` in a pattern is refused too, since the language needs it. A step that fits no pattern is a mistake that
+names the word where it went wrong. Neither the keyword nor the steps around it change what a step means.
 
 #### Scenario: A pattern overlaps with a longer one
 - **GIVEN** a vocabulary $V with text:
@@ -802,6 +802,18 @@ steps around it change what a step means.
     Checks
       <lamp> is ready
       <room> is ready
+  ````
+- **WHEN** $V is checked
+- **THEN** $V isn't sound
+
+#### Scenario: A colon in a pattern
+- **GIVEN** a vocabulary $V with text:
+  ````
+  |
+    Kinds
+      lamp:
+    Checks
+      <lamp> is: lit
   ````
 - **WHEN** $V is checked
 - **THEN** $V isn't sound
