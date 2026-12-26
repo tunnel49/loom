@@ -368,3 +368,22 @@ func TestThreadRefusedForOne(t *testing.T) {
 		t.Errorf("exit code %d, threads %+v, run page %q, comment:\n%s", j.code, g.threads, got, c)
 	}
 }
+
+// Scenario: GitHub refuses a thread (spec step-result), for two findings without a thread.
+func TestThreadRefusedForBoth(t *testing.T) {
+	g := newCommentHub(t, pr(42, "open", "c0ff33"))
+	g.nofile = map[string]bool{"a.go": true, "b.go": true}
+	j := g.review(t, "review", oneOfEach, t.TempDir())
+	if j.code != 0 || len(g.comments["42"]) != 1 || len(g.threads["42"]) != 0 {
+		t.Fatalf("exit code %d, threads %+v, comments %v, log %s", j.code, g.threads, g.comments, j.log)
+	}
+	c := g.comments["42"][0]
+	for _, want := range []string{"block: a.go:1\nIt never starts.", "soon: b.go:2\nIt is slow."} {
+		if !strings.Contains(c, want) {
+			t.Errorf("the comment lacks %q:\n%s", want, c)
+		}
+	}
+	if strings.Contains(c, "are threads") || strings.Contains(c, "It is odd.") {
+		t.Errorf("the comment is wrong:\n%s", c)
+	}
+}
