@@ -91,8 +91,7 @@ flowchart TB
 
 **Themes are not a level in this picture.** A Task has one Story or Bug above it, as a sub-issue. A Theme
 links Stories and Bugs by reference, many to many: it holds several of them, and each can be in several
-Themes or in none. It doesn't list their Tasks. Its title doesn't start with
-`~`, also not after `Theme: `: the dashboard keeps that for rows that aren't Themes, such as `~ No theme`.
+Themes or in none. It doesn't list their Tasks.
 
 A Capture issue is not yet work: it waits in Backlog and turns into planned issues. Of kind Signal
 (something observed), it is owed triage: refine it or close it. Of kind Idea (something wanted), it is
