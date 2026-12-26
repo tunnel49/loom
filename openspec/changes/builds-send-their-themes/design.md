@@ -53,7 +53,7 @@ On 2026-12-26, with the factory's 75 changes since 2026-12-23 in Grafana and its
 Cloud:
 
 - The nine lists were read as the proposal says. 34 changes were in more than one Theme and 5 in none.
-- With one row for each Theme, and one for "No Theme", the graph can be read at a phone's width. The spans without length gave the empty Themes
+- With one row for each Theme, and one for "~ No Theme", the graph can be read at a phone's width. The spans without length gave the empty Themes
   their rows.
 - Tempo's search refused a range of more than 7 days. So a list of when each Theme had its last step looks back that far at most.
 
