@@ -269,8 +269,21 @@ pull request makes the decision. Its definition is `config/sandbox/record.yaml`,
 - **The reviewers' threads:** before all that, it is told each unresolved review thread that `tunnel49-loom-finalize[bot]` started,
   whatever its age, with its file and line (or that it has none, or one of an older commit), and what that App and people with Write in loom wrote in it,
   the oldest first, with who wrote it. An App's text counts only there; others' texts in it are left out, and the log names
-  them. Such a thread is enough for the step to run. The step answers and resolves no thread: people resolve them, so a
-  thread whose fault was fixed is told again until someone does.
+  them. Such a thread is enough for the step to run. Each is told with the ID of its first comment (`thread <ID>`).
+- **What the agent hands back:** with `answers: true` in its definition, Claude Code's `--json-schema` makes it hand back, as
+  `structured_output`, its `report` and an `answer` for each of those threads: the `thread` ID, a `state` and its `words`.
+  `fixed` says that its change puts right what the thread says. `person` says that a person has to decide: it thinks the
+  finding is wrong, or that it asks for something other than the approved change. The act job uploads the answers, encrypted,
+  as `answers.sealed` beside the patch and the report, which is the form's `report`. With no open thread the list is empty.
+- **The answers in the threads:** after it has pushed, finalize writes each answer in its thread (`POST
+  /pulls/{n}/comments/{id}/replies`, with the ID of its first comment): fixed or for a person, a link to the commit and to the
+  run, and the agent's words in a code fence they can't close, cut after 16 KiB. It resolves (`resolveReviewThread`) a
+  `fixed` thread, and only one that is open on that pull request, that `tunnel49-loom-finalize[bot]` started and that nobody
+  else has written in or edited; an ID that is none of those is left out with a warning that names it. A thread without an
+  answer stays open, and a warning links it. An answer or a resolving that GitHub refuses is a warning with its message, not a
+  failure. That a thread is fixed is the agent's word; the review of the new commit checks it, and a fault still there comes
+  back as a new thread. **People resolve** the threads that are for a person, the ones they wrote in, the ones that
+  another App or a person started (such as those for what a person has to try), and every one the agent left unanswered.
 - **What it opens:** nothing. finalize pushes the patch as one commit, `fix: <the issue's title>`, on the step's commit to
   the pull request's branch, never forced, and comments the agent's report there. The title and description stay. If the
   pull request has moved or is closed by then, nothing is pushed and the job fails. The artifact `pull-request` names the
@@ -452,7 +465,7 @@ link to its definition at the commit of loom the run checked out, the run, the c
 threads. It holds the place and text, in the same kind of fence, only of the findings that got no thread. `main`
 refuses a pull request with an open review thread (the ruleset `protected-branches`), so `soon` holds the merge as
 `block` does. Whoever deals with a finding resolves its thread by hand, with a fix, or with an answer that says why not
-or a link to an issue; the factory resolves none ([#681](https://github.com/tunnel49/loom/issues/681)). Two reviewers
+or a link to an issue; this step resolves none, the step `fix` resolves those that it fixed (above). Two reviewers
 that find one fault make a thread each, and a later review makes new ones. The token may write to the pull
 requests of that one repository, not to its code. A comment or thread that isn't made, because no open pull request has
 the commit or GitHub refuses, leaves the job green with a notice or warning on the run page. A second review makes a second comment.

@@ -3,6 +3,7 @@ package githubtest
 import (
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -25,8 +26,13 @@ func servePull(t *testing.T, mux *http.ServeMux, answer func(http.ResponseWriter
 		list := []any{}
 		sha := r.PathValue("sha")
 		// Only the open ones: a pull request that was closed unmerged isn't listed.
-		if p.State == "open" && (sha == p.Head || contains(p.Older, sha)) {
-			list = append(list, rest)
+		if p.State == "open" && (p.Head == "" || sha == p.Head || contains(p.Older, sha)) {
+			found := rest
+			if p.Head == "" { // the test doesn't know its commit's ID: any is the pull request's newest
+				found = maps.Clone(rest)
+				found["head"] = map[string]any{"ref": p.Branch, "sha": sha, "repo": map[string]any{"full_name": "tunnel49/loom-e2e"}}
+			}
+			list = append(list, found)
 		}
 		answer(w, http.StatusOK, list)
 	})
@@ -151,7 +157,7 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 		if t.EditedAt != "" {
 			edited = t.EditedAt
 		}
-		n := map[string]any{"body": t.Body, "createdAt": t.At, "author": user(t.Author), "lastEditedAt": edited, "editor": user(t.Editor)}
+		n := map[string]any{"fullDatabaseId": strconv.FormatInt(t.ID, 10), "body": t.Body, "createdAt": t.At, "author": user(t.Author), "lastEditedAt": edited, "editor": user(t.Editor)}
 		if t.Path != "" {
 			n["path"] = t.Path
 			n["line"], n["originalLine"] = max(t.Line, 1), max(t.Line, 1) // GitHub gives a whole file's comment line 1
@@ -185,9 +191,16 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 		start, _ := strconv.Atoi(after)
 		end := min(start+PageSize, len(threads))
 		nodes := []any{}
-		for _, th := range threads[start:end] {
+		for i, th := range threads[start:end] {
 			comments := []any{}
-			for _, t := range th.Comments {
+			for j, t := range th.Comments {
+				// The ID of a thread's first comment, unless the test gave it, is ThreadID of the thread's place in the list.
+				if t.ID == 0 {
+					t.ID = ThreadID(start + i)
+					if j > 0 {
+						t.ID = 5000 + int64(10*(start+i)+j)
+					}
+				}
 				comments = append(comments, node(t))
 			}
 			subject := "LINE"
@@ -238,3 +251,7 @@ func answerComments(w http.ResponseWriter, answer func(http.ResponseWriter, int,
 	comments := map[string]any{"nodes": nodes, "pageInfo": map[string]any{"hasNextPage": end < len(texts), "endCursor": strconv.Itoa(end)}}
 	answer(w, http.StatusOK, map[string]any{"data": map[string]any{"repository": map[string]any{"issue": map[string]any{"comments": comments}}}})
 }
+
+// ThreadID is the ID that the stand-in gives the first comment of the thread at place i, from 0, of its list: the threads
+// that are comments on lines first, then Threads.
+func ThreadID(i int) int64 { return 5058081001 + int64(i) }
