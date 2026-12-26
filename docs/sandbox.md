@@ -12,8 +12,11 @@ for an issue it becomes a pull request: `.github/workflows/sandbox.yaml` runs th
 workspace, then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
 runs Claude Code on the step's instructions in the agent's container, makes the patch of its changes
 in another one and uploads it encrypted, and last the finalize job, which checks that patch and lists
-the files it changes on the run page. Started by hand, a step works on any public repo of the
-organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
+the files it changes on the run page. A step is started only by a flow in
+Temporal ([factory-loop.md](factory-loop.md)), for any public repo of the organization and
+[an issue there](#the-issue-a-step-works-on). Google Cloud refuses a run that a person or a session starts, or a flow's
+run that is run again
+([tackler#388](https://github.com/tunnel49/tackler/issues/388)). When their code changes the jobs run for
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
 whose agent builds the change an issue names, in a Go repository: it can change `cmd/`, `internal/`,
 `tests/`, `tofu/`, `config/`, `images/`, `apps/`, the Go files directly in `build/` and anything under
@@ -128,8 +131,8 @@ among them, so an issue one of them files can be worked on as it is.
 ## A step that reviews
 
 `review` answers one question about one commit: when this change first runs for real, what will fail? A trial on 62 of
-our merged pull requests chose the question and the model, Opus 5.6. It is started by hand with the issue, the
-repo and the commit.
+our merged pull requests chose the question and the model, Opus 5.6. The flow starts it with the issue,
+the repo and the commit.
 
 - **What it says of the result:** `result: findings` in its definition. Without it, a step's result is a patch.
 - **What the agent sees:** the whole commit, and `change.diff` in the root, which prepare makes: what the commit changed
@@ -360,7 +363,7 @@ It signs in as the App `tunnel49-loom-merge`, whose bypass covers the approval a
 ([weave#38](https://github.com/tunnel49/weave/issues/38)). GitHub's own rules still stop a merge with a red
 required check. The App isn't finalize's, since that job handles the agent's patch.
 It trusts the identity token of a job in one workflow file, `finalize.yaml`, in a run of `sandbox.yaml` on
-`main` that was started by hand. The act job is in `sandbox.yaml` itself, which is what keeps it from
+`main` that was started for a step and not by a push. The act job is in `sandbox.yaml` itself, which is what keeps it from
 being the App
 ([setup.md](setup.md#the-app-of-finalize)).
 

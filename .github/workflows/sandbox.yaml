@@ -8,8 +8,9 @@
 # `result`, where a step that reviews hands back findings instead.
 # finalize, in finalize.yaml, checks what it gets and, when it is a patch for an issue, opens a pull request with it.
 #
-# Runs on main only: by hand for a step, a repo of the organization and an issue there, or, when the
-# code that runs it changes, for the step `trial` and that push's commit of loom. prepare stops at an
+# Runs on main only: started by a flow in Temporal (build.yaml) for a step, a repo of the organization and
+# an issue there, or, when the code that runs it changes, for the step `trial` and that push's commit of loom.
+# Google Cloud refuses a run that a person starts here. For a trial, run the latest push's run again. prepare stops at an
 # issue that someone without Write in loom was the last to write (internal/prepare/issue.go). Never on a pull request, since act holds a
 # secret. Google Cloud refuses a token from any other branch (tunnel49/tackler,
 # config/gcp/project-factory/folders/weave/loom.yaml). Each job's environment names it in that
