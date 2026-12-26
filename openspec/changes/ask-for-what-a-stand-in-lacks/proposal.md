@@ -28,9 +28,8 @@ This is a trial. The first requests are met by hand: somebody extends the stand-
 a comment, and the flow `fix` goes on from there. If agents ask clearly, a step that extends stand-ins is worth building. If
 they build stand-ins of their own in their tests instead, that has to be refused first.
 
-The stand-in speaks HTTP, as GitHub does. That is what the thin layer that talks to GitHub is tested with. Behaviour tests are to
-slot loom's own logic straight into a scaffold later, without HTTP. Such a scaffold goes in the same folder, under the same
-rule. None is made in this change.
+The tests reach the stand-in over HTTP today. Later, loom's own logic is to be slotted straight into it, with no server
+between. That changes neither the folder nor its rule, and isn't part of this change.
 
 ## The behaviour case
 
