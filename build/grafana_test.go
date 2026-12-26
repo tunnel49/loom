@@ -39,6 +39,9 @@ type span struct {
 	Message                          string
 	Link, Change                     string
 	Block, Soon                      string
+	Theme, At                        string
+	Themed                           bool // it has the attribute theme
+	Start, End                       string
 }
 
 func newGrafana(t *testing.T, statuses ...int) *fakeGrafana {
@@ -103,7 +106,7 @@ func (g *fakeGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, rs := range req.ResourceSpans {
 		for _, ss := range rs.ScopeSpans {
 			for _, s := range ss.Spans {
-				got := span{Service: rs.Resource.Attributes[0].Value.String, Name: s.Name, Trace: s.TraceID, ID: s.SpanID, Parent: s.ParentSpanID}
+				got := span{Start: s.StartTimeUnixNano, End: s.EndTimeUnixNano, Service: rs.Resource.Attributes[0].Value.String, Name: s.Name, Trace: s.TraceID, ID: s.SpanID, Parent: s.ParentSpanID}
 				if len(s.TraceID) != 32 || len(s.SpanID) != 16 || s.StartTimeUnixNano == "" || s.EndTimeUnixNano == "" {
 					g.bad = append(g.bad, "the IDs or the times of "+s.Name)
 				}
@@ -116,6 +119,10 @@ func (g *fakeGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 						got.Link = a.Value.String
 					case "change":
 						got.Change = a.Value.String
+					case "theme":
+						got.Theme, got.Themed = a.Value.String, true
+					case "at":
+						got.At = a.Value.Int
 					case "findings.block":
 						got.Block = a.Value.Int
 					case "findings.soon":
@@ -148,11 +155,15 @@ func (g *fakeGrafana) span(t *testing.T, name string) span {
 	return g.taken[i]
 }
 
+// names gives the names of the spans of the change's own trace, not those of the Themes.
 func (g *fakeGrafana) names() []string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	var names []string
 	for _, s := range g.taken {
+		if s.Service == "theme" {
+			continue
+		}
 		names = append(names, s.Name)
 	}
 	slices.Sort(names)

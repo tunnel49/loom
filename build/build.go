@@ -463,6 +463,7 @@ type Activities struct {
 	Grafana     Grafana
 
 	warned grafanaWarned
+	themes themeCache
 }
 
 // Clock is time as an Activity that waits sees it, which a test can replace.
