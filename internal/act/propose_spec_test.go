@@ -71,7 +71,7 @@ func stepSteps(t *testing.T) specrun.Steps {
 		}
 		return nil
 	}
-	// diffHolds checks that the file holds the change of each of files, whole and with nothing more.
+	// diffHolds checks that the file holds the change of each of files, whole, in their order and with nothing more.
 	diffHolds := func(name string, files []string) error {
 		if err := succeeded(); err != nil {
 			return err
@@ -86,10 +86,10 @@ func stepSteps(t *testing.T) specrun.Steps {
 				got = append(got, strings.TrimSpace(line))
 			}
 		}
-		for _, f := range files {
+		for _, f := range slices.Sorted(slices.Values(files)) {
 			want = append(want, "--- a/"+f, "+++ b/"+f, "-# "+f+" before", "+# "+f)
 		}
-		if slices.Sort(got); !slices.Equal(got, slices.Sorted(slices.Values(want))) || strings.Count(string(diff), "diff --git") != len(files) {
+		if !slices.Equal(got, want) || strings.Count(string(diff), "diff --git") != len(files) {
 			return fmt.Errorf("%s is %q, want only the lines %q", name, diff, want)
 		}
 		return nil
