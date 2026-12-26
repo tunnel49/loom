@@ -28,8 +28,8 @@ This is a trial. The first requests are met by hand: somebody extends the stand-
 a comment, and the flow `fix` goes on from there. If agents ask clearly, a step that extends stand-ins is worth building. If
 they build stand-ins of their own in their tests instead, that has to be refused first.
 
-The tests reach the stand-in over HTTP today. Later, loom's own logic is to be slotted straight into it, with no server
-between. That changes neither the folder nor its rule, and isn't part of this change.
+How loom's code is plugged into the stand-in stays as it is: the address of GitHub's API is a setting, `GITHUB_API_URL`, and a
+test sets it to the stand-in's.
 
 ## The behaviour case
 
