@@ -29,21 +29,21 @@ None.
 
 ## Two domains
 
-The scenarios need two domains. **dialekt's own** is the one that they are written in, and its things are what dialekt is
-about: specifications, vocabularies, steps and mistakes.
+The scenarios need two domains. **dialekt's own** is the one that they are written in, and its things are what dialekt
+is about: specifications, vocabularies, steps and mistakes.
 
 ```text
 Kinds
-  vocabulary: the lamp vocabulary, text <text>
+  vocabulary: the lamp vocabulary, the room vocabulary, name <text>, version <text>, text <text>
   specification: text <text>, OpenSpec text <text>
-  cause: the unknown word | the unknown name | the taken name | the missing check | the stray line | the unreadable block
+  cause: the unknown word | the unknown name | the wrong kind | the taken name | the missing check | the stray line | the unreadable block | the unknown vocabulary | the unknown kind | the clash
   mistake: line <number>, word <text>, cause <cause>
 Actions
-  <vocabulary> is read
-  <specification> is read with <vocabulary>
-  <specification> is run with <vocabulary>
+  <vocabulary> is checked
+  <specification> is read
+  <specification> is run
 Checks
-  <vocabulary> [is | isn't] refused
+  <vocabulary> [is | isn't] sound
   <specification> [is | isn't] refused
   <specification> [passes | doesn't pass]
   <specification> runs <number> steps
@@ -53,35 +53,72 @@ Checks
   <specification> has <new mistake>
 ```
 
-**The lamp vocabulary** is only an example, since the specifications inside the scenarios have to be about something. The
-first scenario shows its whole text. A lamp is lit once it has been switched on, and a room has the lamps that it got.
+This vocabulary is `dialekt v0`. **The lamp vocabulary, `lamps v0`, and the room vocabulary, `rooms v0`,** are only
+examples, since the specifications inside the scenarios have to be about something. The first scenario shows their whole
+text. A lamp is lit once it has been switched on, and a room has the lamps that it got. A specification that is read
+finds these two, and the vocabularies that the scenario has introduced with a name.
 
-In dialekt's own domain, the cause of a mistake is one of six:
+In dialekt's own domain, the cause of a mistake is one of ten:
 
 - **the unknown word:** no pattern fits. The word is the first one that didn't fit.
-- **the unknown name:** nobody gave that name, or a thing of another kind has it. The word is the name with its marker.
-- **the taken name:** the name was already given in this scenario.
+- **the unknown name:** nobody gave that name. The word is the name with its marker. If a step with a mistake may have
+  given it, only that step is named.
+- **the wrong kind:** the clause exists, but not for a thing of this kind. The word is the name with its marker.
+- **the taken name:** the name was already given in this scenario, or the vocabulary is already on the list.
 - **the missing check:** the scenario checks nothing.
-- **the stray line:** a line that isn't a step, or a form that dialekt doesn't have yet.
-- **the unreadable block:** a block that isn't one YAML document with a text, a list or a mapping,
-  or a table that can't be read. The line is that of its step.
+- **the stray line:** a line that isn't a step, a line of the list that isn't a name and a version, a second list, or a
+  form that dialekt doesn't have yet.
+- **the unreadable block:** a block that isn't one YAML document with a text, a list or a mapping, a table that can't be
+  read, or a step above one of them that doesn't end in `:`. The line is that of its step.
+- **the unknown vocabulary:** there is none with that name, or not in that version. The word is the name or the version.
+- **the unknown kind:** a vocabulary on the list uses a kind that none of them brings. The word is the kind.
+- **the clash:** the vocabularies on the list can't be used together. The line of this and of the unknown kind is that
+  of `Uses:`, and the message names both sides.
 
 `has <new mistake>` takes the next mistake that no step has taken yet, in the order of their lines.
+
+## Which words a specification uses
+
+```text
+Feature: lamps
+  Uses:
+    lamps v0
+    rooms v0
+
+  Scenario: two lamps
+    Given a lamp $A
+    And a lamp $B
+    When $A is switched on
+    Then $A is lit
+    And $B isn't lit
+```
+
+- In a feature the list stands above the first scenario, in a `spec.md` under `## Purpose`, where archiving keeps it.
+- The version is that of the language, and it is written as Kubernetes writes its own: `v0`, `v1alpha1`, `v1beta1`,
+  `v1`. It says how much may change. dialekt only looks for that name with that version, and draws no conclusion from
+  it.
+- The release of a vocabulary from another repository is pinned in `go.mod`, with its hash in `go.sum`. One release can
+  bring several versions, as Go packages of their own, so specifications can move one at a time.
+- A vocabulary of the same repository isn't pinned: it changes together with the specifications that use it.
+- A new sentence in a vocabulary can never change what a specification means. At most it clashes, and that is told.
 
 ## How a step is written
 
 - A name is `$` and letters or digits, a string stands in double quotes, and a number is a whole number. The marker `$`
   stands in one place in the code, since it may change.
-- "a lamp $A" introduces, with "an" before a vowel, and "the lamp $A" points. A thing that no later step needs can go
-  without a name. Properties follow "with", and are divided by a comma or "and": `a lamp $A with watts 40 and label "Desk"`.
+- "a lamp $A" introduces, with "an" before a vowel, and `$A` alone points. "The lamp $A" is refused, so there is one way
+  to write it. A thing that no later step needs can go without a name. Properties follow "with", and are divided by a
+  comma or "and": `a lamp $A with watts 40 and label "Desk"`.
+- A step with a block or a table under it ends in `:`, and no other step does. The colon isn't part of the pattern.
 - A block is YAML and has no label. Plain text in it is a YAML string: a line `|`, and the text indented under it. What
   the domain gets is the value, not how it was written.
 - A table stands directly under its step, without a block around it. Our own specifications always write the line of
   dashes under the names, and dialekt reads a table without it too.
 - What every kind can do without a pattern: be introduced by a step of its own, and have a property checked, as in
-  `the watts of the lamp $A is 40`.
-- Clauses clash when any text fits both, also through a fixed thing, a number or a property. The check therefore compares
-  what the patterns allow, not example sentences.
+  `the watts of $A is 40`. That is one clause of the language, whichever kinds have the property.
+- Clauses clash when any text fits both, also through a fixed thing, a number or a property. The check therefore
+  compares what the patterns allow, not example sentences. A name fits a place for any kind, so `<lamp> is ready` and
+  `<room> is ready` clash.
 
 ## Limits to hold to
 
@@ -95,7 +132,8 @@ In dialekt's own domain, the cause of a mistake is one of six:
 - Each scenario runs as a Go test of its own, and its domain gets that test. What a function starts can then be stopped
   when the scenario ends, with Go's own clean-up.
 - The test of this spec reads it through `Load` in `internal/specrun`, which finds it in this change and, once that is
-  archived, in `openspec/specs/dialekt/`.
+  archived, in `openspec/specs/dialekt/`. For a spec that only a change has, `Load` leaves out the Purpose today. It has
+  to keep it, since the list stands there.
 
 ## Impact
 
@@ -103,5 +141,6 @@ In dialekt's own domain, the cause of a mistake is one of six:
 - By hand, before the build: Gherkin's parser in `go.mod`, with a first import, since the agent has no network. That is
   [PR 767](https://github.com/tunnel49/loom/pull/767).
 - No workflow changes. ci already runs every test that reads a spec through `internal/specrun`.
-- Not in this change: pointing at the last thing without its name ("the lamp", "it"), "every", comparing amounts, time,
-  decimals, outlines, and several vocabularies in one specification. They are dialekt's backlog.
+- Not in this change: a vocabulary under another name (`grafana v1alpha1 as dashboards`, then "on dashboards, …"),
+  pointing at the last thing without its name ("the lamp", "it"), "every", comparing amounts, time, decimals and
+  outlines. They are dialekt's backlog.
