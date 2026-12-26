@@ -226,15 +226,16 @@ run, so never put an input that holds a secret or a one-time code in it.
 
 ## Merging
 
-- **Squash merge only**, enforced by the `loom-main` ruleset (allowed merge method: squash;
-  linear history). `main` reads as one commit per PR: the PR title plus ` (#PR)`.
+- **Squash merge only**, enforced by the organization's rulesets, with a linear history. `main` reads
+  as one commit per PR: the PR title plus ` (#PR)`.
 - **The commit message is set automatically**, as a Conventional Commit: the PR title (plus
   ` (#PR)`) is the header, the description the body and footers. The repo's default is "Pull
   request title and description", for squash and merge commits alike, so a merge in the GitHub
   UI is filled in with nothing to type; GitHub adds its own `Co-authored-by:` trailers below.
   The merge agent sends the same text through the merge API and adds a `Closes #N` footer for
   each linked issue the description doesn't name, such as one linked under Development.
-- Only `main` is limited to squash, by its ruleset. Branches inside a flow may be merged any
-  way; their merge commits get the same title-and-description default. `repo-setup` sets all of this on every
-  repo.
-- Nothing merges without the operator's approval (ADR 0005).
+- Only `main` is limited to squash. Branches inside a flow may be merged any
+  way; their merge commits get the same title-and-description default, which Tackler sets.
+- loom merges through GitHub's merge queue, so take `main` into a branch only to solve a conflict.
+- Nothing merges without the operator's approval ([0005](decisions/0005-merge-approved-prs/adr.md)), except the
+  factory's own pull requests in a listed repository ([0026](decisions/0026-an-app-merges-in-factory-repos/adr.md)).
