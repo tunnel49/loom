@@ -28,6 +28,7 @@ on:
       - cmd/finalize/**
       - cmd/prepare/**
       - internal/act/**
+      - internal/answers/**
       - internal/container/**
       - internal/definition/**
       - internal/envelope/**
