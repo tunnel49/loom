@@ -28,8 +28,8 @@ This is a trial. The first requests are met by hand: somebody extends the stand-
 a comment, and the flow `fix` goes on from there. If agents ask clearly, a step that extends stand-ins is worth building. If
 they build stand-ins of their own in their tests instead, that has to be refused first.
 
-How loom's code is plugged into the stand-in stays as it is: the address of GitHub's API is a setting, `GITHUB_API_URL`, and a
-test sets it to the stand-in's.
+Tests reach the stand-in as before: they give loom's code its address in place of GitHub's. Where that address is read is left as
+it is here, and is a change of its own.
 
 ## The behaviour case
 
