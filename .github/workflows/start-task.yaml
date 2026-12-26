@@ -1,21 +1,26 @@
-# start-task — starts the flow `task` for one of loom's own Tasks, from an event: someone puts the label loom:active
-# on it, or the pull request with its change is merged. The flow then finds out which phase of the Task is due, and starts
-# nothing when none is (build/task.go, docs/factory-loop.md).
+# start-task — starts a flow for one of loom's own Tasks, from an event (docs/factory-loop.md):
+# - Someone puts the label loom:active on it, or the pull request with its change is merged: the flow `task`. It finds out
+#   which phase of the Task is due, and starts nothing when none is.
+# - Someone comments on it while it has that label: the flow `discuss`, which answers all that isn't answered yet.
 #
 # This job only fills in the form of build.yaml. It checks out nothing, holds no secret and reads no text that someone
 # wrote. A run that a job's own token starts is let through for workflow_dispatch alone, and the flow's job signs in to
 # Google by itself.
 #
-# Who may start it (ADR 0007): someone with Write in loom. Triage is enough to set a label, so the job looks the role up.
+# Who may start it (ADR 0007): someone with Write in loom. Triage is enough to set a label, and anyone can comment, so the
+# job looks the role up. A comment by an App starts nothing, and neither does one by t49-wren, the account that Claude's
+# sessions write with, or Claude would answer itself.
 # A merge needs no look: nobody without Write can merge. Only the factory's own pull request counts, by its author
 # and its branch `propose/<issue>-<slug>`. After a change that a person wrote, set the label again or use the form.
 #
-# An `issues` event runs this file from main, and so does a merge to it.
+# An `issues` or `issue_comment` event runs this file from main, and so does a merge to it.
 name: "Agent · Start an active Task"
 
 on:
   issues:
     types: [labeled]
+  issue_comment:
+    types: [created]
   pull_request:
     types: [closed]
     branches: [main]
@@ -29,6 +34,13 @@ jobs:
        github.event.label.name == 'loom:active' &&
        github.event.issue.state == 'open' &&
        github.event.issue.type.name == 'Task') ||
+      (github.event_name == 'issue_comment' &&
+       !github.event.issue.pull_request &&
+       contains(github.event.issue.labels.*.name, 'loom:active') &&
+       github.event.issue.state == 'open' &&
+       github.event.issue.type.name == 'Task' &&
+       github.event.sender.type == 'User' &&
+       github.event.sender.login != 't49-wren') ||
       (github.event_name == 'pull_request' &&
        github.event.pull_request.merged &&
        github.event.pull_request.user.login == 'tunnel49-loom-finalize[bot]' &&
@@ -39,8 +51,9 @@ jobs:
     permissions:
       actions: write # start build.yaml
     steps:
-      - name: Check that who set the label has Write
-        if: github.event_name == 'issues'
+      - name: Check that who set the label or commented has Write
+        id: who
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           WHO: ${{ github.event.sender.login }}
@@ -48,11 +61,18 @@ jobs:
           role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$WHO/permission" --jq .role_name)
           case "$role" in
             write | maintain | admin) echo "$WHO has the role $role" ;;
-            *) echo "::error::$WHO set the label, and has the role $role in $GITHUB_REPOSITORY. It takes Write."; exit 1 ;;
+            *)
+              said="$WHO has the role $role in $GITHUB_REPOSITORY. It takes Write."
+              [ "$GITHUB_EVENT_NAME" = issues ] && { echo "::error::$said"; exit 1; }
+              echo "::notice::$said"
+              echo "stop=yes" >> "$GITHUB_OUTPUT" # anyone can comment, so that is no failure
+              ;;
           esac
 
       - name: Start the flow
+        if: "!steps.who.outputs.stop"
         env:
+          FLOW: ${{ github.event_name == 'issue_comment' && 'discuss' || 'task' }}
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
@@ -62,5 +82,5 @@ jobs:
             ISSUE=${BASH_REMATCH[1]}
           fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/build.yaml/dispatches" -f ref=main \
-            -f "inputs[flow]=task" -f "inputs[repository]=${GITHUB_REPOSITORY#*/}" -f "inputs[issue]=$ISSUE"
-          echo "::notice::Started the flow task for ${GITHUB_REPOSITORY#*/}#$ISSUE: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/build.yaml"
+            -f "inputs[flow]=$FLOW" -f "inputs[repository]=${GITHUB_REPOSITORY#*/}" -f "inputs[issue]=$ISSUE"
+          echo "::notice::Started the flow $FLOW for ${GITHUB_REPOSITORY#*/}#$ISSUE: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/build.yaml"
