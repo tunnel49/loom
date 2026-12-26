@@ -19,7 +19,7 @@ The lines above are all that the factory's own agents get. What follows is for e
 - New code is Go; for script-like pipeline work, Deno (TypeScript) is preferred. Not Python or bash:
   what there is of those is left from before.
 - Checks before a pull request, beside the Go ones: `tests/run.sh` and
-  `npx -y @fission-ai/openspec@2.3.0 validate --all --strict`.
+  `scripts/openspec.sh validate --all --strict`.
 - GitHub starts scheduled workflows here only a few times a day, whatever the cron line says. What
   must happen soon starts from an event.
 - A new GitHub App is described in `apps/<role>.json` and named `tunnel49-loom-<role>`.

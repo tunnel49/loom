@@ -103,14 +103,8 @@ jobs:
           echo "$tests"
           xargs env LOOM_CONTAINER_TESTS=1 go test -run "^($tests)\$" <<<"$folders"
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-
       - name: OpenSpec specs and changes are valid
-        env:
-          OPENSPEC_VERSION: "2.3.0"
-        run: npx -y "@fission-ai/openspec@$OPENSPEC_VERSION" validate --all --strict --no-interactive
+        uses: ./.github/actions/openspec
 
   setup-scripts:
     needs: changes
