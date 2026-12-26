@@ -12,8 +12,8 @@ Task: [loom#825](https://github.com/tunnel49/loom/issues/825), part of
 
 ## What Changes
 
-- With each step, the flow sends a span for each open Theme that the step worked for, or one for "~ No Theme".
-- At its end, the flow sends a span without length for every open Theme and for "~ No Theme", so that a Theme without work is known too.
+- With each step, the flow sends a span for each open Theme that the step worked for, or one that names no Theme.
+- At its end, the flow sends a span without length for every open Theme, and one that names no Theme, so that a Theme without work is known too.
 - When GitHub can't say what the Themes are, the run page has a warning, and everything else is sent as today.
 
 ## Capabilities
@@ -38,8 +38,8 @@ None.
 - An issue can be in several Themes, so its step then has several of these spans.
 - The spans have `service.name` `theme` and the attributes `theme`, `change` and `link`, and `at`, a number: the step's start in milliseconds since 1970.
   A span of a step has the step's name, start, end and failure. One without length is named `idle` and is at the flow's end, with `at` 0 and no link.
-- `theme` is the Theme's title without `Theme: ` in front. Work in no Theme has `~ No Theme` there, which can't be a real Theme's name: no Theme's
-  title starts with `~`. That is a rule for people, and the flow doesn't check it.
+- `theme` is the Theme's title without `Theme: ` in front. A span for work in no Theme doesn't have this attribute, nor has the
+  one without length that stands for it. So a Theme may have any title, and the dashboard writes what stands on that row.
 - These spans of one flow are a trace of their own, so that the trace of the change shows each step once. Their IDs are computed, like
   the others.
 - They go in the requests that are sent anyway, and Temporal bills no Activity more. The calls to GitHub use the token that the job has.

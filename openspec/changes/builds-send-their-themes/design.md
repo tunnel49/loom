@@ -53,7 +53,7 @@ On 2026-12-26, with the factory's 75 changes since 2026-12-23 in Grafana and its
 Cloud:
 
 - The nine lists were read as the proposal says. 34 changes were in more than one Theme and 5 in none.
-- With one row for each Theme, and one for "~ No Theme", the graph can be read at a phone's width. The spans without length gave the empty Themes
+- With one row for each Theme, and one for work in no Theme, the graph can be read at a phone's width. The spans without length gave the empty Themes
   their rows.
 - Tempo's search refused a range of more than 7 days. So a list of when each Theme had its last step looks back that far at most.
 
@@ -63,3 +63,8 @@ Cloud:
   changed by hand with every Theme.
 - **Not a sub-issue or a field:** an issue has one parent, and can be in several Themes. The Theme's own list is where people
   keep this.
+
+## Why work in no Theme gets no name
+
+A name such as "No Theme" could be a real Theme's title, and a sign in front of it would need a rule for titles. Without the attribute the two can't
+be mixed up, and Grafana sorts the row last by itself.
