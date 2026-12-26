@@ -42,6 +42,7 @@ const (
 
 	prompt         = "You carry out one step."
 	findingsPrompt = "You carry out a review."
+	answerPrompt   = "You carry out an answer."
 	instructions   = "Add a line to the notes."
 	trialFile      = `
 instructions: ` + instructions + `
@@ -297,6 +298,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		filepath.Join(loom, "config", "sandbox", "agent-image"):        pinned + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt.md"):          prompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt-findings.md"): findingsPrompt + "\n",
+		filepath.Join(loom, "config", "sandbox", "prompt-answer.md"):   answerPrompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "trial.yaml"):         s.definition,
 		filepath.Join(bin, "podman"):                                   podmanStandIn,
 		filepath.Join(bin, "gh"):                                       ghStandIn,

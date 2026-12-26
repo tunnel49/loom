@@ -16,21 +16,33 @@ const issueCommentsQuery = `query($owner: String!, $name: String!, $number: Int!
   repository(owner: $owner, name: $name) {
     issue(number: $number) {
       comments(first: $first, after: $after) {
-        nodes { body createdAt author { __typename login } lastEditedAt editor { __typename login } }
+        nodes { body url createdAt author { __typename login } lastEditedAt editor { __typename login } }
         pageInfo { hasNextPage endCursor }
       }
     }
   }
 }`
 
-// readDiscussion gives what the agent is told of the comments on issue number, the oldest first, each with who wrote it
-// and word for word: those that someone with Write in GITHUB_REPOSITORY was the last to write. Of the others out names
-// the writer, and not the text. The issue's own text is told by the caller.
-func readDiscussion(getenv func(string) string, out io.Writer, number int) (string, error) {
+// answerMark is what an answer of the factory begins with. Anyone can copy it, so it counts only with who wrote the comment
+// last, and in loom's own repository (factoryAnswer).
+const answerMark = "<!-- loom:answer"
+
+// factoryAnswer says whether the comment is an answer of the factory: on an issue of GITHUB_REPOSITORY, loom's own, where
+// every workflow is loom's, it begins with the mark and the last to write it is github-actions[bot], which is what a
+// workflow's own token writes as.
+func factoryAnswer(getenv func(string) string, t text) bool {
+	return getenv("REPOSITORY") == getenv("GITHUB_REPOSITORY") && t.writer == "github-actions[bot]" && strings.HasPrefix(t.body, answerMark)
+}
+
+// readDiscussion gives what the agent is told of the comments on issue number, the oldest first, each with who wrote it,
+// its address and word for word: those that someone with Write in GITHUB_REPOSITORY was the last to write, and the
+// factory's own answers, which it is told as the factory's. Of the others out names the writer, and not the text.
+// readTo is the address of the newest comment told, empty when there is none. The issue's own text is told by the caller.
+func readDiscussion(getenv func(string) string, out io.Writer, number int) (told, readTo string, err error) {
 	repo := getenv("REPOSITORY")
 	owner, name, _ := strings.Cut(repo, "/")
-	fail := func(err error) (string, error) {
-		return "", fmt.Errorf("prepare: reading the comments of %s#%d: %w", repo, number, err)
+	fail := func(err error) (string, string, error) {
+		return "", "", fmt.Errorf("prepare: reading the comments of %s#%d: %w", repo, number, err)
 	}
 	var all []written
 	var after any
@@ -57,10 +69,14 @@ func readDiscussion(getenv func(string) string, out io.Writer, number int) (stri
 		after = c.PageInfo.EndCursor
 	}
 	roles := map[string]string{}
-	told := ""
 	for _, w := range all {
-		t := text{kind: "comment", createdAt: w.CreatedAt, author: w.Author, lastEditedAt: w.LastEditedAt, editor: w.Editor}
+		t := text{kind: "comment", body: w.Body, createdAt: w.CreatedAt, author: w.Author, lastEditedAt: w.LastEditedAt, editor: w.Editor}
 		t.last()
+		if factoryAnswer(getenv, t) {
+			told += fmt.Sprintf("\nThe factory wrote this answer (%s):\n\n%s\n", w.URL, w.Body)
+			readTo = w.URL
+			continue
+		}
 		role, known := roles[t.writer]
 		if !known && t.writer != "" {
 			var err error
@@ -77,10 +93,11 @@ func readDiscussion(getenv func(string) string, out io.Writer, number int) (stri
 			fmt.Fprintf(out, "::notice::%s\n", annotation.Replace(fmt.Sprintf("prepare: left out a comment on %s#%d, last written by %s", repo, number, who)))
 			continue
 		}
-		told += fmt.Sprintf("\n%s wrote this comment:\n\n%s\n", t.writer, w.Body)
+		told += fmt.Sprintf("\n%s wrote this comment (%s):\n\n%s\n", t.writer, w.URL, w.Body)
+		readTo = w.URL
 	}
 	if told == "" {
-		return "\nThe Task's discussion: there are no comments on it.\n", nil
+		return "\nThe Task's discussion: there are no comments on it.\n", "", nil
 	}
-	return "\nThe Task's discussion, the comments on it, oldest first:\n" + told, nil
+	return "\nThe Task's discussion, the comments on it, oldest first:\n" + told, readTo, nil
 }
