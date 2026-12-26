@@ -43,6 +43,7 @@ investigations and rules that every repo follows
   could ship on their own. A bigger need is several small changes, each its own Task.
 - **A Story describes the value, its Task the work.** A Story often has a single Task, and even then the two
   differ in text and scope: the Story says who needs what and how we know it is met, the Task what changes.
+  A Story opens with "As a <role> I want <wish> in order to <value>", where the role is someone who gets the value.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,
   findings).
 - **A Task is only ever a sub-issue** of the Story or Bug it serves, in any repo, so the parent's
