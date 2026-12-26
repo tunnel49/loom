@@ -48,7 +48,7 @@ type fakeGitHub struct {
 	clock          *virtualClock          // what the Activities that wait see as time; a new one if nil
 	onStart        func()                 // called while a run is being started
 	onRead         func()                 // called when a run is read
-	pulls          []map[string]any       // the open pull requests of loom-e2e, newest first
+	pulls          []map[string]any       // the open pull requests of all repositories, newest first
 	pullsRefuse    string                 // refuses to list them, with this message
 	failRuns       map[int]string         // runs, by ID, that end as failure, with the message of their job
 	grafana        *fakeGrafana           // where the flow sends its runs; nowhere if nil
@@ -130,14 +130,11 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(w, 422, map[string]any{"message": "unexpected query"})
 			return
 		}
-		// Like GitHub, it lists the pull requests whose head is in the repository, and those whose head
-		// repository is gone.
-		repo := strings.TrimSuffix(strings.TrimPrefix(path, "/repos/"), "/pulls")
+		// Like GitHub, it lists the pull requests that are in the repository, wherever their head is.
 		listed := []map[string]any{}
 		for _, p := range f.pulls {
-			head, _ := p["head"].(map[string]any)
-			headRepo, _ := head["repo"].(map[string]any)
-			if headRepo == nil || headRepo["full_name"] == repo {
+			in := p["base"].(map[string]any)["repo"].(map[string]any)["full_name"].(string)
+			if path == "/repos/"+in+"/pulls" {
 				listed = append(listed, p)
 			}
 		}
