@@ -63,7 +63,8 @@ In dialekt's own domain, the cause of a mistake is one of six:
 - **the taken name:** the name was already given in this scenario.
 - **the missing check:** the scenario checks nothing.
 - **the stray line:** a line that isn't a step, or a form that dialekt doesn't have yet.
-- **the unreadable block:** a block that isn't one YAML document with a text, a list or a mapping. The line is that of its step.
+- **the unreadable block:** a block that isn't one YAML document with a text, a list or a mapping,
+  or a table that can't be read. The line is that of its step.
 
 `has <new mistake>` takes the next mistake that no step has taken yet, in the order of their lines.
 
@@ -75,6 +76,8 @@ In dialekt's own domain, the cause of a mistake is one of six:
   without a name. Properties follow "with", and are divided by a comma or "and": `a lamp $A with watts 40 and label "Desk"`.
 - A block is YAML and has no label. Plain text in it is a YAML string: a line `|`, and the text indented under it. What
   the domain gets is the value, not how it was written.
+- A table stands directly under its step, without a block around it. Our own specifications always write the line of
+  dashes under the names, and dialekt reads a table without it too.
 - What every kind can do without a pattern: be introduced by a step of its own, and have a property checked, as in
   `the watts of the lamp $A is 40`.
 - Clauses clash when any text fits both, also through a fixed thing, a number or a property. The check therefore compares
@@ -101,4 +104,4 @@ In dialekt's own domain, the cause of a mistake is one of six:
   [PR 767](https://github.com/tunnel49/loom/pull/767).
 - No workflow changes. ci already runs every test that reads a spec through `internal/specrun`.
 - Not in this change: pointing at the last thing without its name ("the lamp", "it"), "every", comparing amounts, time,
-  decimals, tables and outlines, and several vocabularies in one specification. They are dialekt's backlog.
+  decimals, outlines, and several vocabularies in one specification. They are dialekt's backlog.

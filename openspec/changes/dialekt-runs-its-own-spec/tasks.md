@@ -27,54 +27,61 @@ The test list, from the scenarios of the spec, in the order they will be taken.
 - [ ] 4.3 Scenario "Data where the pattern asks for a text, and a text where it asks for data"
 - [ ] 4.4 Scenario "A block that isn't one YAML document"
 
-## 5. A step can find a thing
+## 5. A table under a step is a list
 
-- [ ] 5.1 Scenario "What a step finds can be pointed at afterwards"
-- [ ] 5.2 Scenario "There is none, or there is one"
+- [ ] 5.1 Scenario "The same list, written in three ways"
+- [ ] 5.2 Scenario "Names without rows are an empty list"
+- [ ] 5.3 Scenario "A table that can't be read"
 
-## 6. A step has exactly one meaning
+## 6. A step can find a thing
 
-- [ ] 6.1 Scenario "A pattern overlaps with a longer one"
-- [ ] 6.2 Scenario "An action and a check in the same words"
-- [ ] 6.3 Scenario "Two kinds share a fixed thing"
-- [ ] 6.4 Scenario "A kind that isn't there, and one that is there twice"
-- [ ] 6.5 Scenario "Nothing runs with a refused vocabulary"
-- [ ] 6.6 Scenario "A word that isn't known"
-- [ ] 6.7 Scenario "A thing of the wrong kind"
-- [ ] 6.8 Scenario "The keyword doesn't change what a step does"
-- [ ] 6.9 Scenario "A name, a string and a word are never taken for each other"
-- [ ] 6.10 Scenario "A name can be the same as a word of the vocabulary"
+- [ ] 6.1 Scenario "What a step finds can be pointed at afterwards"
+- [ ] 6.2 Scenario "There is none, or there is one"
 
-## 7. Nothing is passed over
+## 7. A step has exactly one meaning
 
-- [ ] 7.1 Scenario "One mistake stops everything"
-- [ ] 7.2 Scenario "Every mistake is named"
-- [ ] 7.3 Scenario "A line that isn't a step"
-- [ ] 7.4 Scenario "A misspelled keyword on the first line"
-- [ ] 7.5 Scenario "A scenario that checks nothing"
-- [ ] 7.6 Scenario "What dialekt can't do yet is refused"
+- [ ] 7.1 Scenario "A pattern overlaps with a longer one"
+- [ ] 7.2 Scenario "An action and a check in the same words"
+- [ ] 7.3 Scenario "Two kinds share a fixed thing"
+- [ ] 7.4 Scenario "A kind that isn't there, and one that is there twice"
+- [ ] 7.5 Scenario "Nothing runs with a refused vocabulary"
+- [ ] 7.6 Scenario "A word that isn't known"
+- [ ] 7.7 Scenario "A thing of the wrong kind"
+- [ ] 7.8 Scenario "The keyword doesn't change what a step does"
+- [ ] 7.9 Scenario "A name, a string and a word are never taken for each other"
+- [ ] 7.10 Scenario "A name can be the same as a word of the vocabulary"
 
-## 8. Every scenario runs on its own
+## 8. Nothing is passed over
 
-- [ ] 8.1 Scenario "A scenario begins from nothing"
-- [ ] 8.2 Scenario "A name belongs to its scenario"
-- [ ] 8.3 Scenario "The background comes first in every scenario"
-- [ ] 8.4 Scenario "It stops at the first failure"
+- [ ] 8.1 Scenario "One mistake stops everything"
+- [ ] 8.2 Scenario "Every mistake is named"
+- [ ] 8.3 Scenario "A line that isn't a step"
+- [ ] 8.4 Scenario "A misspelled keyword on the first line"
+- [ ] 8.5 Scenario "A scenario that checks nothing"
+- [ ] 8.6 Scenario "What dialekt can't do yet is refused"
 
-## 9. An OpenSpec specification runs as it stands
+## 9. Every scenario runs on its own
 
-- [ ] 9.1 Scenario "The scenarios of every requirement are run"
-- [ ] 9.2 Scenario "A mistake keeps its line"
+- [ ] 9.1 Scenario "A scenario begins from nothing"
+- [ ] 9.2 Scenario "A name belongs to its scenario"
+- [ ] 9.3 Scenario "The background comes first in every scenario"
+- [ ] 9.4 Scenario "It stops at the first failure"
 
-## 10. What dialekt can't notice about itself
+## 10. An OpenSpec specification runs as it stands
+
+- [ ] 10.1 Scenario "The scenarios of every requirement are run"
+- [ ] 10.2 Scenario "A table stands under its bullet"
+- [ ] 10.3 Scenario "A mistake keeps its line"
+
+## 11. What dialekt can't notice about itself
 
 Ordinary Go tests, not written in dialekt: a dialekt that ignores a failing check would pass its own specification.
 
-- [ ] 10.1 A check that isn't so fails the Go test of its scenario, and so does a property with another value
-- [ ] 10.2 A check in its opposite wording that is so fails the Go test of its scenario
-- [ ] 10.3 No step runs after the first failure
-- [ ] 10.4 Vocabularies that clash and ones that don't, a case for each way in which two clauses can meet: a longer pattern, a fixed thing, a number, a property, a check and an action
+- [ ] 11.1 A check that isn't so fails the Go test of its scenario, and so does a property with another value
+- [ ] 11.2 A check in its opposite wording that is so fails the Go test of its scenario
+- [ ] 11.3 No step runs after the first failure
+- [ ] 11.4 Vocabularies that clash and ones that don't, a case for each way in which two clauses can meet: a longer pattern, a fixed thing, a number, a property, a check and an action
 
-## 11. Documentation
+## 12. Documentation
 
-- [ ] 11.1 Where `README.md` or `docs/` list the parts of the code, dialekt is there with a link to `openspec/specs/dialekt/spec.md`
+- [ ] 12.1 Where `README.md` or `docs/` list the parts of the code, dialekt is there with a link to `openspec/specs/dialekt/spec.md`

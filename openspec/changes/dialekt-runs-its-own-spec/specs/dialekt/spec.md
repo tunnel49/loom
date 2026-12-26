@@ -267,6 +267,96 @@ a mistake.
 - **THEN** the specification $S has a mistake with line 4 and cause the unreadable block
 - **AND** the specification $S has a mistake with line 11 and cause the unreadable block
 
+### Requirement: A table under a step is a list
+Rows between `|` directly under a step SHALL be read as the YAML list that they stand for, and that list is the last value
+of the step. The first row has the names, and every other row is a mapping. A cell is read as YAML reads a value, so
+`40` is a number, and a comment in a cell is refused. A line of dashes under the names is allowed and adds nothing.
+
+#### Scenario: The same list, written in three ways
+- **GIVEN** a specification $S with text
+  ````
+  |
+    Feature: lamps
+      Background:
+        Given a lamp $A with timer
+          ```
+          - {start: "18:00", watts: 40}
+          - {start: "23:00", watts: 0}
+          ```
+
+      Scenario: with a line of dashes
+        Then the timer of the lamp $A is
+          | start | watts |
+          |-------|-------|
+          | 18:00 | 40    |
+          | 23:00 | 0     |
+
+      Scenario: without it
+        Then the timer of the lamp $A is
+          | start | watts |
+          | 18:00 | 40    |
+          | 23:00 | 0     |
+
+      Scenario: a text where the number was
+        Then the timer of the lamp $A is
+          | start | watts |
+          |-------|-------|
+          | 18:00 | "40"  |
+          | 23:00 | 0     |
+  ````
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the scenario "with a line of dashes" passes
+- **AND** the scenario "without it" passes
+- **AND** the scenario "a text where the number was" fails at line 23
+
+#### Scenario: Names without rows are an empty list
+- **GIVEN** a specification $S with text
+  ````
+  |
+    Feature: lamps
+      Scenario: empty
+        Given a lamp $A with timer
+          | start | watts |
+          |-------|-------|
+        Then the timer of the lamp $A is
+          ```
+          []
+          ```
+  ````
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the scenario "empty" passes
+
+#### Scenario: A table that can't be read
+- **GIVEN** a specification $S with text
+  ````
+  |
+    Feature: lamps
+      Scenario: a colon too many
+        Given a lamp $A
+        Then the timer of the lamp $A is
+          | start |
+          |-------|
+          | a: b  |
+
+      Scenario: one name twice
+        Given a lamp $A
+        Then the timer of the lamp $A is
+          | start | start |
+          |-------|-------|
+          | 18:00 | 23:00 |
+
+      Scenario: a comment
+        Given a lamp $A
+        Then the timer of the lamp $A is
+          | start      |
+          |------------|
+          | at dusk #2 |
+  ````
+- **WHEN** the specification $S is read with the lamp vocabulary
+- **THEN** the specification $S has a mistake with line 4 and cause the unreadable block
+- **AND** the specification $S has a mistake with line 11 and cause the unreadable block
+- **AND** the specification $S has a mistake with line 18 and cause the unreadable block
+
 ### Requirement: A step can find a thing
 A check whose pattern ends in `<new …>` SHALL look for such a thing with the properties that the step gives, and fail
 when there is none. What it finds can be given a name. In the opposite wording it fails when there is one.
@@ -560,11 +650,6 @@ right.
   ````
   |
     Feature: lamps
-      Scenario: a table
-        Given a lamp $A
-          | watts | 40 |
-        Then the lamp $A isn't lit
-
       Scenario Outline: examples
         Given a lamp $A
         Then the lamp $A isn't lit
@@ -574,8 +659,7 @@ right.
           | 40    |
   ````
 - **WHEN** the specification $S is read with the lamp vocabulary
-- **THEN** the specification $S has a mistake with line 3 and cause the stray line
-- **AND** the specification $S has a mistake with line 11 and cause the stray line
+- **THEN** the specification $S has a mistake with line 6 and cause the stray line
 
 ### Requirement: Every scenario runs on its own
 Every scenario SHALL run in a domain made for it, with no thing or name from another scenario. The steps of
@@ -649,7 +733,7 @@ the background come first in each. A scenario stops at its first failure.
 
 ### Requirement: An OpenSpec specification runs as it stands
 dialekt SHALL run the scenarios in an OpenSpec `spec.md` as it runs those of a feature. A requirement is a rule, a
-bullet that begins with a bold keyword is a step, and a code block under it is the block of that step. A mistake or a
+bullet that begins with a bold keyword is a step, and a code block or a table under it belongs to that step. A mistake or a
 failure names its line in the `spec.md`.
 
 #### Scenario: The scenarios of every requirement are run
@@ -682,6 +766,30 @@ failure names its line in the `spec.md`.
 - **WHEN** the specification $S is run with the lamp vocabulary
 - **THEN** the scenario "switched on" passes
 - **AND** the scenario "not switched on" fails at line 22
+
+#### Scenario: A table stands under its bullet
+- **GIVEN** a specification $S with OpenSpec text
+  ````
+  |
+    # lamps Specification
+
+    ## Requirements
+
+    ### Requirement: A lamp keeps its timer
+    A lamp SHALL keep the timer that it was given.
+
+    #### Scenario: a timer
+    - **GIVEN** a lamp $A with timer
+      | start | end   |
+      |-------|-------|
+      | 18:00 | 23:00 |
+    - **THEN** the timer of the lamp $A is
+      | start | end   |
+      |-------|-------|
+      | 18:00 | 23:00 |
+  ````
+- **WHEN** the specification $S is run with the lamp vocabulary
+- **THEN** the scenario "a timer" passes
 
 #### Scenario: A mistake keeps its line
 - **GIVEN** a specification $S with OpenSpec text
