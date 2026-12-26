@@ -130,7 +130,18 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(w, 422, map[string]any{"message": "unexpected query"})
 			return
 		}
-		answer(w, 200, f.pulls)
+		// Like GitHub, it lists the pull requests whose head is in the repository, and those whose head
+		// repository is gone.
+		repo := strings.TrimSuffix(strings.TrimPrefix(path, "/repos/"), "/pulls")
+		listed := []map[string]any{}
+		for _, p := range f.pulls {
+			head, _ := p["head"].(map[string]any)
+			headRepo, _ := head["repo"].(map[string]any)
+			if headRepo == nil || headRepo["full_name"] == repo {
+				listed = append(listed, p)
+			}
+		}
+		answer(w, 200, listed)
 	case r.Method == "GET" && path == "/repos/tunnel49/loom/actions/workflows/sandbox.yaml/runs":
 		list := f.runs
 		if f.listedAfter != 0 {
