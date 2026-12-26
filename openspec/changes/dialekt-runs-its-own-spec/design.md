@@ -99,7 +99,7 @@ The principles behind the language are on [a page of their own](https://claude.a
    lamp. Each needs rules that a reader has to know. The scenarios of all four trial domains could be written with names,
    and a form without a name can be added later without changing what is already written.
 4. **A block is always YAML.** It has one type, so it needs no label, and the domain gets data instead of parsing text
-   itself. A table is a shorter way to write the same data. The price is a line `|` above plain text. Raw text now and YAML later would have changed what a block already
-   written means.
+   itself. A table is a shorter way to write the same data. The price is a line `|` above plain text. Raw text now and
+   YAML later would have changed what a block already written means.
 5. **A few tests stay outside dialekt.** In a trial, 35 faults were planted, and dialekt's own specification noticed 32. The
    other three let a failing check pass, or went on after one. Only the tests outside saw those.
