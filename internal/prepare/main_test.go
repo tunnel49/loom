@@ -327,9 +327,11 @@ func TestDefinitionsOnMain(t *testing.T) {
 	commit := t.TempDir()
 	gittest.Commit(t, commit, nil)
 	gittest.Commit(t, commit, nil)
+	env := map[string]string{"REPOSITORY": "tunnel49/loom-e2e", "GH_TOKEN": githubtest.Token, "GITHUB_API_URL": githubtest.GitHub(t,
+		githubtest.Issue{Compare: &githubtest.Compare{MergeBase: func(commit string) string { return commit }}}, nil)}
 	for _, path := range steps {
 		step := strings.TrimSuffix(filepath.Base(path), ".yaml")
-		if _, err := prepare.Run(loom, step, commit, t.TempDir(), ""); err != nil {
+		if _, err := prepare.Run(loom, step, commit, t.TempDir(), "", func(name string) string { return env[name] }); err != nil {
 			t.Error(err)
 		}
 	}

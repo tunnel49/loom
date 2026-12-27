@@ -22,7 +22,7 @@ func onRecord(t *testing.T, files map[string]string, tries ...string) job {
 		t.Fatal(err)
 	}
 	t.Setenv("TRY_WRITE", strings.Join(tries, "\n"))
-	t.Setenv("ANSWER", `,"result":"Done."`)
+	t.Setenv("ANSWER", `,"structured_output":{"report":"Done."}`)
 	return runStep(t, step{definition: string(d), commit: files, parent: files}, map[string]string{
 		"STEP": "record", "REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
 		"GITHUB_API_URL": githubtest.GitHub(t, recordIssue, map[string]string{"ada": "admin"}),
@@ -42,6 +42,7 @@ func found(log string) []string {
 
 // Scenario: What the record agent is asked (spec record-step).
 // Scenario: Told to leave open what is open (spec record-step).
+// Scenario: Told to say what is decided and why (spec record-step).
 func TestRecordAgentIsAsked(t *testing.T) {
 	j := onRecord(t, map[string]string{"README.md": "# Greet\n"})
 	if j.code != 0 {
@@ -53,6 +54,12 @@ func TestRecordAgentIsAsked(t *testing.T) {
 		"Write the decision record for the decision that the issue below settles, in `docs/decisions/`",
 		"Write nothing, and report what is open, if the issue doesn't settle the choice or settles more than one.",
 		"# Where counts are kept\n\n" + recordIssue.Body,
+		"They are for someone who has read neither the issue nor the record",
+		"title: the decision, as a statement that makes sense when read alone",
+		"what: what holds from now on, in two or three sentences",
+		"why: what made a decision necessary and why it is this one, as far as the issue says, in two or three sentences",
+		"name no issue, pull request, person or address in them",
+		"If you wrote no record, hand back the report alone.",
 	} {
 		if !strings.Contains(told, want) {
 			t.Errorf("the agent was told %q, which lacks %q", told, want)
@@ -101,5 +108,22 @@ func TestRecordAgentChangesOnlyRecords(t *testing.T) {
 		if got, err := os.ReadFile(filepath.Join(j.workspace, name)); err != nil || string(got) != content {
 			t.Errorf("%s = %q, %v; want it as it was", name, got, err)
 		}
+	}
+}
+
+// Scenario: Told to say what is decided and why (spec record-step): the whole of the added text, word for word.
+func TestRecordAgentIsToldWhatToHandBack(t *testing.T) {
+	j := onRecord(t, map[string]string{"README.md": "# Greet\n"})
+	told, _, _ := strings.Cut(j.log[strings.Index(j.log, "told: "):], "<end>\n")
+	want := `Hand back, in the form you are asked for, your report and the title, What and Why of the pull request. They are for someone who has read neither the issue nor the record:
+
+- title: the decision, as a statement that makes sense when read alone
+- what: what holds from now on, in two or three sentences
+- why: what made a decision necessary and why it is this one, as far as the issue says, in two or three sentences
+
+Write these three in plain text, and name no issue, pull request, person or address in them. If you wrote no record, hand back the report alone.
+`
+	if j.code != 0 || !strings.Contains(told, want) {
+		t.Errorf("exit code %d; want an agent told, word for word:\n%s\nit was told:\n%s", j.code, want, told)
 	}
 }

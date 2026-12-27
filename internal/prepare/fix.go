@@ -54,8 +54,9 @@ type text struct {
 	writer       string // the last one to write it
 	at           string // when, RFC 3339 in UTC, so it sorts as text
 	path         string
-	line         int  // 0: none
-	outdated     bool // line is one of an older commit
+	line         int   // 0: none
+	outdated     bool  // line is one of an older commit
+	thread       int64 // for a text in a thread: the ID of the thread's first comment
 	createdAt    string
 	author       user
 	lastEditedAt string
@@ -91,15 +92,16 @@ type connection[T any] struct {
 }
 
 type written struct {
-	Body         string
-	URL          string // its address, when the query asks for it
-	CreatedAt    string
-	Author       user
-	LastEditedAt string
-	Editor       user
-	Path         string
-	Line         *int
-	OriginalLine *int
+	FullDatabaseID int64 `json:"fullDatabaseId,string"` // as a string, since it no longer fits GraphQL's Int, databaseId
+	Body           string
+	URL            string // its address, when the query asks for it
+	CreatedAt      string
+	Author         user
+	LastEditedAt   string
+	Editor         user
+	Path           string
+	Line           *int
+	OriginalLine   *int
 }
 
 // pullLists are the lists of a pull request that the queries ask for, one each.
@@ -138,7 +140,7 @@ var (
 }`
 	commentsQuery = pullQuery("comments", written_)
 	reviewsQuery  = pullQuery("reviews", written_)
-	threadsQuery  = pullQuery("reviewThreads", "isResolved subjectType comments(first: 100) { nodes { "+written_+" path line originalLine } pageInfo { hasNextPage endCursor } }")
+	threadsQuery  = pullQuery("reviewThreads", "isResolved subjectType comments(first: 100) { nodes { fullDatabaseId "+written_+" path line originalLine } pageInfo { hasNextPage endCursor } }")
 )
 
 // pages reads every page of the list that query asks for.
@@ -272,7 +274,9 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 				continue
 			}
 			for _, w := range th.Comments.Nodes {
-				reviewers = append(reviewers, inThread(th, w))
+				t := inThread(th, w)
+				t.thread = th.Comments.Nodes[0].FullDatabaseID
+				reviewers = append(reviewers, t)
 			}
 			continue
 		}
@@ -316,7 +320,7 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 		if !ok {
 			continue
 		}
-		inThreads += fmt.Sprintf("\n%s wrote this in a thread on %s:\n\n%s\n", t.writer, t.place(), t.body)
+		inThreads += fmt.Sprintf("\n%s wrote this in thread %d on %s:\n\n%s\n", t.writer, t.thread, t.place(), t.body)
 	}
 	told := ""
 	for _, t := range texts {

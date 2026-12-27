@@ -1,10 +1,10 @@
 # Runs are sent to Grafana Cloud as they end
 
-**Decided:** The factory's flows send what they did to Grafana Cloud's free tier as traces, right when it ends. One issue
+**Decided:** The factory's Flows send what they did to Grafana Cloud's free tier as traces, right when it ends. One issue
 is one trace. Grafana shows it, and GitHub stays the record.
 
-**For your change**
-- A flow or a step that is added is sent the same way: a span with its name, its times, how it ended and its link.
+**For your Change**
+- A Flow or a Step that is added is sent the same way: a span with its name, its times, how it ended and its link.
 - Nothing may depend on Grafana: it can be down, and it forgets after 14 days.
 - Send plain OpenTelemetry over HTTP, so that another store can take its place.
 - Nothing private goes in a span, although Grafana isn't public.

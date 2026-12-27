@@ -237,13 +237,13 @@ func TestUnknownResult(t *testing.T) {
 }
 
 // Scenario: A definition with a result that is none of the kinds (spec agent-sandbox, task 2.6): it is refused, and the message
-// names the kinds there are; the two there are can be named.
+// names the kinds there are; the three there are can be named.
 func TestResultsThereAre(t *testing.T) {
 	_, err := definition.Parse([]byte("result: patch\n"))
-	if err == nil || !strings.Contains(err.Error(), "findings, answer") {
-		t.Errorf("error = %v, want one that names findings and answer", err)
+	if err == nil || !strings.Contains(err.Error(), "findings, answer, tasks") {
+		t.Errorf("error = %v, want one that names findings, answer and tasks", err)
 	}
-	for _, kind := range []string{"findings", "answer"} {
+	for _, kind := range []string{"findings", "answer", "tasks"} {
 		if d, err := definition.Parse([]byte("result: " + kind + "\n")); err != nil || d.Result != kind {
 			t.Errorf("result %s: %+v, %v", kind, d, err)
 		}
@@ -313,7 +313,10 @@ func TestFixAndImplementDefinitions(t *testing.T) {
 	if fix.Instructions == "" || fix.Instructions == implement.Instructions {
 		t.Errorf("fix's instructions are %q, want its own", fix.Instructions)
 	}
-	fix.Instructions, implement.Instructions = "", ""
+	if !fix.Answers {
+		t.Error("fix doesn't ask for answers to the threads")
+	}
+	fix.Instructions, implement.Instructions, fix.Answers = "", "", false
 	if !reflect.DeepEqual(fix, implement) {
 		t.Errorf("fix is %+v, implement is %+v; want the same openings, policy and the rest", fix, implement)
 	}
@@ -329,8 +332,51 @@ func TestFixInstructions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = "The change below is already built in this repository, and something is wrong with it. Put right what is said about it after the change, and have tests that show it.\n"
+	const want = "The change below is already built in this repository, and something is wrong with it. Put right what is said about it after the change, and have tests that show it.\n" +
+		"\n" +
+		"You are told the open threads of the reviewers, each with an ID. Hand back, in the form you are asked for, your report and an answer for each of them, by its ID:\n" +
+		"\n" +
+		"- `fixed`: your change puts right what the thread says, and a test shows it. Say what you changed.\n" +
+		"- `person`: a person has to decide. Use it for a finding that you think is wrong, and for one that asks for something other than the change that was approved: do not change code for either. Say why.\n" +
+		"\n" +
+		"A thread is resolved when you say `fixed`, so say it only when it is. A fault that is still there comes back as a new thread. Answer every thread you were told, and none that you weren't.\n"
 	if d.Instructions != want {
 		t.Errorf("instructions = %q, want %q", d.Instructions, want)
+	}
+	// Scenario: The agent is told how to answer (spec fix-step): when a thread is fixed, and when it is for a person.
+	for _, told := range []string{"`fixed`", "`person`", "asks for something other than the change that was approved", "you think is wrong"} {
+		if !strings.Contains(d.Instructions, told) {
+			t.Errorf("the instructions lack %q: %s", told, d.Instructions)
+		}
+	}
+}
+
+// Scenario: Open and closed sub-issues (spec agent-sandbox): a definition can ask for the sub-issues, and doesn't by default.
+func TestADefinitionCanAskForSubIssues(t *testing.T) {
+	d, err := definition.Parse([]byte("sub-issues: true\nresult: tasks\n"))
+	if err != nil || !d.SubIssues || d.Result != definition.Tasks {
+		t.Errorf("definition = %+v, %v", d, err)
+	}
+	if d, err := definition.Parse([]byte("instructions: x\n")); err != nil || d.SubIssues {
+		t.Errorf("definition = %+v, %v; want no sub-issues", d, err)
+	}
+}
+
+// Scenario: What the agent is held to (spec step-result): propose and record ask for the texts of their pull request, and a
+// definition that asks for them with another result or with answers is refused.
+func TestPullRequestTexts(t *testing.T) {
+	for _, step := range []string{"propose", "record"} {
+		data, err := os.ReadFile("../../config/sandbox/" + step + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d, err := definition.Parse(data); err != nil || !d.PullRequest {
+			t.Errorf("%s: pull-request = %v, %v; want it asked for", step, d.PullRequest, err)
+		}
+	}
+	for name, text := range map[string]string{"findings": "result: findings\n", "answers": "answers: true\n"} {
+		if _, err := definition.Parse([]byte("pull-request: true\n" + text)); err == nil {
+			t.Errorf("a definition with pull-request and %s is accepted", name)
+		}
 	}
 }

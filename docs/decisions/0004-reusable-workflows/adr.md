@@ -3,7 +3,7 @@
 **Decided:** implement, fix, chat and merge are reusable workflows in loom. A product repo holds only a
 short caller for each.
 
-**For your change**
+**For your Change**
 - Fix an agent in loom, never in a product repo.
 - Callers use `@main`, so a mistake on loom's `main` reaches every repo at once. Try a change on
   `loom-e2e` first.

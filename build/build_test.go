@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -57,6 +59,17 @@ type fakeGitHub struct {
 	onStarling     func()                 // called when they are listed
 	starlingReads  int                    // how many times they were listed
 	starlingRefuse string                 // refuses to list them, with this message
+	themes         []fakeTheme            // the open Themes, each in the repository of its page
+	themesRefuse   string                 // refuses to list them with 403, with this message
+	themesHang     bool                   // never answers when they are asked for
+	parentsRefuse  string                 // refuses to give the issue above with 403, with this message
+	parents        map[string]string      // the issue above each issue, as "tunnel49/loom#41"
+	themeAsks      int                    // how often GitHub was asked about Themes or parents
+	comments       []string               // the bodies of the comments on the issue of the Task in loom, oldest first
+	commentRefuse  string                 // refuses to make a comment, with this message
+	commentFails   int                    // how many times it answers 502 before a comment is made
+	writes         []string               // every request that wasn't a GET to an issue's comments, as "METHOD path"
+	sessionFake
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
@@ -81,6 +94,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	if r.Header.Get("Authorization") != "Bearer a-token" {
 		answer(w, 401, map[string]any{"message": "Bad credentials"})
+		return
+	}
+	if f.serveSessions(w, r) {
 		return
 	}
 	switch path := r.URL.Path; {
@@ -254,10 +270,84 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]any{"workflow_runs": f.starling})
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/issues"):
+		f.themeAsks++
+		if q := r.URL.Query(); q.Get("type") != "Theme" || q.Get("state") != "open" {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		if f.themesRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.themesRefuse})
+			return
+		}
+		if f.themesHang {
+			io.Copy(io.Discard, r.Body) // else the server doesn't notice that the client has gone
+			<-r.Context().Done()
+			return
+		}
+		list := []any{}
+		for _, th := range f.themes {
+			if strings.HasPrefix(th.url, "https://github.com"+strings.TrimPrefix(path, "/repos")+"/") {
+				list = append(list, map[string]any{"html_url": th.url, "title": th.title, "body": th.body})
+			}
+		}
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		size, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+		if page < 1 || size < 1 || size > 100 {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		answer(w, 200, list[min((page-1)*size, len(list)):min(page*size, len(list))])
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/parent"):
+		f.themeAsks++
+		if f.parentsRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.parentsRefuse})
+			return
+		}
+		parts := strings.Split(path, "/") // "", repos, owner, repo, issues, number, parent
+		parent, ok := f.parents[parts[2]+"/"+parts[3]+"#"+parts[5]]
+		if !ok {
+			answer(w, 404, map[string]any{"message": "Not Found"})
+			return
+		}
+		repo, number, _ := strings.Cut(parent, "#")
+		answer(w, 200, map[string]any{"html_url": "https://github.com/" + repo + "/issues/" + number})
+	case strings.HasPrefix(path, "/repos/tunnel49/loom/issues/") && strings.HasSuffix(path, "/comments") && r.Method == "GET":
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		if r.URL.Query().Get("per_page") != "100" || page < 1 {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		list := []map[string]any{}
+		for _, body := range f.comments[min((page-1)*100, len(f.comments)):min(page*100, len(f.comments))] {
+			list = append(list, map[string]any{"body": body})
+		}
+		answer(w, 200, list)
+	case strings.HasPrefix(path, "/repos/tunnel49/loom/issues/") && strings.HasSuffix(path, "/comments") && r.Method == "POST":
+		f.writes = append(f.writes, r.Method+" "+path)
+		if f.commentFails > 0 {
+			f.commentFails--
+			answer(w, 502, map[string]any{"message": "Bad Gateway"})
+			return
+		}
+		if f.commentRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.commentRefuse, "documentation_url": "https://docs.github.com/rest"})
+			return
+		}
+		var body struct{ Body string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.comments = append(f.comments, body.Body)
+		answer(w, 201, map[string]any{"id": 1})
 	default:
+		if r.Method != "GET" {
+			f.writes = append(f.writes, r.Method+" "+path)
+		}
 		answer(w, 404, map[string]any{"message": "Not Found"})
 	}
 }
+
+// fakeTheme is an open Theme: its page, its title and its text.
+type fakeTheme struct{ url, title, body string }
 
 // recordingRun is a run of tunnel49/starling that was created at the time, with the status and conclusion given.
 func recordingRun(id int, title string, created time.Time, status, conclusion string) map[string]any {
@@ -372,7 +462,8 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 	a := activitiesOn(server, cmp.Or(f.clock, new(virtualClock)))
 	a.Definitions = cmp.Or(f.definitions, oneReviewer)
 	a.Grafana = f.grafana.settings()
-	a.Register(env)
+	a.Warn, a.Answer = f.warn, f.patience
+	f.wrapSave(a, env)
 	for _, p := range prepare {
 		p(env)
 	}

@@ -19,9 +19,9 @@ import (
 // that names none is refused. Both are empty when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
 // one stands for all of it.
 //
-// With discussion, the text ends with the Task's discussion (discussion.go), and an ISSUE is needed. What is left out
+// With subIssues, it ends with the issue's sub-issues (subissues.go). With discussion, the text ends with the Task's discussion (discussion.go), and an ISSUE is needed. What is left out
 // of it is named in out. readTo is the address of the newest comment that the discussion holds, empty when it holds none.
-func readIssue(getenv func(string) string, out io.Writer, discussion bool) (title, text, change, readTo string, err error) {
+func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues bool) (title, text, change, readTo string, err error) {
 	if getenv("ISSUE") == "" {
 		if discussion {
 			return "", "", "", "", errors.New("prepare: the step asks for the Task's discussion, and there is no issue to read it on")
@@ -57,6 +57,13 @@ func readIssue(getenv func(string) string, out io.Writer, discussion bool) (titl
 		if said, readTo, err = readDiscussion(getenv, out, number); err != nil {
 			return "", "", "", "", err
 		}
+	}
+	if subIssues {
+		subs, err := readSubIssues(getenv, out, number)
+		if err != nil {
+			return "", "", "", "", err
+		}
+		said += subs
 	}
 	if getenv("STEP") == definition.Propose {
 		change, _ := changeNamed(i.Body)
@@ -94,15 +101,17 @@ func taskOf(repo string, number int, i issue, discussion bool) string {
 const issueQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     issue(number: $number) {
-      title body
-      createdAt author { login }
-      lastEditedAt editor { login }
-      timelineItems(last: 1, itemTypes: RENAMED_TITLE_EVENT) {
-        nodes { ... on RenamedTitleEvent { createdAt actor { login } } }
-      }
+      ` + issueFields + `
     }
   }
 }`
+
+// issueFields are the fields of an issue that say what it says and who wrote it last.
+const issueFields = `title body
+      createdAt author { __typename login } lastEditedAt editor { __typename login }
+      timelineItems(last: 1, itemTypes: RENAMED_TITLE_EVENT) {
+        nodes { ... on RenamedTitleEvent { createdAt actor { __typename login } } }
+      }`
 
 // issue is GitHub's answer to issueQuery. Its times are RFC 3339 in UTC, so they sort as text; one that
 // is null is empty, as is the login of a user GitHub no longer knows.
@@ -135,7 +144,10 @@ func (u user) restLogin() string {
 }
 
 // lastWriter gives the login of the last one to open the issue, change its text or rename it.
-func (i issue) lastWriter() string {
+func (i issue) lastWriter() string { return i.lastWritingUser().Login }
+
+// lastWritingUser is lastWriter with what GraphQL knows of the user.
+func (i issue) lastWritingUser() user {
 	last, at := i.Author, i.CreatedAt
 	if i.LastEditedAt > at {
 		last, at = i.Editor, i.LastEditedAt
@@ -145,7 +157,7 @@ func (i issue) lastWriter() string {
 			last, at = renamed.Actor, renamed.CreatedAt
 		}
 	}
-	return last.Login
+	return last
 }
 
 // checkWrite checks that user has at least the role Write in GITHUB_REPOSITORY, the repository of the

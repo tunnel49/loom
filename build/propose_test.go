@@ -17,6 +17,12 @@ import (
 // runPropose has the flow propose run for issue 7 of loom-e2e in Temporal's test environment.
 func runPropose(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnvironment)) (build.Built, error) {
 	t.Helper()
+	return runProposeOf(t, build.Change{Repository: "loom-e2e", Issue: 7}, f, prepare...)
+}
+
+// runProposeOf has the flow propose run for the Task c.
+func runProposeOf(t *testing.T, c build.Change, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnvironment)) (build.Built, error) {
+	t.Helper()
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
@@ -26,7 +32,7 @@ func runPropose(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWork
 	for _, p := range prepare {
 		p(env)
 	}
-	env.ExecuteWorkflow(build.ProposeChange, build.Change{Repository: "loom-e2e", Issue: 7})
+	env.ExecuteWorkflow(build.ProposeChange, c)
 	if err := env.GetWorkflowError(); err != nil {
 		return build.Built{}, err
 	}
