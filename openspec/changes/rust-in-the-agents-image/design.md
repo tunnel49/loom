@@ -48,15 +48,15 @@ both, and your tests pass.
 
 ### Scene 3: The right box
 
-**Porter:** Your project has Rust's own file at the top. Here is the box for Rust.
+**Porter:** Your work is in Rust. Here is the box for Rust.
 
-**Agent:** And the one who works on the Go project next door?
+**Agent:** And the one who works on the Go code next door?
 
 **Porter:** Gets the box for Go. Nothing has changed there, and it is as light as ever.
 
 **Narrator:** And until somebody has put the box for Rust on his list?
 
-**Porter:** Then you get the plain one, as before. That is why nobody should send you a Rust project until then.
+**Porter:** Then I have none to give you. That is why nobody should send you work in Rust until then.
 
 ### Scene 4: The wrong archive
 
@@ -80,9 +80,10 @@ What the Task had already decided is in the proposal, with its reasons. This was
 
 ## Risks
 
-- A step in a Rust repository waits for a download that is about 440 MB larger. → Only there, and once for each step.
+- A step for work in Rust waits for a download that is about 440 MB larger. → Only there, and once for each step.
 - ci builds one more image in a job that may take 15 minutes. → The pull request shows whether that is still enough. A person
   raises the limit if not.
-- Until the line `Cargo.toml` is there, a step in a Rust repository runs without Rust. → No Task in one is started before that.
+- Until the line for Rust is there, a step in a repository with Rust alone runs without it. → No Task in Rust is started before
+  that.
 - The agent that builds this can't run the image. → The proposal gives it the hashes, the digest and the settings that were
   tried, and ci runs the tests on its pull request.

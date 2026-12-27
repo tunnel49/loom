@@ -11,13 +11,13 @@ Task: [loom#846](https://github.com/tunnel49/loom/issues/846), part of
 
 ## What Changes
 
-- `images/agent/Containerfile` gets the target `rust`, beside `base` and `go`: an image for Rust. A step in a repository with a
-  `Cargo.toml` in its root runs in it, once a person has published it and named it in `config/sandbox/agent-image`.
+- `images/agent/Containerfile` gets the target `rust`, beside `base` and `go`: an image for Rust. A step whose Task is in
+  Rust runs in it, once a person has published it and named it in `config/sandbox/agent-image`.
 - That image has what every agent's image has, and Rust 1.100.0 with Cargo, `clippy` and `rustfmt`, and a C compiler and C
   library to link with.
 - Cargo builds there without a network. It takes packages of crates.io from the workspace's folder `vendor/`, and puts what
   it builds outside the workspace.
-- The other images stay as they are, so no other repository downloads any of this.
+- The other images stay as they are, so work in another language downloads none of this.
 
 ## What the image is made of
 
@@ -73,12 +73,13 @@ None.
     `{"files":{},"package":"<64 hex digits>"}`, with the same digits as that package's `checksum` in `Cargo.lock`. Cargo
     compares the two, so a small package made up for the test will do.
 - ci runs on x86_64 only, so nothing there tries the archive for aarch64.
-- The image for Rust is about 440 MB larger, packed, than the one without a language. Only steps in Rust repositories download
+- The image for Rust is about 440 MB larger, packed, than the one without a language. Only steps for work in Rust download
   it. ci builds one more image. If its job then takes longer than its 15 minutes, a person raises that limit: the agent can't
   change workflows.
 - **After the merge,** a person adds the target to the workflow that publishes the images, as
-  `ghcr.io/tunnel49/loom/agent-rust`, and a pull request of its own puts a line `Cargo.toml` with its digest in
-  `config/sandbox/agent-image`. Until then a step in a Rust repository runs in the base, which has no Rust.
+  `ghcr.io/tunnel49/loom/agent-rust`, and a pull request of its own puts the line `rust Cargo.toml <its digest>` in
+  `config/sandbox/agent-image`. Until then a step in a repository with Rust alone runs in the base, which has no Rust, and a
+  change that names `rust` as its language is refused.
 - Not in this change: getting a repository's packages into `vendor/`, and the files that a step opens in a Rust repository
   ([loom#845](https://github.com/tunnel49/loom/issues/845)). The second container that `docs/sandbox.md` calls `run-tests`,
   which no step uses yet, has another home folder and isn't prepared for Cargo.
