@@ -24,11 +24,11 @@ func TestProposeSpec(t *testing.T) {
 		"run-the-propose-spec", "readable-design-pull-requests")
 }
 
-// TestSplitSpec runs the spec split-step, with the change tasks-say-what-they-assume: an agent that is asked for Tasks hands back two
-// empty lists, and the issue has no sub-issues.
+// TestSplitSpec runs the spec split-step, with the change turn-down-a-story: an agent that is asked for Tasks hands back a list of
+// one case, an empty turned_down and two empty lists, and the issue has no sub-issues.
 func TestSplitSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/split-step/spec.md", func() specrun.Steps { return stepSteps(t) },
-		"tasks-say-what-they-assume")
+		"turn-down-a-story")
 }
 
 // TestReviewSpec runs the spec review-step, with the change that rewrites its scenarios.
@@ -204,7 +204,7 @@ func stepSteps(t *testing.T) specrun.Steps {
 			issue.Compare = &githubtest.Compare{MergeBase: func(string) string { return base }, Refusal: refused}
 			t.Setenv("TRY_WRITE", strings.Join(tries, "\n"))
 			if strings.Contains(definition, "result: tasks\n") {
-				handBack = `,"structured_output":{"tasks":[],"unclear":[]}`
+				handBack = `,"structured_output":{"cases":["On 2 May a writer sent a text that was four pages too long, and it came back. If the Story had been done, they would have seen the length before sending it."],"turned_down":"","tasks":[],"unclear":[]}`
 			}
 			if strings.Contains(definition, "pull-request: true\n") {
 				handBack = `,"structured_output":{"report":"Done."}`

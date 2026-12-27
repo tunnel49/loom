@@ -31,9 +31,11 @@ func onStory(t *testing.T) map[string]string {
 	}
 }
 
-const twoEmptyLists = `{"tasks":[],"unclear":[]}`
+const twoEmptyLists = `{"cases":["On 2 May a writer sent a text that was four pages too long, and it came back. If the Story had been done, they would have seen the length before sending it."],"turned_down":"","tasks":[],"unclear":[]}`
 
-const someTasks = `{"tasks":[{"title":"Words in a file are counted","gives":"Writers see how long a text is.",` +
+const turnedDown = `{"cases":[],"turned_down":"This is a Proposal, since it holds more than one Story.","tasks":[],"unclear":[]}`
+
+const someTasks = `{"cases":["On 2 May a writer sent a text that was four pages too long, and it came back. If the Story had been done, they would have seen the length before sending it."],"turned_down":"","tasks":[{"title":"Words in a file are counted","gives":"Writers see how long a text is.",` +
 	`"assumes":["A missing file is an error, since the other commands treat it so."],"must_hold":["Empty lines don't count."],` +
 	`"done_when":["Counting a file of three words prints 3."],"change":"count-words","after":[]},` +
 	`{"title":"Words are counted in a folder","gives":"Writers count a folder.","assumes":[],"must_hold":[],"done_when":["A folder of two files prints both counts."],` +
@@ -81,7 +83,7 @@ func TestTheTasksPromptIsLooms(t *testing.T) {
 // Scenarios: Tasks and a question (spec step-result) and Downloading a run's artifacts (spec step-artifacts), for what the act
 // job uploads: the Tasks, encrypted, and nothing else.
 func TestTheSplitAgentHandsBackTasks(t *testing.T) {
-	for name, handed := range map[string]string{"tasks and a question": someTasks, "two empty lists": twoEmptyLists} {
+	for name, handed := range map[string]string{"tasks and a question": someTasks, "two empty lists": twoEmptyLists, "a Story turned down": turnedDown} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("ANSWER", `,"structured_output":`+handed)
 			j := runStep(t, splitting(t), onStory(t), nil)

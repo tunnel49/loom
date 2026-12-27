@@ -22,8 +22,11 @@ const (
 	secondTask = `{"title":"Words are counted in many files","gives":"Writers count a folder.","assumes":[],"must_hold":[],` +
 		`"done_when":["A folder of two files prints both counts."],"change":"count-folder","after":["count-words"]}`
 	oneUnclear = `{"question":"What about a missing file?","suggestion":"Fail and name it."}`
-	twoTasks   = `{"tasks":[` + firstTask + `,` + secondTask + `],"unclear":[` + oneUnclear + `]}`
-	noTasks    = `{"tasks":[],"unclear":[]}`
+	oneCase    = `"cases":["On 2 May a writer sent a text that was four pages too long, and it came back. If the Story had been done, they would have seen the length before sending it."],"turned_down":"",`
+	twoTasks   = `{` + oneCase + `"tasks":[` + firstTask + `,` + secondTask + `],"unclear":[` + oneUnclear + `]}`
+	noTasks    = `{` + oneCase + `"tasks":[],"unclear":[]}`
+	downNoCase = `{"cases":[],"turned_down":"Its text tells of no case: it doesn't say who is helped.","tasks":[],"unclear":[]}`
+	downCased  = `{"cases":["Nobody lost anything."],"turned_down":"Hardly anything would have gone better.","tasks":[],"unclear":[]}`
 )
 
 // runTasks runs the finalize job for the step split, whose act job handed back handed. GitHub is a server that fails the test
@@ -97,24 +100,32 @@ func TestTwoEmptyLists(t *testing.T) {
 
 // Scenario: Tasks in the wrong form (spec step-result), for each of its cases and some more.
 func TestTasksInTheWrongForm(t *testing.T) {
-	with := func(task string) string { return `{"tasks":[` + task + `],"unclear":[]}` }
+	with := func(task string) string { return `{` + oneCase + `"tasks":[` + task + `],"unclear":[]}` }
+	cased := `"cases":["A case."],"turned_down":"",`
 	for name, c := range map[string]struct{ handed, says string }{
 		"a part lacking":                     {with(`{"title":"T","gives":"G","assumes":[],"must_hold":[],"change":"a-b","after":[]}`), "Task 1 lacks done_when"},
 		"assumes lacking":                    {with(`{"title":"T","gives":"G","must_hold":[],"done_when":[],"change":"a-b","after":[]}`), "Task 1 lacks assumes"},
 		"an empty text in assumes":           {with(strings.Replace(firstTask, `"A missing file is an error, since the other commands treat it so."`, `""`, 1)), "empty line"},
 		"a name that OpenSpec wouldn't take": {with(strings.Replace(firstTask, `"count-words"`, `"Count Words"`, 1)), `"Count Words"`},
-		"the same change twice":              {`{"tasks":[` + firstTask + `,` + firstTask + `],"unclear":[]}`, "which an earlier Task has"},
-		"after a later one": {`{"tasks":[` + strings.Replace(firstTask, `"after":[]`, `"after":["count-folder"]`, 1) + `,` +
+		"the same change twice":              {`{` + cased + `"tasks":[` + firstTask + `,` + firstTask + `],"unclear":[]}`, "which an earlier Task has"},
+		"after a later one": {`{` + cased + `"tasks":[` + strings.Replace(firstTask, `"after":[]`, `"after":["count-folder"]`, 1) + `,` +
 			strings.Replace(secondTask, `"after":["count-words"]`, `"after":[]`, 1) + `],"unclear":[]}`, "Task 1 (count-words) comes after count-folder"},
-		"after itself":               {with(strings.Replace(firstTask, `"after":[]`, `"after":["count-words"]`, 1)), "comes after count-words"},
-		"a question, no suggestion":  {`{"tasks":[],"unclear":[{"question":"A?"}]}`, "unclear 1 has no suggestion"},
-		"a blank suggestion":         {`{"tasks":[],"unclear":[{"question":"A?","suggestion":" "}]}`, "unclear 1 has no suggestion"},
-		"a list lacking":             {`{"tasks":[]}`, "no list unclear"},
-		"another name":               {`{"tasks":[],"unclear":[],"note":"x"}`, "aren't in the right form"},
-		"not tasks":                  {`{"findings":[]}`, "aren't in the right form"},
-		"not json":                   {`--- a patch`, "aren't in the right form"},
-		"an empty line in must_hold": {with(strings.Replace(firstTask, `["Empty lines don't count."]`, `[""]`, 1)), "empty line"},
-		"another name in a Task":     {with(strings.Replace(firstTask, `"after":[]`, `"after":[],"x":1`, 1)), "aren't in the right form"},
+		"after itself":                     {with(strings.Replace(firstTask, `"after":[]`, `"after":["count-words"]`, 1)), "comes after count-words"},
+		"a question, no suggestion":        {`{` + cased + `"tasks":[],"unclear":[{"question":"A?"}]}`, "unclear 1 has no suggestion"},
+		"a blank suggestion":               {`{` + cased + `"tasks":[],"unclear":[{"question":"A?","suggestion":" "}]}`, "unclear 1 has no suggestion"},
+		"a list lacking":                   {`{` + cased + `"tasks":[]}`, "no list unclear"},
+		"another name":                     {`{` + cased + `"tasks":[],"unclear":[],"note":"x"}`, "aren't in the right form"},
+		"neither a case nor a reason":      {`{"cases":[],"turned_down":"","tasks":[],"unclear":[]}`, "neither a case nor a reason"},
+		"a case of white space":            {`{"cases":["  "],"turned_down":"","tasks":[],"unclear":[]}`, "case 1 is empty"},
+		"a reason of white space, no case": {`{"cases":[],"turned_down":" \n","tasks":[],"unclear":[]}`, "neither a case nor a reason"},
+		"a reason and a Task":              {`{"cases":[],"turned_down":"No.","tasks":[` + firstTask + `],"unclear":[]}`, "turned down"},
+		"a reason and a question":          {`{"cases":["A case."],"turned_down":"No.","tasks":[],"unclear":[` + oneUnclear + `]}`, "turned down"},
+		"no cases":                         {`{"turned_down":"","tasks":[],"unclear":[]}`, "no list cases"},
+		"no turned_down":                   {`{"cases":["A case."],"tasks":[],"unclear":[]}`, "no text turned_down"},
+		"not tasks":                        {`{"findings":[]}`, "aren't in the right form"},
+		"not json":                         {`--- a patch`, "aren't in the right form"},
+		"an empty line in must_hold":       {with(strings.Replace(firstTask, `["Empty lines don't count."]`, `[""]`, 1)), "empty line"},
+		"another name in a Task":           {with(strings.Replace(firstTask, `"after":[]`, `"after":[],"x":1`, 1)), "aren't in the right form"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, handedOn := runTasks(t, c.handed)
@@ -123,6 +134,26 @@ func TestTasksInTheWrongForm(t *testing.T) {
 			}
 			if handedOn != "" || j.outputs != "" {
 				t.Errorf("tasks.json = %q, job outputs %q; want none", handedOn, j.outputs)
+			}
+		})
+	}
+}
+
+// Scenario: The Story is turned down (spec step-result), with and without cases.
+func TestTheStoryIsTurnedDown(t *testing.T) {
+	for name, handed := range map[string]string{"without cases": downNoCase, "with a case": downCased} {
+		t.Run(name, func(t *testing.T) {
+			j, handedOn := runTasks(t, handed)
+			got := j.onRunPage(t, "notice")
+			if j.code != 0 || !strings.Contains(got, "turned down") || j.outputs != "result=tasks\n" {
+				t.Errorf("exit code %d, run page %q, outputs %q", j.code, got, j.outputs)
+			}
+			if handedOn != handed+"\n" {
+				t.Errorf("tasks.json = %q, want %q", handedOn, handed)
+			}
+			reason := strings.SplitN(strings.SplitN(handed, `"turned_down":"`, 2)[1], `"`, 2)[0]
+			if !strings.Contains(got, reason) {
+				t.Errorf("the run page lacks the reason %q:\n%s", reason, got)
 			}
 		})
 	}
