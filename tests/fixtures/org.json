@@ -2,11 +2,7 @@
  "_comment": "A fake tunnel49 for tests/run.sh: repos as GitHub creates them, before any setup, and an empty org. tests/fake-gh/gh serves it.",
  "next_id": 100,
  "orgs": {
-  "tunnel49": { "node_id": "O_tunnel49", "issue_types": [
-    { "id": 1, "name": "Task", "description": "A specific piece of work", "color": "yellow", "is_enabled": true },
-    { "id": 2, "name": "Bug", "description": "An unexpected problem or behavior", "color": "red", "is_enabled": true },
-    { "id": 3, "name": "Feature", "description": "A request, idea, or new functionality", "color": "blue", "is_enabled": true }
-   ], "projects": [] }
+  "tunnel49": { "node_id": "O_tunnel49", "projects": [] }
  },
  "repos": {
   "tunnel49/loom": {

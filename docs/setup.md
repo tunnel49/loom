@@ -35,7 +35,7 @@ run waits for the operator's Approve. The shared steps are in `.github/workflows
 | Flow | App | Repository permissions | Changes |
 |---|---|---|---|
 | repo-setup | `tunnel49-loom-repo-setup` | Administration, Contents, Issues: read and write. **Organization**: Projects: read and write | repo settings, labels, rulesets; links the repo to the Weave Project; creates repos from `loom-template` |
-| planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Issue fields, Projects: read and write (ADR 0008) | org issue types, issue fields and the Weave Project, from `config/planning.json` |
+| planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Issue fields, Projects: read and write (ADR 0008) | the Weave Project's items, from `config/planning.json`; issue types and fields are Tackler's, and planning no longer uses those two permissions |
 
 The Plan job of both flows uses one more App, `tunnel49-loom-readonly` (environment `readonly`,
 no reviewer): read-only Administration, Contents, Issues, Issue types, Issue fields and Projects (ADR 0012).
@@ -82,16 +82,17 @@ page is cramped, switch the browser to its desktop site. The `.pem` step is easi
 file downloaded: open it in a text viewer, select all, copy, paste into the secret.
 
 **planning** is set up the same way, with name `tunnel49-loom-planning`, the permissions in the
-table and environment `planning`. Run it from Actions → "Setup · Issue types and project" →
-**Run workflow**, read the plan, then Approve. It applies `config/planning.json`: creates or
-updates the issue types and issue fields (a field or option the config doesn't name is reported, never deleted; a field whose data type differs stops the run, since GitHub can't change it), finds the Weave Project by `project.number` (a rename doesn't change
+table and environment `planning`. Run it from Actions → "Setup · Project items" →
+**Run workflow**, read the plan, then Approve. It applies `config/planning.json`:
+finds the Weave Project by `project.number` (a rename doesn't change
 it) and adds the open issues of every repo with the `loom` topic. Apply isn't held to the
 issues the plan listed to add: intake adds them too, without approval, so Apply adds whichever
 are still missing when it runs (#221). Any other difference from the plan still stops it. With no number in the config it creates the
 project and its log says which number to add. The project's title, short description, Status
 options and views are not planning's: Tackler keeps them, from its
 [config/github/projects.yaml](https://github.com/tunnel49/tackler/blob/main/config/github/projects.yaml)
-([#344](https://github.com/tunnel49/loom/issues/344)). Linking a repo to the
+([#344](https://github.com/tunnel49/loom/issues/344)), and the organization's issue types and issue fields, from its
+[config/github/issues.yaml](https://github.com/tunnel49/tackler/blob/main/config/github/issues.yaml). Linking a repo to the
 Project is done by repo-setup, which has the repo rights; the plan lists repos not linked yet.
 The Project's built-in workflows (auto-add, item closed → Done, …) can't be switched by the
 API: they are compared with the config and differences are listed as steps by hand.
@@ -175,6 +176,20 @@ It can merge only once it is on the bypass list of the organization's ruleset `a
 only**, and of no other ruleset. For another repository, install it there and add the repository to
 `config/factory-repositories.yaml`.
 
+### An App that trusts a workflow
+
+intake and audit-dispatch have no private key either. Each App trusts one workflow file of loom on `main`:
+
+| App | Workflow file | Events |
+|---|---|---|
+| `tunnel49-loom-intake` | `.github/workflows/intake.yaml` | `issues`, `workflow_run`, `schedule`, `workflow_dispatch` |
+| `tunnel49-loom-audit-dispatch` | `.github/workflows/audit-dispatch.yaml` | `workflow_run`, `schedule`, `workflow_dispatch` |
+
+Once, by an owner of the organization: create the App with the permissions in `apps/<role>.json`. On its page,
+**Credentials** → **Workload federation** → **New policy**: the issuer as it is, repository `tunnel49/loom`,
+branch `main`, and the workflow file and **selected events** from the table. **Create policy**. Then install it,
+and put its client ID in `settings.env` on the branch `environment` ([Settings](#settings)).
+
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
 
@@ -183,7 +198,7 @@ replace the secret. App keys don't expire; the tokens they mint last an hour.
 What belongs to one organization is in `settings.env` on the branch
 [`environment`](https://github.com/tunnel49/loom/tree/environment), and its README says what each setting
 is: the Google project and sign-in provider, the key of the sandbox's artifacts, and the client IDs of
-app-setup's, finalize's and the merging Apps. The branch holds no code and is protected as `main` is. It is public, so
+app-setup's Apps and of those without a key. The branch holds no code and is protected as `main` is. It is public, so
 it holds no secret. To change a setting, open a pull request to that branch; the next run uses it. Why:
 [decision 0011 in weave](https://github.com/tunnel49/weave/blob/main/docs/decisions/README.md).
 
@@ -212,17 +227,16 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-repo-setup` + environment `repo-setup` (ADR 0006) | org + `loom` | `app-setup` from `apps/repo-setup.json` (ADR 0009) | any |
 | App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | `app-setup` from `apps/planning.json` (ADR 0009) | any |
 | App `tunnel49-loom-readonly` + environment `readonly`, no reviewer: read-only token for the Plan step (ADR 0012) | org + `loom` | `app-setup` from `apps/readonly.json` (ADR 0009) | any |
-| App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Weave Project, with Status Backlog, and open pull requests (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
-| App `tunnel49-loom-audit-dispatch` + environment `audit-dispatch`, no reviewer: starts audits in temple; installed on `temple` only (Proposal #110) | org + `loom` | `app-setup` from `apps/audit-dispatch.json` (ADR 0009) | any |
+| App `tunnel49-loom-intake`, no private key: adds new issues to the Weave Project, with Status Backlog, and open pull requests (ADR 0013) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
+| App `tunnel49-loom-audit-dispatch`, no private key: starts audits in temple; installed on `temple` only (Proposal #110) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
 | App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check and comments its findings (Checks, Pull requests: read and write); installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
 | App `tunnel49-loom-finalize`, no private key: pushes a sandboxed step's patch and opens its pull request; installed on all repositories ([loom#358](https://github.com/tunnel49/loom/issues/358)) | org | manual, once: [The App of finalize](#the-app-of-finalize) | any |
 | App `tunnel49-loom-merge`, no private key: merges the factory's checked pull requests without an approval; installed on selected repositories only ([loom#428](https://github.com/tunnel49/loom/issues/428)) | org | manual, once: [The App that merges](#the-app-that-merges) | any |
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | flow Apps checked on each privileged run by `app-drift --self`; the others not checked until tunnel49/tackler#156 | any |
-| Issue types Goal, Theme, Capture, Proposal, Story, Bug, Task; Feature, Signal and Idea off (folded into Capture, #252), Change off (a Task is one change, #264) | org | `planning` (`config/planning.json`) | any |
-| Issue field Capture kind (Signal, Idea); GitHub's default fields Effort, Priority, Start date and Target date kept as GitHub made them (named only, #255) | org | `planning` (`config/planning.json`) | any |
-| Capture kind pinned to the Capture type | org | manual, once: no API pins a field to a type. Org → Settings → Planning → Issue fields → Capture kind → Pin to types: Capture → Save field (`pin_to` in `config/planning.json`) | any |
+| Issue types and issue fields | org | Tackler ([config/github/issues.yaml](https://github.com/tunnel49/tackler/blob/main/config/github/issues.yaml)) | any |
+| Capture kind pinned to the Capture type | org | manual, once: no API pins a field to a type. Org → Settings → Planning → Issue fields → Capture kind → Pin to types: Capture → Save field | any |
 | Project "Weave": title, short description, Status options, views | org | Tackler's stage `2-github` (tunnel49/tackler, `config/github/projects.yaml`) | any |
 | Project "Weave": open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler, weave, dialekt) added | org | `planning` | any |
 | Open pull requests of the same repos on the Weave Project, a draft In progress and a ready one In review, and the field `PR kind` set from the files each changes (the kinds are `pr_kinds` in `config/planning.json`; the field and its options are made by Tackler) | org | `intake`: when `pr-title` finishes on a pull request in loom, and in the sweep, each time for every repo (ADR 0013) | any |
@@ -377,8 +391,8 @@ Setting it up, once:
    `audit.yaml` caller (the header of loom's `.github/workflows/audit.yaml`) and its `ci.yaml`.
 2. Add temple to `tunnel49-loom-app-setup`'s installation: org Settings → GitHub Apps →
    Configure → Repository access.
-3. On the bootstrap page create **tunnel49-loom-audit-dispatch** and run app-setup; install it on
-   **temple only**.
+3. Create **tunnel49-loom-audit-dispatch** as [An App that trusts a workflow](#an-app-that-trusts-a-workflow)
+   says; install it on **temple only**.
 4. Create **tunnel49-temple-audit** and run app-setup (it stores the key in temple's `audit`
    environment); install it on **All repositories**.
 5. Run Setup · Repo settings for each repo (loom, loom-e2e, temple): the plan shows `audit` added to
