@@ -12,8 +12,8 @@ that a person who knows nothing of the code understands it. For that it SHALL be
 
 ### Requirement: The split step turns down what shouldn't be built as it is
 The split step's agent SHALL be asked to turn its Story down, with the reason and with no Task and no question, in three cases: it can't say
-what the Story means or what someone gets from it, the work would really have prevented or given next to nothing, or the Story is several
-features in one. It SHALL be asked to say what is unclear in the first case, and in the last that it is a Proposal and which features it has.
+what the Story means or what someone gets from it, the work would really have prevented or given next to nothing, or it holds more
+than one Story. It SHALL be asked to say what is unclear in the first case, and in the last that it is a Proposal and which Stories it holds.
 
 #### Scenario: Told when to turn a Story down
 - **WHEN** the step `split` runs for the issue
@@ -21,7 +21,7 @@ features in one. It SHALL be asked to say what is unclear in the first case, and
 - **AND** the agent is told `in a few plain sentences, and hand back no Task and no question`
 - **AND** the agent is told `you can't say what it means or what someone gets from it. Say what is unclear`
 - **AND** the agent is told `its work, that of its sub-issues included, would really have prevented or given next to nothing`
-- **AND** the agent is told `it is several features in one. Say that it is a Proposal, and name the features`
+- **AND** the agent is told `it holds more than one Story. Say that it is a Proposal, and name the Stories in it`
 
 ## MODIFIED Requirements
 

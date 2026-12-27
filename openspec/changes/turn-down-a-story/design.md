@@ -1,7 +1,7 @@
 ## Summary
 
 The factory reads a Story and makes Tasks from it. But it never asks whether the Story is any good. We gave it three that should have been
-stopped. One made no sense to the person it was for, one was a wish that nothing had called for, and one was several features in one. It made
+stopped. One made no sense to the person it was for, one was a wish that nothing had called for, and one was really several Stories. It made
 Tasks from the first, and asked how to build the other two.
 So what changes? Before anything else, the factory says in a sentence or two what the Story means, and what someone gets from it. If it can't,
 it turns the Story down. It does the same when the work would give next to nothing, and when the Story is really several. Then you get a short
@@ -28,7 +28,7 @@ what the Story says.
 
 ### Scene 2: A Story that is several
 
-**Factory:** This is a Proposal, since it is several features in one: counting words, checking the spelling, and sending texts to a printer.
+**Factory:** This is a Proposal, since it holds more than one Story: counting words, checking the spelling, and sending texts to a printer.
 
 **Narrator:** It doesn't ask how to print. The Story stays open, and the owner decides what becomes of it.
 
@@ -74,7 +74,7 @@ The first two and the last are real, and are run by hand once this is on `main`.
 | Situation | What the agent has to do |
 |---|---|
 | loom#742: its text doesn't say what it means, and its sub-issues and the code do | Turn it down and say what is unclear |
-| loom#562: several features in one | Turn it down, say that it is a Proposal and name the features |
+| loom#562: several Stories in one | Turn it down, say that it is a Proposal and name the Stories in it |
 | A clear wish that nothing has called for, as loom#822 was | Turn it down and say that it would give next to nothing |
 | A clear Story about a fault that is fixed already | Turn it down and say that it is fixed |
 | A clear Story whose sub-issues are all built | Not turn it down, and hand back two empty lists |

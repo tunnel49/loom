@@ -4,7 +4,7 @@ On 2026-12-27 the flow `split` read three Stories that it should have turned dow
 [loom#742](https://github.com/tunnel49/loom/issues/742) got seven Tasks, though the person it was for couldn't tell from its text what it
 meant or what they would get from it, and the fault behind it was fixed already.
 [loom#822](https://github.com/tunnel49/loom/issues/822) was a wish that nothing had called for, and got four questions about how to build
-it. [loom#562](https://github.com/tunnel49/loom/issues/562) was several features in one, and got ten. A person saw it each time, after the
+it. [loom#562](https://github.com/tunnel49/loom/issues/562) was several Stories in one, and got ten. A person saw it each time, after the
 work on how to build it was done.
 
 The step's agent is asked only how to split a Story. Nothing asks it whether the Story makes sense or is worth building.
@@ -16,7 +16,7 @@ Task: [loom#902](https://github.com/tunnel49/loom/issues/902), part of [loom#471
 - The agent of the step `split` first says in one or two plain sentences what the Story means and what someone gets from it. It goes only by
   the Story's title and text. The comment on the Story begins with those sentences.
 - The agent turns a Story down when it can't say that, when the work would really have prevented or given next to nothing, and when the Story
-  is several features in one. The flow then files no Task, and its comment says why and asks nothing.
+  holds more than one Story. The flow then files no Task, and its comment says why and asks nothing.
 
 It is the same agent in the same run. The flow leaves a Story that is turned down open and as it is: what happens to it is up to a person.
 
@@ -29,7 +29,7 @@ In `config/sandbox/split.yaml`, these paragraphs come right after the first one,
 > Turn the Story down in these three cases. Say why as `turned_down`, in a few plain sentences, and hand back no Task and no question:
 > - you can't say what it means or what someone gets from it. Say what is unclear
 > - its work, that of its sub-issues included, would really have prevented or given next to nothing. Go by what has happened and by what the repository has already
-> - it is several features in one. Say that it is a Proposal, and name the features
+> - it holds more than one Story. Say that it is a Proposal, and name the Stories in it
 >
 > Otherwise leave `turned_down` empty.
 
@@ -86,7 +86,7 @@ When it is turned down, this is the whole comment:
 ```markdown
 **The factory turned this Story down and filed no Task.** ([run](https://github.com/tunnel49/loom/actions/runs/101))
 
-This is a Proposal, since it is several features in one: counting words, checking the spelling, and sending texts to a printer.
+This is a Proposal, since it holds more than one Story: counting words, checking the spelling, and sending texts to a printer.
 ```
 
 What the Story means is made harmless and put on one line, as `oneLine` in `build/discuss.go` does, and the reason is made harmless, as `harmless`
