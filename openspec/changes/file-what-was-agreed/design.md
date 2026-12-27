@@ -1,61 +1,46 @@
 ## Summary
 
-An idea can grow into dozens of issues, and today somebody types every one of them. With this change, the factory does the
-typing. You start it on an idea or on a story, it finds what is settled there, and it files that. Each new issue says where it
-came from, what it waits for, and everything that was said about it. And what about the rest? It stays where it is, and the
-factory tells you what it left and why. You talk about it some more, and start it again. Won't it then file everything twice?
-No. It is shown what is there already, and our own code checks once more. So what could go wrong? It could take something for
-settled that isn't. Nobody reads the issues before they are public, so a wrong one has to be closed by hand. That is why it can
-only file a limited number at once. And the factory won't work on an issue it filed until a person has edited it. If you say
-yes, you also let the factory's own account write issues, which it can't do today.
+We want the factory to turn an idea into issues that it can work on. Today a person writes every one of those issues by hand.
+With this change, you start the factory on an idea or on a Story. It finds what is settled there, and files it as new issues.
+Each one says what is wanted and why, where it came from, and what it has to wait for. What happens to the rest? The factory
+leaves it, and tells you what is missing. You can start it again later, and it won't file the same thing twice. So what could go
+wrong? It could take something for settled that isn't, and nobody reads the issues before they are public. A wrong one has to
+be closed by hand. So it files a limited number at once, and it doesn't build an issue that it filed until a person has edited
+it. If you say yes, the factory's own account also gets the right to write issues, which it doesn't have today.
 
 ## Script
 
-Setting: a small tool that counts words, and a story about what it should do next.
+Setting: a Story about a small tool that counts words.
 
-Actors: Narrator; Person, who owns the story; Refiner, the factory's new step; Clerk, our own code that files things.
+Actors: Narrator; Owner; Refine, the factory's new step; Finalize, the job that files the issues.
 
-### Scene 1: A story becomes work
+### Scene 1: A Story becomes issues
 
-**Person:** It should count words, and it should remember the counts. Where it keeps them, we still have to choose.
+**Owner:** The Story says that the tool counts words, and that it remembers the counts. Where it keeps them isn't chosen yet.
 
-**Refiner:** Then I have one decision, where the counts are kept, and two tasks. Counting can start now. Remembering waits for the decision.
+**Refine:** I hand back one decision, where the counts are kept, and two Tasks. Counting can start now. Remembering waits for
+the decision.
 
-**Clerk:** The decision goes first, then the tasks. All three hang under your story, and the one that has to wait is marked as blocked.
+**Finalize:** I file all three under the Story, and mark the second Task as blocked by the decision.
 
 *A Story becomes a decision and a Task, A Task that rests on a decision*
 
 ### Scene 2: Something isn't settled
 
-**Person:** Maybe it should count letters too. I don't know what for.
+**Narrator:** The Story also says that the tool could count letters, and not what for.
 
-**Refiner:** Then I leave that with you. I file nothing for it, and I say what is missing.
+**Refine:** I file nothing for that, and report what is missing.
 
-**Narrator:** The story stays open. A week later the person writes down what for, and starts the step again.
-
-**Refiner:** I see the decision and the two tasks. They are there, so I only add the letters.
+**Narrator:** The owner adds what it is for, and starts the step again. This time it files the letters, and leaves out the three
+that are there.
 
 *Some of it is filed, What was filed before*
 
-### Scene 3: GitHub has a bad day
+### Scene 3: A filed Task is started
 
-**Clerk:** The decision is filed. The first task, though: GitHub says no.
+**Narrator:** The owner asks for a design of the first Task. The factory refuses, since no person has edited the Task yet.
 
-**Narrator:** The clerk doesn't go on. It fails, and writes down what is there and what isn't.
-
-**Person:** So I start it again tomorrow?
-
-**Clerk:** Yes. What is there, I leave alone.
-
-*GitHub refuses an issue, The same issues again*
-
-### Scene 4: Nobody has looked yet
-
-**Person:** The task is filed. Factory, write its change!
-
-**Narrator:** The factory refuses. A machine wrote that task, and no person has touched it since.
-
-**Person:** Fair enough. I read it, make one sentence clearer, and now it goes.
+**Owner:** I read it, correct a sentence, and ask again.
 
 *An issue someone else wrote, in the spec that is there today*
 
