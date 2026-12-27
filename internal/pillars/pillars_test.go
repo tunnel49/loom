@@ -338,6 +338,21 @@ func TestPrintedAsTheProposalShowsIt(t *testing.T) {
 	}
 }
 
+// Scenario: Each way to name an issue (spec pillar-scores): a repository without its owner is one of ours, and its number
+// isn't taken for one of the pull request's own repository.
+func TestIssueNamedByItsRepositoryAlone(t *testing.T) {
+	for line, want := range map[string]string{"Refs weave#85": "1", "Refs loom-e2e#7": "0"} {
+		w := newWorld()
+		w.add("loom#1", true, "2026-12-26T09:00:00Z").lines = []string{line}
+		w.issues["weave#85"] = &testIssue{typ: "Story"}
+		w.issues["loom-e2e#7"] = &testIssue{typ: "Task"}
+		w.issues["loom#7"] = &testIssue{typ: "Story"}
+		if good, all := metricOf(t, w.run(t, "2027-01-01T00:00:00Z", weekEnd), leadsToStory); good != want || all != "1" {
+			t.Errorf("with %q, %s has %s of %s, want %s of 1", line, leadsToStory, good, all, want)
+		}
+	}
+}
+
 // Scenario: One of several issues (spec pillar-scores), also with both on one line.
 func TestTwoIssuesOnOneLine(t *testing.T) {
 	w := newWorld()
