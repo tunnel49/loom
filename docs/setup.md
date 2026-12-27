@@ -177,17 +177,24 @@ only**, and of no other ruleset. For another repository, install it there and ad
 
 ### An App that trusts a workflow
 
-intake and audit-dispatch have no private key either. Each App trusts one workflow file of loom on `main`:
+intake, audit-dispatch and sessions have no private key either. Each App trusts one workflow file of loom on `main`:
 
 | App | Workflow file | Events |
 |---|---|---|
 | `tunnel49-loom-intake` | `.github/workflows/intake.yaml` | `issues`, `workflow_run`, `schedule`, `workflow_dispatch` |
 | `tunnel49-loom-audit-dispatch` | `.github/workflows/audit-dispatch.yaml` | `workflow_run`, `schedule`, `workflow_dispatch` |
+| `tunnel49-loom-sessions` | `.github/workflows/build.yaml` | `workflow_dispatch` |
 
 Once, by an owner of the organization: create the App with the permissions in `apps/<role>.json`. On its page,
 **Credentials** → **Workload federation** → **New policy**: the issuer as it is, repository `tunnel49/loom`,
 branch `main`, and the workflow file and **selected events** from the table. **Create policy**. Then install it,
-and put its client ID in `settings.env` on the branch `environment` ([Settings](#settings)).
+and put its client ID in `settings.env` on the branch `environment` ([Settings](#settings)). Never generate a
+private key for an App that has none: GitHub doesn't let an App's last key be deleted.
+
+For sessions, open [this filled-in form](https://github.com/organizations/tunnel49/settings/apps/new?name=tunnel49-loom-sessions&url=https%3A%2F%2Fgithub.com%2Ftunnel49%2Floom&description=Loom%20sessions%3A%20saves%20each%20agent%20session%20on%20the%20issue%20it%20worked%20on%20%28loom%23897%29&public=false&webhook_active=false&issues=write)
+and install the App on **All repositories**. Its policy is named `loom/build`, after the workflow. It isn't
+finalize's App with one more permission, since a policy can't limit what a run asks for: every flow's job could
+then write code in every repository.
 
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
@@ -228,6 +235,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-readonly` + environment `readonly`, no reviewer: read-only token for the Plan step (ADR 0012) | org + `loom` | `app-setup` from `apps/readonly.json` (ADR 0009) | any |
 | App `tunnel49-loom-intake`, no private key: adds new issues to the Weave Project, with Status Backlog, and open pull requests (ADR 0013) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
 | App `tunnel49-loom-audit-dispatch`, no private key: starts audits in temple; installed on `temple` only (Proposal #110) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
+| App `tunnel49-loom-sessions`, no private key: saves each agent session on the issue it worked on, in the repositories other than loom; installed on all repositories ([loom#897](https://github.com/tunnel49/loom/issues/897)) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
 | App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check and comments its findings (Checks, Pull requests: read and write); installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
 | App `tunnel49-loom-finalize`, no private key: pushes a sandboxed step's patch and opens its pull request; installed on all repositories ([loom#358](https://github.com/tunnel49/loom/issues/358)) | org | manual, once: [The App of finalize](#the-app-of-finalize) | any |
 | App `tunnel49-loom-merge`, no private key: merges the factory's checked pull requests without an approval; installed on selected repositories only ([loom#428](https://github.com/tunnel49/loom/issues/428)) | org | manual, once: [The App that merges](#the-app-that-merges) | any |
