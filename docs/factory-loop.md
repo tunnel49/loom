@@ -234,8 +234,7 @@ comment that says that the factory couldn't answer and links the run of the flow
 starts a new try. It fails for an issue outside loom. It runs beside the other flows: it holds no lock, waits only for another
 round of the same issue (each issue has a Task Queue of its own), and no other flow waits for it, so its entry in Temporal's
 list, `discuss loom#479`, has no lock beside it. It keeps a build's rules for its step but doesn't wait for Claude's limit. The
-sandbox runs one step at a time for the whole factory, so a round may wait there for another repository's step, which counts
-towards its 2 hours. To start it, give the form the flow `discuss`, the repository `loom` and the issue; starting it by a new
+sandbox runs steps side by side, so a round waits there for no other step. To start it, give the form the flow `discuss`, the repository `loom` and the issue; starting it by a new
 comment is a change of `start-task.yaml` and `build.yaml` that is still to be made by hand (spec
 [issue-discussion](../openspec/specs/issue-discussion/spec.md)).
 
