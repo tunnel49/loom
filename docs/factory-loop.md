@@ -258,10 +258,12 @@ for its step, and doesn't wait for Claude's limit.
   finish or close what is half done: a Task without its link as a sub-issue, or without what blocks it. Then start the flow again.
   The step is told every sub-issue that is there, open and closed, so it hands back only what is missing. A Task that was
   filed but isn't a sub-issue is not told to it, so link it first or close it.
+- **Before a filed Task is worked on,** someone with Write in loom looks at it and changes its title or text. The factory wrote
+  it, and the steps refuse an issue that nobody with Write was the last to write.
 - **To start it,** give the form of `build.yaml` the flow `split`, the repository `loom` and the Story's number. The label does
   not start it yet: that is a change of `start-task.yaml` that is still to be made by hand.
 
-Spec [story-split](../openspec/changes/tasks-from-a-story/specs/story-split/spec.md).
+Spec [story-split](../openspec/specs/story-split/spec.md).
 
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
 name before that, such as `review loom-e2e#41`. Beside each in the list, except for `discuss`, is a second entry, the lock, of
