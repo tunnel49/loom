@@ -3,7 +3,7 @@
 **Decided:** a workflow that needs more than `GITHUB_TOKEN` runs from loom's `main`, started by an operator
 and approved each time, with a GitHub App of its own.
 
-**For your change**
+**For your Change**
 - One App per flow, with only the permissions that flow needs. Its key is in the flow's own environment,
   which opens only to `main` and asks the operator to approve.
 - Call `ops.yaml`, which holds the check, the token and the run, instead of writing them again. It shows a

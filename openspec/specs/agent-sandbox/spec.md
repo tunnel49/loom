@@ -231,8 +231,8 @@ starts.
 
 ### Requirement: Every step's agent gets loom's prompt
 The act job SHALL give a step's agent the prompt on loom's `main` for the kind of result the step hands back, a patch,
-findings or an answer, in place of Claude Code's built-in system prompt. The agent SHALL get no instructions of Claude Code's
-about git or pull requests.
+findings, an answer or Tasks, in place of Claude Code's built-in system prompt. The agent SHALL get no instructions of Claude
+Code's about git or pull requests.
 
 #### Scenario: Loom's prompt
 - **WHEN** the act job runs for a step
@@ -245,6 +245,10 @@ about git or pull requests.
 #### Scenario: The prompt of a step that hands back an answer
 - **WHEN** the act job runs for a step whose result is an answer
 - **THEN** the model gets loom's prompt for answers, and neither the one for patches nor the one for findings
+
+#### Scenario: The prompt of a step that hands back Tasks
+- **WHEN** the act job runs for a step whose result is Tasks
+- **THEN** the model gets loom's prompt for Tasks, and none of the other three
 
 ### Requirement: A run's title says what it works on
 A sandbox run started by hand SHALL be titled by its step, repository and issue. A run of a push
@@ -589,3 +593,55 @@ gave no such time, the sentence SHALL be "Claude's limit is used up.". The error
 #### Scenario: The agent finishes after a refusal
 - **WHEN** Claude Code gives a refusal and ends with success
 - **THEN** the job succeeds, and its run page says nothing of the limit
+
+### Requirement: A step can be given its issue's sub-issues
+A step's definition SHALL be able to ask for the sub-issues. Its agent SHALL then get, after the issue, each sub-issue, open or
+closed, with its number, its state, its title and its text. Title and text SHALL be left out, and the log SHALL name the writer, when
+someone without Write in loom wrote them last. The only exception SHALL be an issue of loom's that `github-actions[bot]`, the
+name of a workflow's own token, was the last to write: there, every workflow is loom's.
+
+#### Scenario: Open and closed sub-issues
+- **WHEN** a step that asks for them runs for an issue with an open sub-issue and one closed as not planned, both written by someone with Write in loom
+- **THEN** the model gets the issue's title and text, and after them both sub-issues with number, title and text, the first as open and the second as closed as not planned
+
+#### Scenario: No sub-issues
+- **WHEN** a step that asks for them runs for an issue that has none
+- **THEN** its agent is told "The issue has no sub-issues.", and the step runs
+
+#### Scenario: A sub-issue that the factory filed
+- **WHEN** a sub-issue in loom was filed by `github-actions[bot]`, and nobody has changed it
+- **THEN** the model gets its title and text
+
+#### Scenario: A sub-issue that nobody vouches for
+- **WHEN** a sub-issue was last written by someone without Write in loom
+- **THEN** the model gets its number and state and neither its title nor its text, and the prepare job's log names who wrote it and nothing of what they wrote
+
+#### Scenario: Sub-issues that can't be read
+- **WHEN** GitHub refuses the sub-issues
+- **THEN** the prepare job fails, its log holds GitHub's own message, and nothing is uploaded
+
+### Requirement: A step can be given loom's conventions on issues
+A step's definition SHALL be able to ask for loom's conventions on issues. Its agent SHALL then get, right after the step's
+instructions, the section "Issues" of `docs/conventions.md` on loom's `main`, whole and word for word, and no other section
+of it, whichever repository the step works on. When there is no such section, the step SHALL fail before the agent starts. A
+step whose definition doesn't ask SHALL get none of it.
+
+#### Scenario: One of loom's own issues
+- **WHEN** a step that asks for the conventions runs for an issue in loom, on a commit whose `docs/conventions.md` differs from the one on loom's `main`
+- **THEN** the model gets the step's instructions, after them the section "Issues" as loom's `main` has it, then the text of `FACTORY.md` if the step opens it, and last the issue, and its message holds neither the commit's wording nor any other section of the file
+
+#### Scenario: A repository without the conventions
+- **WHEN** a step that asks for the conventions runs for an issue in another repository than loom, which has no `docs/conventions.md`
+- **THEN** the model gets the section "Issues" as loom's `main` has it, word for word
+
+#### Scenario: The conventions change
+- **WHEN** the text of the section "Issues" has changed on loom's `main` since a step's last run, and no other file there has
+- **THEN** the model gets the new text in the step's next run, and not the old one
+
+#### Scenario: A step that doesn't ask for the conventions
+- **WHEN** a step whose definition doesn't ask for the conventions runs for an issue
+- **THEN** the model's message holds nothing of `docs/conventions.md`
+
+#### Scenario: No conventions to give
+- **WHEN** a step that asks for the conventions runs, and loom's `main` has no `docs/conventions.md`, or one without a section "Issues"
+- **THEN** the run fails before the agent starts, its log says what is missing, and no result is handed back

@@ -28,8 +28,8 @@ flowchart TD
    code is written, and no later step can edit them.
 3. **Behaviour tests.** An agent writes the behaviour tests from the frozen scenarios. It can read
    the specs and the existing tests, but not the implementation.
-4. **Implement, in one step.** The step's scope is the whole change, so each Task has to be
-   tightly bounded and small enough to review in one go. The agent builds against the behaviour
+4. **Implement, in one step.** The step's scope is the whole change
+   ([one Task](conventions.md#issues)). The agent builds against the behaviour
    tests and may add unit tests of its own. It is not told to work test-first. This is a starting
    point to test against other ways of splitting ([ADR 0021](decisions/0021-one-step-per-task/adr.md)).
 5. **Pull request.** The run ends in one pull request for the whole change. ci runs on it.
@@ -38,7 +38,7 @@ flowchart TD
    `config/factory-repositories.yaml`, none so far. There the workflow `factory-merge` merges a pull request on
    which every condition holds, or puts it in the merge queue where `main` has one ([ADR 0026](decisions/0026-an-app-merges-in-factory-repos/adr.md)).
 
-**One run is one change:** one Task, one small OpenSpec change, one pull request
+**One run is one change:** one Task, one OpenSpec change, one pull request
 ([conventions.md](conventions.md#issues)).
 
 **One run at a time per repo.** Only one flow works on a repo at any time, except for the flow `discuss`; the next waits. A
@@ -56,7 +56,8 @@ Every agent step runs the same way, as separate GitHub Actions jobs on fresh mac
 | finalize | Checks the patch and the facts against the definition, then pushes. The workflow reads from GitHub that the run has ended |
 
 ### What the agent is told
-The step's instructions, the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
+The step's instructions, for a step that asks for them (`split` and `propose` do) loom's conventions on issues
+([sandbox.md](sandbox.md#the-issue-a-step-works-on)), the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
 change ([ADR 0029](decisions/0029-provisional-the-agent-can-run-its-scenarios/adr.md)):
 
 ```markdown
@@ -117,7 +118,7 @@ The first version is the smallest loop that runs: one implement step for one sce
    with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
    what Temporal billed. Nothing else is added, and it comes before any second step.
 
-3. **Every reviewer after it.** In loom and loom-e2e, the build then runs every step whose definition in
+3. **Every reviewer after it.** In loom, loom-e2e and dialekt, the build then runs every step whose definition in
    `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), one after
    the other, each on the commit that finalize pushed and for up to 30 minutes. A new reviewer is a new file there and
    nothing else. There are four: `review`, `review-second-model` (the same question on another model), `review-general`
@@ -144,7 +145,7 @@ is Go code in `build/` alone.
 **The flow `review`** has a commit that already exists reviewed, for the issue it is told, by the same reviewers that a
 build runs, one after the other. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page has
 a line for each reviewer's run with its `block` and `soon` findings. It fails when it is given no commit, for a repository whose
-changes aren't reviewed (only loom and loom-e2e are reviewed), or when a review fails, takes over 30 minutes or can't be
+changes aren't reviewed (only loom, loom-e2e and dialekt are reviewed), or when a review fails, takes over 30 minutes or can't be
 read, after it has run the other reviewers. The review
 sees what the commit changed from its parent. To start it, give the form the flow `review`, the repository, the issue and the
 commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
@@ -193,7 +194,7 @@ repository and the issue (spec [decision-recording](../openspec/specs/decision-r
 **The flow `fix`** has a pull request of the factory's fixed: it runs the step `fix` once, on the repository and issue it is
 told and on the newest commit of the open pull request to `main` that the factory opened for that issue (by
 `tunnel49-loom-finalize[bot]`, from a branch `implement/<issue>-…` of the repository itself), and ends with links to the pull
-request and to the step's run. In loom and loom-e2e it then has the commit the step pushed reviewed, as a build has
+request and to the step's run. In loom, loom-e2e and dialekt it then has the commit the step pushed reviewed, as a build has
 its commit reviewed: by the same reviewers, one after the other, with the same limit and the same lines on the run page; a fix
 in another repository isn't reviewed. A review that finds something, fails or takes too long doesn't make the flow fail, and
 starts no other fix; when the pushed commit can't be read from the step's run, the flow warns and starts no review. It runs
@@ -234,10 +235,37 @@ comment that says that the factory couldn't answer and links the run of the flow
 starts a new try. It fails for an issue outside loom. It runs beside the other flows: it holds no lock, waits only for another
 round of the same issue (each issue has a Task Queue of its own), and no other flow waits for it, so its entry in Temporal's
 list, `discuss loom#479`, has no lock beside it. It keeps a build's rules for its step but doesn't wait for Claude's limit. The
-sandbox runs one step at a time for the whole factory, so a round may wait there for another repository's step, which counts
-towards its 2 hours. To start it, give the form the flow `discuss`, the repository `loom` and the issue; starting it by a new
+sandbox runs steps side by side, so a round waits there for no other step. To start it, give the form the flow `discuss`, the repository `loom` and the issue; starting it by a new
 comment is a change of `start-task.yaml` and `build.yaml` that is still to be made by hand (spec
 [issue-discussion](../openspec/specs/issue-discussion/spec.md)).
+
+<a id="the-flow-split"></a>**The flow `split`** makes the Tasks of one of loom's own Stories. It reads the issue: it is open, has the label
+`loom:active` and is a Story (otherwise it starts no step, writes nothing, and succeeds with the reason). It runs the step
+`split` ([sandbox.md](sandbox.md#a-step-that-splits-a-story)) once and files each Task that the step hands back (the artifact
+`tasks`), in the order of its list: an issue in loom of the type Task, with no label, so that nothing starts on it by itself; then
+it makes the issue a sub-issue of the Story, and sets what blocks it (the Tasks before it in the list, and the sub-issues of
+the Story that name a change it comes after). A Task's text begins with what it gives the Story, then says what it assumes (no heading when it assumes nothing), and names its change under
+`## Change`. What a Task assumes is what to check and correct before the Task is worked on: a filed Task starts nothing by itself. Then it writes one comment on the Story: it begins with the Story's cases (what this Story would have changed), then a link to the step's run, a link to each Task, and the questions that a
+person has to answer, numbered, each with its suggestion; the step asks only what a person has to answer. The agent's words are shown as text, as in the answers of `discuss`. The Story's title, text
+and labels are never changed. When the step turns the Story down (it tells of no case or not clearly enough, hardly anything would have gone better, or it is a Proposal that holds more than one Story), the flow files no Task and writes one comment, which says that the factory turned the Story down and why, links the step's run and asks nothing; the flow succeeds and says so. The Story stays open and as it is: what happens to it is up to a person. When the step hands back no Task and nothing unclear, and doesn't turn the Story down, no comment is written, and the flow
+succeeds and says that there was nothing to file. It holds the repository's lock, like every flow but `discuss`, keeps a build's rules
+for its step, and doesn't wait for Claude's limit.
+
+- **A Task that comes after a change that nobody knows** (neither the step's list nor a sub-issue of the Story names it): the flow
+  files nothing, writes no comment and fails, naming the Task and the change.
+- **When GitHub refuses** a Task or one of its links, the flow tries none of them again, files no further Task, writes no
+  comment and fails with GitHub's message and links to the Tasks it had filed. When GitHub refuses the comment on a Story that is turned
+  down, the flow fails with GitHub's message, which doesn't say that Tasks were filed.
+- **What to do after a start that broke off:** look at the Tasks that the failure names, and at the Story's sub-issues, and
+  finish or close what is half done: a Task without its link as a sub-issue, or without what blocks it. Then start the flow again.
+  The step is told every sub-issue that is there, open and closed, so it hands back only what is missing. A Task that was
+  filed but isn't a sub-issue is not told to it, so link it first or close it.
+- **Before a filed Task is worked on,** someone with Write in loom looks at it and changes its title or text. The factory wrote
+  it, and the steps refuse an issue that nobody with Write was the last to write.
+- **To start it,** give the form of `build.yaml` the flow `split`, the repository `loom` and the Story's number. The label does
+  not start it yet: that is a change of `start-task.yaml` that is still to be made by hand.
+
+Spec [story-split](../openspec/specs/story-split/spec.md).
 
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
 name before that, such as `review loom-e2e#41`. Beside each in the list, except for `discuss`, is a second entry, the lock, of
@@ -287,6 +315,30 @@ first link counts, and a mention elsewhere doesn't. The issue above one is `GET 
 which answers 404 when there is none; it may be in another repository and have one above it in turn. The Activity reads all of this with the job's
 token, so Temporal bills nothing more. Without Grafana's settings, GitHub isn't asked. When GitHub refuses, or takes longer
 than half a minute, the flow sends everything else, no span for a Theme, and the run page has one warning that says why.
+
+### The sessions on the issue
+
+The session of a run, which is every command of the agent, what came back and each change, is saved on the issue that the step
+worked on (spec [agent-sessions](../openspec/specs/agent-sessions/spec.md)). A review's goes on the Task whose change it
+reviewed. When a run of a step has ended, however it ended, the flow that started it reads the session from the log of the
+run's job `act` and saves it as an issue artifact of the type `generic`, in the repository the issue is in. The artifact is
+named `implement run 52083190570`: the step's name and the ID of its run in GitHub. The lines of the session are those of the
+log that begin with `{"type":`, or with `{` and have `"type":"result"` in them, in the log's order, without their times, with a
+line break between them. They are never parsed, so a line that GitHub masked is saved as the log has it.
+
+A session of more than 1,000,000 bytes is saved in parts of at most that many bytes, never cut inside a character, named
+`implement run 52083190570 part 1 of 2` and `part 2 of 2`. Put the texts of the parts together in the order of their numbers
+and you have the session, byte for byte. The same log always gives the same parts.
+
+The Activity "Save the session" reads and saves, in the job's own process, so the session is never in what Temporal keeps. It
+waits at most 10 minutes for each run, tries again when GitHub throttles it (not before the delay GitHub gives), fails or
+doesn't answer within a minute, and lists the issue's artifacts before a new try so that none is on the issue twice. The step's span in
+Grafana ends when the run ended, not when the session was saved.
+
+A run that ended before its agent started has no session: nothing is saved and nothing is warned about. When a session can't
+be saved, the run page of the flow has one warning that names the step and the issue, links the step's run and has GitHub's
+own message, and the flow ends as it would have. That also holds for an issue in a repository that the job's token can't
+write to, and for a run that couldn't be stopped, whose session isn't saved since it hasn't ended.
 
 ## Decisions behind it
 

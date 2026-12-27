@@ -35,8 +35,8 @@ The lines above are all that the factory's own agents get. What follows is for e
 
 ## Where things are decided
 
-- Behaviour: `openspec/specs/`. It changes only through an OpenSpec change (`openspec/changes/`), built
+- Behaviour: `openspec/specs/`. It changes only through an OpenSpec Change (`openspec/changes/`), built
   as `openspec/config.yaml` says.
 - Choices and their reasons: `docs/decisions/README.md` lists them by when they apply. Read the list when
-  you design a change; it also says how to write a record.
+  you design a Change; it also says how to write a record.
 - Issues, pull requests, file names: `docs/conventions.md`.

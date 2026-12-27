@@ -3,7 +3,7 @@
 **Decided:** every flow of [0006](../0006-privileged-operator-flows/adr.md) runs as Plan, then Apply. Plan
 only reads and needs no approval. Apply waits for approval with the plan on the page.
 
-**For your change**
+**For your Change**
 - Put every write behind `change "<what>" <command>` in `scripts/lib/plan.sh`, and read the current state
   first. Plan and Apply then share one path.
 - Apply plans again and stops if the result differs from what was approved.
@@ -12,7 +12,7 @@ only reads and needs no approval. Apply waits for approval with the plan on the 
 - A plan that fails doesn't fail the job: it says what is missing.
 
 **Turned down**
-- Approval alone: GitHub's dialog names the environment and can't show what will change.
+- Approval alone: GitHub's dialogue names the environment and can't show what will change.
 
 **Look again when** Tackler has taken over these flows
 ([tackler#221](https://github.com/tunnel49/tackler/issues/221)). It has a Plan and Apply of its own.

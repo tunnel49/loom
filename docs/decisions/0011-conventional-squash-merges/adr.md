@@ -3,7 +3,7 @@
 **Decided:** pull requests are squash-merged into `main`. The title is a Conventional Commit header, and the
 description becomes the commit's body.
 
-**For your change**
+**For your Change**
 - Follow [conventions.md](../../conventions.md), the one place for the rules. Agents get the same file.
 - Every pull request except `chore` and `docs` closes an issue.
 - The `pr-title` check enforces the title, the headings and the issue. Change the check and the

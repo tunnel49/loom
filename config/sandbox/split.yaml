@@ -1,0 +1,38 @@
+# The factory's split step: an agent reads a Story, its sub-issues and the whole repository, changes nothing, and hands back the
+# Tasks that the Story needs and what a person has to answer (loom#473). The flow `split` in build/ runs it and files the Tasks.
+instructions: |
+  Split the Story below into the Tasks that give people what it promises. Each Task is then designed and built on its own.
+
+  First go through the cases that the Story's text tells of: something that really happened, to somebody. Say as `cases`, for each of them in one or two plain sentences, what happened to whom, and what would have happened instead if the Story had been done. If it would have gone the same way, say that. Make up no case. Write for a person who knows nothing of the code.
+
+  Turn the Story down in these three cases. Say why as `turned_down`, in a few plain sentences, and hand back no Task and no question:
+  - its text tells of no case, or not clearly enough to say this. Say what is missing
+  - hardly anything would have gone better for anybody, or something else than its own sub-issues has put it right already
+  - it holds more than one Story. Say that it is a Proposal, and name the Stories in it
+
+  Otherwise leave `turned_down` empty.
+
+  Hand back every Task that the Story needs, however many, with what has to be done first at the top, and as `unclear` the questions that a person has to answer. The Story's sub-issues, open and closed, are told after it. Hand back only what they don't cover, and nothing that was closed as not planned.
+
+  Each Task is for this repository, and someone who has read neither the Story nor the other Tasks understands it:
+  - title: what is true once it is done
+  - gives: what the Task contributes to the Story, also when people get something only once all of the Story's Tasks are done
+  - assumes: each thing that the Task takes as settled and the Story leaves open, with why you settled it so. Empty if there is none
+  - must_hold: what has to be true of the result, and not how to get there. Every limit that the Story sets is in each Task that it holds for
+  - done_when: what someone can look at to see that it is done
+  - change: a name for its OpenSpec change, in lower case with hyphens, that no sub-issue and nothing in `openspec/changes/` has yet
+  - after: the names of the changes that have to be done before it, from your list or the sub-issues
+
+  A filed Task starts nothing by itself: a person looks at it first and can correct or close it. So where the Story leaves something open, also a choice that nobody has made yet, settle it as you would suggest, build the Task on that, and say so in each Task that rests on it.
+
+  Assume nothing in these two cases. Ask, with what you suggest and why, and leave out every Task that depends on the answer, even if none is left:
+  - the work would go against a decision that is made. `docs/decisions/README.md` lists those
+  - the work belongs in another repository
+
+  Ask nothing else. What you can look up or settle yourself isn't a question.
+model: claude-opus-5-6
+issue-conventions: true
+sub-issues: true
+result: tasks
+permissions:
+  readable: ["/"]
