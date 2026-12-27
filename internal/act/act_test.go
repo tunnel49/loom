@@ -43,6 +43,7 @@ const (
 	prompt         = "You carry out one step."
 	findingsPrompt = "You carry out a review."
 	answerPrompt   = "You carry out an answer."
+	tasksPrompt    = "You carry out a split."
 	instructions   = "Add a line to the notes."
 	trialFile      = `
 instructions: ` + instructions + `
@@ -57,7 +58,10 @@ type step struct {
 	definition string
 	commit     map[string]string
 	parent     map[string]string // the files of the commit before it; nil: the checkout has no git
-	first      bool              // without parent: the checkout has git, and the commit is its first
+	before     map[string]string // the files of the commit before the parent, when there is one
+	// made is called with the checkout's folder, once its commits are made.
+	made  func(dir string)
+	first bool // without parent: the checkout has git, and the commit is its first
 	// prepareFails: the prepare job is to fail, and runStep gives its log and what it left to upload.
 	prepareFails bool
 }
@@ -164,7 +168,7 @@ for arg; do
 	[ "$last" != --tools ] || echo "tools: $arg"
 	[ "$last" != --effort ] || echo "effort: $arg"
 	[ "$last" != --settings ] || echo "settings: $arg"
-	[ "$last" != --json-schema ] || form=1
+	[ "$last" != --json-schema ] || { form=1; echo "form: $arg"; }
 	last=$arg
 done
 [ -z "$form" ] || echo "{\"type\":\"result\",\"subtype\":\"success\"$ANSWER}"
@@ -255,10 +259,22 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	kms := envelopetest.CloudKMS(t, "", 0)
 	commit := t.TempDir()
 	if s.parent != nil {
+		if s.before != nil {
+			gittest.Commit(t, commit, s.before)
+		}
 		gittest.Commit(t, commit, s.parent)
 		gittest.Commit(t, commit, s.commit)
 	} else if s.first {
 		gittest.Commit(t, commit, s.commit)
+	}
+	if s.parent != nil || s.first {
+		// As the checkout of a job has it: GitHub's repository is its origin.
+		if out, err := exec.Command("git", "-C", commit, "remote", "add", "origin", "file://"+commit).CombinedOutput(); err != nil {
+			t.Fatalf("git remote add: %v: %s", err, out)
+		}
+		if s.made != nil {
+			s.made(commit)
+		}
 	}
 	for name, content := range s.commit {
 		path := filepath.Join(commit, filepath.FromSlash(name))
@@ -284,6 +300,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		filepath.Join(loom, "config", "sandbox", "prompt.md"):          prompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt-findings.md"): findingsPrompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt-answer.md"):   answerPrompt + "\n",
+		filepath.Join(loom, "config", "sandbox", "prompt-tasks.md"):    tasksPrompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "trial.yaml"):         s.definition,
 		filepath.Join(bin, "podman"):                                   podmanStandIn,
 		filepath.Join(bin, "gh"):                                       ghStandIn,
@@ -842,12 +859,12 @@ func TestOnlyFactoryMDReachesTheModel(t *testing.T) {
 // Scenario: An agent that never finishes (spec agent-sandbox), in the containers for real.
 func TestAgentThatNeverFinishes(t *testing.T) {
 	again := modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/README.md"}}
-	j, a := inContainers(t, modelproxytest.Model("Done at last.", slices.Repeat([]modelproxytest.ToolCall{again}, 100)...))
+	j, a := inContainers(t, modelproxytest.Model("Done at last.", slices.Repeat([]modelproxytest.ToolCall{again}, 200)...))
 	if j.code == 0 {
 		t.Error("the job succeeded")
 	}
-	if n := len(a.Requests()); n != 60 || !strings.Contains(j.log, "Reached maximum number of turns (60)") {
-		t.Errorf("want the agent stopped after 60 requests, not %d, and the log to say so:\n%s", n, j.log)
+	if n := len(a.Requests()); n != 120 || !strings.Contains(j.log, "Reached maximum number of turns (120)") {
+		t.Errorf("want the agent stopped after 120 requests, not %d, and the log to say so:\n%s", n, j.log)
 	}
 	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
 		t.Errorf("the job uploads %v, %v", files, err)

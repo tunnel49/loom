@@ -21,7 +21,7 @@ Temporal's own names; Loom's names come after them. Source for Temporal's terms:
 | Query | A read of a workflow's state that changes nothing | "Where is this change?" |
 | Update | A message that changes a workflow and gets an answer | Not used yet |
 | Timer | A durable wait inside a workflow. The service fires it on time, but the workflow only moves on when a Worker picks up the next task | The pause between two reads of a run, and the time limit of a step |
-| Child Workflow | A workflow started by another workflow | The lock that every flow holds: named after the repository, so that Temporal refuses a second one; it ends with its parent when the flow closes |
+| Child Workflow | A workflow started by another workflow | The lock that every flow but `discuss` holds: named after the repository, so that Temporal refuses a second one; it ends with its parent when the flow closes |
 
 ## Loom's terms
 

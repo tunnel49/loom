@@ -26,7 +26,7 @@ type Flow func(workflow.Context, Change) (Built, error)
 
 // Flows are the flows by the name that the form takes. A flow added here needs no change to build.yaml.
 var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit, "propose": ProposeChange, "record": RecordDecision, "task": WorkOnTask,
-	"fix": FixPullRequest}
+	"fix": FixPullRequest, discussing: DiscussIssue, splitting: SplitStory}
 
 // building is the flow that runs when the form names none.
 const building = "build"
@@ -93,7 +93,19 @@ func (b Built) show(out io.Writer, what string) {
 		return
 	}
 	text := what + ": " + b.Run
-	if b.PullRequest != "" {
+	switch {
+	case b.Quiet:
+		annotate(out, "notice", "The step found nothing that needed an answer: "+b.Run)
+		return
+	case b.NothingToFile:
+		annotate(out, "notice", "The step found nothing to file: "+b.Run)
+		return
+	case b.Comment != "":
+		text = what + ": " + b.Comment + "\nThe step's run: " + b.Run
+		if len(b.Tasks) > 0 {
+			text += "\nThe Tasks: " + strings.Join(b.Tasks, " ")
+		}
+	case b.PullRequest != "":
 		text = what + ": " + b.PullRequest + "\nThe step's run: " + b.Run
 	}
 	annotate(out, "notice", text)
@@ -105,6 +117,9 @@ func (b Built) show(out io.Writer, what string) {
 	}
 	if b.NoRecording != "" {
 		annotate(out, "warning", b.NoRecording)
+	}
+	if b.NoComment != "" {
+		annotate(out, "warning", b.NoComment)
 	}
 	b.showReviews(out)
 }
@@ -141,15 +156,19 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 
 	// A build needs one Activity every 30 seconds, and each is billed. A fault that repeats itself is
 	// held to one a second, by Temporal.
-	w := worker.New(temporal, asked.Change.Repository, worker.Options{TaskQueueActivitiesPerSecond: 1})
+	w := worker.New(temporal, queueOf(asked), worker.Options{TaskQueueActivitiesPerSecond: 1})
 	// All of them, since the job may have to finish another flow first.
 	for name, flow := range flows {
+		if name == discussing { // a round holds no lock
+			w.RegisterWorkflowWithOptions(flow, workflow.RegisterOptions{Name: typeOf(name)})
+			continue
+		}
 		w.RegisterWorkflowWithOptions(Locking(flow), workflow.RegisterOptions{Name: typeOf(name)})
 	}
 	w.RegisterWorkflowWithOptions(Lock, workflow.RegisterOptions{Name: lockType})
 	(&Activities{GitHub: GitHub{URL: getenv("GITHUB_API_URL"),
 		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")},
-		Definitions: getenv("DEFINITIONS"),
+		Definitions: getenv("DEFINITIONS"), Job: jobRun(getenv),
 		Grafana: Grafana{URL: getenv("GRAFANA_OTLP_URL"), User: getenv("GRAFANA_OTLP_USER"), Key: getenv("GRAFANA_KEY"),
 			Warn: func(text string) { annotate(out, "warning", text) }}}).Register(w)
 	if err := w.Start(); err != nil {
@@ -164,6 +183,9 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 // for the same issue and commit. The flow is started only then, and when the lock refuses it, which happens when another
 // flow was started at the same moment, the job finishes that one and starts its own again.
 func finish(ctx context.Context, temporal client.Client, asked work, out io.Writer) (Built, error) {
+	if asked.Flow == discussing {
+		return finishRound(ctx, temporal, asked, out)
+	}
 	change := asked.Change
 	for {
 		open, found, err := openFlow(ctx, temporal, change.Repository)
@@ -171,7 +193,7 @@ func finish(ctx context.Context, temporal client.Client, asked work, out io.Writ
 			return Built{}, err
 		}
 		if !found {
-			open, err = begin(ctx, temporal, asked)
+			open, _, err = begin(ctx, temporal, asked)
 			if err != nil {
 				return Built{}, err
 			}
@@ -196,10 +218,11 @@ func finish(ctx context.Context, temporal client.Client, asked work, out io.Writ
 }
 
 // begin starts the flow, or gives the one of the same name that is open.
-func begin(ctx context.Context, temporal client.Client, asked work) (client.WorkflowRun, error) {
+// It says whether the flow is the job's own, which it isn't when another job started it a moment ago.
+func begin(ctx context.Context, temporal client.Client, asked work) (client.WorkflowRun, bool, error) {
 	change := asked.Change
 	run, err := temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
-		ID: asked.name(), TaskQueue: change.Repository,
+		ID: asked.name(), TaskQueue: queueOf(asked),
 		WorkflowExecutionTimeout:                 48 * time.Hour, // implement and each of four reviews may run twice, with 5 hours' wait for Claude's limit between: 33 hours
 		WorkflowExecutionErrorWhenAlreadyStarted: true,
 		WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
@@ -210,9 +233,68 @@ func begin(ctx context.Context, temporal client.Client, asked work) (client.Work
 	}, typeOf(asked.Flow), change)
 	var already *serviceerror.WorkflowExecutionAlreadyStarted
 	if errors.As(err, &already) { // a flow of the same name, which a lost job left and the list doesn't show yet
-		return temporal.GetWorkflow(ctx, asked.name(), already.RunId), nil
+		return temporal.GetWorkflow(ctx, asked.name(), already.RunId), false, nil
 	}
-	return run, err
+	return run, err == nil, err
+}
+
+// queueOf gives the Task Queue of a flow: its repository's, and for a round its issue's own.
+func queueOf(w work) string {
+	if w.Flow == discussing {
+		return w.name()
+	}
+	return w.Change.Repository
+}
+
+// repositoryOf gives the repository that a Task Queue is of.
+func repositoryOf(queue string) string {
+	if rest, ok := strings.CutPrefix(queue, discussing+" "); ok {
+		repository, _, _ := strings.Cut(rest, "#")
+		return repository
+	}
+	return queue
+}
+
+// jobRun gives the address of the run of the job, from what GitHub sets in its environment, or nothing when it doesn't.
+func jobRun(getenv func(string) string) string {
+	server, repository, id := getenv("GITHUB_SERVER_URL"), getenv("GITHUB_REPOSITORY"), getenv("GITHUB_RUN_ID")
+	if server == "" || repository == "" || id == "" {
+		return ""
+	}
+	return server + "/" + repository + "/actions/runs/" + id
+}
+
+// finishRound runs a round and gives what came of it. A round that is open for the issue was left by a lost job, or is
+// another job's: it is finished first, and then the job runs a round of its own, since the open one may have read the issue
+// before the newest comment was there.
+func finishRound(ctx context.Context, temporal client.Client, asked work, out io.Writer) (Built, error) {
+	for {
+		left, err := temporal.DescribeWorkflowExecution(ctx, asked.name(), "")
+		var missing *serviceerror.NotFound
+		var open client.WorkflowRun
+		switch {
+		case errors.As(err, &missing):
+		case err != nil:
+			return Built{}, err
+		case left.GetWorkflowExecutionInfo().GetStatus() == enums.WORKFLOW_EXECUTION_STATUS_RUNNING:
+			open = temporal.GetWorkflow(ctx, asked.name(), left.GetWorkflowExecutionInfo().GetExecution().GetRunId())
+		}
+		own := false
+		if open == nil {
+			if open, own, err = begin(ctx, temporal, asked); err != nil {
+				return Built{}, err
+			}
+		}
+		_, built, err := await(ctx, temporal, open)
+		switch {
+		case own || ctx.Err() != nil:
+			return built, err
+		case err != nil:
+			annotate(out, "warning", fmt.Sprintf("%s, which an earlier job left, failed: %s", asked.name(), Reason(err)))
+		default:
+			built.show(out, fmt.Sprintf("Finished %s first, which an earlier job left", asked.name()))
+		}
+	}
 }
 
 // refusedLock says whether a flow ended because another flow holds its repository's lock.
@@ -276,7 +358,7 @@ func await(ctx context.Context, temporal client.Client, open client.WorkflowRun)
 		return work{}, Built{}, err
 	}
 	info := left.GetWorkflowExecutionInfo()
-	first := work{Flow: building, Change: Change{Repository: info.GetTaskQueue()}}
+	first := work{Flow: building, Change: Change{Repository: repositoryOf(info.GetTaskQueue())}}
 	memo := info.GetMemo().GetFields()
 	if err := converter.GetDefaultDataConverter().FromPayload(memo["issue"], &first.Change.Issue); err != nil {
 		return work{}, Built{}, err

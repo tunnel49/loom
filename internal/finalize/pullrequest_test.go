@@ -40,6 +40,14 @@ type gitHub struct {
 	// dispatches are the repository_dispatch requests that tunnel49/starling got; dispatchRefusal is why it takes none.
 	dispatches      []map[string]any
 	dispatchRefusal string
+	// threads are the review threads of pull request 8 (threads_test.go), replies the answers written in them by the
+	// first comment's ID, resolved the IDs of those resolved, and the refusals why GitHub refuses to reply (by the first
+	// comment's ID) or to resolve (by the thread's ID).
+	threads        []fakeThread
+	replies        map[int64][]string
+	resolved       []string
+	replyRefusal   map[int64]string
+	resolveRefusal map[string]string
 }
 
 // newGitHub gives a GitHub whose repo has main at the commit that checkout has checked out.
@@ -118,6 +126,7 @@ func newGitHub(t *testing.T, checkout string) *gitHub {
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"id": 1}`))
 	})
+	g.serveThreads(mux)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, password, _ := r.BasicAuth()
 		if password != appToken && r.Header.Get("Authorization") != "Bearer "+appToken {
@@ -352,5 +361,54 @@ func checkConventions(t *testing.T, p pullRequest) {
 		"PR=8", "GH_REPO=tunnel49/loom-e2e", "GITHUB_STEP_SUMMARY="+filepath.Join(bin, "summary"))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Errorf("the check of the title and description: %v:\n%s", err, out)
+	}
+}
+
+const designPage = "https://tunnel49.github.io/starling/loom-e2e-7.html"
+
+// Scenario: A proposal with a design (spec step-result).
+func TestProposalWithDesignLinksItsPage(t *testing.T) {
+	const long = "Count every word of a very long input without any readings at once now"
+	for _, title := range []string{"Count words", long} {
+		c := checkout(t)
+		g := newGitHub(t, c)
+		write(t, c, map[string]string{"openspec/changes/count-words/proposal.md": "## Why\n", "openspec/changes/count-words/design.md": "A design.\n"})
+		if j := g.open(t, c, map[string]string{"STEP": "propose", "ISSUE_TITLE": title}); j.code != 0 {
+			t.Fatalf("exit code %d:\n%s", j.code, j.log)
+		}
+		p := g.opened[0]
+		const paragraph = "\n\nListen to the design: " + designPage + " (the page comes a few minutes after this pull request).\n\n## Why\n"
+		what, _, _ := strings.Cut(p.Body, "## Why")
+		if strings.Count(p.Body, "tunnel49.github.io/starling") != 1 || !strings.HasPrefix(p.Body, "## What\n") || !strings.HasSuffix(what+"## Why\n", paragraph) {
+			t.Errorf("the description lacks the link as the last paragraph under What:\n%s", p.Body)
+		}
+		checkConventions(t, p)
+	}
+}
+
+// Scenario: A proposal without a design (spec step-result).
+func TestProposalWithoutDesignHasNoLink(t *testing.T) {
+	c := checkout(t)
+	g := newGitHub(t, c)
+	write(t, c, map[string]string{"openspec/changes/count-words/proposal.md": "## Why\n"})
+	if j := g.open(t, c, map[string]string{"STEP": "propose"}); j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if strings.Contains(g.opened[0].Body, "tunnel49.github.io/starling") {
+		t.Errorf("the description has a link:\n%s", g.opened[0].Body)
+	}
+	checkConventions(t, g.opened[0])
+}
+
+// Scenario: A pull request that builds a change (spec step-result).
+func TestImplementHasNoLink(t *testing.T) {
+	c := checkout(t)
+	g := newGitHub(t, c)
+	write(t, c, map[string]string{"openspec/changes/count-words/design.md": "A design.\n"})
+	if j := g.open(t, c, nil); j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if strings.Contains(g.opened[0].Body, "tunnel49.github.io/starling") {
+		t.Errorf("the description has a link:\n%s", g.opened[0].Body)
 	}
 }

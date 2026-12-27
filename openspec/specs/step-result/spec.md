@@ -391,6 +391,24 @@ description SHALL say that merging it makes the decision.
 - **WHEN** loom's check `pr-title` runs on a pull request that the step `record` opened for an issue whose title has 70 characters
 - **THEN** it passes, and the title ends in `…` and has at most 60 characters
 
+### Requirement: A proposal links the page of its design
+The description of a pull request that the step `propose` opens SHALL have one link to the page of its design, written
+out as an address, and SHALL say that the page comes a few minutes later. A pull request whose change has no `design.md`,
+and one of any other step, SHALL have no such link.
+
+#### Scenario: A proposal with a design
+- **WHEN** the step `propose` opens a pull request for issue 7 in loom-e2e, with a change that has a `design.md`
+- **THEN** its description has `https://tunnel49.github.io/starling/loom-e2e-7.html` once, under `## What`, and says that the page comes a few minutes later
+- **AND** loom's check `pr-title` passes on it
+
+#### Scenario: A proposal without a design
+- **WHEN** the change has no `design.md`
+- **THEN** the description has no link to `tunnel49.github.io/starling`
+
+#### Scenario: A pull request that builds a change
+- **WHEN** the step `implement` opens a pull request
+- **THEN** its description has no link to `tunnel49.github.io/starling`
+
 ### Requirement: A proposal's design is recorded on request
 When the step `propose` has opened a pull request whose change has a `design.md`, the finalize job SHALL ask
 `tunnel49/starling` once to record it, with the repository, the issue, the pull request, the commit it pushed and the
@@ -413,6 +431,48 @@ leave the pull request and the job's result as they are.
 #### Scenario: Another step
 - **WHEN** the step `implement` has opened a pull request
 - **THEN** no recording is asked for
+
+### Requirement: A fix's answers go in the threads
+Once the step `fix` has pushed its commit, the finalize job SHALL write each of its agent's answers in the thread it is for.
+An answer SHALL say whether the thread is fixed or for a person, link the commit and the run, and hold the agent's words in a
+code fence they can't close, cut after 16 KiB. An answer that can't be written, or a thread that can't be resolved, SHALL NOT
+make the job fail.
+
+#### Scenario: A fixed thread
+- **WHEN** the step `fix` has pushed a commit to pull request 8, and its agent says of a reviewer's open thread that it is fixed
+- **THEN** the thread has an answer with the agent's words and a link to that commit, and is resolved
+
+#### Scenario: A thread for a person
+- **WHEN** the agent says of a reviewer's open thread that it is for a person, and why
+- **THEN** the thread has an answer that says so with the agent's reason, and stays open
+
+#### Scenario: A thread without an answer
+- **WHEN** the agent answers one of two open threads
+- **THEN** the other gets no answer and stays open, and the run page has a warning that links it
+
+#### Scenario: An answer that tries to act
+- **WHEN** an answer holds ```` ``` ````, `Closes #1`, a user's name after an `@` and an image link
+- **THEN** all of it is shown as text inside the fence
+
+#### Scenario: Nothing is pushed
+- **WHEN** the patch is rejected or changes nothing, or the pull request has moved or is closed
+- **THEN** no thread gets an answer and none is resolved
+
+#### Scenario: GitHub refuses an answer
+- **WHEN** GitHub refuses the answer in one thread and takes the one in another, and both are fixed
+- **THEN** the first stays open, the second is resolved, the job succeeds, and the run page has a warning with GitHub's own message
+
+### Requirement: Only a fixed thread of the factory's is resolved
+The finalize job SHALL answer only in open threads on the pull request it pushed to that the factory's own App started. It SHALL
+resolve one only when the agent says that it is fixed and nobody but the App has written in it.
+
+#### Scenario: A thread that a person wrote in
+- **WHEN** a person has written in a reviewer's thread, and the agent says that it is fixed
+- **THEN** the thread gets the answer and stays open
+
+#### Scenario: Not a thread of the reviewers
+- **WHEN** the agent hands back an answer for a thread that a person started, for a resolved one, and for an ID that is no thread on the pull request
+- **THEN** none of them is answered or resolved, the job succeeds, and the run page has a warning that names each
 
 ### Requirement: An answer is checked and shown
 When a step's result is an answer, the finalize job SHALL check its form, and SHALL show the answer on the run page, or say
@@ -459,3 +519,20 @@ the prepare job read, whatever the agent says.
 #### Scenario: No comment to name
 - **WHEN** the agent was given no comment
 - **THEN** the artifact holds the answer and an empty address
+
+### Requirement: Tasks are checked, shown and handed on
+When a step's result is Tasks, the finalize job SHALL check their form, show them and what is unclear on the run page, and hand
+both on as the run's artifact `tasks`. It SHALL fail and hand on nothing when the form is wrong. It SHALL get no token that can
+write to a repository, and SHALL file nothing itself.
+
+#### Scenario: Tasks and a question
+- **WHEN** the step `split` hands back two Tasks, the second after the first, and a question with a suggestion
+- **THEN** the job passes, the run page shows the two titles with their changes and the question, the artifact `tasks` holds all of it word for word, and the job doesn't sign in as the App
+
+#### Scenario: Two empty lists
+- **WHEN** the step hands back no Task and nothing unclear
+- **THEN** the job passes, the run page says that there is nothing to file, and the artifact holds two empty lists
+
+#### Scenario: Tasks in the wrong form
+- **WHEN** the step hands back a Task that lacks a part, one whose change has a name that OpenSpec wouldn't take, two with the same change, one that comes after a later one in the list, or a question without a suggestion
+- **THEN** the job fails, the run page says what is wrong, and nothing is handed on

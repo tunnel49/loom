@@ -37,19 +37,19 @@ const HandedOnFile = "pull-request.json"
 // with GH_TOKEN, a token of the App APP_SLUG. Which pull request it is and the commit it pushed go to
 // UPLOAD_DIR as pull-request.json, for the workflow that merges it. What came of it goes to out as one annotation.
 func OpenPullRequest(getenv func(string) string, out io.Writer) int {
-	address, warning, err := openPullRequest(getenv)
+	address, warnings, err := openPullRequest(getenv)
 	if err != nil {
 		annotate(out, "error", err.Error())
 		return 1
 	}
-	if warning != nil {
+	for _, warning := range warnings {
 		annotate(out, "warning", warning.Error())
 	}
 	annotate(out, "notice", "The pull request: "+address)
 	return 0
 }
 
-func openPullRequest(getenv func(string) string) (address string, warning, err error) {
+func openPullRequest(getenv func(string) string) (address string, warnings []error, err error) {
 	bot := getenv("APP_SLUG") + "[bot]"
 	var user struct{ ID int }
 	if err := github.Call(getenv, http.MethodGet, "/users/"+url.PathEscape(bot), nil, &user); err != nil {
@@ -85,13 +85,22 @@ func openPullRequest(getenv func(string) string) (address string, warning, err e
 	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), HandedOnFile), append(handOn, '\n'), 0o644); err != nil {
 		return "", nil, fmt.Errorf("finalize: %s is open, but the run can't hand it on: %w", opened.HTMLURL, err)
 	}
-	return opened.HTMLURL, comment(getenv, repo, opened.Number), nil
+	return opened.HTMLURL, warn(comment(getenv, repo, opened.Number)), nil
+}
+
+// warn gives err as a list of warnings, none if it is nil.
+func warn(err error) []error {
+	if err == nil {
+		return nil
+	}
+	return []error{err}
 }
 
 // pushFix adds the patch in the index of COMMIT_DIR, as one more commit, to the branch of the open pull request of the
 // factory's for ISSUE whose head is the commit checked out there, and hands that pull request on. It opens no other, and
-// leaves the title and description of this one. Nothing is pushed if the pull request has moved or isn't open.
-func pushFix(getenv func(string) string, repo, title, bot string, botID int) (address string, warning, err error) {
+// leaves the title and description of this one. Nothing is pushed if the pull request has moved or isn't open. Once it is
+// pushed, the agent's answers go in the pull request's threads (threads.go).
+func pushFix(getenv func(string) string, repo, title, bot string, botID int) (address string, warnings []error, err error) {
 	out, err := exec.Command("git", "-C", getenv("COMMIT_DIR"), "rev-parse", "HEAD").Output()
 	if err != nil {
 		return "", nil, fmt.Errorf("finalize: reading the step's commit: %w", err)
@@ -133,7 +142,8 @@ func pushFix(getenv func(string) string, repo, title, bot string, botID int) (ad
 	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), HandedOnFile), append(handOn, '\n'), 0o644); err != nil {
 		return "", nil, fmt.Errorf("finalize: %s has the commit, but the run can't hand it on: %w", fixed.HTMLURL, err)
 	}
-	return fixed.HTMLURL, comment(getenv, repo, fixed.Number), nil
+	warnings = warn(comment(getenv, repo, fixed.Number))
+	return fixed.HTMLURL, append(warnings, answerThreads(getenv, repo, fixed, commit, bot)...), nil
 }
 
 // comment puts the agent's report, which the first run left in RUNNER_TEMP, in a comment on pull request
@@ -200,7 +210,7 @@ func description(getenv func(string) string) string {
 	if getenv("STEP") == definition.Propose {
 		return fmt.Sprintf(`## What
 The OpenSpec change that the Task %s names.
-
+%s
 ## Why
 [%s#%s](%s/%s/issues/%s) is a Task that names this change. Merging this pull request approves the change to be built. The Task stays open until the pull request that builds the change is merged.
 
@@ -211,7 +221,7 @@ An agent wrote the change, in the step %s of [this run](%s). Its report, if it l
 The agent can't run OpenSpec's validation. This repository's ci runs it on the pull request.
 
 Refs %s#%s
-`, getenv("ISSUE_TITLE"), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
+`, getenv("ISSUE_TITLE"), listen(getenv), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
 	}
 	if getenv("STEP") == definition.Record {
 		return fmt.Sprintf(`## What
@@ -248,4 +258,20 @@ What the agent tested is in its report. This repository's ci runs on the pull re
 
 Closes %s#%s
 `, getenv("ISSUE_TITLE"), why, getenv("STEP"), run, notArchivedSection(getenv), repo, issue)
+}
+
+// pageOf is the address of the page where the design of issue in repository, a name without its owner, is read aloud.
+func pageOf(repository string, issue string) string {
+	return fmt.Sprintf("https://tunnel49.github.io/starling/%s-%s.html", repository, issue)
+}
+
+// listen is the paragraph, with its blank line before it, that links the page of the design of a proposal whose
+// patch has a design.md. It is empty when there is none, or when it can't be told.
+func listen(getenv func(string) string) string {
+	has, err := stagedDesign(getenv("COMMIT_DIR"))
+	if err != nil || !has {
+		return ""
+	}
+	_, name, _ := strings.Cut(getenv("REPOSITORY"), "/")
+	return fmt.Sprintf("\nListen to the design: %s (the page comes a few minutes after this pull request).\n", pageOf(name, getenv("ISSUE")))
 }

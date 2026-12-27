@@ -41,7 +41,7 @@ flowchart TD
 **One run is one change:** one Task, one small OpenSpec change, one pull request
 ([conventions.md](conventions.md#issues)).
 
-**One run at a time per repo.** Only one flow works on a repo at any time; the next waits. A
+**One run at a time per repo.** Only one flow works on a repo at any time, except for the flow `discuss`; the next waits. A
 flow may run several sandboxes at once, and handles that itself.
 
 ## Inside a step
@@ -76,8 +76,8 @@ design nor any other change.
   ([sandbox.md](sandbox.md#a-step-that-proposes)).
 - **The step `discuss`** answers what people wrote on an issue, of any type: it is told the issue's title and text, never
   a change in their place, and the discussion, with the factory's own earlier answers in it. It changes nothing and hands back an
-  answer, which finalize checks and shows on the run page ([sandbox.md](sandbox.md#a-step-that-discusses)). No flow runs it yet:
-  [#479](https://github.com/tunnel49/loom/issues/479) will, and write the answer as a comment.
+  answer, which finalize checks and shows on the run page ([sandbox.md](sandbox.md#a-step-that-discusses)). The flow `discuss`
+  runs it on loom's own Tasks and writes the answer as a comment (below).
 - **A decision record** that a change rests on is written by a person, or by the step `record` for an issue that settles
   the decision: its pull request closes the issue, and merging it, by a person, makes the decision
   ([sandbox.md](sandbox.md#a-step-that-records)).
@@ -117,7 +117,7 @@ The first version is the smallest loop that runs: one implement step for one sce
    with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
    what Temporal billed. Nothing else is added, and it comes before any second step.
 
-3. **Every reviewer after it.** In loom and loom-e2e, the build then runs every step whose definition in
+3. **Every reviewer after it.** In loom, loom-e2e and dialekt, the build then runs every step whose definition in
    `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), one after
    the other, each on the commit that finalize pushed and for up to 30 minutes. A new reviewer is a new file there and
    nothing else. There are four: `review`, `review-second-model` (the same question on another model), `review-general`
@@ -144,7 +144,7 @@ is Go code in `build/` alone.
 **The flow `review`** has a commit that already exists reviewed, for the issue it is told, by the same reviewers that a
 build runs, one after the other. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page has
 a line for each reviewer's run with its `block` and `soon` findings. It fails when it is given no commit, for a repository whose
-changes aren't reviewed (only loom and loom-e2e are reviewed), or when a review fails, takes over 30 minutes or can't be
+changes aren't reviewed (only loom, loom-e2e and dialekt are reviewed), or when a review fails, takes over 30 minutes or can't be
 read, after it has run the other reviewers. The review
 sees what the commit changed from its parent. To start it, give the form the flow `review`, the repository, the issue and the
 commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
@@ -168,9 +168,15 @@ of the request in `recording.json` in the artifact `pull-request`; no file means
 up to 30 minutes, with one Activity that looks again by itself, for the run of `tunnel49/starling` titled
 `<repository>#<issue>` that was created after the step's run, and links the page
 `https://tunnel49.github.io/starling/<repository>-<issue>.html` on its run page. When there is no page in the end (the request
-was refused, the run failed, none showed up or it hadn't ended), the flow still succeeds, with a warning that says why. The two
-workflow steps of the job finalize that sign in for `starling` and run the command are added by hand to
-`.github/workflows/finalize.yaml`; until then there is no `recording.json`, and the flow doesn't wait.
+was refused, the run failed, none showed up or it hadn't ended), the flow still succeeds, with a warning that says why. The
+job finalize signs in for `starling` and runs the command in two steps of `.github/workflows/finalize.yaml`.
+
+The link to the page is also where people look. The description of the pull request of a proposal whose change has a
+`design.md` ends its `## What` with the paragraph "Listen to the design: <address> (the page comes a few minutes after this
+pull request)." (`internal/finalize`; spec [step-result](../openspec/specs/step-result/spec.md)). For a Task in loom, once the
+design is recorded the flow adds one comment with the address and the pull request to the Task's issue, unless its own comment
+(marked by an HTML comment) is there; the issue's text isn't changed. A Task in another repository gets no comment, since the
+flow's token writes issues in loom only, and a refused comment is a warning on the flow's run page.
 
 **The flow `record`** has a decision that an issue has settled recorded: it runs the step `record` once, on the repository and
 issue it is told, and ends with links to the pull request that the step opened and to the step's run. It runs no other step
@@ -187,7 +193,7 @@ repository and the issue (spec [decision-recording](../openspec/specs/decision-r
 **The flow `fix`** has a pull request of the factory's fixed: it runs the step `fix` once, on the repository and issue it is
 told and on the newest commit of the open pull request to `main` that the factory opened for that issue (by
 `tunnel49-loom-finalize[bot]`, from a branch `implement/<issue>-…` of the repository itself), and ends with links to the pull
-request and to the step's run. In loom and loom-e2e it then has the commit the step pushed reviewed, as a build has
+request and to the step's run. In loom, loom-e2e and dialekt it then has the commit the step pushed reviewed, as a build has
 its commit reviewed: by the same reviewers, one after the other, with the same limit and the same lines on the run page; a fix
 in another repository isn't reviewed. A review that finds something, fails or takes too long doesn't make the flow fail, and
 starts no other fix; when the pushed commit can't be read from the step's run, the flow warns and starts no review. It runs
@@ -213,11 +219,57 @@ anything else, such as a merged change that a person wrote or a blocking issue t
 repository's Task, give the form the flow `task`, the repository and the issue (spec
 [active-tasks](../openspec/specs/active-tasks/spec.md)).
 
+**The flow `discuss`** runs one round of the discussion on one of loom's own Tasks, and answers what people wrote there. It
+reads the issue: it is open, has the label `loom:active` and is a Task (otherwise it starts no step, writes nothing, and
+succeeds with the reason), and someone with Write in loom was the last to write a comment that no answer covers. An answer is
+a comment that `github-actions[bot]` was the last to write and that begins with `<!-- loom:answer read-to: <address of a
+comment> -->`; the newest one covers the comments up to the one it names, so the issue itself says where the discussion stands,
+and nothing else keeps track. When all are covered the flow starts no step and says so. Otherwise it sets 👀 on the newest
+comment that makes the round due, runs the step `discuss`, and writes what the step hands back (the artifact `answer`) as one
+comment: what was asked with the reply, what the agent understood, what it needs to know (numbered, each with its suggestion)
+and what is still open, a part that is empty left out. The agent's text is shown as text: nothing in it mentions, links, closes,
+embeds or marks up anything. When the step has nothing to say, no comment is written and the flow succeeds with a link to the
+step's run; the person's comments then still count as not answered. When a round fails or is cancelled, the issue gets one
+comment that says that the factory couldn't answer and links the run of the flow's job, never the reason, and another comment
+starts a new try. It fails for an issue outside loom. It runs beside the other flows: it holds no lock, waits only for another
+round of the same issue (each issue has a Task Queue of its own), and no other flow waits for it, so its entry in Temporal's
+list, `discuss loom#479`, has no lock beside it. It keeps a build's rules for its step but doesn't wait for Claude's limit. The
+sandbox runs steps side by side, so a round waits there for no other step. To start it, give the form the flow `discuss`, the repository `loom` and the issue; starting it by a new
+comment is a change of `start-task.yaml` and `build.yaml` that is still to be made by hand (spec
+[issue-discussion](../openspec/specs/issue-discussion/spec.md)).
+
+<a id="the-flow-split"></a>**The flow `split`** makes the Tasks of one of loom's own Stories. It reads the issue: it is open, has the label
+`loom:active` and is a Story (otherwise it starts no step, writes nothing, and succeeds with the reason). It runs the step
+`split` ([sandbox.md](sandbox.md#a-step-that-splits-a-story)) once and files each Task that the step hands back (the artifact
+`tasks`), in the order of its list: an issue in loom of the type Task, with no label, so that nothing starts on it by itself; then
+it makes the issue a sub-issue of the Story, and sets what blocks it (the Tasks before it in the list, and the sub-issues of
+the Story that name a change it comes after). A Task's text begins with what it gives the Story, and names its change under
+`## Change`. Then it writes one comment on the Story: a link to the step's run, a link to each Task, and what is unclear,
+numbered, each with its suggestion. The agent's words are shown as text, as in the answers of `discuss`. The Story's title, text
+and labels are never changed. When the step hands back no Task and nothing unclear, no comment is written, and the flow
+succeeds and says that there was nothing to file. It holds the repository's lock, like every flow but `discuss`, keeps a build's rules
+for its step, and doesn't wait for Claude's limit.
+
+- **A Task that comes after a change that nobody knows** (neither the step's list nor a sub-issue of the Story names it): the flow
+  files nothing, writes no comment and fails, naming the Task and the change.
+- **When GitHub refuses** a Task or one of its links, the flow tries none of them again, files no further Task, writes no
+  comment and fails with GitHub's message and links to the Tasks it had filed.
+- **What to do after a start that broke off:** look at the Tasks that the failure names, and at the Story's sub-issues, and
+  finish or close what is half done: a Task without its link as a sub-issue, or without what blocks it. Then start the flow again.
+  The step is told every sub-issue that is there, open and closed, so it hands back only what is missing. A Task that was
+  filed but isn't a sub-issue is not told to it, so link it first or close it.
+- **Before a filed Task is worked on,** someone with Write in loom looks at it and changes its title or text. The factory wrote
+  it, and the steps refuse an issue that nobody with Write was the last to write.
+- **To start it,** give the form of `build.yaml` the flow `split`, the repository `loom` and the Story's number. The label does
+  not start it yet: that is a change of `start-task.yaml` that is still to be made by hand.
+
+Spec [story-split](../openspec/specs/story-split/spec.md).
+
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
-name before that, such as `review loom-e2e#41`. Beside each in the list is a second entry, the lock, of the type "Lock the
-repository" and named after the repository alone, such as `loom-e2e`. A flow holds it from before its first run of a step
-until its runs have ended, and Temporal allows only one open workflow of a name: so the lock keeps a repository to one flow
-at a time, however the flow was started. A flow that is refused the lock ends at once, and its job finishes what is open
+name before that, such as `review loom-e2e#41`. Beside each in the list, except for `discuss`, is a second entry, the lock, of
+the type "Lock the repository" and named after the repository alone, such as `loom-e2e`. A flow holds it from before its first
+run of a step until its runs have ended, and Temporal allows only one open workflow of a name: so the lock keeps a repository to
+one flow at a time, `discuss` apart, however the flow was started. A flow that is refused the lock ends at once, and its job finishes what is open
 in the repository and then starts it again. The build's timeline has a bar for each thing it does (the one that lasts as long as a review has the reviewer's name), named in
 plain words ("Start the GitHub run", "Implement", "Find the pull request", "Find the reviewers", "Review", "Count the review's findings"), and
 while it runs, its current details say where it is, with links. The bar that starts a step's run links what the run works
@@ -246,6 +298,21 @@ three settings from its environment, which `build.yaml` sets: `GRAFANA_OTLP_URL`
 three nothing is sent, and the run page has a warning that names the missing one, unless none is set. When Grafana
 refuses a request or can't be reached for a minute, the flow goes on and ends as it would have, nothing more is sent, and
 the run page has one warning with Grafana's answer. The key is in neither the log nor what Temporal keeps.
+
+**Themes.** The graph "What the factory worked on" has a row for each open Theme, so the same request also holds spans of
+`service.name` `theme`, in a trace of their own for each flow, so that the change's trace shows each step once. Their attributes
+are `theme` (the Theme's title without `Theme: `), `change`, `link` and `at` (the step's start in milliseconds since 1970). The
+flow sends one for each step and each open Theme that lists the step's issue or an issue above it, with the step's name, start,
+end and failure; one without `theme` when no Theme does. When it ends, it sends a span `idle` without length, with `at` 0 and
+no link, for every open Theme and one without `theme`, so that a Theme without work is known too.
+
+The open Themes are the open issues of the type Theme in `tunnel49/loom` and `tunnel49/weave`
+(`GET /repos/{owner}/{repo}/issues?type=Theme&state=open`). A Theme lists an issue when a list item under its heading
+`## Issues` (up to the next heading of that level, smaller headings included) begins with the issue's link. Only a list item's
+first link counts, and a mention elsewhere doesn't. The issue above one is `GET /repos/{owner}/{repo}/issues/{number}/parent`,
+which answers 404 when there is none; it may be in another repository and have one above it in turn. The Activity reads all of this with the job's
+token, so Temporal bills nothing more. Without Grafana's settings, GitHub isn't asked. When GitHub refuses, or takes longer
+than half a minute, the flow sends everything else, no span for a Theme, and the run page has one warning that says why.
 
 ## Decisions behind it
 
