@@ -1,51 +1,32 @@
 ## Summary
 
-When an agent has finished its work, the last job of the step pushes the result to GitHub. Today that job knows two ways to
-push. One signs in with a token, and that is the one we use. The other does without, and only our tests ever take it. So a
-part of our tests shows that something works which we never do. What changes? There is one way to push, and it needs a token.
-Without one, the job stops at once and says so, before GitHub hears anything. The tests get a token of their own, which opens
-nothing. So what could go wrong? Another part of the same job asks for the design to be recorded, and it may run without a
-token, since a recording is only an extra. If the new check caught that part too, we would lose the message that tells us why
-there is no recording. The change therefore leaves it alone. If you say yes, our tests push the way we push, and a missing
-token is called a missing token.
+We want our tests to push code to GitHub the way the factory really does. When an agent has finished, the last job of the step
+pushes its work to a branch. The job has two ways to do that. One signs in with a token, and it is the one we use. The other has
+no token, and only our tests use it. So those tests show that something works which we never do. With this change there is one
+way, and it needs a token. Without a token the job stops and says so, before it asks GitHub anything. The tests get a token
+that opens nothing. So what could go wrong? The same job also asks for the recording of a design, and that may go on without a
+token. The change leaves that part alone. If you say yes, nothing changes for a run that works today.
 
 ## Script
 
-Setting: the last job of a step, with a patch that has passed its check.
+Setting: the last job of a step. The agent's patch has passed its check.
 
-Actors: Narrator; Job, which pushes the patch; GitHub; Test, which tries the job out.
+Actors: Narrator; Finalize, the job that pushes the patch.
 
-### Scene 1: The side door
+### Scene 1: The token is missing
 
-**Test:** I have no token. Can I push all the same?
+**Finalize:** I am to push this patch, and my token is missing. I stop here.
 
-**Job:** Today you can. I have a side door for that.
-
-**Test:** Who else uses it?
-
-**Job:** Nobody. Everyone else shows a token at the front.
-
-**Narrator:** So the test has only ever shown that the side door opens. The change closes it, and gives the test a token of
-its own.
-
-*The branch moved*
-
-### Scene 2: The token is missing
-
-**Job:** The patch is good, and I am to push it. But my token is missing.
-
-**Narrator:** Until now, the job would have gone to GitHub anyway, and shown whatever came back.
-
-**Job:** I stop here, and I say what is missing. GitHub hasn't heard from me.
+**Narrator:** The log says that the token is missing. Until now the job would have asked GitHub anyway, and shown GitHub's
+refusal.
 
 *A push without a token*
 
-### Scene 3: As always
+### Scene 2: The token is there
 
-**Job:** I have a patch, and I have my token.
+**Finalize:** I sign in with my token, push the branch and open the pull request.
 
-**GitHub:** I know that token. Your branch is here, and your pull request is open.
+**Narrator:** That is as it was. What is new is that our tests now take this same way.
 
-**Narrator:** For every run that works today, nothing is different.
+*An issue becomes a pull request, The branch moved*
 
-*An issue becomes a pull request*
