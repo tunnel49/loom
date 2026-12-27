@@ -1,49 +1,35 @@
 ## Summary
 
-The factory keeps track of its work in a service called Temporal, and it signs in there with a key. What happens today when
-that key is missing? It knocks anyway, without a name and without encryption. That door was only left open for our own tests.
-With this change, the factory stops at once and says that the key is missing. And the tests? They bring a key of their own,
-and a small helper that speaks encrypted, so they take the same way as the real thing. So what could go wrong? If the factory
-trusted the wrong certificates, no build could start, and we would see that with the very first one. If you say yes, there is
-one way in, for tests and for real work alike.
+We want a build to stop with a clear message when its key for Temporal is missing. Temporal is the service that keeps track of
+the factory's work. What happens today without the key? The build tries to connect anyway, without signing in and without
+encryption. That way exists only for our tests. With this change it is gone. A build without the key stops at once and says
+what is missing. And the tests? They get a key of their own, and connect with encryption as a real build does. So what could go
+wrong? If the build trusted the wrong certificates, no build could start, and the first one would show it. If you say yes, there
+is one way to connect to Temporal, in tests and in production.
 
 ## Script
 
 Setting: a build is about to start.
 
-Actors: Narrator; Builder, the job that runs a build; Temporal, which keeps track of it; Stranger, a server that only claims to
-be Temporal.
+Actors: Narrator; Build, the job that runs a build.
 
-### Scene 1: Today, without a key
+### Scene 1: The key is missing
 
-**Builder:** I have no key. Then this must be a test. I'll go in without one.
+**Build:** Temporal's key is missing. I stop here.
 
-**Narrator:** But it was no test. The key was lost on the way, and nobody says so.
-
-### Scene 2: From now on
-
-**Builder:** Temporal's key is missing. I stop here.
-
-**Narrator:** It hasn't called anyone yet. Whoever opens the page knows what to look for.
+**Narrator:** The run page says that too. Until now, the build would have tried without the key, and shown whatever error came
+of it.
 
 *Temporal's key is missing, The report has no key*
 
-### Scene 3: The wrong server
+### Scene 2: Another server answers
 
-**Stranger:** I am Temporal. Give me your key.
+**Narrator:** The build connects to an address where another server answers, and none of the authorities that the build trusts
+has signed its certificate.
 
-**Builder:** Nobody I trust has signed your certificate. You don't get it.
+**Build:** I end the connection, and send no key.
 
 *A server that the build can't trust, A server that the report can't trust*
-
-### Scene 4: A test
-
-**Narrator:** In a test, Temporal is a small server on the same machine, and it can't encrypt. So the test puts a helper in front
-of it, with a certificate of its own, and tells the builder to trust that one.
-
-**Builder:** I have a key, and I trust the certificate. In I go.
-
-**Narrator:** The builder can't tell that it is a test. That is the point.
 
 ## Choices
 
