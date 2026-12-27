@@ -26,7 +26,7 @@ investigations and rules that every repo follows
 | Proposal | A design discussion (RFC). Once accepted, it has Stories as sub-issues, and it produces an ADR |
 | Story | The smallest amount of **Value**. It is achieved by doing one or more units of work |
 | Bug | Something is wrong; same role as a Story |
-| Task | A unit of **work**, individually deployable. Its kind says which: a **Change** (the smallest viable change; it changes a Behaviour) or a **Chore** (it changes no Behaviour, such as a version upgrade) |
+| Task | A unit of **work**, individually deployable. Its kind says which: a **Change** (the smallest viable change; it changes a Behaviour), a **Refactoring** (it changes the code and no Behaviour), **Docs** (it changes documentation) or a **Chore** (it is trivial, such as a spelling error or a version) |
 
 - **Work does not begin without a Task.** A Story or Bug says what is needed and why; each
   piece of work towards it is a Task. One PR does a Task and closes it. The PR to `main` is the unit that ships, so work
@@ -35,7 +35,7 @@ investigations and rules that every repo follows
   and archived, by the Task's PR. One that the factory builds is on `main` before that, in a `docs` PR of its own, and the
   Task's PR archives it itself. When the PR says under "Not archived" that it didn't (a task isn't ticked, or OpenSpec
   refused), a person archives it in a `docs` PR after the merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
-  A Chore has no spec, since no Behaviour changes.
+  The other kinds have no spec, since they change no Behaviour.
 - **A Story opens with "As a … I want … in order to …":** who gets the Value (a person or an AI agent), what they
   want, and the Value itself.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,
