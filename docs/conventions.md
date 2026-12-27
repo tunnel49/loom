@@ -12,7 +12,8 @@ Work starts from an issue, and every issue has a type: the org's issue types, de
 no longer matches what was decided and is kept as history, and `idea`, which a Capture issue
 whose kind is Idea also carries, because REST search can't filter on issue fields; what sets
 issues of one type apart is an issue field, such as Capture kind. The Signal and Idea types
-were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)).
+were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)), and Bug into Story
+([#911](https://github.com/tunnel49/loom/issues/911)).
 
 **An issue lives in the repo its pull request will land in.** One that concerns several repos, or
 none yet, lives in [weave](https://github.com/tunnel49/weave/issues): Themes, Ideas,
@@ -24,11 +25,10 @@ investigations and rules that every repo follows
 | Theme | A grouping of issues by reference: a current focus or a long-lived area |
 | Capture | Captured, not yet work; its **Capture kind** field says which: a Signal (something observed, owed triage) or an Idea (something wanted, owed nothing). Stays in Backlog until refined |
 | Proposal | A design discussion (RFC). Once accepted, it has Stories as sub-issues, and it produces an ADR |
-| Story | The smallest amount of **Value**. It is achieved by doing one or more units of work |
-| Bug | Something is wrong; same role as a Story |
-| Task | A unit of **work**, individually deployable. Its kind says which: a **Change** (the smallest viable change; it changes a Behaviour) or a **Chore** (it changes no Behaviour, such as a version upgrade) |
+| Story | The smallest amount of **Value**. It is achieved by doing one or more units of work. Its **Story kind** field says which: a Feature (something that wasn't possible before), a Bug (something that doesn't work as it was meant to) or an Improvement (something that works, made better) |
+| Task | A unit of **work**, individually deployable. Its **Task kind** field says which: a **Change** (the smallest viable change; it changes a Behaviour) or a **Chore** (it changes no Behaviour, such as a version upgrade) |
 
-- **Work does not begin without a Task.** A Story or Bug says what is needed and why; each
+- **Work does not begin without a Task.** A Story says what is needed and why; each
   piece of work towards it is a Task. One PR does a Task and closes it. The PR to `main` is the unit that ships, so work
   that needs several PRs is several Tasks.
 - **Only a Change needs a spec.** Where the repo uses OpenSpec, it is described as one OpenSpec Change, which is shipped,
@@ -40,7 +40,7 @@ investigations and rules that every repo follows
   want, and the Value itself.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,
   findings).
-- **A Task is only ever a sub-issue** of the Story or Bug it serves, in any repo, so the parent's
+- **A Task is only ever a sub-issue** of the Story it serves, in any repo, so the parent's
   progress shows the work. A Proposal generally has Stories, not Tasks. Exception: a Chore with nothing above
   it, such as a Renovate or Dependabot update, may be a Task on its own. A `chore` PR still needs
   no issue at all.
@@ -58,7 +58,6 @@ flowchart TB
   subgraph planned["Planned issues"]
     Proposal
     Story
-    Bug
     Task["Task<br/>a unit of work"]
   end
 
@@ -69,20 +68,18 @@ flowchart TB
 
   Signal -. refined into .-> Proposal
   Signal -.-> Story
-  Signal -.-> Bug
   Idea -. becomes .-> Proposal
   Idea -.-> Story
   Proposal -- accepted --> Story
   Proposal -.-> ADR
   Story --> Task
-  Bug --> Task
   Task == "one PR" ==> PR
   Task ==> Art
   Maint ==> PR
 ```
 
-**Themes are not a level in this picture.** A Task has one Story or Bug above it, as a sub-issue. A Theme
-links Stories and Bugs by reference, many to many: it holds several of them, and each can be in several
+**Themes are not a level in this picture.** A Task has one Story above it, as a sub-issue. A Theme
+links Stories by reference, many to many: it holds several of them, and each can be in several
 Themes or in none. It doesn't list their Tasks.
 
 A Capture issue is not yet work: it waits in Backlog and turns into planned issues. Of kind Signal
