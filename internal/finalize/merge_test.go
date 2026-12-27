@@ -166,3 +166,31 @@ func TestMergeLastRequirementRemoved(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+// Scenario: A line that can't be read (spec step-result), beside a requirement that can: a rename in another form, a
+// heading that is almost a requirement's, before and after a real one, a removal in a list, and text that belongs to no requirement.
+func TestMergeLineThatCannotBeRead(t *testing.T) {
+	spec := specOf("", req("One", "1"), req("Two", "2"))
+	added := "## ADDED Requirements\n\n" + req("Three", "3") + "\n"
+	for line, part := range map[string]string{
+		"- FROM: `Two`":                      added + "## RENAMED Requirements\n\n- FROM: `Two`\n- TO: `Second`\n",
+		"FROM: `### Requirement: Two`":       added + "## RENAMED Requirements\n\nFROM: `### Requirement: Two`\nTO: `### Requirement: Second`\n",
+		"### Requirements: Four":             "## ADDED Requirements\n\n### Requirements: Four\n4\n\n" + req("Three", "3"),
+		"### Requirements: Five":             added + "### Requirements: Five\n5\n",
+		"### requirement: Six":               added + "### requirement: Six\n6\n",
+		"- `### Requirement: One`":           added + "## REMOVED Requirements\n\n- `### Requirement: One`\n",
+		"* ### Requirement: Two":             added + "## REMOVED Requirements\n\n### Requirement: One\nReason.\n\n* ### Requirement: Two\n",
+		"The tool SHALL count in the shade.": "## ADDED Requirements\n\nThe tool SHALL count in the shade.\n\n" + req("Three", "3"),
+	} {
+		refused(t, spec, true, part, "count", line)
+	}
+}
+
+// Scenario: The same requirement twice (spec step-result), for each way.
+func TestMergeSameRequirementTwice(t *testing.T) {
+	spec := specOf("", req("One", "1"), req("Two", "2"))
+	removed := "## REMOVED Requirements\n\n### Requirement: One\nReason.\n\n"
+	refused(t, spec, true, removed+"## ADDED Requirements\n\n"+req("One", "new"), "count", "One")
+	refused(t, spec, true, removed+"## RENAMED Requirements\n\n- FROM: `### Requirement: Two`\n- TO: `### Requirement: One`\n", "count", "One")
+	refused(t, spec, true, "## MODIFIED Requirements\n\n"+req("Two", "a")+"\n"+req("Two", "b"), "count", "Two", "twice")
+}

@@ -20,6 +20,7 @@ const requirementHead = "### Requirement:"
 var (
 	scenarioHead = regexp.MustCompile(`^#### Scenario:\s*(.*?)\s*$`)
 	fenceStart   = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})")
+	listedHead   = regexp.MustCompile("^\\s*[-*]\\s*`?### Requirement:")
 	renameLine   = regexp.MustCompile("^\\s*[-*]\\s*(FROM|TO):\\s*`?### Requirement:\\s*(.*?)`?\\s*$")
 )
 
@@ -122,12 +123,21 @@ func readPart(part string) (delta, error) {
 				d.sawPurpose = true
 				purpose = append(purpose, b.lines[1:]...)
 			}
+			if section != "Purpose" && section != "RENAMED Requirements" {
+				for _, line := range b.lines[1:] {
+					if strings.TrimSpace(line) != "" {
+						return d, fmt.Errorf("the line %q under %q belongs to no requirement", line, b.head)
+					}
+				}
+			}
 			if section == "RENAMED Requirements" {
-				fenced := inFence(b.lines)
-				for i, line := range b.lines[1:] {
-					m := renameLine.FindStringSubmatch(line)
-					if m == nil || fenced[i+1] {
+				for _, line := range b.lines[1:] {
+					if strings.TrimSpace(line) == "" {
 						continue
+					}
+					m := renameLine.FindStringSubmatch(line)
+					if m == nil {
+						return d, fmt.Errorf("the line %q under %q isn't a FROM or TO with a requirement", line, b.head)
 					}
 					switch {
 					case m[1] == "FROM" && from != "":
@@ -149,6 +159,15 @@ func readPart(part string) (delta, error) {
 		}
 		if b.name == "" {
 			continue
+		}
+		fenced := inFence(b.lines)
+		for i, line := range b.lines[1:] {
+			if strings.HasPrefix(line, "### ") && !fenced[i+1] {
+				return d, fmt.Errorf("the heading %q isn't one of a requirement", line)
+			}
+			if section == "REMOVED Requirements" && !fenced[i+1] && listedHead.MatchString(line) {
+				return d, fmt.Errorf("the line %q names a requirement to remove that has no heading of its own", line)
+			}
 		}
 		switch section {
 		case "ADDED Requirements":
@@ -198,12 +217,16 @@ func mergePart(name, spec string, exists bool, part string) (string, error) {
 		}
 		return -1
 	}
+	had := map[string]bool{} // the names that the spec has before the change
+	for _, b := range bs {
+		had[b.name] = b.name != ""
+	}
 	for _, r := range d.renamed {
 		at := find(r[0])
 		if at < 0 {
 			return fail("the requirement %q to rename isn't in the spec", r[0])
 		}
-		if find(r[1]) >= 0 {
+		if had[r[1]] || find(r[1]) >= 0 {
 			return fail("the requirement %q can't be renamed to %q: the spec has that name already", r[0], r[1])
 		}
 		bs[at].name = r[1]
@@ -216,7 +239,12 @@ func mergePart(name, spec string, exists bool, part string) (string, error) {
 		}
 		bs = append(bs[:at:at], bs[at+1:]...)
 	}
+	seen := map[string]bool{}
 	for _, m := range d.modified {
+		if seen[m.name] {
+			return fail("the requirement %q is modified twice", m.name)
+		}
+		seen[m.name] = true
 		at := find(m.name)
 		if at < 0 {
 			return fail("the requirement %q to modify isn't in the spec", m.name)
@@ -230,7 +258,7 @@ func mergePart(name, spec string, exists bool, part string) (string, error) {
 		bs[at] = m
 	}
 	for _, a := range d.added {
-		if find(a.name) >= 0 {
+		if had[a.name] || find(a.name) >= 0 {
 			return fail("the requirement %q can't be added: the spec has that name already", a.name)
 		}
 		at := -1

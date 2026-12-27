@@ -76,6 +76,14 @@ taken. It SHALL say why, naming the spec, requirement and scenario it is about.
 - **WHEN** a change's part for the spec `count` has its requirement under `## NEW Requirements`, or has no requirement at all
 - **THEN** it isn't archived, and the reason names `count`
 
+#### Scenario: A line that can't be read
+- **WHEN** a change's part for the spec `count` adds a requirement, and also has the line ``- FROM: `Two` `` under `## RENAMED Requirements`, or the heading `### Requirements: Four`
+- **THEN** it isn't archived, and the reason names `count` and holds that line
+
+#### Scenario: The same requirement twice
+- **WHEN** a change removes the requirement `One` and adds another `One`, or modifies `Two` twice
+- **THEN** it isn't archived, and the reason names `count` and that requirement
+
 #### Scenario: A new spec without a Purpose
 - **WHEN** a change adds a requirement to the spec `count`, which isn't there yet, and has no Purpose for it
 - **THEN** it isn't archived, and the reason names `count` and says that its Purpose is missing
