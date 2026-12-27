@@ -26,7 +26,7 @@ investigations and rules that every repo follows
 | Proposal | A design discussion (RFC). Once accepted, it has Stories as sub-issues, and it produces an ADR |
 | Story | The smallest amount of **value**. It is achieved by doing one or more units of work |
 | Bug | Something is wrong; same role as a story |
-| Task | An atomic unit of **work**: the minimum amount of work that is individually deployable |
+| Task | A unit of **work**: the smallest viable change. It changes the behaviour in some way, and is individually deployable |
 
 - **Work does not begin without a Task.** A Story or Bug says what is needed and why; each
   piece of work toward it is a Task. **A Task is exactly one change**: one PR does it and
