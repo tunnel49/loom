@@ -57,7 +57,7 @@ const (
 
 // steps are the steps that a flow runs besides the reviewers, which loom's definitions name. Each is waited for by an
 // Activity that has its name, capitalised.
-var steps = []string{"implement", "propose", "record", "fix"}
+var steps = []string{"implement", "propose", "record", "fix", "discuss"}
 
 // typeOfStep is the name of the Activity that lasts as long as the step's run.
 func typeOfStep(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
@@ -104,6 +104,8 @@ type Built struct {
 	Recording   string   `json:",omitempty"` // the page that plays the design, when it was recorded
 	NoRecording string   `json:",omitempty"` // why a design that was to be recorded isn't, with the link to its run if there is one
 	NoComment   string   `json:",omitempty"` // why the Task's issue has no comment with the page, when it should have one
+	Comment     string   `json:",omitempty"` // the comment that a round of the discussion wrote
+	Quiet       bool     `json:",omitempty"` // a round's step ran and found nothing that needed an answer
 }
 
 // Review is what came of one reviewer: its run and what it found, or why it has no result.
@@ -460,8 +462,10 @@ type Activities struct {
 	// Definitions is the directory of the steps' definitions on loom's main: config/sandbox, which the job has beside
 	// build/. ../config/sandbox when empty.
 	Definitions string
-	Clock       Clock // the time that waiting is measured by; the real one when empty
-	Grafana     Grafana
+	// Job is the address of the run of the job that runs the Activities, which a comment can link. Empty when it isn't known.
+	Job     string
+	Clock   Clock // the time that waiting is measured by; the real one when empty
+	Grafana Grafana
 
 	warned grafanaWarned
 	themes themeCache
@@ -505,6 +509,11 @@ func (a *Activities) Register(r registry) {
 	named(a.StopStep, stopType)
 	named(a.OpenedPullRequest, pullType)
 	named(a.FactoryPullRequests, fixType)
+	named(a.FindDiscussion, discussionType)
+	named(a.SetEyes, eyesType)
+	named(a.StepAnswer, answerType)
+	named(a.WriteAnswer, writeType)
+	named(a.SayFailed, failedType)
 	named(a.ReviewCount, countType)
 	named(a.Reviewers, reviewersType)
 	named(a.FindPhase, phaseType)

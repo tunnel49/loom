@@ -41,7 +41,7 @@ flowchart TD
 **One run is one change:** one Task, one small OpenSpec change, one pull request
 ([conventions.md](conventions.md#issues)).
 
-**One run at a time per repo.** Only one flow works on a repo at any time; the next waits. A
+**One run at a time per repo.** Only one flow works on a repo at any time, except for the flow `discuss`; the next waits. A
 flow may run several sandboxes at once, and handles that itself.
 
 ## Inside a step
@@ -76,8 +76,8 @@ design nor any other change.
   ([sandbox.md](sandbox.md#a-step-that-proposes)).
 - **The step `discuss`** answers what people wrote on an issue, of any type: it is told the issue's title and text, never
   a change in their place, and the discussion, with the factory's own earlier answers in it. It changes nothing and hands back an
-  answer, which finalize checks and shows on the run page ([sandbox.md](sandbox.md#a-step-that-discusses)). No flow runs it yet:
-  [#479](https://github.com/tunnel49/loom/issues/479) will, and write the answer as a comment.
+  answer, which finalize checks and shows on the run page ([sandbox.md](sandbox.md#a-step-that-discusses)). The flow `discuss`
+  runs it on loom's own Tasks and writes the answer as a comment (below).
 - **A decision record** that a change rests on is written by a person, or by the step `record` for an issue that settles
   the decision: its pull request closes the issue, and merging it, by a person, makes the decision
   ([sandbox.md](sandbox.md#a-step-that-records)).
@@ -219,11 +219,32 @@ anything else, such as a merged change that a person wrote or a blocking issue t
 repository's Task, give the form the flow `task`, the repository and the issue (spec
 [active-tasks](../openspec/specs/active-tasks/spec.md)).
 
+**The flow `discuss`** runs one round of the discussion on one of loom's own Tasks, and answers what people wrote there. It
+reads the issue: it is open, has the label `loom:active` and is a Task (otherwise it starts no step, writes nothing, and
+succeeds with the reason), and someone with Write in loom was the last to write a comment that no answer covers. An answer is
+a comment that `github-actions[bot]` was the last to write and that begins with `<!-- loom:answer read-to: <address of a
+comment> -->`; the newest one covers the comments up to the one it names, so the issue itself says where the discussion stands,
+and nothing else keeps track. When all are covered the flow starts no step and says so. Otherwise it sets 👀 on the newest
+comment that makes the round due, runs the step `discuss`, and writes what the step hands back (the artifact `answer`) as one
+comment: what was asked with the reply, what the agent understood, what it needs to know (numbered, each with its suggestion)
+and what is still open, a part that is empty left out. The agent's text is shown as text: nothing in it mentions, links, closes,
+embeds or marks up anything. When the step has nothing to say, no comment is written and the flow succeeds with a link to the
+step's run; the person's comments then still count as not answered. When a round fails or is cancelled, the issue gets one
+comment that says that the factory couldn't answer and links the run of the flow's job, never the reason, and another comment
+starts a new try. It fails for an issue outside loom. It runs beside the other flows: it holds no lock, waits only for another
+round of the same issue (each issue has a Task Queue of its own), and no other flow waits for it, so its entry in Temporal's
+list, `discuss loom#479`, has no lock beside it. It keeps a build's rules for its step but doesn't wait for Claude's limit. The
+sandbox runs one step at a time for the whole factory, so a round may wait there for another repository's step, which counts
+towards its 2 hours. To start it, give the form the flow `discuss`, the repository `loom` and the issue; starting it by a new
+comment is a change of `start-task.yaml` and `build.yaml` that is still to be made by hand, and the step's run must upload the
+artifact `answer` (`finalize.yaml`), or every round fails after its step (spec
+[issue-discussion](../openspec/specs/issue-discussion/spec.md)).
+
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
-name before that, such as `review loom-e2e#41`. Beside each in the list is a second entry, the lock, of the type "Lock the
-repository" and named after the repository alone, such as `loom-e2e`. A flow holds it from before its first run of a step
-until its runs have ended, and Temporal allows only one open workflow of a name: so the lock keeps a repository to one flow
-at a time, however the flow was started. A flow that is refused the lock ends at once, and its job finishes what is open
+name before that, such as `review loom-e2e#41`. Beside each in the list, except for `discuss`, is a second entry, the lock, of
+the type "Lock the repository" and named after the repository alone, such as `loom-e2e`. A flow holds it from before its first
+run of a step until its runs have ended, and Temporal allows only one open workflow of a name: so the lock keeps a repository to
+one flow at a time, `discuss` apart, however the flow was started. A flow that is refused the lock ends at once, and its job finishes what is open
 in the repository and then starts it again. The build's timeline has a bar for each thing it does (the one that lasts as long as a review has the reviewer's name), named in
 plain words ("Start the GitHub run", "Implement", "Find the pull request", "Find the reviewers", "Review", "Count the review's findings"), and
 while it runs, its current details say where it is, with links. The bar that starts a step's run links what the run works
