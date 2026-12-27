@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tunnel49/loom/internal/answer"
+	"github.com/tunnel49/loom/internal/answers"
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
@@ -49,6 +50,10 @@ func claude(d definition.Definition, system string) []string {
 	case definition.Answer:
 		tools, form = "Bash,Read", []string{"--json-schema", answer.Schema}
 	}
+	// A fix hands back its report and its answers to the reviewers' threads in one form, and still changes files.
+	if d.Answers {
+		form = []string{"--json-schema", answers.Schema}
+	}
 	command := []string{"claude", "-p", "--system-prompt", system, "--model", model, "--max-turns", "60",
 		"--tools", tools, "--dangerously-skip-permissions",
 		"--output-format", "stream-json", "--verbose"}
@@ -73,16 +78,16 @@ func refused(output []byte) bool {
 	return json.Unmarshal(lines[len(lines)-1], &last) == nil && last.Type == "result" && last.StopReason == "refusal"
 }
 
-// handedBack gives the findings or the answer, as kind says, in output, what Claude Code printed: they are in its last
-// line, which says how it ended.
-func handedBack(output []byte, kind string) ([]byte, error) {
+// handedBack gives what the agent handed back in output, what Claude Code printed, in the form it was asked for: it is
+// in its last line, which says how it ended. what names it in the error.
+func handedBack(output []byte, what string) ([]byte, error) {
 	var last struct {
 		Type   string
 		Output json.RawMessage `json:"structured_output"`
 	}
 	lines := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
 	if err := json.Unmarshal(lines[len(lines)-1], &last); err != nil || last.Type != "result" || len(last.Output) == 0 {
-		return nil, fmt.Errorf("act: the agent stopped without handing back %s: its output is above in the log", kind)
+		return nil, fmt.Errorf("act: the agent stopped without handing back %s: its output is above in the log", what)
 	}
 	return last.Output, nil
 }
@@ -199,10 +204,15 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		return fmt.Errorf("act: preparing the key for the result: %w", err)
 	}
 	// A step that hands back findings or an answer has no report.
-	var reportKey *envelope.Key
+	var reportKey, answersKey *envelope.Key
 	if d.Result == "" {
 		if reportKey, err = envelope.NewKey(context.Background(), kms); err != nil {
 			return fmt.Errorf("act: preparing the key for the report: %w", err)
+		}
+	}
+	if d.Answers {
+		if answersKey, err = envelope.NewKey(context.Background(), kms); err != nil {
+			return fmt.Errorf("act: preparing the key for the answers: %w", err)
 		}
 	}
 	gid, err := buildWorkspace(d, getenv)
@@ -247,6 +257,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	dir := getenv("WORKSPACE_DIR")
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
 	var handOn []byte
+	var form answers.Form
 	var output bytes.Buffer
 	var agentErr error
 	// Anthropic's address and authority are only set in tests.
@@ -273,6 +284,15 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		case definition.Answer:
 			handOn, err = handedBack(output.Bytes(), "an answer")
 			return err
+		}
+		if d.Answers {
+			given, err := handedBack(output.Bytes(), "its report and its answers")
+			if err != nil {
+				return err
+			}
+			if form, err = answers.Parse(given); err != nil {
+				return fmt.Errorf("act: %w", err)
+			}
 		}
 		handOn, err = patch.Diff(agent.Runtime, string(format), view, dir, out)
 		return err
@@ -333,6 +353,21 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	// Both are encrypted before either is written: when one can't be, nothing is uploaded.
 	var sealedReport []byte
 	said := report(output.Bytes())
+	var sealedAnswers []byte
+	if d.Answers {
+		// The report is a part of the form, and the last thing the agent said is its JSON.
+		said = nil
+		if strings.TrimSpace(form.Report) != "" {
+			said = []byte(form.Report)
+		}
+		list, err := json.Marshal(append([]answers.Answer{}, form.Answers...))
+		if err != nil {
+			return err
+		}
+		if sealedAnswers, err = answersKey.Seal(list); err != nil {
+			return fmt.Errorf("act: encrypting the answers: %w", err)
+		}
+	}
 	if len(sentences) > 0 {
 		said = []byte(strings.TrimSpace(strings.Join(sentences, "\n") + "\n\n" + string(said)))
 	}
@@ -343,6 +378,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	if sealedReport != nil {
 		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "report.sealed"), sealedReport, 0o644); err != nil {
+			return err
+		}
+	}
+	if sealedAnswers != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "answers.sealed"), sealedAnswers, 0o644); err != nil {
 			return err
 		}
 	}
