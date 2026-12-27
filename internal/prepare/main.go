@@ -61,7 +61,7 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	title, issue, change, readTo, err := readIssue(getenv, out, asked.Discussion)
+	title, issue, change, readTo, err := readIssue(getenv, out, asked.Discussion, asked.SubIssues)
 	if err != nil {
 		return err
 	}

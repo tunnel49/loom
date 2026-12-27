@@ -250,3 +250,15 @@ It speaks one sentence at a time (the model loads each time, so a long design ta
 the page only when the whole recording is made. `config/design-page.yaml` sets the narrator's voice and
 pace, those of actors by name, and the voices `others` get in the order they first speak. A pace above 1 is
 faster. Voices are the model's English ones, by name (`af_heart`, `bm_lewis`, …).
+
+## Score the pillars
+
+`go run ./cmd/pillars` reads the pull requests that were merged, or closed without a merge, in the last seven days in
+`loom`, `tackler`, `weave`, `temple`, `loom-e2e` and `dialekt`, and prints five metrics and the scores of the pillars
+Intake, Building and Trust. For an earlier week give the end of it, `go run ./cmd/pillars 2026-12-27T10:00:00Z`: the week is
+the seven days before that time. Anything else as the end is refused before GitHub is asked.
+
+It only reads, and needs `GH_TOKEN`, a token that can read the six repositories, and `GITHUB_API_URL`
+(`https://api.github.com`). When GitHub refuses a request or can't be reached it prints no numbers, says why on standard error
+and ends with the exit code 1. A week takes about a hundred requests, so a workflow's token, which has 1,000 an hour for each
+repository, is enough. The rules are in [`openspec/specs/pillar-scores/spec.md`](../openspec/specs/pillar-scores/spec.md).

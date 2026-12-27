@@ -3,6 +3,7 @@ package finalize_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"maps"
 	"os"
 	"os/exec"
@@ -68,11 +69,20 @@ func (b building) runBoth(t *testing.T) (first job, g *gitHub, second job, pushe
 
 	artifact, loom, temp, upload := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	sealed := map[string]string{"patch.sealed": seal(string(patch))}
+	policy := allowOpenSpec
+	if b.step == "propose" || b.step == "record" {
+		text, err := json.Marshal(defaultTexts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sealed["texts.sealed"] = seal(string(text))
+		policy += "pull-request: true\n"
+	}
 	if b.name != "" {
 		sealed["change.md.sealed"] = seal(b.name)
 	}
 	write(t, artifact, sealed)
-	write(t, loom, map[string]string{"config/sandbox/" + b.step + ".yaml": allowOpenSpec})
+	write(t, loom, map[string]string{"config/sandbox/" + b.step + ".yaml": policy})
 	g = newGitHub(t, dir)
 	env := map[string]string{
 		"STEP": b.step, "COMMIT_DIR": dir, "ARTIFACT_DIR": artifact, "RUNNER_TEMP": temp, "UPLOAD_DIR": upload,

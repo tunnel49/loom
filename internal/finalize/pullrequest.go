@@ -16,6 +16,7 @@ import (
 
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/github"
+	"github.com/tunnel49/loom/internal/prtext"
 	"github.com/tunnel49/loom/internal/result"
 )
 
@@ -56,6 +57,13 @@ func openPullRequest(getenv func(string) string) (address string, warnings []err
 		return "", nil, fmt.Errorf("finalize: reading the user %s: %w", bot, err)
 	}
 	repo, title := getenv("REPOSITORY"), title(getenv("STEP"), getenv("ISSUE_TITLE"))
+	ready, err := readyTexts(getenv)
+	if err != nil {
+		return "", nil, fmt.Errorf("finalize: nothing is pushed: %w", err)
+	}
+	if ready != nil {
+		title = ready.Title
+	}
 	if getenv("STEP") == definition.Fix {
 		return pushFix(getenv, repo, title, bot, user.ID)
 	}
@@ -73,7 +81,7 @@ func openPullRequest(getenv func(string) string) (address string, warnings []err
 		Number  int
 	}
 	err = github.Call(getenv, http.MethodPost, "/repos/"+repo+"/pulls", map[string]string{
-		"title": title, "head": branch, "base": "main", "body": description(getenv),
+		"title": title, "head": branch, "base": "main", "body": description(getenv, ready),
 	}, &opened)
 	if err != nil {
 		return "", nil, fmt.Errorf("finalize: opening the pull request in %s: %w\nThe branch %s was pushed: delete it before you run the step again", repo, err, branch)
@@ -203,16 +211,19 @@ func slug(title string) string {
 }
 
 // description is the pull request's, which becomes the commit message on main (docs/conventions.md).
-// It holds nothing the agent wrote: in a commit message, a "Closes #1" counts wherever it is.
-func description(getenv func(string) string) string {
+// It holds nothing the agent wrote, but for the What and the Why of a proposal and a record, made harmless (ready,
+// internal/prtext): in a commit message, a "Closes #1" counts wherever it is.
+func description(getenv func(string) string, ready *prtext.Ready) string {
 	server, repo, issue := getenv("GITHUB_SERVER_URL"), getenv("REPOSITORY"), getenv("ISSUE")
 	run := fmt.Sprintf("%s/%s/actions/runs/%s", server, getenv("GITHUB_REPOSITORY"), getenv("GITHUB_RUN_ID"))
 	if getenv("STEP") == definition.Propose {
 		return fmt.Sprintf(`## What
-The OpenSpec change that the Task %s names.
+%s
 %s
 ## Why
-[%s#%s](%s/%s/issues/%s) is a Task that names this change. Merging this pull request approves the change to be built. The Task stays open until the pull request that builds the change is merged.
+%s
+
+[%s#%s](%s/%s/issues/%s) is the Task. Merging this pull request approves the change to be built. The Task stays open until the pull request that builds the change is merged.
 
 ## How
 An agent wrote the change, in the step %s of [this run](%s). Its report, if it left one, is in a comment on this pull request; it is also at the end of its output in the log of the job act.
@@ -221,14 +232,16 @@ An agent wrote the change, in the step %s of [this run](%s). Its report, if it l
 The agent can't run OpenSpec's validation. This repository's ci runs it on the pull request.
 
 Refs %s#%s
-`, getenv("ISSUE_TITLE"), listen(getenv), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
+`, ready.What, listen(getenv), ready.Why, repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
 	}
 	if getenv("STEP") == definition.Record {
 		return fmt.Sprintf(`## What
-The decision record for what %s settles.
+%s
 
 ## Why
-[%s#%s](%s/%s/issues/%s) settles a decision, and a record of it is wanted. Merging this pull request makes the decision.
+%s
+
+[%s#%s](%s/%s/issues/%s) is the issue that settles this. Merging this pull request makes the decision.
 
 ## How
 An agent wrote the record, in the step %s of [this run](%s). Its report, if it left one, is in a comment on this pull request; it is also at the end of its output in the log of the job act.
@@ -237,7 +250,7 @@ An agent wrote the record, in the step %s of [this run](%s). Its report, if it l
 Nothing of it is run. A person reads the record against the issue before approving it.
 
 Closes %s#%s
-`, getenv("ISSUE_TITLE"), repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
+`, ready.What, ready.Why, repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
 	}
 	why := fmt.Sprintf("[%s#%s](%s/%s/issues/%s) asks for it.", repo, issue, server, repo, issue)
 	// The reason is the Why of a proposal that a person approved on main, from the first run: not from the agent.

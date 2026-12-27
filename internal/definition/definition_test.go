@@ -237,13 +237,13 @@ func TestUnknownResult(t *testing.T) {
 }
 
 // Scenario: A definition with a result that is none of the kinds (spec agent-sandbox, task 2.6): it is refused, and the message
-// names the kinds there are; the two there are can be named.
+// names the kinds there are; the three there are can be named.
 func TestResultsThereAre(t *testing.T) {
 	_, err := definition.Parse([]byte("result: patch\n"))
-	if err == nil || !strings.Contains(err.Error(), "findings, answer") {
-		t.Errorf("error = %v, want one that names findings and answer", err)
+	if err == nil || !strings.Contains(err.Error(), "findings, answer, tasks") {
+		t.Errorf("error = %v, want one that names findings, answer and tasks", err)
 	}
-	for _, kind := range []string{"findings", "answer"} {
+	for _, kind := range []string{"findings", "answer", "tasks"} {
 		if d, err := definition.Parse([]byte("result: " + kind + "\n")); err != nil || d.Result != kind {
 			t.Errorf("result %s: %+v, %v", kind, d, err)
 		}
@@ -347,6 +347,36 @@ func TestFixInstructions(t *testing.T) {
 	for _, told := range []string{"`fixed`", "`person`", "asks for something other than the change that was approved", "you think is wrong"} {
 		if !strings.Contains(d.Instructions, told) {
 			t.Errorf("the instructions lack %q: %s", told, d.Instructions)
+		}
+	}
+}
+
+// Scenario: Open and closed sub-issues (spec agent-sandbox): a definition can ask for the sub-issues, and doesn't by default.
+func TestADefinitionCanAskForSubIssues(t *testing.T) {
+	d, err := definition.Parse([]byte("sub-issues: true\nresult: tasks\n"))
+	if err != nil || !d.SubIssues || d.Result != definition.Tasks {
+		t.Errorf("definition = %+v, %v", d, err)
+	}
+	if d, err := definition.Parse([]byte("instructions: x\n")); err != nil || d.SubIssues {
+		t.Errorf("definition = %+v, %v; want no sub-issues", d, err)
+	}
+}
+
+// Scenario: What the agent is held to (spec step-result): propose and record ask for the texts of their pull request, and a
+// definition that asks for them with another result or with answers is refused.
+func TestPullRequestTexts(t *testing.T) {
+	for _, step := range []string{"propose", "record"} {
+		data, err := os.ReadFile("../../config/sandbox/" + step + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d, err := definition.Parse(data); err != nil || !d.PullRequest {
+			t.Errorf("%s: pull-request = %v, %v; want it asked for", step, d.PullRequest, err)
+		}
+	}
+	for name, text := range map[string]string{"findings": "result: findings\n", "answers": "answers: true\n"} {
+		if _, err := definition.Parse([]byte("pull-request: true\n" + text)); err == nil {
+			t.Errorf("a definition with pull-request and %s is accepted", name)
 		}
 	}
 }

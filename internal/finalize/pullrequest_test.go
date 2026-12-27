@@ -17,6 +17,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tunnel49/loom/internal/finalize"
+	"github.com/tunnel49/loom/internal/prtext"
 )
 
 const appToken = "an-app-token"
@@ -48,6 +49,8 @@ type gitHub struct {
 	resolved       []string
 	replyRefusal   map[int64]string
 	resolveRefusal map[string]string
+	// texts are the title, the What and the Why that the agent of a propose or a record handed back; nil: defaultTexts.
+	texts *prtext.Texts
 }
 
 // newGitHub gives a GitHub whose repo has main at the commit that checkout has checked out.
@@ -155,6 +158,7 @@ func (g *gitHub) open(t *testing.T, checkout string, more map[string]string) job
 		"UPLOAD_DIR": t.TempDir(),
 	}
 	maps.Copy(env, more)
+	g.keepTexts(t, env)
 	var log bytes.Buffer
 	code := finalize.OpenPullRequest(func(name string) string { return env[name] }, &log)
 	if strings.Contains(log.String(), appToken) {
