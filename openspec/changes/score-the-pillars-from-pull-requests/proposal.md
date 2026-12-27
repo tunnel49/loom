@@ -1,6 +1,6 @@
 ## Why
 
-[weave#85](https://github.com/tunnel49/weave/issues/85) scores the factory on five pillars. The scores were counted once, by hand,
+[weave#85](https://github.com/tunnel49/weave/issues/85) scores the project on five pillars. The scores were counted once, by hand,
 on 2026-12-27. They are out of date the same day, and a second count by someone else could come out differently. With the rules in
 code, whoever asks gets the same numbers, whenever they ask.
 
@@ -105,8 +105,9 @@ Seen on 2026-12-27 through the REST API. Only the needed fields are shown. Lists
 | `GET /repos/tunnel49/loom/issues/848/parent` | The issue above it, in the same form, also when it is in another repository. Without one: status 404 and `{"message": "No parent issue found"}` |
 
 One REST request for each pull request and issue is too many, so files, reviews and issues have to come through GraphQL, many in
-one query. `internal/github/threads.go` and `internal/intake` use GraphQL already. What follows is known of GitHub's schema, but
-**was neither looked up nor tried for this change**:
+one query. `internal/github/threads.go` and `internal/intake` use GraphQL already. The fields named here are in GitHub's published schema
+(`@octokit/graphql-schema` 16.0.0, looked up on 2026-12-27). **No such query has been tried on the real GitHub**, so how it answers, and
+the limits below, are from memory:
 
 - `repository(owner, name) { pullRequests(first, after, states: [MERGED, CLOSED], orderBy: {field: UPDATED_AT, direction: DESC}) }`, with
   `number`, `mergedAt`, `closedAt`, `updatedAt`, `headRefName`, `body`, `author { __typename login }`, `files(first) { nodes { path } }` and
@@ -131,8 +132,8 @@ read until an entry was updated before the week began, and an entry updated sinc
 - The spec's test names the change `score-the-pillars-from-pull-requests`, as `TestProposeSpec` in `internal/act` names its own. If one package in
   `internal/` holds the definitions of every spec's sentences by the time of the build, this spec's go there. Otherwise they are in the
   tests of the new package.
-- **Before the build, by hand:** the sentences above go into `openspec/specs/glossary.md`. Nobody who builds or proposes can write there.
-  Their code can't be there first, since it calls what this change builds. So the agent writes it, to the meanings above.
+- The sentences above are in `openspec/specs/glossary.md` with this proposal, since the building agent can't write there. Their code can't be
+  there first, since it calls what this change builds. So the agent writes it, to the meanings above.
 - **After the merge, by hand:** the command is run for the week that ends at `2026-12-27T10:00:00Z` and compared with the numbers above. They
   should be nearly the same. It is also the first time that GitHub's real answers through GraphQL are seen. Whether a workflow's own
   token can read all six repositories shows only in a workflow.

@@ -1,59 +1,59 @@
 ## Summary
 
-How well does the factory do? We have pillars for that, and a score for each. But the scores were counted by hand, once, and by
-evening they were old. If someone else counted again, would they get the same? Nobody knows. With this change a program does the
-counting, by the rules we agreed on. It reads the pull requests of one week, and prints how many were good, out of how many, and the
-score. Ask twice about the same week, and you should hear the same answer. So what could go wrong? GitHub only answers so many
-questions an hour, and the count by hand asked far too many. So the program asks for a lot at once, and that way of asking hasn't
-been tried on the real GitHub. If GitHub says no, you get no score at all, and you are told why. Half a count would look like a real
-one, and that is worse. And the rules themselves? They only see what GitHub shows, so a number can be right and still miss something.
-If you say yes, you say yes to the rules as they are written, to the new sentences that describe them, and to one run by hand
-afterwards that compares the program with the first count.
+We want to know which part of the project is weakest, so that the effort goes there. The project has five pillars for that, and each
+gets a score. Today a score means that someone counts by hand. That was done once, and the numbers are out of date a day later. Would a
+second count give the same? Nobody can say. With this change a command does the counting, by the rules we agreed on. It reads the pull
+requests of one week, and prints how many went well, out of how many, and the score. That is enough for two of the pillars, Intake and
+Building. Trust gets its first metric, and the rest comes later. So what could go wrong? GitHub answers only so many requests an hour, and
+the count by hand took too many. So the command asks for many things at once, and that way hasn't been tried on the real GitHub. If GitHub
+refuses, there is no score at all, and the command says why. Half a count would look like a whole one. If you say yes, you say yes to the
+rules as they are written here, to the new sentences that the tests are written in, and to one run afterwards that is compared with the
+count by hand.
 
 ## Script
 
-Setting: the end of a week, in front of a pile of finished pull requests.
+Setting: Sunday the 27th of December, a week in which 375 pull requests were merged.
 
-Actors: Narrator; Owner, who wants to know how the factory does; Counter, the new program; GitHub, which knows every pull request.
+Actors: the owner, the command, GitHub, and a narrator.
 
 ### Scene 1: A week is counted
 
-**Owner:** How was the week?
+**Owner:** How did last week go?
 
-**Counter:** GitHub, give me what was merged or closed, with files and reviews, as much as you can at once.
+**Narrator:** The command asks GitHub for what was merged or closed that week, with files and reviews, many pull requests at a time.
 
-**GitHub:** Here is a big pile. And here is another.
+**Command:** 204 of the merged pull requests changed code, and the factory wrote 63 of them. That is a two. It wrote seventy with code in all,
+and twenty-eight were merged just as it wrote them. A two as well. So Building gets a two.
 
-**Counter:** The factory opened every piece of code that was merged. That is the best score. But most of the code it wrote was thrown
-away, and that is a poor one. Building gets what lies between, closer to the poor one.
+**Owner:** And Trust?
 
-**Owner:** And trust?
-
-**Counter:** I can only measure one thing there. One isn't enough for a score, so I give none.
+**Command:** A person approved every one of the 375, so its metric is a one. But that is the only one I can measure there, and a pillar needs
+two. So Trust has no score yet.
 
 *Two measured metrics and one*, *A week as large as the one counted by hand*
 
-### Scene 2: Who wrote it?
+### Scene 2: What counts as unchanged
 
-**Counter:** The factory wrote this design, and Ada added a commit. So it didn't hold.
+**Narrator:** The factory wrote a design, and a Claude session corrected it with a commit of its own. The design was merged.
 
-**Owner:** And that one? Ada has a commit there too.
+**Command:** That one didn't hold as the factory wrote it.
 
-**Counter:** She only brought the branch up to date. That doesn't count.
+**Narrator:** Another pull request was merged after the same session had only brought it up to date with main.
+
+**Command:** That one held. Bringing in main changes nothing of what the factory wrote.
 
 *Designs that held and that didn't*, *Main merged into the branch*
 
-### Scene 3: GitHub has had enough
+### Scene 3: GitHub's limit is reached
 
-**Counter:** I have the pull requests. Now I need the issues they belong to.
+**Narrator:** The builds have used up most of the requests that GitHub allows in an hour. The command has the pull requests, and now asks for
+their issues.
 
-**GitHub:** No. You have reached your limit.
+**GitHub:** API rate limit exceeded.
 
-**Counter:** Then I have no numbers for you. GitHub refused, and this is what it said.
+**Command:** I give no scores. GitHub refused, and this is what it said.
 
-**Owner:** Can't you show me what you have?
-
-**Counter:** It would look like a whole week, and it isn't one.
+**Narrator:** The numbers it already had are not shown, since they would look like those of a whole week. The next run starts over.
 
 *The limit is reached on the way*
 

@@ -1,6 +1,6 @@
 ## Purpose
 
-Says how the scores of the factory's pillars are worked out from our pull requests, so that the same week gives the same numbers
+Says how the scores of the project's pillars are worked out from our pull requests, so that the same week gives the same numbers
 to whoever asks.
 
 ## ADDED Requirements

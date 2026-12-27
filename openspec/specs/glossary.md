@@ -82,3 +82,35 @@ spec** is one that the scenario makes up.
 - `the step {} got the arguments:`: that definition was given these values, one on each line and no others.
 - `the step {} got the block:`: that definition was given exactly this block.
 - `the step {} did not run`: that definition was never called.
+
+## Sentences about the pillars
+Only the spec `pillar-scores` uses these. In them `loom#1` is number 1 in `tunnel49/loom`, and so for the other repositories. A login
+that ends in `[bot]` is an App's, and any other is a person's.
+
+### Before the run
+- `the pull request {} was merged at {}`: it was merged at that time. Unless another sentence says otherwise, the person `ada` opened
+  it from the branch `fix-typo` with one commit of her own, it changed only `README.md`, nobody reviewed it, and its text names no issue.
+- `the pull request {} was closed without a merge at {}`: the same, but it was closed at that time and never merged.
+- `{} opened the pull request {} from the branch {}`: that login opened it, and wrote its first commit.
+- `the pull request {} changed the files:`: exactly these, one path on each line.
+- `the pull request {} also has a commit by {}`: one with one parent, by that login, beside the commits it has.
+- `{} merged main into the pull request {}`: it also has a commit with two parents, by that login.
+- `{} gave the pull request {} a review that is now {}`: GitHub lists that review, by that login, with that state.
+- `the text of the pull request {} has the line {}`: that line is in its text, with other text above it.
+- `the issue {} is a {}`: that issue exists and has that type. Without the next sentence it has no issue above it. An issue that a
+  scenario doesn't name doesn't exist.
+- `the issue {} is under {}`: the second is the issue right above the first.
+- `there are {} more pull requests like {}`: so many more in the same repository, each with a number of its own, and in all else as the
+  scenario has described that one so far. If its text names an issue, each names one of its own, with the same type and under the same issue.
+- `GitHub refuses every request after the first {} and says {}`: it answers so many requests, and then each with status 403 and that message.
+
+### The run
+- `the pillars are scored for the week that ends at {}`: the command runs with that time as its `end`.
+
+### After the run
+- `the metric {} has {} good cases of {}, the share {} and the score {}`: the command succeeded and printed exactly that for it.
+- `the metric {} has {} good cases of {} and isn't measured`: the command succeeded, printed both counts, and said that it isn't measured.
+- `the pillar {} has the score {}`: the command succeeded and printed that score for it.
+- `the pillar {} has no score`: the command succeeded and said that it has none.
+- `the scoring fails, gives no score and says {}`: the exit code is 1, standard output is empty, and those words are in the error.
+- `GitHub was asked at most {} times`: every request that reached GitHub counts, through REST and GraphQL alike.
