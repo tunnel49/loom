@@ -22,7 +22,7 @@
         { "name": "Idea",   "color": "pink",   "description": "Something wanted; owed nothing, it may wait" }
       ] },
     { "name": "Size", "data_type": "single_select", "visibility": "all",
-      "description": "How many turns the factory's agent is expected to need for the change",
+      "description": "For a Task: how many turns the factory's agent is expected to need for the change",
       "options": [
         { "name": "Small",       "color": "green",  "description": "Up to 10 turns" },
         { "name": "Medium",      "color": "yellow", "description": "11 to 15 turns" },
@@ -30,14 +30,14 @@
         { "name": "Extra large", "color": "red",    "description": "More than 30 turns" }
       ] },
     { "name": "Certainty", "data_type": "single_select", "visibility": "all",
-      "description": "How likely the factory is to get the change right without anyone else fixing its pull request",
+      "description": "For a Task: how likely the factory is to get it right without anyone else fixing its pull request",
       "options": [
         { "name": "High",   "color": "green",  "description": "Probably needs no fix by anyone else" },
         { "name": "Medium", "color": "yellow", "description": "Could go either way" },
         { "name": "Low",    "color": "red",    "description": "Probably needs a fix: look closer before it is built" }
       ] },
     { "name": "Pillar", "data_type": "single_select", "visibility": "all",
-      "description": "The part of the project the issue helps the most; empty when it is none of them",
+      "description": "For any issue: the part of the project it helps the most; empty when it is none of them",
       "options": [
         { "name": "Intake",   "color": "blue",   "description": "Do we build the right thing?" },
         { "name": "Building", "color": "green",  "description": "Does the code get written without us?" },
@@ -46,7 +46,7 @@
         { "name": "Platform", "color": "gray",   "description": "Is what it runs on safe, and managed as code?" }
       ] },
     { "name": "Behind it", "data_type": "single_select", "visibility": "all",
-      "description": "What the issue names as its reason",
+      "description": "For a Story, Bug or Proposal: what it names as its reason",
       "options": [
         { "name": "Something happened", "color": "green",  "description": "An event, a measurement or a fault that was found" },
         { "name": "Someone asked",      "color": "blue",   "description": "A request or a decision by a person" },
