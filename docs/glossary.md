@@ -32,8 +32,8 @@ stay in lower case. Write a term as it stands in this list.
 ### With a capital
 - **Theme**, **Capture** (a **Signal** or an **Idea**), **Proposal**, **Story**, **Bug** and **Task**: the types of our
   issues. [conventions.md](conventions.md#issues) says what each of them is.
-- **Change**: what one Task delivers, in one pull request. In a repo that uses OpenSpec it is also the folder in
-  `openspec/changes/` that describes it.
+- **Change** and **Chore**: the two kinds of a Task. A Change is the smallest viable change: it changes a Behaviour. A Chore
+  changes no Behaviour, such as a version upgrade.
 - **Behaviour**: any characteristic of the software that a user of it can observe (measure) from outside.
 - **Value**: what someone gets from a Story, the part after its "in order to". The value of a setting or a field has no
   capital.
@@ -66,6 +66,7 @@ stay in lower case. Write a term as it stands in this list.
 
 ## OpenSpec's terms
 
-As OpenSpec writes them, in lower case: a **spec** says what the Behaviour is, in **requirements** with **scenarios**. A
-Change has a **proposal**, a **design**, the specs it changes and a list of **tasks**. So a proposal is a part of a Change, and
+As OpenSpec writes them, in lower case: a **spec** says what the Behaviour is, in **requirements** with **scenarios**. An
+OpenSpec Change is the folder in `openspec/changes/` that describes a Change: it has a **proposal**, a **design**, the specs
+it changes and a list of **tasks**. So a proposal is a part of a Change, and
 a Proposal is an issue; a task is a line in that list, and a Task is an issue.
