@@ -314,6 +314,30 @@ which answers 404 when there is none; it may be in another repository and have o
 token, so Temporal bills nothing more. Without Grafana's settings, GitHub isn't asked. When GitHub refuses, or takes longer
 than half a minute, the flow sends everything else, no span for a Theme, and the run page has one warning that says why.
 
+### The sessions on the issue
+
+The session of a run, which is every command of the agent, what came back and each change, is saved on the issue that the step
+worked on (spec [agent-sessions](../openspec/specs/agent-sessions/spec.md)). A review's goes on the Task whose change it
+reviewed. When a run of a step has ended, however it ended, the flow that started it reads the session from the log of the
+run's job `act` and saves it as an issue artifact of the type `generic`, in the repository the issue is in. The artifact is
+named `implement run 52083190570`: the step's name and the ID of its run in GitHub. The lines of the session are those of the
+log that begin with `{"type":`, or with `{` and have `"type":"result"` in them, in the log's order, without their times, with a
+line break between them. They are never parsed, so a line that GitHub masked is saved as the log has it.
+
+A session of more than 1,000,000 bytes is saved in parts of at most that many bytes, never cut inside a character, named
+`implement run 52083190570 part 1 of 2` and `part 2 of 2`. Put the texts of the parts together in the order of their numbers
+and you have the session, byte for byte. The same log always gives the same parts.
+
+The Activity "Save the session" reads and saves, in the job's own process, so the session is never in what Temporal keeps. It
+waits at most 10 minutes for each run, tries again when GitHub throttles it (not before the delay GitHub gives), fails or
+doesn't answer, and lists the issue's artifacts before a new try so that none is on the issue twice. The step's span in
+Grafana ends when the run ended, not when the session was saved.
+
+A run that ended before its agent started has no session: nothing is saved and nothing is warned about. When a session can't
+be saved, the run page of the flow has one warning that names the step and the issue, links the step's run and has GitHub's
+own message, and the flow ends as it would have. That also holds for an issue in a repository that the job's token can't
+write to, and for a run that couldn't be stopped, whose session isn't saved since it hasn't ended.
+
 ## Decisions behind it
 
 | Decision | Where |
