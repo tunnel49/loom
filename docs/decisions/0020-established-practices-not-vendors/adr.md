@@ -3,7 +3,7 @@
 **Decided:** what matters is that we follow established practices and measures, not whose they are. A product
 that a record names is today's choice.
 
-**For your change**
+**For your Change**
 - Look for what exists before building it.
 - Say in [sources.md](../../sources.md) what we took from a source, so it is clear what a replacement has to
   give us.

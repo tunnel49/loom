@@ -1,6 +1,6 @@
 # Change conventions
 
-One set of rules for every change to a Loom repo, whoever makes it: an operator, a Claude
+One set of rules for every Change to a Loom repo, whoever makes it: an operator, a Claude
 session working on Loom, or one of Loom's agents (implement, fix, chat). This file is the single
 source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
 `tunnel49/loom/.github/actions/conventions`, so a change here reaches all of them.
@@ -15,7 +15,7 @@ issues of one type apart is an issue field, such as Capture kind. The Signal and
 were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)).
 
 **An issue lives in the repo its pull request will land in.** One that concerns several repos, or
-none yet, lives in [weave](https://github.com/tunnel49/weave/issues): Themes, ideas,
+none yet, lives in [weave](https://github.com/tunnel49/weave/issues): Themes, Ideas,
 investigations and rules that every repo follows
 ([#111](https://github.com/tunnel49/loom/issues/111)).
 
@@ -29,12 +29,12 @@ investigations and rules that every repo follows
 | Task | A unit of **work**: the smallest viable change. It changes the behaviour in some way, and is individually deployable |
 
 - **Work does not begin without a Task.** A Story or Bug says what is needed and why; each
-  piece of work toward it is a Task. **A Task is exactly one change**: one PR does it and
-  closes it, and work that needs several changes is several Tasks. Where the repo uses
-  OpenSpec, the change is one OpenSpec change. The PR to `main` is the unit that ships, so an
-  OpenSpec change is shipped, and archived, by its one PR. A change that the factory builds is on `main`
+  piece of work toward it is a Task. **A Task is exactly one Change**: one PR does it and
+  closes it, and work that needs several Changes is several Tasks. Where the repo uses
+  OpenSpec, the Change is one OpenSpec Change. The PR to `main` is the unit that ships, so an
+  OpenSpec Change is shipped, and archived, by its one PR. A Change that the factory builds is on `main`
   before its Task's PR, in a `docs` PR, and the Task's PR archives it itself. When the PR says under "Not archived"
-  that it didn't (a task isn't ticked, or OpenSpec refused), a person archives the change in a `docs` PR after the
+  that it didn't (a task isn't ticked, or OpenSpec refused), a person archives the Change in a `docs` PR after the
   merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
 - **A Story opens with "As a … I want … in order to …":** who gets the value (a person or an AI agent), what they
   want, and the value itself.
@@ -76,7 +76,7 @@ flowchart TB
   Proposal -.-> ADR
   Story --> Task
   Bug --> Task
-  Task == "one change,<br/>one PR" ==> PR
+  Task == "one Change,<br/>one PR" ==> PR
   Task ==> Art
   Maint ==> PR
 ```
@@ -94,8 +94,8 @@ outcome holds in use, with a comment saying how that was seen.
 
 ## Pull requests
 
-- **One PR per change.** Follow-up fixes to a change go onto its open PR, not a new PR stacked
-  on top. Open a new PR only for a separate change.
+- **One PR per Change.** Follow-up fixes to a Change go onto its open PR, not a new PR stacked
+  on top. Open a new PR only for a separate Change.
 - **The title is a Conventional Commit header:** `type(scope): outcome`.
   - `type`: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`, `perf` or
     `revert`; add `!` after the type or scope for a breaking change.
@@ -111,7 +111,7 @@ outcome holds in use, with a comment saying how that was seen.
 - **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes,
   its one Task: write `Closes #12` in the description, or link it under Development. An issue it
   works on but doesn't finish is named with `Refs #12`.
-- **A PR is a draft until its change is done** and verified as far as it can be before the merge. One that
+- **A PR is a draft until its Change is done** and verified as far as it can be before the merge. One that
   has to wait, for another PR or an Apply, is ready too: an open review thread that says what it waits for
   holds the merge until it is resolved.
 - **Whoever marks a PR ready also chooses when it merges:** with auto-merge on, a loom PR joins the merge
@@ -150,12 +150,19 @@ outcome holds in use, with a comment saying how that was seen.
 
   Closes #75
   ```
-- **Retitle when the change moves.** If the scope changes while the PR is open, update the title
+- **Retitle when the Change moves.** If the scope changes while the PR is open, update the title
   to match before it merges.
 
 The `pr-title` check enforces the title, the headings, the footers and the linked issue on every PR, and the `loom-main`
 ruleset requires it. Linking an issue under Development fires no PR event, so re-run the check
 after doing that. In a merge queue the check passes as it is, since it had to pass on the PR first.
+
+## Terms
+
+- **Write a term as [glossary.md](glossary.md) does.** Ours have a capital where the word also has an everyday meaning: a
+  Change is ours, and a change is any change. This holds for instructions, specs, decision records, docs, issues and pull
+  requests, in every repo. A new term gets its line there.
+- **Write British English:** behaviour, organise, colour. Names in code, a tool's own terms and quotes stay as they are.
 
 ## Workflow runs
 
@@ -211,7 +218,7 @@ run, so never put an input that holds a secret or a one-time code in it.
   (`implement/<issue>-<slug>`, `chat/…`); other names are fine.
 - Never push to `main`; never force-push or rebase a branch someone else is working on.
 - After a squash merge, git doesn't see your local branch as merged. Delete it
-  (`git branch -D`) and start the next change from a fresh `origin/main`.
+  (`git branch -D`) and start the next Change from a fresh `origin/main`.
 
 ## Merging
 
