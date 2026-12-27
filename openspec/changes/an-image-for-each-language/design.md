@@ -1,66 +1,36 @@
 ## Summary
 
-Every agent in the factory works in the same room, with the same tools on the wall. Today those are the tools for one
-programming language. Soon we want to build something in another, and its tools are heavy. If we hang them on the same wall,
-everybody carries them, also those who never use them. So what changes? There is a plain room, with what every agent needs, and
-for each language a copy of it with that language's tools. How does the factory know which room to use? Each piece of work is in
-one language. Most projects are too, and then a file at the top of the project tells which, and nobody has to say anything. A
-project with several languages is fine as well: then the plan for the work says which one it is in, and you approve that
-together with the rest of the plan. So what could go wrong? The plan may forget to say it. Then the factory stops and tells
-you what to write, rather than guess. If you say yes, nothing looks different at first, because both rooms start out as the
-one we have. The new ones come when you put them in place.
+We want the factory to build software in Rust, and not only in Go. Today every agent works in the same container image. It has
+the tools for Go, and none for Rust. Why not add them there? Because they are large, and every step would download them, also
+when the work is in Go. So Rust gets an image of its own, and that is the next change. This one makes it possible to choose.
+How does the factory choose? By the language of the Task. The Task's design can name it, and you approve that with the rest of
+the design. When it doesn't, the factory looks at the files at the top of the repository, which usually tell. So what could go
+wrong? A repository can have two languages, and the design may forget to say which one the work is in. Then the step stops
+before the agent starts, and says what is missing. If you say yes, nothing changes yet, since there is still only one image.
 
 ## Script
 
-Setting: the factory's corridor, early in the morning. There are two doors, and work is waiting outside.
+Setting: a repository with code in Go and in Rust, once there is an image for Rust.
 
-Actors: Narrator; Porter, who shows each agent to a room; Agent, who does the work; Guard, who checks where a room was built.
+Actors: Narrator; Prepare, the job that gets a step ready; Act, the job that starts the agent.
 
-### Scene 1: A project in Go
+### Scene 1: The design says Rust
 
-**Porter:** There is a file at the top of this project that says Go. You get the room with the Go tools.
+**Prepare:** The Task's design says that the work is in Rust. I pass that on.
 
-**Agent:** I didn't get to see that file.
-
-**Porter:** You don't have to. I looked at the whole project before I handed you your part of it.
-
-*A Go repository*
-
-### Scene 2: A project with nothing to build
-
-**Porter:** Only text here, and no file that names a language. You get the plain room.
-
-**Agent:** It has what I need, and I had less to carry.
-
-*A repository without a language*
-
-### Scene 3: Two at once
-
-**Porter:** This one says two languages at the top. Which one is the work in?
-
-**Agent:** The plan has a line for that. It says Rust.
-
-**Porter:** Then you get the room with the Rust tools. Whoever reviews your work gets the same one.
+**Act:** Then I start the agent in the image for Rust. I do the same for the reviews of this change.
 
 *A change that names its language, A review of a change that is archived*
 
-### Scene 4: The plan that forgot
+### Scene 2: The design doesn't say
 
-**Porter:** Two languages at the top again, and this plan doesn't say which.
+**Prepare:** This design names no language, and the repository has both Go and Rust. I stop here. The log says that the design
+needs a line with the language.
 
-**Narrator:** He doesn't open any door. He writes down both languages, and the line that is missing from the plan.
+**Narrator:** No agent has started, so nothing is lost but a minute. In a repository with only Go, the design needs no such
+line.
 
-*Several languages and a change that names none*
-
-### Scene 5: A room from somewhere else
-
-**Guard:** This room has the right sign on the door, but it wasn't built in our own workshop.
-
-**Porter:** It's only the plain one.
-
-**Guard:** I check every room the same way. Nobody goes in.
-
-*An image from elsewhere*
+*Several languages and a change that names none, A Go repository*
 
 ## How a step gets its image
 
@@ -71,7 +41,7 @@ flowchart TD
   B -- no --> F["The step fails and says what to write"]
   A -- no --> C{"How many languages do the files in the root tell?"}
   C -- one --> L
-  C -- none --> P["The base"]
+  C -- none --> P["The default image, today's"]
   C -- several --> D{"Is the step told a change?"}
   D -- yes --> F
   D -- no --> P
@@ -83,13 +53,5 @@ flowchart TD
   the reviews all find it in the same place.
 - **It doesn't follow from the files that the work will touch.** Nobody knows them before the build, and a review would then
   run in another image than the build when a pull request also touches a page of text.
-- **No list of allowed languages for each repository.** Every image is built by loom and checked, so a wrong name costs a
-  failed run and nothing else.
-- **The list of images says which file stands for which language, and the code doesn't.** A list in the code would have to know
-  Rust now for the rule about several languages to mean anything. This way the rule can be tested today, and a new language starts to count when its image gets its line. The price is that a
-  forgotten line gives the base without a word. A test holds the lines that there are.
-- **Lines of words, and not YAML.** The file keeps its name, which has no ending, and our YAML files end in `.yaml`.
-- **One file with a target for each image, and not a folder for each.** The base is then in one place, and an image for a
-  language can't be built on an older one.
-- **A package for each image, and not one package for all.** The name then says which image a digest is, and a test can see
-  when two are swapped.
+- **No image without a language.** Steps that only write text would download less, but they work in today's image, and it would
+  be one more image to publish and look after.

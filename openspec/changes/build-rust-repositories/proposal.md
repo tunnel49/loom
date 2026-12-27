@@ -47,7 +47,7 @@ How the packages are fetched:
 
 - Go and Cargo both fill `vendor/` in the root, and each removes what the other put there. The prepare job knows the language
   of the step already (the change `an-image-for-each-language`, spec `agent-sandbox`), so it fetches for that one alone. A
-  step in the base fetches nothing.
+  step that runs in the default image because the root tells several languages, or none, fetches nothing.
 - The prepare job runs outside the sandbox, on GitHub's runner, with the Cargo that is installed there. Cargo reads
   `.cargo/config.toml` from the folder it is started in and those above it, and `rustup` downloads the toolchain that a
   `rust-toolchain.toml` there names. Started from an empty folder outside the commit, with `RUSTUP_TOOLCHAIN` set, it read
