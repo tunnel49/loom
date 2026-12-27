@@ -85,7 +85,8 @@ spec** is one that the scenario makes up.
 
 ## Sentences about the pillars
 Only the spec `pillar-scores` uses these. In them `loom#1` is number 1 in `tunnel49/loom`, and so for the other repositories. A login
-that ends in `[bot]` is an App's, and any other is a person's.
+that ends in `[bot]` is an App's, and any other is a person's. Grafana's three settings are there unless a sentence says otherwise,
+also when the command isn't asked to send, and the key is `a-grafana-key`.
 
 ### Before the run
 - `the pull request {} was merged at {}`: it was merged at that time. Unless another sentence says otherwise, the person `ada` opened
@@ -103,9 +104,16 @@ that ends in `[bot]` is an App's, and any other is a person's.
 - `there are {} more pull requests like {}`: so many more in the same repository, each with a number of its own, and in all else as the
   scenario has described that one so far. If its text names an issue, each names one of its own, with the same type and under the same issue.
 - `GitHub refuses every request after the first {} and says {}`: it answers so many requests, and then each with status 403 and that message.
+- `the metric {} is now counted in the way {}`: the mark beside that metric is this one, and the other metrics keep theirs.
+- `Grafana answers with the status {} and the body {}`: it answers every request so. Without this sentence it takes everything, with the
+  status 200 and the body `{}`.
+- `Grafana can't be reached`: nothing answers at its address.
+- `the setting {} is missing`: the environment has no setting of that name, and has the others.
 
 ### The run
 - `the pillars are scored for the week that ends at {}`: the command runs with that time as its `end`.
+- `the pillars are scored and sent at {}`: the command runs with `--send` and no end, and that time is now.
+- `the pillars are scored and sent for the week that ends at {}`: the command runs with `--send` and with that time as its `end`.
 
 ### After the run
 - `the metric {} has {} good cases of {}, the share {} and the score {}`: the command succeeded and printed exactly that for it.
@@ -114,3 +122,14 @@ that ends in `[bot]` is an App's, and any other is a person's.
 - `the pillar {} has no score`: the command succeeded and said that it has none.
 - `the scoring fails, gives no score and says {}`: the exit code is 1, standard output is empty, and those words are in the error.
 - `GitHub was asked at most {} times`: every request that reached GitHub counts, through REST and GraphQL alike.
+- `Grafana gets {} good cases of {} and the score {} for the metric {}`: in the one request that Grafana got, these are the metric's three numbers,
+  each once, with the metric's pillar and the time of the run.
+- `Grafana gets {} good cases of {} and no score for the metric {}`: the same for its two counts, and there is no score for it.
+- `Grafana gets the score {} for the pillar {}`: in that request, this is the pillar's score, once, with the time of the run.
+- `Grafana gets no score for the pillar {}`: in that request, there is none for it.
+- `Grafana gets the way of counting {} for the metric {}`: in that request, each number of the metric has that mark.
+- `Grafana gets nothing`: no request reached Grafana.
+- `the sending fails and says {}`: the exit code is 1, standard output has the scores exactly as a run that doesn't send prints them, and those words
+  are in the error.
+- `the scoring is refused and says {}`: the exit code is 2, standard output is empty, and those words are in the error.
+- `nothing that is printed holds {}`: those words are neither in standard output nor in the error.
