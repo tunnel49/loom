@@ -16,19 +16,35 @@ import (
 // Call asks GitHub's API, at GITHUB_API_URL, with the job's GH_TOKEN, and reads its answer into out.
 // A refusal returns GitHub's own message.
 func Call(getenv func(string) string, method, path string, in, out any) error {
+	return call(getenv, method, path, in, out, "")
+}
+
+// CallTolerating is Call, except that a GraphQL answer whose errors are all of the type tolerated, such as NOT_FOUND for
+// an alias whose object isn't there, is read as it is, with null where the error is. Any other error still fails the call.
+func CallTolerating(getenv func(string) string, method, path string, in, out any, tolerated string) error {
+	return call(getenv, method, path, in, out, tolerated)
+}
+
+// NotReached is the error of a request that got no answer from GitHub.
+type NotReached struct{ Err error }
+
+func (e *NotReached) Error() string { return "GitHub couldn't be reached: " + e.Err.Error() }
+func (e *NotReached) Unwrap() error { return e.Err }
+
+func call(getenv func(string) string, method, path string, in, out any, tolerated string) error {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
 	status, data, err := send(getenv, method, path, body)
 	if err != nil {
-		return err
+		return &NotReached{err}
 	}
 	// GraphQL answers 200 to a query it can't fulfil, and says why in errors. REST says there what is
 	// wrong with a request it can't process.
 	var refusal struct {
 		Message string
-		Errors  []struct{ Message string }
+		Errors  []struct{ Message, Type string }
 	}
 	// A list answer has no message to refuse with.
 	trimmed := bytes.TrimSpace(data)
@@ -48,8 +64,10 @@ func Call(getenv func(string) string, method, path string, in, out any) error {
 	if len(trimmed) == 0 { // such as the 204 of a dispatch
 		return nil
 	}
-	if len(refusal.Errors) > 0 {
-		return fmt.Errorf("GitHub answered: %s", refusal.Errors[0].Message)
+	for _, e := range refusal.Errors {
+		if tolerated == "" || e.Type != tolerated {
+			return fmt.Errorf("GitHub answered: %s", e.Message)
+		}
 	}
 	return json.Unmarshal(data, out)
 }
