@@ -26,7 +26,7 @@ type Flow func(workflow.Context, Change) (Built, error)
 
 // Flows are the flows by the name that the form takes. A flow added here needs no change to build.yaml.
 var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit, "propose": ProposeChange, "record": RecordDecision, "task": WorkOnTask,
-	"fix": FixPullRequest, discussing: DiscussIssue}
+	"fix": FixPullRequest, discussing: DiscussIssue, splitting: SplitStory}
 
 // building is the flow that runs when the form names none.
 const building = "build"
@@ -97,8 +97,17 @@ func (b Built) show(out io.Writer, what string) {
 	case b.Quiet:
 		annotate(out, "notice", "The step found nothing that needed an answer: "+b.Run)
 		return
+	case b.NothingToFile:
+		annotate(out, "notice", "The step found nothing to file: "+b.Run)
+		return
+	case b.TurnedDown:
+		annotate(out, "notice", "The step turned the Story down and filed no Task: "+b.Comment+"\nThe step's run: "+b.Run)
+		return
 	case b.Comment != "":
 		text = what + ": " + b.Comment + "\nThe step's run: " + b.Run
+		if len(b.Tasks) > 0 {
+			text += "\nThe Tasks: " + strings.Join(b.Tasks, " ")
+		}
 	case b.PullRequest != "":
 		text = what + ": " + b.PullRequest + "\nThe step's run: " + b.Run
 	}
@@ -163,6 +172,7 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 	(&Activities{GitHub: GitHub{URL: getenv("GITHUB_API_URL"),
 		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")},
 		Definitions: getenv("DEFINITIONS"), Job: jobRun(getenv),
+		Warn: func(text string) { annotate(out, "warning", text) },
 		Grafana: Grafana{URL: getenv("GRAFANA_OTLP_URL"), User: getenv("GRAFANA_OTLP_USER"), Key: getenv("GRAFANA_KEY"),
 			Warn: func(text string) { annotate(out, "warning", text) }}}).Register(w)
 	if err := w.Start(); err != nil {

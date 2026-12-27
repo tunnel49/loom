@@ -1,10 +1,10 @@
 # Who may start an agent follows from their role on the repo
 
 **Decided:** an operator is anyone with Admin or Maintain on the repo. Only an operator starts implement,
-fix, chat and merge. For the sandbox's steps, Write in loom is enough, both to start a step and to be the
+fix, chat and merge. For the sandbox's Steps, Write in loom is enough, both to start a Step and to be the
 last to write its issue.
 
-**For your change**
+**For your Change**
 - The agent job's first step checks the role with `.github/actions/operator`. An `if:` can't look it up, and
   a label proves nothing, since Triage can add one.
 - Never name a person in code or config.

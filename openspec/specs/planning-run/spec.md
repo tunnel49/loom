@@ -12,17 +12,17 @@ the open issues to put on the project, and SHALL then put on the project the ope
 missing from it.
 
 #### Scenario: intake adds the issue between the plan and the approval
-- **WHEN** the plan lists an open issue to put on the project and a new issue type, and intake puts that issue on the project before Apply
-- **THEN** Apply succeeds, creates the issue type, and the issue is on the project once
+- **WHEN** the plan lists an open issue to put on the project, and intake puts that issue on the project before Apply
+- **THEN** Apply succeeds, and the issue is on the project once
 
 #### Scenario: An issue opened between the plan and the approval
 - **WHEN** an issue is opened in a Loom repo after the plan and before Apply
 - **THEN** Apply succeeds and the new issue is on the project
 
-### Requirement: Any other difference still stops Apply
-A planning run's Apply SHALL stop before changing anything when its fresh plan differs from the
-approved one in anything but the project items.
+### Requirement: A project made after the plan stops Apply
+A planning run's Apply SHALL stop before changing anything when the approved plan was to make the project and the
+project is there by then.
 
-#### Scenario: An issue type changed by hand after the plan
-- **WHEN** an issue type's description is changed by hand after the plan
+#### Scenario: The project was made after the plan
+- **WHEN** the plan lists the project to create, and the project exists and has its number in the config before Apply
 - **THEN** Apply stops with "The current state no longer matches the plan you approved" and changes nothing

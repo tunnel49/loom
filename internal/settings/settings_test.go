@@ -47,7 +47,9 @@ func find(steps []step, is func(step) bool) int {
 	return -1
 }
 
-func settings(s step) bool { return strings.HasSuffix(s.Uses, "/.github/actions/settings") }
+func settings(s step) bool {
+	return strings.HasSuffix(strings.TrimSuffix(s.Uses, "@main"), "/.github/actions/settings")
+}
 
 func using(action string) func(step) bool {
 	return func(s step) bool { return strings.HasPrefix(s.Uses, action+"@") }
@@ -63,6 +65,10 @@ func TestTheActionReadsTheBranch(t *testing.T) {
 	}
 	if ref := steps[0].With["ref"]; !using("actions/checkout")(steps[0]) || ref != "refs/heads/environment" {
 		t.Errorf("the first step uses %s with ref %q, want a checkout of refs/heads/environment", steps[0].Uses, ref)
+	}
+	// temple's audit runs the action in another repository, which has no such branch.
+	if repo := steps[0].With["repository"]; repo != "tunnel49/loom" {
+		t.Errorf("the branch is read from the repository %q, want tunnel49/loom", repo)
 	}
 	if want := `cat "` + steps[0].With["path"] + `/settings.env" >> "$GITHUB_ENV"`; steps[1].Run != want {
 		t.Errorf("the second step runs %q, want %q", steps[1].Run, want)
@@ -111,6 +117,36 @@ func TestTheAppThatOpensPullRequests(t *testing.T) {
 	}
 }
 
+// Not a scenario: loom#936 and loom#937 change no behaviour. The Apps of intake, audit-dispatch and audit have no private key: each
+// workflow signs in with its own identity and the client ID from the settings, which it reads first.
+func TestTheAppsThatTrustAWorkflow(t *testing.T) {
+	for name, id := range map[string]string{"intake": "INTAKE_CLIENT_ID", "audit-dispatch": "AUDIT_DISPATCH_CLIENT_ID", "audit": "AUDIT_CLIENT_ID"} {
+		var w struct {
+			Jobs map[string]struct {
+				Permissions map[string]string
+				Environment any
+				Steps       []step
+			}
+		}
+		text := read(t, "workflows/"+name+".yaml", &w)
+		job := w.Jobs[name]
+		token := find(job.Steps, using("actions/create-github-app-token"))
+		if token < 0 || job.Steps[token].With["client-id"] != "${{ env."+id+" }}" {
+			t.Errorf("%s doesn't sign in with the settings' %s (step %d)", name, id, token)
+			continue
+		}
+		if at := find(job.Steps, settings); at < 0 || at > token {
+			t.Errorf("%s: the settings are step %d and the sign-in step %d", name, at, token)
+		}
+		if job.Permissions["id-token"] != "write" {
+			t.Errorf("%s can't ask for its identity token: %v", name, job.Permissions)
+		}
+		if job.Environment != nil || strings.Contains(text, "secrets.") {
+			t.Errorf("%s still uses an environment or a secret", name)
+		}
+	}
+}
+
 // Scenario: The token for the comment (spec step-result).
 func TestTheTokenForTheComment(t *testing.T) {
 	var w workflow
@@ -147,7 +183,7 @@ func TestAppSetupsWorkflow(t *testing.T) {
 	}
 }
 
-// Scenario: No right to write (spec step-result), as far as finalize.yaml goes: every sign-in as the App asks for a patch or
+// Scenarios: No right to write, Tasks and a question (spec step-result), as far as finalize.yaml goes: every sign-in as the App asks for a patch or
 // findings, so that with an answer the job gets no token that can write.
 func TestNoTokenThatCanWriteForAnAnswer(t *testing.T) {
 	var w workflow
@@ -159,7 +195,7 @@ func TestNoTokenThatCanWriteForAnAnswer(t *testing.T) {
 		}
 		tokens++
 		patch, findings := strings.Contains(s.If, "steps.check.outputs.result == 'patch'"), strings.Contains(s.If, "steps.check.outputs.result == 'findings'")
-		if patch == findings || strings.Contains(s.If, "||") || strings.Contains(s.If, "!=") || strings.Contains(s.If, "answer") {
+		if patch == findings || strings.Contains(s.If, "||") || strings.Contains(s.If, "!=") || strings.Contains(s.If, "answer") || strings.Contains(s.If, "tasks") {
 			t.Errorf("the sign-in as the App %q runs under %q, which isn't for a patch or findings alone", s.Name, s.If)
 		}
 	}
