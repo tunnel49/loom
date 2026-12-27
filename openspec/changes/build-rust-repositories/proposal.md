@@ -52,7 +52,11 @@ How the packages are fetched:
 - Cargo checks each package against its hash in `Cargo.lock`. A package from a git address has no hash there, so the prepare
   job reads the sources in `Cargo.lock` before it starts Cargo. Cargo writes them one to a line. Crates.io is
   `source = "registry+https://github.com/rust-lang/crates.io-index"`, and the repository's own crates have no such line. Loom
-  has no module that reads TOML, and the agent can't add one.
+  has no module that reads TOML, and the agent can't add one. TOML has other ways to write the same source, and Cargo 1.97.0
+  fetched from a git address written in one of them. So the job lets through only the kinds of lines that Cargo itself writes
+  in a `Cargo.lock`, and stops at any other.
+- `cargo vendor` follows a `vendor` that is a link: it writes where the link points, and deletes what was there. So the job
+  first removes what the commit has at `vendor`, the link itself and not what it points to.
 - The workspace never holds a file named like a secret (`*.pem`, `*.key`, `.env` and the others in `internal/workspace`), and
   Cargo checks every file of a package. A package with such a file would therefore fail in the agent's hands without a clear
   reason. So the prepare job stops and names the file. The commit's own files of that kind are left out as before.
