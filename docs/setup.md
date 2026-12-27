@@ -185,14 +185,14 @@ intake, audit-dispatch and temple's audit have no private key either. Each App t
 | `tunnel49-loom-audit-dispatch` | `tunnel49/loom` | `.github/workflows/audit-dispatch.yaml` | `workflow_run`, `schedule`, `workflow_dispatch` |
 | `tunnel49-temple-audit` | `tunnel49/temple` | `.github/workflows/audit.yaml` | `workflow_dispatch` |
 
-An App is named after what it may do, and each of its policies after the workflow that may use it. A second
-workflow that needs the same rights gets its own policy on the same App. One that needs other rights gets its own
-App, since a policy can't limit what a run asks for.
+An App is named after what it may do, and each of its policies after the repository and the workflow that may use it,
+as in `loom/build`. A second workflow that needs the same rights gets its own policy on the same App. One that needs
+other rights gets its own App, since a policy can't limit what a run asks for. Older policies keep their names.
 
 Once, by an owner of the organization: create the App with the permissions in `apps/<role>.json`. On its page,
-**Credentials** → **Workload federation** → **New policy**, named after the workflow file: the issuer as it is, branch `main`,
-and the repository, the workflow file and **selected events** from the table. **Create policy**. Then install it,
-and put its client ID in `settings.env` on the branch `environment` ([Settings](#settings)).
+**Credentials** → **Workload federation** → **New policy**: the name as above, the issuer as it is,
+branch `main`, and the repository, the workflow file and **selected events** from the table. **Create policy**.
+Then install it, and put its client ID in `settings.env` on the branch `environment` ([Settings](#settings)).
 
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
