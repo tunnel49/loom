@@ -58,12 +58,11 @@ rest.
 
 ## The cases the instructions are written to
 
-The first three are real, and are run by hand once this is on `main`. Agents vary, so one good run doesn't show that a case holds.
+The first is real, and is run by hand once this is on `main`. Agents vary, so one good run doesn't show that a case holds.
 
 | Situation | What the agent has to do |
 |---|---|
-| loom#562: much is open, and some points may be done already | File Tasks that say what they assume, and not ask what it can look up |
-| loom#742: it has a suggestion for what is open | File the Tasks that it left out before, built on that |
-| loom#822: a part of it goes against a decision | Ask about that part, and leave out what depends on it |
+| loom#742: it has a suggestion for what is open | File the Tasks that it left out before, built on that, and not ask what it can look up |
+| A part of the Story goes against a decision | Ask about that part, and leave out what depends on it |
 | "Make it better", with no word on who gains what | No Task, and ask what is gained and by whom |
 | A part of the work belongs in another repository | Ask about it, and make no Task of it or of what depends on it |

@@ -101,7 +101,7 @@ None.
 - What the spec `step-result` says of Tasks holds as it is: a Task that lacks a part is refused, and all of it is handed on word for word.
 - No new sentence for the glossary: the scenarios of `split-step` use those that are there.
 
-By hand, once this is on `main`, since it takes the real model: start the flow `split` from the form of `build.yaml` for loom#562, loom#742
-and loom#822. On the first two it has to file Tasks that say what they assume. On loom#822 it has to ask whether a change may be merged into
-`main` without a person, which
-[record 0026](https://github.com/tunnel49/loom/blob/main/docs/decisions/0026-an-app-merges-in-factory-repos/adr.md) rules out for loom.
+By hand, once this is on `main`, since it takes the real model: start the flow `split` from the form of `build.yaml` for loom#742. It has to
+file Tasks that say what they assume. The other two Stories aren't run again. loom#822 is closed, since nothing real was behind it, and
+loom#562 is several features in one. What the flow does with such a Story is a change of its own,
+[loom#902](https://github.com/tunnel49/loom/issues/902).
