@@ -170,6 +170,7 @@ after doing that. In a merge queue the check passes as it is, since it had to pa
 - **Write a term as [glossary.md](glossary.md) does.** Ours have a capital where the word also has an everyday meaning: a
   Change is ours, and a change is any change. This holds for instructions, specs, decision records, docs, issues and pull
   requests, in every repo. A new term gets its line there.
+- **Write British English:** behaviour, organise, colour. Names in code, a tool's own terms and quotes stay as they are.
 
 ## Workflow runs
 

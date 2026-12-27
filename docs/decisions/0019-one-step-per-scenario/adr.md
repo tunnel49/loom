@@ -23,7 +23,7 @@ know each source, and which parts of this decision have none.
 ## Decision
 - **One run delivers one Change:** one Task, one small OpenSpec Change, one pull request.
 - **Inside it, one implement Step per scenario.** Each Step's whole scope is one frozen scenario.
-- **A separate agent writes the behaviour tests** from the frozen scenarios. It can't see the
+- **A separate agent writes the Behaviour tests** from the frozen scenarios. It can't see the
   implementation. The implementing agent builds against those tests and may add unit tests of its own.
 - **The implementing agent isn't told to work test-first,** until our own A/B runs say otherwise.
 - **One run at a time per repo.** A run may use several sandboxes at once and handles that itself.
@@ -33,7 +33,7 @@ This is about the factory's agents. Loom's own development stays spec-first and 
 
 ## Consequences
 - The proof of concept starts smaller: a single implement Step for one scenario, whose agent writes
-  its own tests. The behaviour test Step and the Step per scenario come after it.
+  its own tests. The Behaviour test Step and the Step per scenario come after it.
 - A repo's Changes wait for each other. Running several at once adds more pain than value for now.
 - Each choice is a default to test against another: the whole Change in one Step, and one agent
   writing both tests and code ([ADR 0018](../0018-compare-on-real-work/adr.md)). A better result there

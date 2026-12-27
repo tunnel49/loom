@@ -12,7 +12,7 @@ only reads and needs no approval. Apply waits for approval with the plan on the 
 - A plan that fails doesn't fail the job: it says what is missing.
 
 **Turned down**
-- Approval alone: GitHub's dialog names the environment and can't show what will change.
+- Approval alone: GitHub's dialogue names the environment and can't show what will change.
 
 **Look again when** Tackler has taken over these flows
 ([tackler#221](https://github.com/tunnel49/tackler/issues/221)). It has a Plan and Apply of its own.

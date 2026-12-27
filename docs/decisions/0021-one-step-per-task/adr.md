@@ -7,7 +7,7 @@ implement Step builds all of it. This is a starting point to test. It replaces
 **For your Change**
 - The Task alone sets how much the agent takes on and how much a person reviews. If it is too big to review in
   one go, split it into several Tasks, not into more Steps.
-- A separate agent writes the behaviour tests from the scenarios, without seeing the code. The implementing
+- A separate agent writes the Behaviour tests from the scenarios, without seeing the code. The implementing
   agent builds against them and may add unit tests.
 - Don't tell the implementing agent to work test-first.
 - One run at a time per repo. A run may use several sandboxes.

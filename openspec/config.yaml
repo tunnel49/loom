@@ -9,7 +9,7 @@ context: |
   its workflows. Setup scripts are bash, tested by tests/run.sh against a fake GitHub. The
   factory on Temporal (#204, #206) is new code in Go, tested with go test.
   Write our terms as docs/glossary.md does: a Change is ours, and a change is any change.
-  No behaviour without a spec scenario. Every test names the spec scenario it covers.
+  No Behaviour without a spec scenario. Every test names the spec scenario it covers.
   Agents never call GitHub, Google Cloud, Temporal or the model for real in tests: tests use
   fakes. Everything in loom is public, Actions logs included: no secrets or private data.
 
@@ -58,7 +58,7 @@ rules:
       leave trivial behaviour to the specs. A scene ends with the names of the spec scenarios it plays, in italics
     - When the change moves what talks to what, an order of events or a set of states, show that after the
       script in one small Mermaid diagram (flowchart with C4's boxes, sequence or state)
-    - The Change's behaviour is fixed in advance by its spec scenarios; only the implementation
+    - The Change's Behaviour is fixed in advance by its spec scenarios; only the implementation
       design is left open. Write more in design.md only for a real choice the specs leave open (an
       approach picked over another, a risk, a migration); never fix file names, functions, flags
       or call shapes in advance
@@ -72,7 +72,7 @@ rules:
       archiving, pull requests, issues, releases and what a person does go in the proposal's Impact instead
     - A list that gets long means the change is too big. Propose several changes
     - tasks.md lists what the tests have to show, taken from the spec scenarios and their cases - one line per
-      behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
+      Behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
     - Add no tasks for code structure or for writing tests; items are added and removed as the
       work shows what is needed
     - End with a task to correct the documentation the Change makes wrong (README.md, docs/). A link there goes to
@@ -83,7 +83,7 @@ operations:
   apply:
     guidance:
       - >-
-        The behaviour is known in advance: the Change's spec scenarios. Only the implementation
+        The Behaviour is known in advance: the Change's spec scenarios. Only the implementation
         design is left open. Each item in tasks.md gets a concrete, runnable test. Tests and code
         can be written in any order.
       - >-
@@ -99,6 +99,6 @@ operations:
       - >-
         Behaviour tests call the code's API in-process with its dependencies passed in (a runner
         for external programs, API base URLs, environment, working directory, standard streams),
-        never a built binary. If a behaviour can't be tested through the API, restructure the
+        never a built binary. If a Behaviour can't be tested through the API, restructure the
         code first so that it can.
       - Every test names the spec scenario it covers, and runs in ci
