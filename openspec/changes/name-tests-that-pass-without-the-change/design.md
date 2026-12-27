@@ -1,64 +1,47 @@
 ## Summary
 
-When the factory changes something, it writes a test to show that the change works. But does the test show it? If it passes
-on the old code as well, it proves nothing new, and today nobody notices, because everything is green. So what changes? A
-small program takes the new tests and tries them on the old code. A test that passes there is named on the page of the run,
-for you to look at. And when something was repaired, but no test fails without the repair, the page says that too. Does it
-stop anything? No. Some tests rightly pass before the change, so the program only tells you. So what could go wrong? A test
-that uses something brand new can't even start on the old code. That tells us little, so those tests get a list of their
-own, and the list may be long. If you say yes, you say yes to a hint, not to a barrier.
+We want to know whether a new test really shows the change that it came with. The factory's agents write a change and its
+tests together, and all of them pass. But a test that would also have passed on the old code doesn't show that anything
+changed. Today only a careful reader notices. With this change, a program runs the new tests on the old code, and the run page
+names those that pass there. When a pull request repairs a fault and no test fails without the repair, the page says that too.
+Does it stop the merge? No. Some tests rightly pass on the old code, so it only tells you. So what could go wrong? A test that
+uses a new function can't run on the old code at all, so the program can't judge it. Those tests get a list of their own, and we
+don't know yet how long it will be. If you say yes, you get a hint for your review.
 
 ## Script
 
-Setting: a workshop where each change comes with tests, and yesterday's code is still on the shelf.
+Setting: pull requests that change a program which greets people.
 
-Actors: Narrator; Builder, who writes code and tests; Checker, a program that tries new tests on old code; Owner, who
-decides what is merged.
+Actors: Narrator; New-tests, the program that tries new tests on the old code; Owner, who reviews.
 
-### Scene 1: A test that proves nothing
+### Scene 1: One of two tests shows the change
 
-**Builder:** My greeting now says hello. I wrote two tests, and both pass.
+**Narrator:** A pull request changes the greeting to hello, and adds two tests.
 
-**Checker:** I try them on yesterday's code. The first one fails there, as it should. The second one passes.
+**New-tests:** On the old code the first one fails, and the second one passes. I name the second.
 
-**Owner:** What does the second one check?
-
-**Builder:** Only that the greeting isn't silent. It never was.
-
-**Owner:** Then it's harmless, but it doesn't show your change. Good to know.
+**Owner:** It only checks that there is a greeting at all. So the first one is the test of this change.
 
 *A new test that passes beside one that fails*, *Every new test fails without the change*
 
-### Scene 2: A test that can't start
+### Scene 2: A test that can't run on the old code
 
-**Builder:** I taught the greeter to wave, and here is a test for waving.
+**Narrator:** Another pull request adds a function for saying goodbye, and a test of it.
 
-**Checker:** Yesterday nobody could wave. Your test doesn't even start there, so I can't say if it's a good one. I put it on
-a list of its own.
-
-**Narrator:** It doesn't hold up the others. The tests beside it are still tried.
+**New-tests:** The old code doesn't have that function, so the test doesn't compile there. I put it on the second list, and
+still run the others.
 
 *A test of a new function*, *A test that skips itself*
 
 ### Scene 3: A repair without a test
 
-**Builder:** I repaired the greeting.
+**Narrator:** A third pull request repairs a greeting without a name.
 
-**Checker:** No test fails without your repair. If it breaks again, nobody will hear of it. I write that on the page.
+**New-tests:** No test fails without the repair. I say so on the run page.
 
-**Owner:** Do you stop the merge?
-
-**Checker:** No. I tell you, and you decide.
+**Owner:** Then I ask for one before I approve it.
 
 *A fix with no test*, *A fix that adds a case to a test*, *A fix whose test doesn't compile without it*
-
-### Scene 4: The old code is missing
-
-**Checker:** I was given today's code and nothing from yesterday. I can't compare.
-
-**Narrator:** An empty page would look like good news. So this time the program fails, and says why.
-
-*A commit with nothing before it*
 
 ## Choices
 
