@@ -1,6 +1,6 @@
 ## Purpose
 
-Says what the linters for loom's Go code find, that loom's own code has nothing for them to find, and how one is exempted.
+Says what the linters for loom's Go code find, what they let pass, and how a finding is exempted.
 
 ## ADDED Requirements
 
@@ -36,13 +36,6 @@ the code it tests. It SHALL show every finding, however many there are of one ki
 #### Scenario: Many findings of one kind
 - **WHEN** a file ignores the error of `os.WriteFile` on 60 lines
 - **THEN** golangci-lint names all 60
-
-### Requirement: loom's own code has no finding
-golangci-lint, run with `config/golangci.yaml`, SHALL find nothing in loom's main module and nothing in `build/`.
-
-#### Scenario: Both modules
-- **WHEN** golangci-lint runs in the repository's root and in `build/`, each time on all packages
-- **THEN** it finds nothing and succeeds both times
 
 ### Requirement: An exemption names its linter and its reason
 golangci-lint, run with `config/golangci.yaml`, SHALL refuse a comment that silences it unless the comment names the

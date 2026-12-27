@@ -2,9 +2,9 @@
 
 ci runs `go vet` on loom's Go code and no other linter. An error that the code drops, a function that has grown past what
 one can follow, and a test that reaches into the package it tests all pass today, unless whoever reviews the change sees
-them. Tried on `main` on 2026-12-25, golangci-lint with the list below finds 15 things in loom's two modules. Among them
-are six functions over its limit for complexity, four calls that Temporal's library has replaced, two comparisons that
-miss a wrapped error, and two fields of a test that nothing reads.
+them. There is something to find: tried on `main` in the last week of 2026, the list below found functions over its limit
+for complexity, calls that Temporal's library has replaced, comparisons that miss a wrapped error, and fields of a test
+that nothing reads.
 
 A list of linters can also be too long. With every linter that golangci-lint has, it finds several thousand things in the
 same code, nearly all of them taste. So the list has to be chosen, and kept with its reasons.
@@ -14,8 +14,14 @@ Task: [loom#503](https://github.com/tunnel49/loom/issues/503), part of
 
 ## What Changes
 
-A new file, `config/golangci.yaml`, holds the linters for loom's Go code, each choice with its reason beside it. The 15
-things that they find today are fixed, or exempted in the code with a reason, so that from then on every finding is new.
+A new file, `config/golangci.yaml`, holds the linters for loom's Go code, each choice with its reason beside it. Tests show
+on small modules what they find and what they let pass. loom's own code stays as it is.
+
+What the linters find in loom's own code is dealt with in the pull request that starts them in ci,
+[loom#506](https://github.com/tunnel49/loom/issues/506). ci's log names the findings there, as they are on that day. A list
+written down here would be out of date before the build: it had 15 findings on 2026-12-25 and 27 two days later. Most are
+fixed there. A function that is too complex is exempted on its line, with a reason that says what makes it long, since
+rewriting it would be a change of its own.
 
 This is the whole file. It was tried with golangci-lint 2.16.0, which accepts it:
 
@@ -66,36 +72,20 @@ issues:
   max-same-issues: 0
 ```
 
-What it finds on `main` today, and what is to be done about it:
-
-- `internal/definition/definition.go` and `internal/workspace/workspace.go` compare an error with `io.EOF` by `!=` and
-  `==`: use `errors.Is`.
-- `internal/patch/patch_test.go` sets `b` from the first `strings.Cut` and never reads that value: leave it out.
-- `build/lock_test.go` and `build/task_test.go`: the fields `ended` and `pullGet` are never used: remove them.
-- `build/job.go` calls `DescribeWorkflowExecution` of Temporal's client four times. It is replaced by `DescribeWorkflow`,
-  whose answer holds the same response in its field `RawResponse`. The test client `laggingList` in
-  `build/lock_test.go` answers the old call, and has to answer the new one.
-- Too complex: `run` in `internal/act/act.go` (61), `readTexts` in `internal/prepare/fix.go` (57), `seal` in
-  `internal/prepare/main.go` (47), `copyOver` in `internal/runtests/view.go` (37), `FindPhase` in `build/task.go` (37) and
-  `Build` in `internal/workspace/workspace.go` (31). Exempt each on the line of its `func`, with
-  `//nolint:gocognit // <reason>`. The reason says what makes that function long, in a few words.
-
 ## Limits to hold to
 
 - `config/golangci.yaml` is the file above, word for word.
-- No behaviour of loom changes, and none of the six functions is rewritten. That would be a change of its own.
+- No Go code of loom changes but for the new test. Nothing that the linters find in it is fixed or exempted here.
 - A test runs `golangci-lint` from the `PATH` on small modules that it writes in a temporary folder, and skips itself
   where the program is missing, as the tests that need Podman do. It is missing in the sandbox, so the pull request says
   that this test hasn't run there.
-- Anything that golangci-lint would find in code that is newer than the list above can wait for the pull request that
-  starts it in ci.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `go-linters`: adds "The linters find what a review would have to look for", "loom's own code has no finding" and "An
-  exemption names its linter and its reason".
+- `go-linters`: adds "The linters find what a review would have to look for" and "An exemption names its linter and its
+  reason".
 
 ### Modified Capabilities
 
@@ -107,12 +97,12 @@ None.
   also pins its version. It can check all of the code each time, in about ten seconds, and needs no comparison with
   `main`. Checking only the changed lines would miss an old function that grows, because golangci-lint reports it at its
   first line, which didn't change.
-- Before the pull request is marked ready, somebody runs the test and both modules with golangci-lint 2.16.0.
+- Before the pull request is marked ready, somebody runs the test with golangci-lint 2.16.0.
 - FACTORY.md gets the command once ci runs it.
 - [tackler#115](https://github.com/tunnel49/tackler/issues/115) asks for the same in tackler. The same list finds 76
-  things there, a third of them error messages that begin with a capital letter, so that is a change of its own.
+  things there on 2026-12-25, a third of them error messages that begin with a capital letter, so that is a change of its own.
 
-Tried and left out, with what they find in the main module today:
+Tried and left out, with what they found in the main module on 2026-12-25:
 
 - `gosec` (security), 221: nearly all are files opened, written or run by a name from a variable, which is what loom is
   for.

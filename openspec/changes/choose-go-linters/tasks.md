@@ -11,7 +11,4 @@
 - [ ] 2.1 Scenario "An exemption with a reason"
 - [ ] 2.2 Scenario "An exemption that says too little", both cases
 - [ ] 2.3 Scenario "An exemption that nothing needs"
-- [ ] 3.1 The findings that the proposal lists are fixed: the two comparisons, the value that is never read, the two unused fields, and the four replaced calls
-- [ ] 3.2 The six functions that the proposal names are exempted, each with its reason
-- [ ] 3.3 Scenario "Both modules", in a test that skips itself where golangci-lint is missing
-- [ ] 3.4 All other tests of both modules pass as before
+- [ ] 3.1 All other tests of both modules pass as before

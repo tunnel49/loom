@@ -2,10 +2,10 @@
 
 We want ci to find mistakes in our Go code that the tests don't show, such as an error that is dropped, or a function that has
 grown too long to follow. Programs called linters look for such things. This change chooses which of them we use. Why not all?
-Because together they report thousands of things in our code, nearly all of them a matter of taste. The ones we choose find
-only a few today. Those are fixed, or excused in the code with a written reason. So what could go wrong? A linter can be wrong too.
-Then one line in the code excuses the finding, and says why. The linters don't run on pull requests yet. That is the next
-change. If you say yes, the list is settled, and our code starts out without findings.
+Because together they report thousands of things in our code, nearly all of them a matter of taste. The ones we choose report
+a few dozen at most. So what could go wrong? A linter can be wrong too. Then one line in the code excuses the finding, and
+says why. The linters don't run on pull requests yet. They start in ci with the next change, and that one also deals with
+what they find in our own code by then. If you say yes, the list of linters is settled.
 
 ## Script
 
@@ -40,5 +40,5 @@ missed it.
 
 The list runs over all of the code and not only over what a pull request changes. Both were tried. With only the changed
 lines, a function that was already there and grew from 37 to 47 was not reported, since the finding belongs to the
-function's first line. The price is that today's 15 findings have to be dealt with first, and that a new version of
-golangci-lint can find something in old code. The version is pinned, so that happens in the pull request that raises it.
+function's first line. The price is that everything the linters find in loom's code has to be dealt with before they can start in ci,
+and that a new version of golangci-lint can find something in old code. The version is pinned, so that happens in the pull request that raises it.
