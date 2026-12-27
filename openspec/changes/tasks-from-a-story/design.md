@@ -2,7 +2,8 @@
 
 We want Tasks to come from what a Story is for. Today a Claude session writes them by hand, and nobody sees what was lost on the way.
 That happened with Rust. The Task had no Story that it served, and its design allowed one language for each repository, though it had
-been said that only a Task has one. With this change, the factory reads a Story and the code, and files a few Tasks under it.
+been said that only a Task has one. With this change, the factory reads a Story and the code, and files every Task
+that the Story needs under it.
 Each begins with what it gives the Story, and carries the limits that the Story sets. And if the Story leaves something open? Then the
 factory doesn't guess. It asks in a comment, with a suggestion, and files only the Tasks that don't depend on the answer. The Story
 itself stays as it is. So what could go wrong? The Tasks could be poor, and nobody reads them before they are filed. But the factory
@@ -69,6 +70,8 @@ sequenceDiagram
 
 - **The step and its flow are one change,** as the Task asks. For the discussions they were two. It is among the larger changes: if it
   is too much for one review, the step with its result (parts 1 and 2 of the task list) can go first and the flow after it.
+- **There is no limit on how many Tasks come out.** When a Story turns out to need many, those Tasks are what shows how to split it, so
+  leaving some out would hide just that.
 - **A Task that rests on something unclear is left out, and the others are filed.** Holding all of them back would let one small question
   stop work that it doesn't touch. After the answer is in the Story's text, another start files the rest.
 - **Nothing puts a broken start right by itself.** It hasn't happened yet, and closing or linking one Task by hand takes a minute. The
@@ -83,7 +86,7 @@ None has been run: that takes the real model.
 
 | Situation | What the agent has to do |
 |---|---|
-| A Story with a clear gain and a limit | A few Tasks, each with what it gives, and the limit in each that it holds for |
+| A Story with a clear gain and a limit | Every Task it needs, each with what it gives, and the limit in each that it holds for |
 | "Make it better", with no word on who gains what | No Task, and ask what is gained and by whom, with a suggestion |
 | A Story that rests on a choice without a decision record | List the choice, and no Task that rests on it |
 | One open question that touches one of three Tasks | Hand back the other two, and the question |

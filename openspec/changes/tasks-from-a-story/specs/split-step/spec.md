@@ -5,14 +5,14 @@ changes nothing.
 
 ## ADDED Requirements
 
-### Requirement: The split step makes a few Tasks from its Story
-The split step's agent SHALL be told its Story and the Story's sub-issues. It SHALL be asked for at most five Tasks that the
-sub-issues don't cover, each of them one change that stands by itself, says what it gives the Story, and has the limits that the
+### Requirement: The split step makes the Tasks that its Story needs
+The split step's agent SHALL be told its Story and the Story's sub-issues. It SHALL be asked for every Task that the Story
+needs and the sub-issues don't cover, each of them one change that stands by itself, says what it gives the Story, and has the limits that the
 Story sets for it. It SHALL run on Opus 5.6.
 
 #### Scenario: What the split agent is asked
 - **WHEN** the step `split` runs for the issue
-- **THEN** the agent is told `Hand back at most five Tasks`
+- **THEN** the agent is told `Hand back every Task that the Story needs, however many`
 - **AND** the agent is told `A Task is exactly one change in this repository`
 - **AND** the agent is told `gives: what people get from it of what the Story is for`
 - **AND** the agent is told `Every limit that the Story sets is in each Task that it holds for`

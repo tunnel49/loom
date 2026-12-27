@@ -12,7 +12,7 @@ Task: [loom#473](https://github.com/tunnel49/loom/issues/473), part of
 
 - A flow `split` in `build/` takes one open Story of loom's with the label `loom:active`, runs the new step `split` on it, files the
   Tasks that the step hands back, and writes one comment on the Story: links to those Tasks, and the list of what is unclear.
-- The step's agent reads the Story, its sub-issues and the whole repository, and changes nothing. It hands back at most five Tasks
+- The step's agent reads the Story, its sub-issues and the whole repository, and changes nothing. It hands back every Task that the Story needs
   and what is unclear. That is a fourth kind of result, beside a patch, findings and an answer.
 - The Story's title, text and labels are never changed. A filed Task gets no label, so nothing starts on it by itself.
 
@@ -23,7 +23,7 @@ writing. `sub-issues` is a new field of a definition, beside `discussion`. The i
 
 > Split the Story below into the Tasks that give people what it promises. Each Task is then designed and built on its own.
 >
-> Hand back at most five Tasks, what has to be done first at the top, and a list of what is unclear. The Story's sub-issues, open and closed, are told after it. Hand back only what they don't cover, and nothing that was closed as not planned.
+> Hand back every Task that the Story needs, however many, with what has to be done first at the top, and a list of what is unclear. The Story's sub-issues, open and closed, are told after it. Hand back only what they don't cover, and nothing that was closed as not planned.
 >
 > A Task is exactly one change in this repository. It is small enough to review in one go and leaves the repository working. Someone who has read neither the Story nor the other Tasks understands it:
 > - title: what is true once it is done

@@ -14,5 +14,5 @@ write to a repository, and SHALL file nothing itself.
 - **THEN** the job passes, the run page says that there is nothing to file, and the artifact holds two empty lists
 
 #### Scenario: Tasks in the wrong form
-- **WHEN** the step hands back six Tasks, a Task that lacks a part, one whose change has a name that OpenSpec wouldn't take, two with the same change, one that comes after a later one in the list, or a question without a suggestion
+- **WHEN** the step hands back a Task that lacks a part, one whose change has a name that OpenSpec wouldn't take, two with the same change, one that comes after a later one in the list, or a question without a suggestion
 - **THEN** the job fails, the run page says what is wrong, and nothing is handed on
