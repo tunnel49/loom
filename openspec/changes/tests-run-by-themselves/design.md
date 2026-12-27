@@ -1,105 +1,66 @@
 ## Summary
 
-Today the agent that builds a change has to remember to test it. It usually does. But that takes turns, and it has to read every
-result, even when all is well. So what changes? The ordinary tests run by themselves when the agent says that it is
-done. If they pass, it never hears of them. If it broke something, it goes back to work, and knows what and why. And if a
-test was already broken when it came? Then it isn't bothered, because the tests also run once before it starts. So what could go
-wrong? An agent could try forever and lose all its work. That's why it is sent back only a few times, and never when it is nearly
-out of turns or time. Then you get what it made, with a warning that names what still fails. It won't make builds much faster,
-since that first test run takes time too. If you say yes, tests are no longer something the agent has to think of.
+Today the agent that builds a change starts the tests itself. That takes turns, and it decides when to look. So what changes? After
+every turn in which it changed a file, a hook runs the ordinary tests. The agent gets the result right there, with the turn it just
+took. If all is well, that is one short line. If something fails, it sees what, and why. And then? That is up to the agent. The hook
+never stops it, and never sends it back. So what could go wrong? The tests take time, also after a change that is only half done.
+A large build may take a few minutes longer. And the agent can still hand over code that fails. But then the checks on the pull
+request catch it, just as they do now. If you say yes, the agent always knows how the tests stand, without asking.
 
 ## Script
 
-Setting: an agent builds a small change in its sandbox. A tester stands at the door.
+Setting: the step implement builds a change in its sandbox.
 
-Actors: Narrator; Agent, who builds the change; Tester, who runs the tests by itself; Owner, who reads the result.
+Actors: Narrator; Agent, who builds the change; Hook, which runs the tests.
 
-### Scene 1: All is well
+### Scene 1: A change that works
 
-**Tester:** Before you begin, I ran everything once. Go ahead.
+**Agent:** I add the new function, and a test for it.
 
-**Agent:** I'm done. Here is my report.
+**Hook:** The files changed, so I run the tests. The tests pass.
 
-**Narrator:** The tester runs everything again. It all passes, so the door opens, and the agent never knows.
+**Agent:** Good. On to the next part.
 
-*Tests that pass*
+*A change that keeps the tests passing*
 
-### Scene 2: Something broke
+### Scene 2: A change that breaks something
 
-**Agent:** I'm done.
+**Agent:** I rename a field.
 
-**Tester:** Not yet. The greeting for an empty name fails now, and it didn't before. This is what it printed.
+**Hook:** One test fails now: the one that reads a definition. This is its output.
 
-**Agent:** I see. I put it right, and here is my report again, all of it.
+**Agent:** I see, it still uses the old name. I put that right in my next turn.
 
-**Tester:** Now everything passes.
+*A change that breaks a test*
 
-*An agent that breaks a test*
+### Scene 3: The agent ends anyway
 
-### Scene 3: It was broken already
+**Hook:** The same test fails.
 
-**Tester:** One test failed before you came. I wrote it down.
+**Agent:** I can't solve this one. I end here, and my report says so.
 
-**Agent:** I'm done.
+**Narrator:** Nothing holds the agent. Its work becomes a pull request, and the checks there fail on that test, as they do today.
 
-**Tester:** That one still fails, but it isn't yours. You can go.
-
-*A test that failed before*
-
-### Scene 4: It can't be done
-
-**Tester:** I have sent you back three times, and the same test still fails.
-
-**Agent:** I can't get it to pass. My report says why.
-
-**Tester:** Then go. I put a warning on the run.
-
-**Owner:** So I have the work and the name of the test, and not just a run that failed.
-
-*A test that never passes*
-
-### Scene 5: Almost out of turns
-
-**Agent:** I'm done, and I have hardly any turns left.
-
-**Tester:** A test fails. But if I send you back now, you may be cut off, and everything you made is lost. So go, and I say which
-one it is.
-
-*Few turns left*
+*The agent ends while a test fails*
 
 ## The order of events
 
 ```mermaid
 sequenceDiagram
-  participant J as The act job
-  participant T as The tests, in the agent's container
   participant A as The agent
-  J->>T: starts the container
-  T->>T: run once, and keep what fails
-  T->>A: start
-  A->>A: works
-  A->>T: wants to end
-  T->>T: run again
-  alt something new fails, and there are tries, turns and time left
-    T->>A: back to work, with names and output
-  else
-    T->>J: the agent ends, with what still fails
-    J->>J: the patch, and a warning if something fails
+  participant H as The hook
+  loop every turn
+    A->>A: uses its tools
+    opt a file changed
+      H->>H: runs the tests
+      H->>A: the result, with the tools' results
+    end
   end
 ```
 
 ## Choices
 
-- **When the agent wants to end, and not after each change.** The second stopped build changed files in 25 calls. At about
-  20 seconds a run that is 8 minutes, where a build now spends 2 to 3. And code that is half done fails its tests, which the
-  agent would have to read each time.
-- **The tests run before the agent starts, also when nothing will fail.** Running them on the old code only after a failure would
-  be cheaper, but it needs a copy of that code beside the workspace. A test that looks at who owns a file can then pass in the copy
-  and fail in the workspace, and the agent would be blamed for it.
-- **The definition names the folders, on loom's `main`.** Everything that shapes a step is there already. `FACTORY.md` tells an
-  agent how to test, in words that no program should have to read.
-- **Only `go test`.** ci runs neither `go vet` nor `gofmt`, and comparing what they said before and after is more code.
-- **The step succeeds when tests still fail.** Failing it would throw the patch away. ci runs the tests again on the pull request.
-- **Three times, 20 turns and 20 minutes are estimates.** The job ends after 30 minutes. A test run that starts at the last
-  moment ends after 25, which leaves room for what the job does before and after. The first builds show whether they fit.
-- **The agent could tamper with what the program keeps.** It would only fool its own run, and ci still tests the pull request.
+- **The tests run after every change, also a half-done one.** Go runs again only the packages that a change touches. After a change,
+  `internal/finalize` takes about 26 seconds in the sandbox, `internal/act` 14, `internal/prepare` 6 and `build/` under 5. The largest
+  build so far changed files in 25 turns, which comes to an estimated 6 minutes of tests. Its agent spent 4 minutes on them
+  itself, and the job, which took 13, has 30.
