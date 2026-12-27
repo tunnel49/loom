@@ -45,8 +45,6 @@ investigations and rules that every repo follows
   differ in text and scope: the Story says who needs what and how we know it is met, the Task what changes.
   A Story opens with "As a … I want … in order to …": who gets the value (a person or an AI agent), what they want,
   and the value itself. Keep it minimal: a Story that needs much explaining is too big or not clear yet.
-  It is one feature, and its text names what is behind it: something that happened, or a request. Several
-  features together are a Proposal. A wish with nothing behind it isn't filed.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,
   findings).
 - **A Task is only ever a sub-issue** of the Story or Bug it serves, in any repo, so the parent's
