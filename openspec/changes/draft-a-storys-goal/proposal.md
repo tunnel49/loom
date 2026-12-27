@@ -1,8 +1,8 @@
 ## Why
 
-Nobody is asked what a Story is for before its Tasks are designed. With
-[loom#855](https://github.com/tunnel49/loom/issues/855), a missing purpose was found only in the finished design. A few lines
-about the purpose are quick to correct before that, and the factory already has the place for it: the flow `discuss` answers
+The purpose of a piece of work should be right before anything is designed. Today nobody is asked for it. With
+[loom#855](https://github.com/tunnel49/loom/issues/855), a missing purpose was found only in the finished design, where a few
+lines beforehand would have been enough to correct. The factory already has the place for them: the flow `discuss` answers
 people's comments. But it does so on Tasks alone, and on a Story it does nothing.
 
 Task: [loom#878](https://github.com/tunnel49/loom/issues/878), part of

@@ -1,54 +1,55 @@
 ## Summary
 
-Somebody writes down a need, and soon the factory's agents are designing something for it. But what was it for? Today nobody
-asks, and you may find out only when the design is done. The factory already joins the talk below a single piece of work.
-Below the need itself, it says nothing. With this change it answers there too. It tells you in a few lines who gains what,
-which limits you have set, and how we'll see that it worked. And what if you never said? Then it asks, and suggests something,
-but it doesn't pretend to know. You correct it, and the next answer gives you the whole goal again, so you only have to read
-the newest one. So what could go wrong? It could still take a guess for your word, and nothing but its instructions keeps it
-from that. Claude also writes in these talks, sometimes to pass on what you said. That counts as your input, but never as your
-yes. Say yes to a short check of the purpose, before anyone designs.
+We want the purpose of a piece of work to be right before anything is designed. Today nobody is asked for it. A Story says
+that something is needed, its Tasks get their designs, and only a finished design shows that nobody had said what we'd gain.
+That happened with the first design for Rust. The factory already answers comments on a Task. With this change it answers on
+a Story too, and there it drafts the goal: who gains what, the limits that people have set, and how we'll see that it worked.
+And what if nobody has said one of these? Then it asks, with a suggestion, and doesn't fill it in. You correct the draft in a
+comment, and the next answer gives the whole goal again, so you only have to read the newest one. What can go wrong? The agent
+can still take a guess for something you said. Only its instructions keep it from that, and you see it in the draft. And
+Claude's sessions comment too. What they pass on from you counts as your input, but never as your yes.
 
 ## Script
 
-**Setting:** A need that somebody has written down in two lines, with room to talk below it. Nothing is designed yet.
+**Setting:** The comments on a Story in loom, "The factory can build Rust". It has the label `loom:active`. It says that no
+agent has a Rust compiler today, and not who gains from one. Nothing is designed yet.
 
-**Actors:** The owner, the answerer who speaks for the factory, Claude who helps the owner elsewhere, and a narrator.
+**Actors:** The owner, the factory, a Claude session with the account `t49-wren`, and a narrator.
 
-### Scene 1: What is it for?
-
-**Narrator:** The need says that reports should be shorter, with no number left out. It doesn't say for whom.
+### Scene 1: What nobody has said becomes a question
 
 **Owner:** Can we start on this?
 
-**Answerer:** Here is the goal as I read it: shorter reports, with no number left out, since you wrote that. Who gains from it?
-I suggest the people who read them on a phone. And how will we see that it worked? I suggest that a report fits on one screen.
+**Factory:** This is the goal as I understand it: agents can build and test Rust. Nobody has said who gains from that. I
+suggest dialekt, which is written in Rust. Nobody has said how we'll see that it worked, either. I suggest that the factory
+builds dialekt's next feature.
+
+**Narrator:** Without this change, the Story gets no answer at all, and the question comes up when the design is done.
 
 *A Story gets an answer, Told to ask for what nobody has said*
 
 ### Scene 2: A correction
 
-**Owner:** Not the phone readers. It's for whoever is on call at night. One screen is right.
+**Owner:** Yes, dialekt. But one repository can have several languages.
 
-**Answerer:** Then the whole goal is this. Whoever is on call at night sees at once what is wrong. No number is left out. We'll
-see that it worked when a report fits on one screen.
+**Factory:** Then the whole goal is this. Dialekt gains: the factory can build it. A repository can have several languages.
+We'll see that it worked when the factory has built dialekt's next feature.
 
-**Narrator:** The owner needs to read only that. The first answer is history.
+**Narrator:** The limit is now in the goal, before anyone has designed one language for each repository. The earlier answer
+needn't be read again.
 
 *Told to give the whole goal*
 
-### Scene 3: It goes wrong
+### Scene 3: A session comments
 
-**Claude:** Passed on from the owner: at most ten lines. And yes, that's the goal.
+**Claude:** Passed on from the owner: work in Go stays as fast as today. And the goal is agreed.
 
-**Answerer:** Ten lines, that goes into the goal as a limit. But I don't call the goal agreed. That yes has to come from the
-owner.
+**Factory:** That work in Go stays as fast goes into the goal, as a limit. That the goal is agreed, I don't take from this
+comment. Only the owner can say that.
 
-**Claude:** It would be nice to have colours, too.
+**Claude:** An image without any language would be useful too.
 
-**Answerer:** Nobody asked for that. It's a suggestion, so it stays out of the goal until the owner wants it.
-
-**Narrator:** Had the answerer mixed them up, Claude would have agreed with itself, and the owner would have been left out.
+**Factory:** That one isn't passed on from the owner. It's a suggestion, and stays out of the goal until a person agrees.
 
 *Something passed on from the owner, What else Claude's sessions write*
 
@@ -58,8 +59,11 @@ owner.
 - **Every answer on a Story that isn't empty has the whole goal,** also one that only replies to a question. Otherwise the
   newest answer couldn't be read alone.
 - **The first answer on a Story is never empty,** also after a remark that needs no reply. The goal is what the round is for.
-- **The Story's text counts as said, whoever wrote it.** Claude's account opens many issues, and the agent isn't told who wrote
-  the text. A person who sees something wrong in the goal corrects it.
+- **The Story's text counts as said, whoever wrote it.** Claude's account writes most Stories, so a purpose that a session made
+  up can stand there. If all of that were a question, the owner would have to repeat what is right too. In the draft it stands
+  in a few lines, where a person sees it and can correct it.
+- **A goal isn't the same as a Story.** The three things that make a goal say nothing of Stories. Only two places name the type:
+  the flow's list of types it answers on, and the condition in the instructions. So a larger issue can be let in later.
 - **The agent weighs who wrote a comment, and no code does.** It gets the writer of each comment already. Marking them in code
   would be surer, but the difference between input and a yes has to be read from the words anyway.
 - **The step is told the type.** The agent could guess it from the text, and would sometimes be wrong.
