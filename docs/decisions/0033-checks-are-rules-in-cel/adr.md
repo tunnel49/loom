@@ -1,15 +1,15 @@
-# What a step's result must show is written as rules in CEL
+# What a Step's result must show is written as rules in CEL
 
-**Decided:** a step's policy says which files may change. What may change inside them, or what the result must show, is a
-rule in [CEL](https://cel.dev/) in the step's definition, over facts that loom's own code gathers.
+**Decided:** a Step's policy says which files may change. What may change inside them, or what the result must show, is a
+rule in [CEL](https://cel.dev/) in the Step's definition, over facts that loom's own code gathers.
 
-**For your change**
+**For your Change**
 - A new kind of check is a new rule. Write Go only for a new kind of fact, as a collector.
 - Give each rule a message that tells the reader what the patch did wrong.
 
 **Turned down**
 - Rego, or a fixed list of checks to choose from.
-- A fixed test in finalize for each step: every new check would be new code.
+- A fixed test in finalize for each Step: every new check would be new code.
 
 **Look again when** a check we need can't be said as a condition over facts.
 
