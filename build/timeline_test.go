@@ -32,8 +32,8 @@ func TestTheBarsOfABuild(t *testing.T) {
 	if _, err := runSeen(t, &fakeGitHub{endsAfter: 2}, &seen, new(virtualClock)); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Start the GitHub run", "Implement", "Find the pull request", "Send it to Grafana", "Find the reviewers",
-		"Start the GitHub run", "Review", "Count the review's findings"}
+	want := []string{"Start the GitHub run", "Implement", "Save the session", "Find the pull request", "Send it to Grafana",
+		"Find the reviewers", "Start the GitHub run", "Review", "Save the session", "Count the review's findings"}
 	if !slices.Equal(seen.started, want) {
 		t.Errorf("the timeline has %q, want %q", seen.started, want)
 	}
@@ -159,8 +159,9 @@ func TestAStepThatFailed(t *testing.T) {
 	if !app.NonRetryable() || count(seen.started, "Implement") != 1 {
 		t.Errorf("the bar was tried %d times, want once", count(seen.started, "Implement"))
 	}
-	// Without Grafana's settings, the only thing it does after that is the one send that finds there is nothing to send to.
-	if want := []string{"Start the GitHub run", "Implement", "Send it to Grafana"}; !slices.Equal(seen.started, want) {
+	// Without Grafana's settings, what it does after that is saving the session and the one send that finds there is
+	// nothing to send to.
+	if want := []string{"Start the GitHub run", "Implement", "Save the session", "Send it to Grafana"}; !slices.Equal(seen.started, want) {
 		t.Errorf("the build did %q after its step failed, want %q", seen.started, want)
 	}
 }

@@ -205,11 +205,17 @@ func TestABuildThatHasEnded(t *testing.T) {
 			if name := e.GetActivityTaskScheduledEventAttributes().GetActivityType().GetName(); name != "Find the reviewers" {
 				bars = append(bars, name)
 			}
+			// Scenario: The job is lost between two parts (spec agent-sessions): a job that takes the flow up hours later
+			// still saves the session. The limit is then the flow's own, 48 hours.
+			if a := e.GetActivityTaskScheduledEventAttributes(); a.GetActivityType().GetName() == "Save the session" &&
+				a.GetScheduleToCloseTimeout().AsDuration() < 24*time.Hour {
+				t.Errorf("the session is given up after %v, also while no job runs", a.GetScheduleToCloseTimeout().AsDuration())
+			}
 		}
 	}
-	want := []string{"Lock the repository", "Start the GitHub run", "Implement", "Find the pull request",
+	want := []string{"Lock the repository", "Start the GitHub run", "Implement", "Save the session", "Find the pull request",
 		"Send it to Grafana", // once: it finds no settings, so no more is sent
-		"Start the GitHub run", "Review", "Count the review's findings"}
+		"Start the GitHub run", "Review", "Save the session", "Count the review's findings"}
 	if !slices.Equal(bars, want) {
 		t.Errorf("the timeline has %q, want %q", bars, want)
 	}

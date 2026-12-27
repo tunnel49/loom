@@ -358,8 +358,17 @@ func runStepWaiting(ctx workflow.Context, s Step, limit time.Duration, sofar str
 // runStep runs a step and gives its run once it has succeeded. Temporal's page says so meanwhile, after sofar.
 func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r run, err error) {
 	var id int64
+	var ended time.Time
+	unended := false
 	began := workflow.Now(ctx)
-	defer func() { trackerOf(ctx).step(s, id, began, workflow.Now(ctx), err) }()
+	defer func() { trackerOf(ctx).step(s, id, began, ended, err) }()
+	// Saving the session comes after the step's span has its end, which is when the run ended.
+	defer func() {
+		ended = workflow.Now(ctx)
+		if id != 0 {
+			saveSession(ctx, s, id, unended)
+		}
+	}()
 	// A step doesn't outlive its build: these go on when the build is cancelled.
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
@@ -378,6 +387,7 @@ func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r
 				fmt.Sprintf("the step took longer than %s and was stopped: %s", limit, Reason(err)), "TookTooLong", nil)
 		}
 		if stopErr := stop(uncancelled, s, id); stopErr != nil {
+			unended = true
 			return run{}, temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("%s; stopping it failed: %s", Reason(err), Reason(stopErr)), "StillRunning", nil)
 		}
@@ -466,7 +476,11 @@ type Activities struct {
 	// build/. ../config/sandbox when empty.
 	Definitions string
 	// Job is the address of the run of the job that runs the Activities, which a comment can link. Empty when it isn't known.
-	Job     string
+	Job string
+	// Warn is called with the text of a warning for the run page of the flow. Nothing when nil.
+	Warn func(string)
+	// Answer is how long GitHub may take for one answer when a session is saved. A minute when zero.
+	Answer  time.Duration
 	Clock   Clock // the time that waiting is measured by; the real one when empty
 	Grafana Grafana
 
@@ -531,6 +545,7 @@ func (a *Activities) Register(r registry) {
 	named(a.Recorded, recordedType)
 	named(a.CommentPage, commentType)
 	named(a.SendToGrafana, grafanaType)
+	named(a.SaveSession, saveType)
 	// Every definition's step, so that a build that goes on in a job of a later main finds its reviewers' Activities.
 	names, _, _ := a.definitions() // what is wrong with one shows when a build looks for its reviewers
 	for _, name := range slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(steps), names...)))) {
