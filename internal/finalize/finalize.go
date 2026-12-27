@@ -19,13 +19,15 @@ import (
 	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/result"
+	"github.com/tunnel49/loom/internal/tasks"
 )
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. For a step whose result is
 // a patch, it checks the one in ARTIFACT_DIR on COMMIT_DIR, a checkout of the commit that step STEP worked on,
 // and leaves its changes in the index there. For one whose result is findings, it checks their form and leaves
 // how many there are in UPLOAD_DIR as review.json, for a later workflow. For one whose result is an answer, it checks the
-// form and leaves the answer in UPLOAD_DIR as answer.json, and writes nothing to GitHub. The job output result says which it was.
+// form and leaves the answer in UPLOAD_DIR as answer.json, and writes nothing to GitHub. For one whose result is Tasks, it
+// checks them and leaves them in UPLOAD_DIR as tasks.json, and writes nothing to GitHub either. The job output result says which it was.
 // What it found goes to out as one annotation, which GitHub shows on the run page.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	shown, err := check(loom, getenv)
@@ -59,6 +61,8 @@ func check(loom string, getenv func(string) string) (string, error) {
 		kind = "findings"
 	case definition.Answer:
 		kind = "answer"
+	case definition.Tasks:
+		kind = "tasks"
 	}
 	handed, err := open(getenv, kind)
 	if err != nil {
@@ -81,6 +85,8 @@ func check(loom string, getenv func(string) string) (string, error) {
 		shown, err = checkFindings(getenv, handed, d.Discussion)
 	case definition.Answer:
 		shown, err = checkAnswer(getenv, handed)
+	case definition.Tasks:
+		shown, err = checkTasks(getenv, handed)
 	default:
 		shown, err = checkPatch(d, getenv, handed)
 	}
@@ -304,6 +310,23 @@ func checkAnswer(getenv func(string) string, handed []byte) (string, error) {
 		return "", err
 	}
 	return answer.Text(a), nil
+}
+
+// checkTasks gives the Tasks and what is unclear, in words, if they are in their form, and leaves them in UPLOAD_DIR as
+// tasks.json.
+func checkTasks(getenv func(string) string, handed []byte) (string, error) {
+	r, err := tasks.Parse(handed)
+	if err != nil {
+		return "", err
+	}
+	handOn, err := tasks.HandOn(r)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "tasks.json"), handOn, 0o644); err != nil {
+		return "", err
+	}
+	return tasks.Text(r), nil
 }
 
 // list gives the paths, one per line and quoted: the agent chose them.

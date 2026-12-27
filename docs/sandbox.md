@@ -24,7 +24,8 @@ hands on. It can also change that change's task list (`tasks.md`), to tick what 
 the patch does anything to a `tasks.md` but turn `[ ]` into `[x]` ([the check](#checks-what-the-result-must-show)). A task
 that stays unticked wasn't done, or the agent couldn't tell, and nothing in the factory ticks it later. The step
 `review` changes nothing and [hands back findings](#a-step-that-reviews). The step `discuss` changes nothing either and
-[hands back an answer](#a-step-that-discusses). The step
+[hands back an answer](#a-step-that-discusses). The step `split` changes nothing and
+[hands back Tasks](#a-step-that-splits-a-story). The step
 `propose` [writes the OpenSpec change](#a-step-that-proposes) that an issue names.
 `record` [writes the decision record](#a-step-that-records) that an issue settles.
 
@@ -105,6 +106,14 @@ to write and that begins with `<!-- loom:answer`. The agent is told it as the fa
 anyone can copy it, and `github-actions[bot]` is any workflow's name in any repository, so it counts only in loom, where every
 workflow is loom's. A comment of the factory that anyone edits is told as that person's, or left out. The step then needs an
 issue. Only the Task's own issue is read, not the one above it, nor any pull request.
+
+With `sub-issues: true` the agent is told, after the issue (and its discussion), each of the issue's sub-issues, open and
+closed (100 at most, which GitHub allows), with its repository and number, its state (open, closed as completed, as not planned or as a duplicate), its
+title and its text; an issue without any is told "The issue has no sub-issues." A sub-issue is left out in title and text,
+with the number and state told, and the prepare job's log names who wrote it and nothing of what they wrote, when
+someone without Write in loom, or a user that GitHub no longer knows, was the last to write it. The one exception is an
+issue in loom that `github-actions[bot]` was the last to write: loom's own workflows filed it. When GitHub refuses the
+sub-issues, the prepare job fails with GitHub's message and uploads nothing.
 
 An issue that names an OpenSpec change under `## Change` stands for that change (but see
 [the step that proposes](#a-step-that-proposes)): the agent is told the
@@ -201,6 +210,31 @@ until it is settled where other repos' findings go ([#169](https://github.com/tu
 - **Reviewers:** a build's reviewers are the steps whose result is `findings`, so a build doesn't run this one.
 - **Started by:** nothing yet; the flow of [#479](https://github.com/tunnel49/loom/issues/479) will run it, write the comment
   (which has to begin with `<!-- loom:answer` and name `read_to`) and start the step again when a comment came after `read_to`.
+
+## A step that splits a Story
+
+`split` makes the Tasks that one of loom's Stories needs. Its definition is `config/sandbox/split.yaml`, specs `split-step` and
+`story-split`.
+
+- **What it says of the result:** `result: tasks`, the fourth kind beside a patch, findings and an answer.
+- **What the agent is told:** the Story's title and text, and its sub-issues (`sub-issues: true`, see
+  [the issue a step works on](#the-issue-a-step-works-on)), so that it hands back only what they don't cover.
+- **What the agent sees and can change:** the whole repository, to read. Nothing is writable. The model is Opus 5.6.
+- **What it hands back:** an object with two lists, `tasks` and `unclear`, both required and each possibly empty. A Task has
+  a `title`, what it `gives` the Story, what `must_hold`, when it is `done_when`, its `change` (the name of its OpenSpec change)
+  and the changes it comes `after`, which may be none. `unclear` holds questions, each with a `suggestion`. No text in them is
+  empty and no other name is taken. Claude Code holds the model to that form (`--json-schema`, the schema is in
+  `internal/tasks`), and the agent has the tools Bash and Read. Like `discuss`, the step may go on with another model after
+  a refusal, and hands on no report.
+- **Its prompt:** `config/sandbox/prompt-tasks.md`, beside `prompt.md`, `prompt-findings.md` and `prompt-answer.md`.
+- **What the jobs do:** the act job uploads `tasks.sealed`. Finalize checks the form (a change that OpenSpec wouldn't take as a
+  name, two Tasks for one change, a Task after itself or after a later one, a question without a suggestion are wrong), shows
+  the Tasks and what is unclear on the run page, or says that there is nothing to file, and fails when the form is wrong. It
+  never signs in as the App: every sign-in in `finalize.yaml` asks for `patch` or `findings`, so with Tasks the job has no
+  token that can write. It leaves `tasks.json` in `UPLOAD_DIR`.
+- **The artifact `tasks`:** `finalize.yaml` uploads `UPLOAD_DIR` as the artifact `tasks` when the check's output `result` is
+  `tasks`. It isn't encrypted: it holds only the checked Tasks and what is unclear, which are meant for public issues.
+- **Started by:** the flow `split` ([factory-loop.md](factory-loop.md#the-flow-split)), which files the Tasks.
 
 ## A step that proposes
 
@@ -345,12 +379,12 @@ can't make a path look like another. A patch that changes nothing is rejected to
 `100755`), never from the sandbox. Any check that fails rejects the whole patch and stops the step before the push; nothing is
 filtered out to push the rest.
 
-**Every artifact is encrypted, but for the one that names the pull request, the one that counts findings and the one with a checked answer.** Artifacts exist so later stages can read them; encryption exists
+**Every artifact is encrypted, but for the one that names the pull request, the one that counts findings, the one with a checked answer and the one with checked Tasks.** Artifacts exist so later stages can read them; encryption exists
 only to keep secrets from leaking to third parties, since in a public repository anyone signed in
 to GitHub can download a run's artifacts. Every artifact is treated the same: the workspace, the patch,
 the facts, and the output of a step that read anything non-public are all encrypted before upload. The
 artifact `pull-request` isn't: it says only what is public on the pull request. Nor is `review`, which holds no
-finding's text, nor `answer`, which holds the checked answer, meant for a public comment, and that comment's address. Envelope encryption with
+finding's text, nor `answer`, which holds the checked answer, meant for a public comment, and that comment's address, nor `tasks`, which holds the checked Tasks and what is unclear, meant for public issues. Envelope encryption with
 AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
 key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). Each
 job fetches its own run's artifacts, so a file from another run would take a broken pipeline; files
@@ -372,7 +406,7 @@ an agent may work for longer. Each file still gets a data key of its own, used o
 memory of the act job's process; the agent's container and the patch's never get them, and they are never written to disk or
 printed. When Cloud KMS refuses, the job fails before the agent has cost anything.
 
-The act job uploads `patch.sealed`, or `findings.sealed` from a step that reviews, or `answer.sealed` from one that discusses, as the artifact `result`,
+The act job uploads `patch.sealed`, or `findings.sealed` from a step that reviews, `answer.sealed` from one that discusses, or `tasks.sealed` from one that splits a Story, as the artifact `result`,
 once the step's command has succeeded; when the command fails or Cloud KMS refuses, it uploads nothing.
 
 The finalize job (`internal/finalize`) checks out the commit whose SHA prepare gave as a job output,
@@ -574,7 +608,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
 - **Instructions:** the `instructions` in the step's definition, as Claude Code's prompt. prepare
   refuses a definition without them.
 - **Prompt:** `config/sandbox/prompt.md` on loom's `main`, the same for every step whose result is a patch, and
-  `prompt-findings.md` beside it for one that reviews and `prompt-answer.md` for one that answers, in place of Claude
+  `prompt-findings.md` beside it for one that reviews and `prompt-answer.md` for one that answers and `prompt-tasks.md` for one that splits a Story, in place of Claude
   Code's built-in system prompt; its git and pull request instructions are off too
   (`CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS`). It says what any step's result must be and what the agent
   can't know otherwise. Leave out what the sandbox enforces, what one step needs (its `instructions`)
@@ -583,7 +617,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   instructions when the definition opens that file. A repo without one doesn't stop the step; the log says so.
   No `CLAUDE.md` is loaded, at the root or in a folder (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`): it is for work
   outside the factory ([ADR 0024](decisions/0024-factory-agents-get-factory-md/adr.md)).
-- **Tools:** Claude Code's Bash, Edit, Read and Write; Bash and Read for a step that reviews or answers. Its others start other agents, plan later runs
+- **Tools:** Claude Code's Bash, Edit, Read and Write; Bash and Read for a step that reviews, answers or splits a Story. Its others start other agents, plan later runs
   or need the web. The log gets each thing the agent does, as a line of JSON.
   When Claude Code has ended, a notice on the run page gives its turns, time, tokens and cost at list price, and if it
   failed, the job's error gives its reason. The figures come from the last line of its output (`internal/act`).

@@ -24,6 +24,13 @@ func TestProposeSpec(t *testing.T) {
 		"run-the-propose-spec")
 }
 
+// TestSplitSpec runs the spec split-step, which the change tasks-from-a-story adds: an agent that is asked for Tasks hands back two
+// empty lists, and the issue has no sub-issues.
+func TestSplitSpec(t *testing.T) {
+	specrun.Test(t, "../../openspec/specs/split-step/spec.md", func() specrun.Steps { return stepSteps(t) },
+		"tasks-from-a-story")
+}
+
 // TestReviewSpec runs the spec review-step, with the change that rewrites its scenarios.
 func TestReviewSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/review-step/spec.md", func() specrun.Steps { return stepSteps(t) },
@@ -196,6 +203,9 @@ func stepSteps(t *testing.T) specrun.Steps {
 			}
 			issue.Compare = &githubtest.Compare{MergeBase: func(string) string { return base }, Refusal: refused}
 			t.Setenv("TRY_WRITE", strings.Join(tries, "\n"))
+			if strings.Contains(definition, "result: tasks\n") {
+				handBack = `,"structured_output":{"tasks":[],"unclear":[]}`
+			}
 			t.Setenv("ANSWER", handBack)
 			j = runStep(t, st, map[string]string{
 				"STEP": name, "REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,

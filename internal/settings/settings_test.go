@@ -147,7 +147,7 @@ func TestAppSetupsWorkflow(t *testing.T) {
 	}
 }
 
-// Scenario: No right to write (spec step-result), as far as finalize.yaml goes: every sign-in as the App asks for a patch or
+// Scenarios: No right to write, Tasks and a question (spec step-result), as far as finalize.yaml goes: every sign-in as the App asks for a patch or
 // findings, so that with an answer the job gets no token that can write.
 func TestNoTokenThatCanWriteForAnAnswer(t *testing.T) {
 	var w workflow
@@ -159,7 +159,7 @@ func TestNoTokenThatCanWriteForAnAnswer(t *testing.T) {
 		}
 		tokens++
 		patch, findings := strings.Contains(s.If, "steps.check.outputs.result == 'patch'"), strings.Contains(s.If, "steps.check.outputs.result == 'findings'")
-		if patch == findings || strings.Contains(s.If, "||") || strings.Contains(s.If, "!=") || strings.Contains(s.If, "answer") {
+		if patch == findings || strings.Contains(s.If, "||") || strings.Contains(s.If, "!=") || strings.Contains(s.If, "answer") || strings.Contains(s.If, "tasks") {
 			t.Errorf("the sign-in as the App %q runs under %q, which isn't for a patch or findings alone", s.Name, s.If)
 		}
 	}
