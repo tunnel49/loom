@@ -107,6 +107,15 @@ anyone can copy it, and `github-actions[bot]` is any workflow's name in any repo
 workflow is loom's. A comment of the factory that anyone edits is told as that person's, or left out. The step then needs an
 issue. Only the Task's own issue is read, not the one above it, nor any pull request.
 
+With `issue-conventions: true` the agent is told loom's conventions on issues: the section "Issues" of `docs/conventions.md`, from its
+heading `## Issues` to before the next heading of that level, whole and word for word, and no other section. It comes right
+after the step's instructions, before the repository's `FACTORY.md` and the issue, with a line that says that it holds for
+this work whichever repository it is in. It always comes from loom's `main`, like the definition and the prompt, never from the
+commit that the step works on, so it is the same in a repository without conventions. When loom's `main` has no
+`docs/conventions.md`, or none with that section, the act job fails before the agent starts, its log says what is missing, and
+nothing is handed back. A step that doesn't ask is told nothing of the file. The steps `split` and `propose` ask, and define
+no Story, Task or change of their own.
+
 With `sub-issues: true` the agent is told, after the issue (and its discussion), each of the issue's sub-issues, open and
 closed (100 at most, which GitHub allows), with its repository and number, its state (open, closed as completed, as not planned or as a duplicate), its
 title and its text; an issue without any is told "The issue has no sub-issues." A sub-issue is left out in title and text,
@@ -221,7 +230,7 @@ until it is settled where other repos' findings go ([#169](https://github.com/tu
   agent settles it as it suggests and builds the Task on that, saying so under `assumes`. It asks, and leaves out every Task
   that depends on the answer, in three cases only: the Story doesn't say what is gained or by whom, the work would go against
   a decision that is made, or it belongs in another repository.
-- **What the agent is told:** the Story's title and text, and its sub-issues (`sub-issues: true`, see
+- **What the agent is told:** loom's conventions on issues (`issue-conventions: true`), the Story's title and text, and its sub-issues (`sub-issues: true`, see
   [the issue a step works on](#the-issue-a-step-works-on)), so that it hands back only what they don't cover.
 - **What the agent sees and can change:** the whole repository, to read. Nothing is writable. The model is Opus 5.6.
 - **What it hands back:** an object with two lists, `tasks` and `unclear`, both required and each possibly empty. A Task has

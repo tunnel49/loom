@@ -157,10 +157,47 @@ func switchSentence(s switched) string {
 	return fmt.Sprintf("After a refusal, %s went on with the work of %s.", s.to, s.from)
 }
 
-// prompt is what the step's agent is told: its instructions, then what the repository's FACTORY.md
+// conventionsIntro introduces loom's conventions on issues in what the agent is told.
+const conventionsIntro = "What a Story, a Task and a change are, from the conventions of loom, the factory's own repository. They hold for this work, whichever repository it is in:"
+
+// issueConventions gives the section "Issues" of docs/conventions.md in loom, a checkout of loom's main, from its heading to
+// before the next heading of that level, or an error that says what is missing.
+func issueConventions(loom string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(loom, "docs", "conventions.md"))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", errors.New("act: the step asks for loom's conventions on issues, and loom's main has no docs/conventions.md")
+	} else if err != nil {
+		return "", err
+	}
+	var section []string
+	found, fenced := false, false
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
+			fenced = !fenced
+		}
+		if !fenced && strings.HasPrefix(line, "## ") {
+			if found {
+				break
+			}
+			found = strings.TrimRight(line, " \t\r") == "## Issues"
+		}
+		if found {
+			section = append(section, line)
+		}
+	}
+	if !found {
+		return "", errors.New(`act: the step asks for loom's conventions on issues, and docs/conventions.md on loom's main has no section "## Issues"`)
+	}
+	return strings.TrimRight(strings.Join(section, "\n"), "\n") + "\n", nil
+}
+
+// prompt is what the step's agent is told: its instructions, then the conventions, then what the repository's FACTORY.md
 // says and the issue it works on, if any.
-func prompt(instructions, factory, issue string) string {
+func prompt(instructions, conventions, factory, issue string) string {
 	told := instructions
+	if conventions != "" {
+		told = strings.TrimRight(told, "\n") + "\n\n" + conventionsIntro + "\n\n" + conventions
+	}
 	if factory != "" {
 		told = strings.TrimRight(told, "\n") + "\n\nAbout the repository, from its FACTORY.md:\n\n" + factory
 	}
@@ -195,6 +232,12 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	d, err := openDefinition(kms, getenv)
 	if err != nil {
 		return err
+	}
+	var conventions string
+	if d.IssueConventions {
+		if conventions, err = issueConventions(loom); err != nil {
+			return err
+		}
 	}
 	issue, err := open(kms, getenv, "issue.md")
 	if err != nil {
@@ -281,7 +324,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	// What the agent is told holds the issue's text. The proxy's log and the patch's container can name paths
 	// the agent chose.
 	err = asText(out, func() (err error) {
-		told := prompt(d.Instructions, string(factory), string(issue))
+		told := prompt(d.Instructions, conventions, string(factory), string(issue))
 		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
 		agent.Stdin = told
 		runErr := runAgent(agent, claude(d, string(system)), proxy, &output, out)
