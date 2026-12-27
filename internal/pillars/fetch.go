@@ -258,7 +258,7 @@ func (r issueRef) key() string {
 	return strings.ToLower(fmt.Sprintf("%s/%s#%d", r.Owner, r.Repo, r.Number))
 }
 
-var mentions = regexp.MustCompile(`https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/issues/(\d{1,9})\b|([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)#(\d{1,9})\b|#(\d{1,9})\b`)
+var mentions = regexp.MustCompile(`https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/issues/(\d{1,9})\b|([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)#(\d{1,9})\b|([A-Za-z0-9_.-]*)#(\d{1,9})\b`)
 
 // namedIssues are the issues that the text names in lines that begin with Closes or Refs.
 func namedIssues(repo, body string) []issueRef {
@@ -278,8 +278,10 @@ func namedIssues(repo, body string) []issueRef {
 				r.Owner, r.Repo, n = m[1], m[2], m[3]
 			case m[4] != "":
 				r.Owner, r.Repo, n = m[4], m[5], m[6]
+			case m[7] != "": // a repository without its owner is one of ours
+				r.Owner, r.Repo, n = org, m[7], m[8]
 			default:
-				r.Owner, r.Repo, n = org, repo, m[7]
+				r.Owner, r.Repo, n = org, repo, m[8]
 			}
 			fmt.Sscan(n, &r.Number)
 			refs = append(refs, r)
