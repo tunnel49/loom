@@ -54,7 +54,7 @@ func claude(d definition.Definition, system string) []string {
 	if d.Answers {
 		form = []string{"--json-schema", answers.Schema}
 	}
-	command := []string{"claude", "-p", "--system-prompt", system, "--model", model, "--max-turns", "60",
+	command := []string{"claude", "-p", "--system-prompt", system, "--model", model, "--max-turns", "120",
 		"--tools", tools, "--dangerously-skip-permissions",
 		"--output-format", "stream-json", "--verbose"}
 	if d.Result == definition.Findings {
