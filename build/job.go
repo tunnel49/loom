@@ -100,6 +100,9 @@ func (b Built) show(out io.Writer, what string) {
 	case b.NothingToFile:
 		annotate(out, "notice", "The step found nothing to file: "+b.Run)
 		return
+	case b.TurnedDown:
+		annotate(out, "notice", "The step turned the Story down and filed no Task: "+b.Comment+"\nThe step's run: "+b.Run)
+		return
 	case b.Comment != "":
 		text = what + ": " + b.Comment + "\nThe step's run: " + b.Run
 		if len(b.Tasks) > 0 {

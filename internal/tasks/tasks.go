@@ -15,7 +15,8 @@ import (
 )
 
 // Schema is the JSON Schema of what the agent hands back.
-const Schema = `{"type":"object","additionalProperties":false,"required":["tasks","unclear"],"properties":{` +
+const Schema = `{"type":"object","additionalProperties":false,"required":["cases","turned_down","tasks","unclear"],"properties":{` +
+	`"cases":{"type":"array","items":{"type":"string","minLength":1}},"turned_down":{"type":"string"},` +
 	`"tasks":{"type":"array","items":{"type":"object","additionalProperties":false,` +
 	`"required":["title","gives","assumes","must_hold","done_when","change","after"],"properties":{` +
 	`"title":{"type":"string","minLength":1},"gives":{"type":"string","minLength":1},` +
@@ -43,10 +44,13 @@ type Unclear struct {
 	Suggestion string `json:"suggestion"`
 }
 
-// Result is what the agent hands back. Each list may be empty.
+// Result is what the agent hands back. Each list may be empty. TurnedDown is empty unless the Story is turned down, and then it
+// is why, and Tasks and Unclear are empty. Cases may be empty only when the Story is turned down.
 type Result struct {
-	Tasks   []Task    `json:"tasks"`
-	Unclear []Unclear `json:"unclear"`
+	Cases      []string  `json:"cases"`
+	TurnedDown string    `json:"turned_down"`
+	Tasks      []Task    `json:"tasks"`
+	Unclear    []Unclear `json:"unclear"`
 }
 
 // handedTask is a Task as the agent hands it back, where a part that is missing is nil.
@@ -64,8 +68,10 @@ type handedTask struct {
 // that OpenSpec wouldn't take, two Tasks for one change, or a Task after itself or after one that comes later.
 func Parse(data []byte) (Result, error) {
 	var handed struct {
-		Tasks   *[]handedTask `json:"tasks"`
-		Unclear *[]Unclear    `json:"unclear"`
+		Cases      *[]string     `json:"cases"`
+		TurnedDown *string       `json:"turned_down"`
+		Tasks      *[]handedTask `json:"tasks"`
+		Unclear    *[]Unclear    `json:"unclear"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -75,6 +81,12 @@ func Parse(data []byte) (Result, error) {
 	if _, err := dec.Token(); err != io.EOF {
 		return Result{}, errors.New("the Tasks aren't in the right form: something follows them")
 	}
+	if handed.Cases == nil {
+		return Result{}, errors.New("the Tasks aren't in the right form: there is no list cases")
+	}
+	if handed.TurnedDown == nil {
+		return Result{}, errors.New("the Tasks aren't in the right form: there is no text turned_down")
+	}
 	if handed.Tasks == nil {
 		return Result{}, errors.New("the Tasks aren't in the right form: there is no list tasks")
 	}
@@ -82,7 +94,21 @@ func Parse(data []byte) (Result, error) {
 		return Result{}, errors.New("the Tasks aren't in the right form: there is no list unclear")
 	}
 	blank := func(s string) bool { return strings.TrimSpace(s) == "" }
-	r := Result{Tasks: []Task{}, Unclear: *handed.Unclear}
+	r := Result{Cases: *handed.Cases, TurnedDown: *handed.TurnedDown, Tasks: []Task{}, Unclear: *handed.Unclear}
+	if blank(r.TurnedDown) {
+		r.TurnedDown = ""
+	}
+	for i, c := range r.Cases {
+		if blank(c) {
+			return Result{}, fmt.Errorf("case %d is empty", i+1)
+		}
+	}
+	switch {
+	case r.TurnedDown == "" && len(r.Cases) == 0:
+		return Result{}, errors.New("the Story has neither a case nor a reason for turning it down")
+	case r.TurnedDown != "" && (len(*handed.Tasks) > 0 || len(r.Unclear) > 0):
+		return Result{}, errors.New("the Story is turned down, and yet there is a Task or something unclear")
+	}
 	for i, h := range *handed.Tasks {
 		n := i + 1
 		for name, missing := range map[string]bool{"title": h.Title == nil, "gives": h.Gives == nil, "assumes": h.Assumes == nil, "must_hold": h.MustHold == nil,
@@ -134,8 +160,14 @@ func Parse(data []byte) (Result, error) {
 // Empty says whether there is nothing in either list.
 func (r Result) Empty() bool { return len(r.Tasks)+len(r.Unclear) == 0 }
 
+// IsTurnedDown says whether the Story is turned down.
+func (r Result) IsTurnedDown() bool { return r.TurnedDown != "" }
+
 // HandOn gives tasks.json's content for r: the same object, with lists that are empty left as lists.
 func HandOn(r Result) ([]byte, error) {
+	if r.Cases == nil {
+		r.Cases = []string{}
+	}
 	if r.Tasks == nil {
 		r.Tasks = []Task{}
 	}
@@ -165,10 +197,22 @@ func HandOn(r Result) ([]byte, error) {
 
 // Text gives the result in words, as the run page shows it.
 func Text(r Result) string {
-	if r.Empty() {
-		return "There is nothing to file: no Task, and nothing unclear."
-	}
 	var parts []string
+	if len(r.Cases) > 0 {
+		s := "Cases:"
+		for _, c := range r.Cases {
+			s += "\n- " + c
+		}
+		parts = append(parts, s)
+	}
+	if r.IsTurnedDown() {
+		parts = append(parts, "The Story is turned down: "+r.TurnedDown)
+		return "The Story is turned down, and no Task is filed.\n\n" + strings.Join(parts, "\n\n")
+	}
+	if r.Empty() {
+		parts = append(parts, "There is nothing to file: no Task, and nothing unclear.")
+		return strings.Join(parts, "\n\n")
+	}
 	if len(r.Tasks) > 0 {
 		s := "Tasks:"
 		for _, t := range r.Tasks {
