@@ -50,8 +50,10 @@ type Unclear struct {
 
 // Split is what the step hands on: the Tasks, with what has to be done first at the top, and what is unclear.
 type Split struct {
-	Tasks   []SplitTask `json:"tasks"`
-	Unclear []Unclear   `json:"unclear"`
+	Cases      []string    `json:"cases"`
+	TurnedDown string      `json:"turned_down"`
+	Tasks      []SplitTask `json:"tasks"`
+	Unclear    []Unclear   `json:"unclear"`
 }
 
 // Story is what the flow finds of the issue it was started for: why the issue is no Story that it splits.
@@ -117,6 +119,17 @@ func splitStory(ctx workflow.Context, c Change) (Built, error) {
 		return fail(err, "no Task was filed, since what the step handed back can't be read ("+step.URL+"): ", "TasksUnread")
 	}
 	trackerOf(ctx).flush(ctx)
+	if strings.TrimSpace(split.TurnedDown) != "" {
+		uncancelled, done := workflow.NewDisconnectedContext(ctx)
+		defer done()
+		var comment string
+		writing := labelled(every(uncancelled, 10*time.Second, 2*time.Minute), "Write the comment on "+c.String())
+		if err := workflow.ExecuteActivity(writing, splitCommentType, c, turnedDownBody(split.TurnedDown, step.URL)).Get(uncancelled, &comment); err != nil {
+			return Built{}, temporal.NewNonRetryableApplicationError(fmt.Sprintf(
+				"the Story is turned down, but the comment on it can't be written (%s): %s", step.URL, Reason(err)), "NoSplitComment", nil)
+		}
+		return Built{Run: step.URL, Comment: comment, TurnedDown: true}, nil
+	}
 	if len(split.Tasks)+len(split.Unclear) == 0 {
 		return Built{Run: step.URL, NothingToFile: true}, nil
 	}
@@ -212,7 +225,7 @@ func splitStory(ctx workflow.Context, c Change) (Built, error) {
 	}
 	var comment string
 	writing := labelled(every(uncancelled, 10*time.Second, 2*time.Minute), "Write the comment on "+c.String())
-	if err := workflow.ExecuteActivity(writing, splitCommentType, c, splitBody(numbers, split.Unclear, step.URL)).Get(uncancelled, &comment); err != nil {
+	if err := workflow.ExecuteActivity(writing, splitCommentType, c, splitBody(split.Cases, numbers, split.Unclear, step.URL)).Get(uncancelled, &comment); err != nil {
 		return Built{}, temporal.NewNonRetryableApplicationError(fmt.Sprintf(
 			"the Tasks are filed, but the comment on the Story can't be written (%s): %s%s", step.URL, Reason(err), links()), "NoSplitComment", nil)
 	}
@@ -260,6 +273,16 @@ func (a *Activities) StepTasks(ctx context.Context, id int64) (Split, error) {
 		return Split{}, temporal.NewNonRetryableApplicationError("tasks.json isn't in the right form: "+why, "BadTasks", nil)
 	}
 	var s Split
+	var parts struct {
+		Cases      *[]string `json:"cases"`
+		TurnedDown *string   `json:"turned_down"`
+	}
+	if err := json.Unmarshal(data, &parts); err != nil {
+		return bad(err.Error())
+	}
+	if parts.Cases == nil || parts.TurnedDown == nil {
+		return bad("it lacks cases or turned_down")
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&s); err != nil {
@@ -377,10 +400,22 @@ func taskBody(t SplitTask, story int, before []string, run string) string {
 	return b.String()
 }
 
+// turnedDownBody is the whole comment on a Story that is turned down.
+func turnedDownBody(reason, run string) string {
+	return fmt.Sprintf("**The factory turned this Story down and filed no Task.** ([run](%s))\n\n%s\n", run, harmless(strings.TrimSpace(reason)))
+}
+
 // splitBody is the comment on the Story. A part that is empty is left out with its heading, but without a Task the first part
 // says so.
-func splitBody(tasks []int, unclear []Unclear, run string) string {
+func splitBody(cases []string, tasks []int, unclear []Unclear, run string) string {
 	var b strings.Builder
+	if len(cases) > 0 {
+		b.WriteString("**What this Story would have changed**\n")
+		for _, c := range cases {
+			fmt.Fprintf(&b, "- %s\n", oneLine(c))
+		}
+		b.WriteString("\n")
+	}
 	fmt.Fprintf(&b, "**The factory's agent split this Story into Tasks.** ([run](%s))\n\n**Tasks**\n", run)
 	if len(tasks) == 0 {
 		b.WriteString("No Task was filed.\n")

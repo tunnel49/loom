@@ -16,6 +16,7 @@
 #         sha:  { description: "Head commit to audit (empty: the PR's current head)", type: string, required: false }
 #   permissions:
 #     contents: read
+#     id-token: write
 #   concurrency:
 #     group: audit-${{ inputs.repo }}-${{ inputs.pr }}-${{ inputs.sha }}
 #     cancel-in-progress: false
@@ -26,11 +27,11 @@
 #         repo: ${{ inputs.repo }}
 #         pr: ${{ inputs.pr }}
 #         sha: ${{ inputs.sha }}
-#       secrets: inherit
 #
 # audit-dispatch finds the run by its run-name, so keep it as above.
 #
-# The App's key is in temple's environment `audit` (no reviewer, main only; app-setup creates it).
+# No private key: the App trusts temple's audit.yaml on main, and nothing else (docs/setup.md, An App that
+# trusts a workflow).
 # v0 is a STUB with no rules and no AI: it passes, unless the PR description contains the line
 # `audit-stub: fail` (to prove a failing audit blocks the merge). The check's summary names the
 # temple commit it ran from, so every merged PR records the governance version it was held to.
@@ -59,14 +60,13 @@ permissions:
 
 jobs:
   audit:
-    # The environment's key only reaches temple's main: a branch can't post audit checks.
+    # The App trusts temple's main only: a branch can't post audit checks.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment:
-      name: audit
-      # Environment secrets without a deployment record per audited PR.
-      deployment: false
+    permissions:
+      contents: read
+      id-token: write # GitHub's sign-in as the App; temple's caller has to grant it too
     steps:
       - name: Check the inputs
         env:
@@ -78,22 +78,14 @@ jobs:
           [[ "$PR" =~ ^[0-9]+$ ]] || { echo "::error::pr must be a PR number"; exit 1; }
           [[ -z "$SHA" || "$SHA" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { echo "::error::sha must be a full commit id (40 or 64 hex digits; these repos use SHA-256), or empty"; exit 1; }
 
-      - name: Check the audit App is set up
-        env:
-          CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
-          HAS_KEY: ${{ secrets.APP_PRIVATE_KEY != '' }}
-        run: |
-          if [ -z "$CLIENT_ID" ] || [ "$HAS_KEY" != true ]; then
-            echo "::error title=audit App not set up::Environment 'audit' in $GITHUB_REPOSITORY needs variable APP_CLIENT_ID and secret APP_PRIVATE_KEY. Create tunnel49-temple-audit from the bootstrap page (loom docs/setup.md, Creating an App)."
-            exit 1
-          fi
+      - name: This organization's settings
+        uses: tunnel49/loom/.github/actions/settings@main
 
-      - name: App token
+      - name: Sign in to GitHub as the App
         id: token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
-          client-id: ${{ vars.APP_CLIENT_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          client-id: ${{ env.AUDIT_CLIENT_ID }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ inputs.repo }}
 

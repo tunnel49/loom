@@ -217,14 +217,22 @@ until it is settled where other repos' findings go ([#169](https://github.com/tu
 `story-split`.
 
 - **What it says of the result:** `result: tasks`, the fourth kind beside a patch, findings and an answer.
+- **Its cases first:** the agent first goes through the cases that the Story's text tells of, things that really happened to
+  somebody, and says as `cases` what happened to whom and what would have happened instead if the Story had been done. It makes up no case.
+- **When it turns a Story down:** when the text tells of no case or not clearly enough, when hardly anything would have gone better
+  for anybody or something else than the Story's own sub-issues has put it right already, and when it holds more than one Story
+  (then it says that it is a Proposal, and names the Stories). It says why as `turned_down` and hands back no Task and no question.
+  Otherwise `turned_down` is empty.
 - **What it asks and what it assumes:** where the Story leaves something open, also a choice that nobody has made yet, the
   agent settles it as it suggests and builds the Task on that, saying so under `assumes`. It asks, and leaves out every Task
-  that depends on the answer, in three cases only: the Story doesn't say what is gained or by whom, the work would go against
-  a decision that is made, or it belongs in another repository.
+  that depends on the answer, in two cases only: the work would go against a decision that is made, or it belongs in another
+  repository.
 - **What the agent is told:** the Story's title and text, and its sub-issues (`sub-issues: true`, see
   [the issue a step works on](#the-issue-a-step-works-on)), so that it hands back only what they don't cover.
 - **What the agent sees and can change:** the whole repository, to read. Nothing is writable. The model is Opus 5.6.
-- **What it hands back:** an object with two lists, `tasks` and `unclear`, both required and each possibly empty. A Task has
+- **What it hands back:** an object with `cases` (a list of texts), `turned_down` (a text) and the lists `tasks` and `unclear`, all required and
+  each list possibly empty. `cases` may be empty only when the Story is turned down; `turned_down` is empty unless it is, and then `tasks` and
+  `unclear` are empty. A text of white space alone counts as empty. A Task has
   a `title`, what it `gives` the Story, what it `assumes` (each thing it takes as settled that the Story leaves open, with why;
   the list may be empty), what `must_hold`, when it is `done_when`, its `change` (the name of its OpenSpec change)
   and the changes it comes `after`, which may be none. `unclear` holds the questions that a person has to answer, each with a `suggestion`. No text in them is
@@ -233,12 +241,13 @@ until it is settled where other repos' findings go ([#169](https://github.com/tu
   a refusal, and hands on no report.
 - **Its prompt:** `config/sandbox/prompt-tasks.md`, beside `prompt.md`, `prompt-findings.md` and `prompt-answer.md`.
 - **What the jobs do:** the act job uploads `tasks.sealed`. Finalize checks the form (a change that OpenSpec wouldn't take as a
-  name, two Tasks for one change, a Task after itself or after a later one, a Task without `assumes` or with an empty text in it, a question without a suggestion are wrong), shows
-  the Tasks and what is unclear on the run page, or says that there is nothing to file, and fails when the form is wrong. It
+  name, two Tasks for one change, a Task after itself or after a later one, a Task without `assumes` or with an empty text in it, a question without a suggestion,
+  neither a case nor a reason for turning the Story down, an empty case, a reason together with a Task or a question, a missing `cases` or `turned_down` are wrong), shows
+  the cases, the Tasks and what is unclear on the run page, or why the Story is turned down, or says that there is nothing to file, and fails when the form is wrong. It
   never signs in as the App: every sign-in in `finalize.yaml` asks for `patch` or `findings`, so with Tasks the job has no
   token that can write. It leaves `tasks.json` in `UPLOAD_DIR`.
 - **The artifact `tasks`:** `finalize.yaml` uploads `UPLOAD_DIR` as the artifact `tasks` when the check's output `result` is
-  `tasks`. It isn't encrypted: it holds only the checked Tasks and what is unclear, which are meant for public issues.
+  `tasks`. It isn't encrypted: it holds only the Story's cases, why it is turned down if it is, the checked Tasks and what is unclear, which are meant for public issues.
 - **Started by:** the flow `split` ([factory-loop.md](factory-loop.md#the-flow-split)), which files the Tasks.
 
 ## A step that proposes
@@ -400,7 +409,7 @@ only to keep secrets from leaking to third parties, since in a public repository
 to GitHub can download a run's artifacts. Every artifact is treated the same: the workspace, the patch,
 the facts, and the output of a step that read anything non-public are all encrypted before upload. The
 artifact `pull-request` isn't: it says only what is public on the pull request. Nor is `review`, which holds no
-finding's text, nor `answer`, which holds the checked answer, meant for a public comment, and that comment's address, nor `tasks`, which holds the checked Tasks and what is unclear, meant for public issues. Envelope encryption with
+finding's text, nor `answer`, which holds the checked answer, meant for a public comment, and that comment's address, nor `tasks`, which holds the Story's cases, why it is turned down if it is, the checked Tasks and what is unclear, meant for public issues. Envelope encryption with
 AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
 key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). Each
 job fetches its own run's artifacts, so a file from another run would take a broken pipeline; files

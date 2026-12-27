@@ -1,11 +1,11 @@
-# planning — apply planning as code: the org's issue types and the Weave Project's items. ADR 0006, ADR 0008.
+# planning — apply planning as code: the Weave Project's items. ADR 0006, ADR 0008.
 #
-# Actions → "Setup · Issue types and project" → Run workflow, then Approve the run (the `planning` environment requires it).
+# Actions → "Setup · Project items" → Run workflow, then Approve the run (the `planning` environment requires it).
 # Runs scripts/planning.sh with config/planning.json as the tunnel49-loom-planning GitHub App:
-# organization Issue types and Projects (read and write), repository Issues (read), through ops.yaml.
+# organization Projects (read and write), repository Issues (read), through ops.yaml.
 # What the API can't change (the Project's built-in workflows) is listed as steps by hand in the
 # run's summary, not failed. Linking repos to the Project is repo-setup's job.
-name: "Setup · Issue types and project"
+name: "Setup · Project items"
 run-name: "planning: apply config/planning.json"
 
 on:

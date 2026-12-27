@@ -15,7 +15,7 @@ and the one with checked Tasks SHALL hold only what is meant for public issues, 
 
 #### Scenario: Downloading a run's artifacts
 - **WHEN** anyone signed in to GitHub downloads a step's artifacts
-- **THEN** none of them is plaintext but `pull-request`, which says only what is public on the pull request, `review`, which only counts findings, `answer`, which holds the checked answer and the address of a public comment, and `tasks`, which holds the checked Tasks and what is unclear
+- **THEN** none of them is plaintext but `pull-request`, which says only what is public on the pull request, `review`, which only counts findings, `answer`, which holds the checked answer and the address of a public comment, and `tasks`, which holds the Story's cases, why it is turned down if it is, the checked Tasks and what is unclear
 
 ### Requirement: The prepare job hands on the step's commit
 The prepare job SHALL upload the files of the commit the step works on, the step's definition
