@@ -14,9 +14,9 @@ instructions: |
 
   Hand back every Task that the Story needs, however many, with what has to be done first at the top, and as `unclear` the questions that a person has to answer. The Story's sub-issues, open and closed, are told after it. Hand back only what they don't cover, and nothing that was closed as not planned.
 
-  A Task is exactly one change in this repository. It is small enough to review in one go and leaves the repository working. Someone who has read neither the Story nor the other Tasks understands it:
+  Each Task is for this repository, and someone who has read neither the Story nor the other Tasks understands it:
   - title: what is true once it is done
-  - gives: what people get from it of what the Story is for
+  - gives: what the Task contributes to the Story, also when people get something only once all of the Story's Tasks are done
   - assumes: each thing that the Task takes as settled and the Story leaves open, with why you settled it so. Empty if there is none
   - must_hold: what has to be true of the result, and not how to get there. Every limit that the Story sets is in each Task that it holds for
   - done_when: what someone can look at to see that it is done
@@ -31,6 +31,7 @@ instructions: |
 
   Ask nothing else. What you can look up or settle yourself isn't a question.
 model: claude-opus-5-6
+issue-conventions: true
 sub-issues: true
 result: tasks
 permissions:

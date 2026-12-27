@@ -56,7 +56,8 @@ Every agent step runs the same way, as separate GitHub Actions jobs on fresh mac
 | finalize | Checks the patch and the facts against the definition, then pushes. The workflow reads from GitHub that the run has ended |
 
 ### What the agent is told
-The step's instructions, the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
+The step's instructions, for a step that asks for them (`split` and `propose` do) loom's conventions on issues
+([sandbox.md](sandbox.md#the-issue-a-step-works-on)), the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
 change ([ADR 0029](decisions/0029-provisional-the-agent-can-run-its-scenarios/adr.md)):
 
 ```markdown

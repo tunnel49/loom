@@ -3,7 +3,8 @@
 One set of rules for every Change to a Loom repo, whoever makes it: an operator, a Claude
 session working on Loom, or one of Loom's agents (implement, fix, chat). This file is the single
 source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
-`tunnel49/loom/.github/actions/conventions`, so a change here reaches all of them.
+`tunnel49/loom/.github/actions/conventions`, so a change here reaches all of them. The steps `split` and `propose` are told the section "Issues" and find it by that
+heading, so keep the heading.
 
 ## Issues
 
