@@ -35,7 +35,7 @@ run waits for the operator's Approve. The shared steps are in `.github/workflows
 | Flow | App | Repository permissions | Changes |
 |---|---|---|---|
 | repo-setup | `tunnel49-loom-repo-setup` | Administration, Contents, Issues: read and write. **Organization**: Projects: read and write | repo settings, labels, rulesets; links the repo to the Weave Project; creates repos from `loom-template` |
-| planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Issue fields, Projects: read and write (ADR 0008) | org issue types, issue fields and the Weave Project, from `config/planning.json` |
+| planning | `tunnel49-loom-planning` | Issues: read. **Organization**: Issue types, Issue fields, Projects: read and write (ADR 0008) | the Weave Project's items, from `config/planning.json`; issue types and fields are Tackler's, and planning no longer uses those two permissions |
 
 The Plan job of both flows uses one more App, `tunnel49-loom-readonly` (environment `readonly`,
 no reviewer): read-only Administration, Contents, Issues, Issue types, Issue fields and Projects (ADR 0012).
@@ -82,16 +82,17 @@ page is cramped, switch the browser to its desktop site. The `.pem` step is easi
 file downloaded: open it in a text viewer, select all, copy, paste into the secret.
 
 **planning** is set up the same way, with name `tunnel49-loom-planning`, the permissions in the
-table and environment `planning`. Run it from Actions → "Setup · Issue types and project" →
-**Run workflow**, read the plan, then Approve. It applies `config/planning.json`: creates or
-updates the issue types and issue fields (a field or option the config doesn't name is reported, never deleted; a field whose data type differs stops the run, since GitHub can't change it), finds the Weave Project by `project.number` (a rename doesn't change
+table and environment `planning`. Run it from Actions → "Setup · Project items" →
+**Run workflow**, read the plan, then Approve. It applies `config/planning.json`:
+finds the Weave Project by `project.number` (a rename doesn't change
 it) and adds the open issues of every repo with the `loom` topic. Apply isn't held to the
 issues the plan listed to add: intake adds them too, without approval, so Apply adds whichever
 are still missing when it runs (#221). Any other difference from the plan still stops it. With no number in the config it creates the
 project and its log says which number to add. The project's title, short description, Status
 options and views are not planning's: Tackler keeps them, from its
 [config/github/projects.yaml](https://github.com/tunnel49/tackler/blob/main/config/github/projects.yaml)
-([#344](https://github.com/tunnel49/loom/issues/344)). Linking a repo to the
+([#344](https://github.com/tunnel49/loom/issues/344)), and the organization's issue types and issue fields, from its
+[config/github/issues.yaml](https://github.com/tunnel49/tackler/blob/main/config/github/issues.yaml). Linking a repo to the
 Project is done by repo-setup, which has the repo rights; the plan lists repos not linked yet.
 The Project's built-in workflows (auto-add, item closed → Done, …) can't be switched by the
 API: they are compared with the config and differences are listed as steps by hand.
@@ -234,9 +235,8 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-app-setup` (keyless; device flow), installed on `loom` and `temple` | org + `loom` | bootstrap page + `app-setup`; Enable Device Flow by hand | any |
 | GitHub Pages source = GitHub Actions; `pages` workflow publishes only `site/` (bootstrap page) | `loom` | manual, once (source); `pages` workflow | any |
 | Apps match `apps/*.json` | org | flow Apps checked on each privileged run by `app-drift --self`; the others not checked until tunnel49/tackler#156 | any |
-| Issue types Goal, Theme, Capture, Proposal, Story, Bug, Task; Feature, Signal and Idea off (folded into Capture, #252), Change off (a Task is one change, #264) | org | `planning` (`config/planning.json`) | any |
-| Issue field Capture kind (Signal, Idea); GitHub's default fields Effort, Priority, Start date and Target date kept as GitHub made them (named only, #255) | org | `planning` (`config/planning.json`) | any |
-| Capture kind pinned to the Capture type | org | manual, once: no API pins a field to a type. Org → Settings → Planning → Issue fields → Capture kind → Pin to types: Capture → Save field (`pin_to` in `config/planning.json`) | any |
+| Issue types and issue fields | org | Tackler ([config/github/issues.yaml](https://github.com/tunnel49/tackler/blob/main/config/github/issues.yaml)) | any |
+| Capture kind pinned to the Capture type | org | manual, once: no API pins a field to a type. Org → Settings → Planning → Issue fields → Capture kind → Pin to types: Capture → Save field | any |
 | Project "Weave": title, short description, Status options, views | org | Tackler's stage `2-github` (tunnel49/tackler, `config/github/projects.yaml`) | any |
 | Project "Weave": open issues of `loom`-topic repos and of repos listed in `project.repositories` (tackler, weave, dialekt) added | org | `planning` | any |
 | Open pull requests of the same repos on the Weave Project, a draft In progress and a ready one In review, and the field `PR kind` set from the files each changes (the kinds are `pr_kinds` in `config/planning.json`; the field and its options are made by Tackler) | org | `intake`: when `pr-title` finishes on a pull request in loom, and in the sweep, each time for every repo (ADR 0013) | any |

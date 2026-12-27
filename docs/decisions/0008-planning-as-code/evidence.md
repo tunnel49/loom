@@ -10,7 +10,9 @@ not linked yet; the repos are those with the `loom` topic; the REST API can now 
 views follow the config exactly (a differing view is made again, unlisted views are deleted);
 the Project's Status options are set to the issue statuses so the two stay in sync.
 Amended 2026-12-22 ([#344](https://github.com/tunnel49/loom/issues/344)): Tackler keeps the Project's
-title, short description, Status options and views; planning no longer reads or sets them
+title, short description, Status options and views; planning no longer reads or sets them.
+Amended 2026-12-27 ([#920](https://github.com/tunnel49/loom/issues/920)): Tackler keeps the issue types and
+issue fields too; planning no longer reads or sets them
 
 ## Context
 Planning runs on GitHub issues and one org-level GitHub Project (#25, #30). The issue model in

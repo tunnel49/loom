@@ -1,0 +1,5 @@
+- [x] Scenario "Types and fields that loom doesn't know": a plan and an Apply ask GitHub for neither, and both stay as they are
+- [x] Scenario "intake adds the issue between the plan and the approval"
+- [x] Scenario "An issue opened between the plan and the approval"
+- [x] Scenario "The project was made after the plan"
+- [x] The conventions, the setup guide and the design page name Tackler as the source of issue types and fields
