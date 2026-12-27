@@ -175,6 +175,20 @@ It can merge only once it is on the bypass list of the organization's ruleset `a
 only**, and of no other ruleset. For another repository, install it there and add the repository to
 `config/factory-repositories.yaml`.
 
+### An App that trusts a workflow
+
+intake and audit-dispatch have no private key either. Each App trusts one workflow file of loom on `main`:
+
+| App | Workflow file | Events |
+|---|---|---|
+| `tunnel49-loom-intake` | `.github/workflows/intake.yaml` | `issues`, `workflow_run`, `schedule`, `workflow_dispatch` |
+| `tunnel49-loom-audit-dispatch` | `.github/workflows/audit-dispatch.yaml` | `workflow_run`, `schedule`, `workflow_dispatch` |
+
+Once, by an owner of the organization: create the App with the permissions in `apps/<role>.json`. On its page,
+**Credentials** → **Workload federation** → **New policy**: the issuer as it is, repository `tunnel49/loom`,
+branch `main`, and the workflow file and **selected events** from the table. **Create policy**. Then install it,
+and put its client ID in `settings.env` on the branch `environment` ([Settings](#settings)).
+
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
 
@@ -183,7 +197,7 @@ replace the secret. App keys don't expire; the tokens they mint last an hour.
 What belongs to one organization is in `settings.env` on the branch
 [`environment`](https://github.com/tunnel49/loom/tree/environment), and its README says what each setting
 is: the Google project and sign-in provider, the key of the sandbox's artifacts, and the client IDs of
-app-setup's, finalize's and the merging Apps. The branch holds no code and is protected as `main` is. It is public, so
+app-setup's Apps and of those without a key. The branch holds no code and is protected as `main` is. It is public, so
 it holds no secret. To change a setting, open a pull request to that branch; the next run uses it. Why:
 [decision 0011 in weave](https://github.com/tunnel49/weave/blob/main/docs/decisions/README.md).
 
@@ -212,8 +226,8 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-repo-setup` + environment `repo-setup` (ADR 0006) | org + `loom` | `app-setup` from `apps/repo-setup.json` (ADR 0009) | any |
 | App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | `app-setup` from `apps/planning.json` (ADR 0009) | any |
 | App `tunnel49-loom-readonly` + environment `readonly`, no reviewer: read-only token for the Plan step (ADR 0012) | org + `loom` | `app-setup` from `apps/readonly.json` (ADR 0009) | any |
-| App `tunnel49-loom-intake` + environment `intake`, no reviewer: adds new issues to the Weave Project, with Status Backlog, and open pull requests (ADR 0013) | org + `loom` | `app-setup` from `apps/intake.json` (ADR 0009) | any |
-| App `tunnel49-loom-audit-dispatch` + environment `audit-dispatch`, no reviewer: starts audits in temple; installed on `temple` only (Proposal #110) | org + `loom` | `app-setup` from `apps/audit-dispatch.json` (ADR 0009) | any |
+| App `tunnel49-loom-intake`, no private key: adds new issues to the Weave Project, with Status Backlog, and open pull requests (ADR 0013) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
+| App `tunnel49-loom-audit-dispatch`, no private key: starts audits in temple; installed on `temple` only (Proposal #110) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
 | App `tunnel49-temple-audit` + environment `audit` in `temple`, no reviewer: posts the `audit` check and comments its findings (Checks, Pull requests: read and write); installed on all repositories (Proposal #110) | org + `temple` | `app-setup` from `apps/audit.json` (ADR 0009) | any |
 | App `tunnel49-loom-finalize`, no private key: pushes a sandboxed step's patch and opens its pull request; installed on all repositories ([loom#358](https://github.com/tunnel49/loom/issues/358)) | org | manual, once: [The App of finalize](#the-app-of-finalize) | any |
 | App `tunnel49-loom-merge`, no private key: merges the factory's checked pull requests without an approval; installed on selected repositories only ([loom#428](https://github.com/tunnel49/loom/issues/428)) | org | manual, once: [The App that merges](#the-app-that-merges) | any |
@@ -377,8 +391,8 @@ Setting it up, once:
    `audit.yaml` caller (the header of loom's `.github/workflows/audit.yaml`) and its `ci.yaml`.
 2. Add temple to `tunnel49-loom-app-setup`'s installation: org Settings → GitHub Apps →
    Configure → Repository access.
-3. On the bootstrap page create **tunnel49-loom-audit-dispatch** and run app-setup; install it on
-   **temple only**.
+3. Create **tunnel49-loom-audit-dispatch** as [An App that trusts a workflow](#an-app-that-trusts-a-workflow)
+   says; install it on **temple only**.
 4. Create **tunnel49-temple-audit** and run app-setup (it stores the key in temple's `audit`
    environment); install it on **All repositories**.
 5. Run Setup · Repo settings for each repo (loom, loom-e2e, temple): the plan shows `audit` added to

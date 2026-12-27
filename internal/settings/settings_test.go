@@ -111,6 +111,36 @@ func TestTheAppThatOpensPullRequests(t *testing.T) {
 	}
 }
 
+// Not a scenario: loom#936 changes no behaviour. The Apps of intake and audit-dispatch have no private key: each
+// workflow signs in with its own identity and the client ID from the settings, which it reads first.
+func TestTheAppsThatTrustAWorkflow(t *testing.T) {
+	for name, id := range map[string]string{"intake": "INTAKE_CLIENT_ID", "audit-dispatch": "AUDIT_DISPATCH_CLIENT_ID"} {
+		var w struct {
+			Jobs map[string]struct {
+				Permissions map[string]string
+				Environment any
+				Steps       []step
+			}
+		}
+		text := read(t, "workflows/"+name+".yaml", &w)
+		job := w.Jobs[name]
+		token := find(job.Steps, using("actions/create-github-app-token"))
+		if token < 0 || job.Steps[token].With["client-id"] != "${{ env."+id+" }}" {
+			t.Errorf("%s doesn't sign in with the settings' %s (step %d)", name, id, token)
+			continue
+		}
+		if at := find(job.Steps, settings); at < 0 || at > token {
+			t.Errorf("%s: the settings are step %d and the sign-in step %d", name, at, token)
+		}
+		if job.Permissions["id-token"] != "write" {
+			t.Errorf("%s can't ask for its identity token: %v", name, job.Permissions)
+		}
+		if job.Environment != nil || strings.Contains(text, "secrets.") {
+			t.Errorf("%s still uses an environment or a secret", name)
+		}
+	}
+}
+
 // Scenario: The token for the comment (spec step-result).
 func TestTheTokenForTheComment(t *testing.T) {
 	var w workflow
