@@ -17,8 +17,9 @@ import (
 // Schema is the JSON Schema of what the agent hands back.
 const Schema = `{"type":"object","additionalProperties":false,"required":["tasks","unclear"],"properties":{` +
 	`"tasks":{"type":"array","items":{"type":"object","additionalProperties":false,` +
-	`"required":["title","gives","must_hold","done_when","change","after"],"properties":{` +
+	`"required":["title","gives","assumes","must_hold","done_when","change","after"],"properties":{` +
 	`"title":{"type":"string","minLength":1},"gives":{"type":"string","minLength":1},` +
+	`"assumes":{"type":"array","items":{"type":"string","minLength":1}},` +
 	`"must_hold":{"type":"array","items":{"type":"string","minLength":1}},` +
 	`"done_when":{"type":"array","items":{"type":"string","minLength":1}},` +
 	`"change":{"type":"string","minLength":1},"after":{"type":"array","items":{"type":"string","minLength":1}}}}},` +
@@ -29,6 +30,7 @@ const Schema = `{"type":"object","additionalProperties":false,"required":["tasks
 type Task struct {
 	Title    string   `json:"title"`     // what is true once it is done
 	Gives    string   `json:"gives"`     // what people get from it of what the Story is for
+	Assumes  []string `json:"assumes"`   // what it takes as settled that the Story leaves open, and why
 	MustHold []string `json:"must_hold"` // what has to be true of the result
 	DoneWhen []string `json:"done_when"` // what someone can look at to see that it is done
 	Change   string   `json:"change"`    // the name of its OpenSpec change
@@ -51,6 +53,7 @@ type Result struct {
 type handedTask struct {
 	Title    *string   `json:"title"`
 	Gives    *string   `json:"gives"`
+	Assumes  *[]string `json:"assumes"`
 	MustHold *[]string `json:"must_hold"`
 	DoneWhen *[]string `json:"done_when"`
 	Change   *string   `json:"change"`
@@ -82,17 +85,17 @@ func Parse(data []byte) (Result, error) {
 	r := Result{Tasks: []Task{}, Unclear: *handed.Unclear}
 	for i, h := range *handed.Tasks {
 		n := i + 1
-		for name, missing := range map[string]bool{"title": h.Title == nil, "gives": h.Gives == nil, "must_hold": h.MustHold == nil,
+		for name, missing := range map[string]bool{"title": h.Title == nil, "gives": h.Gives == nil, "assumes": h.Assumes == nil, "must_hold": h.MustHold == nil,
 			"done_when": h.DoneWhen == nil, "change": h.Change == nil, "after": h.After == nil} {
 			if missing {
 				return Result{}, fmt.Errorf("Task %d lacks %s", n, name)
 			}
 		}
-		t := Task{*h.Title, *h.Gives, *h.MustHold, *h.DoneWhen, *h.Change, *h.After}
+		t := Task{*h.Title, *h.Gives, *h.Assumes, *h.MustHold, *h.DoneWhen, *h.Change, *h.After}
 		if blank(t.Title) || blank(t.Gives) {
 			return Result{}, fmt.Errorf("Task %d lacks its title or what it gives", n)
 		}
-		for _, list := range [][]string{t.MustHold, t.DoneWhen} {
+		for _, list := range [][]string{t.Assumes, t.MustHold, t.DoneWhen} {
 			if slices.ContainsFunc(list, blank) {
 				return Result{}, fmt.Errorf("Task %d has an empty line in a list", n)
 			}
@@ -142,6 +145,9 @@ func HandOn(r Result) ([]byte, error) {
 	tasks := make([]Task, len(r.Tasks))
 	for i, t := range r.Tasks {
 		tasks[i] = t
+		if t.Assumes == nil {
+			tasks[i].Assumes = []string{}
+		}
 		if t.MustHold == nil {
 			tasks[i].MustHold = []string{}
 		}

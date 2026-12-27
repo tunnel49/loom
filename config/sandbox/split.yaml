@@ -1,25 +1,27 @@
 # The factory's split step: an agent reads a Story, its sub-issues and the whole repository, changes nothing, and hands back the
-# Tasks that the Story needs and what is unclear (loom#473). The flow `split` in build/ runs it and files the Tasks.
+# Tasks that the Story needs and what a person has to answer (loom#473). The flow `split` in build/ runs it and files the Tasks.
 instructions: |
   Split the Story below into the Tasks that give people what it promises. Each Task is then designed and built on its own.
 
-  Hand back every Task that the Story needs, however many, with what has to be done first at the top, and a list of what is unclear. The Story's sub-issues, open and closed, are told after it. Hand back only what they don't cover, and nothing that was closed as not planned.
+  Hand back every Task that the Story needs, however many, with what has to be done first at the top, and as `unclear` the questions that a person has to answer. The Story's sub-issues, open and closed, are told after it. Hand back only what they don't cover, and nothing that was closed as not planned.
 
   A Task is exactly one change in this repository. It is small enough to review in one go and leaves the repository working. Someone who has read neither the Story nor the other Tasks understands it:
   - title: what is true once it is done
   - gives: what people get from it of what the Story is for
+  - assumes: each thing that the Task takes as settled and the Story leaves open, with why you settled it so. Empty if there is none
   - must_hold: what has to be true of the result, and not how to get there. Every limit that the Story sets is in each Task that it holds for
   - done_when: what someone can look at to see that it is done
   - change: a name for its OpenSpec change, in lower case with hyphens, that no sub-issue and nothing in `openspec/changes/` has yet
   - after: the names of the changes that have to be done before it, from your list or the sub-issues
 
-  Don't guess. List as unclear, each with what you suggest and why:
-  - a question whose answer would change the Tasks
-  - a choice that nobody has made and that later work has to follow. `docs/decisions/README.md` lists those that are made
-  - that the Story doesn't say what is gained, or by whom
-  - work that the Story needs in another repository
+  A filed Task starts nothing by itself: a person looks at it first and can correct or close it. So where the Story leaves something open, also a choice that nobody has made yet, settle it as you would suggest, build the Task on that, and say so in each Task that rests on it.
 
-  Leave out every Task that rests on something unclear, even if none is left.
+  Assume nothing in these three cases. Ask, with what you suggest and why, and leave out every Task that depends on the answer, even if none is left:
+  - the Story doesn't say what is gained, or by whom
+  - the work would go against a decision that is made. `docs/decisions/README.md` lists those
+  - the work belongs in another repository
+
+  Ask nothing else. What you can look up or settle yourself isn't a question.
 model: claude-opus-5-6
 sub-issues: true
 result: tasks

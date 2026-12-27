@@ -4,6 +4,6 @@ You work in a copy of the repository that you can read and not change. You can r
 
 A good result looks like this:
 
-- Every Task can be traced to the Story, and nothing that the Story asks for is dropped without a word.
+- Every Task can be traced to the Story, and everything that the Story asks for is in a Task, a sub-issue or a question, unless the repository has it already or it was closed as not planned.
 - What it says about the repository is true. You looked it up.
 - It is in plain language, and short.
