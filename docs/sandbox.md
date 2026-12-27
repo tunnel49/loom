@@ -568,7 +568,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   Files).
 - **Limits:** CPU, memory and process count on the container; the scratch volume, when there is
   one, on a file system of its own size; a wall-clock timeout on the job; `--max-turns` on the
-  agent (60 turns). Filling the VM's disk only fails the agent's own run.
+  agent (120 turns). Filling the VM's disk only fails the agent's own run.
 - **Permission mode:** `--dangerously-skip-permissions`, which Anthropic allows inside a container
   or VM as a non-root user: the boundary, not prompts, keeps the agent in.
 - **Instructions:** the `instructions` in the step's definition, as Claude Code's prompt. prepare
