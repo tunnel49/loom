@@ -17,7 +17,7 @@ organization and on [an issue there](#the-issue-a-step-works-on). When their cod
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
 whose agent builds the change an issue names, in a Go repository: it can change `cmd/`, `internal/`,
 `tests/`, `tofu/`, `config/`, `images/`, `apps/`, the Go files directly in `build/` and anything under
-`build/cmd/`, `README.md` and the pages directly in `docs/`, and read
+`build/cmd/` and `build/testdata/`, `README.md` and the pages directly in `docs/`, and read
 `FACTORY.md`, the Go module files, the modules they name, `openspec/specs/` and `.github/`, and the specs of
 the change its issue names (`openspec/changes/<change>/specs/*/spec.md`), which prepare adds to the definition it
 hands on. It can also change that change's task list (`tasks.md`), to tick what it did: finalize fails the step when
@@ -560,7 +560,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   the folder of every `go.mod` the definition opens (the root's, and `build/go.mod` when it opens that),
   and packs each `vendor/` folder with the rest (`internal/prepare`). Go checks each module against the
   `go.sum` beside it and uses that folder by itself. The definition opens `/vendor/` and `/build/vendor/`
-  for reading, never for change: `/build/*.go` and `/build/cmd/` open the code in `build/` and leave
+  for reading, never for change: `/build/*.go`, `/build/cmd/` and `/build/testdata/` open the code and test data in `build/` and leave
   its dependencies closed. A step that opens one `go.mod` downloads nothing for the other. If a module
   can't be had, the job fails and its error names the folder besides Go's own message. The modules come
   from `proxy.golang.org`, never from a module's own server, and an agent can't add a module.
