@@ -1,52 +1,36 @@
 ## Summary
 
-The place where the factory's agents work has three doors that lead nowhere. One was for asking somebody else to run the tests,
-but the agent runs them itself now. One was for extra disk space, and one for more connections to the outside. Nobody uses
-them. So why bother? Because whoever reads the plans believes in them, and an agent that believes in a door will build on it. The
-long page about this place is worse: it also describes guards and rooms that were never built. So what changes? The three doors go,
-and the page tells only what is there. Will anything work differently? Not for the steps we have. But a step that asks for one of
-those doors is now told no, instead of being ignored. What could go wrong? We could throw out a test that also proved something
-about the agent's own room, or cut a true sentence from the page. So the proposal says what each test proved and where that
-is still proved. If you say yes, the old plans live on only in the history.
+We want the code and the documentation of the sandbox to show only what is there. The sandbox is where the factory's agents
+work. Its code has three things that no step uses: a second container for running tests, extra disk space, and connections to
+other servers. The long page about the sandbox also describes checks that were never built. Why does that matter? Because
+people and agents read it, and take it for real. With this change the three things go, and the page describes only what exists.
+Does anything work differently? Not for the steps we have. But a step that asks for the extra disk space, for example, is now
+refused, where today it starts without it. So what could go wrong? A test that goes could also have shown something that we
+still need, so the proposal lists what each test showed and where that is still tested. If you say yes, the old plans can only
+be found in the history.
 
 ## Script
 
-Setting: someone wants to give a new step more disk space.
+Setting: a person writes the definition of a new step.
 
-Actors: Narrator; Author, who writes the step; Factory, which runs it; Reader, who wants to know how the sandbox works.
+Actors: Narrator; Author, who writes the definition; Prepare, the job that reads it.
 
-### Scene 1: Today
+### Scene 1: A setting that did nothing
 
-**Author:** The page says that I can ask for four gigabytes of extra space. So I ask.
+**Author:** The page says that I can ask for four gigabytes of extra disk space. I put that in the definition.
 
-**Factory:** Fine. I start.
+**Prepare:** I don't know that setting. The step doesn't start.
 
-**Narrator:** There is no extra space, and nobody says so. The step fails much later, when its disk is full.
-
-### Scene 2: From now on
-
-**Author:** I ask for four gigabytes of extra space.
-
-**Factory:** I don't know that setting. I don't start.
-
-**Author:** Then I know at once that I have to find another way.
+**Narrator:** Until now the step would have started, without the extra space and without a word about it.
 
 *A setting that doesn't exist*
 
-### Scene 3: A test that proved two things
+### Scene 2: What a removed test also showed
 
-**Narrator:** One old test asked for the tests through the door that goes. It also proved that the agent's tools don't try to
-download a newer version of themselves, which can't work without a network.
-
-**Factory:** So I prove that in the agent's own room now, where it matters.
+**Narrator:** One of the tests that go also showed that Go doesn't try to download a newer version of itself, which can't work
+without a network. Another test now shows that in the agent's own container.
 
 *A Go module that names a newer toolchain*
-
-### Scene 4: The page
-
-**Reader:** What stops an agent that uses too much memory?
-
-**Narrator:** Until now the page named a limit that nobody had set. Now it names none, because there is none.
 
 ## Choices
 
