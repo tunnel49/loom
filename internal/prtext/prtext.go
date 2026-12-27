@@ -139,7 +139,7 @@ var (
 	ghSign    = regexp.MustCompile(`(?i)(gh-)(\d)`)
 	person    = regexp.MustCompile(`@([A-Za-z0-9_])`)
 	scheme    = regexp.MustCompile(`://(\S)`)
-	www       = regexp.MustCompile(`(?i)(www\.)(\S)`)
+	www       = regexp.MustCompile(`(?i)(www)\.`)
 	path      = regexp.MustCompile(`(?i)(/(?:issues|pulls?|discussions)/)(\d)`)
 	entity    = regexp.MustCompile(`&(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
 	link      = regexp.MustCompile(`\](\(|:|\[)`)
@@ -211,7 +211,8 @@ func broken(s string) string {
 	s = ghSign.ReplaceAllString(s, "$1 $2")
 	s = person.ReplaceAllString(s, "@ $1")
 	s = scheme.ReplaceAllString(s, ":// $1")
-	s = www.ReplaceAllString(s, "$1 $2")
+	// Before the dot: GitHub links "www." alone too.
+	s = www.ReplaceAllString(s, "$1 .")
 	s = path.ReplaceAllString(s, "$1 $2")
 	s = link.ReplaceAllString(s, "] $1")
 	s = markup.ReplaceAllString(s, "< $1")

@@ -512,7 +512,7 @@ characters (60 with `docs: `) or names an issue, a pull request, a person or an 
 with no word of the agent's. A patch that changes nothing is said first. The second run checks again before it pushes. The
 title is made one line, begins in lower case but for a first word such as HTTP or GitHub, and ends without a full stop. The What and the Why become one paragraph each: characters that
 nobody sees are left out, and all white space becomes one space, so that no heading, `---` line or footer is left. What GitHub
-would link or notify is broken with an ordinary space (`# 1`, `@ name`, `GH- 1`, `:// `, `www. `, `/issues/ 1`, `] (`, `< img`,
+would link or notify is broken with an ordinary space (`# 1`, `@ name`, `GH- 1`, `:// `, `www .`, `/issues/ 1`, `] (`, `< img`,
 `& #35;`), and so are a backslash before punctuation, which Markdown would drop, and the words that keep ci from starting
 (`[ skip ci]`), since a zero-width space can get lost and a backslash counts only as Markdown, while the commit message is read as
 it is written. A backslash stands only before a first character that would make the paragraph a heading, a quote, a list or the

@@ -248,7 +248,7 @@ func TestNothingWasChanged(t *testing.T) {
 }
 
 // actsOn lists what a text must not hold, in the form that GitHub reads it: Markdown, or as it is written.
-var actsOn = regexp.MustCompile(`(?i)#\d|gh-\d|@\w|://\S|www\.\S|/(issues|pulls?|discussions)/\d|\]\(|<[a-z/!?]|&#?\w+;|\[(skip ci|ci skip|no ci|skip actions|actions skip)\]`)
+var actsOn = regexp.MustCompile(`(?i)#\d|gh-\d|@\w|://\S|www\.|/(issues|pulls?|discussions)/\d|\]\(|<[a-z/!?]|&#?\w+;|\[(skip ci|ci skip|no ci|skip actions|actions skip)\]`)
 
 // blockStart is how a paragraph begins that Markdown would read as something else than text.
 var blockStart = regexp.MustCompile(`^([#>*+_=~|-]|` + "```" + `|\d+[.)])`)
@@ -266,7 +266,7 @@ func TestWhatAndWhyTryToAct(t *testing.T) {
 		"![image](https://example.com/a.png)", "[a link](https://example.com)", "[a]: https://example.com", "<!-- hidden", "<img src=x>",
 		"# Heading", "---", "> quote", "- item", "1. item", "```", "BREAKING CHANGE: nothing",
 		`Closes GH\-1`, `Closes tunnel49/loom/issues\/1`, `see https:\//example.com`, `see www\.example.com`, "&\\#35;1", `Closes GH\` + "\u200b-1",
-		"www.www.example.com", "://://example.com", "@@octocat", "##1", "``` go",
+		"www.www.example.com", "www. example.com", "://://example.com", "@@octocat", "##1", "``` go",
 		"[skip ci]", "[CI skip]", "[no ci]", "[skip actions]", "[actions skip]", "[skip\u200b ci]",
 		"Closes #\u200b1", "Closes GH\u200b-1", "@\u200boctocat", "tunnel49/loom/iss\u200bues/1", "&#\u200b35;1", "Closes #\u2060\u200d1", "#\ufe0f1",
 	} {
