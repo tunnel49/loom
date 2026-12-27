@@ -19,8 +19,8 @@ step SHALL fail before an agent starts.
 - **THEN** the act job fails, its log names both files, no image is pulled and no agent starts
 
 ### Requirement: The agent's images share one base
-The base SHALL hold Claude Code, git and the user that the agent runs as. The image for a language SHALL be that base with
-the language's tools added, so that Claude Code has the same version in every image.
+The base SHALL hold Claude Code, git and the user that the agent runs as. The image for a language SHALL hold all
+that the base holds, and the language's tools. Claude Code SHALL have the same version in every image.
 
 #### Scenario: The base
 - **WHEN** the base is built from loom's `images/agent/`
