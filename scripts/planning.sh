@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # GraphQL variables live in single-quoted queries
-# planning — apply config/planning.json: the org's issue types and fields, and the Weave Project's items.
+# planning — apply config/planning.json: the Weave Project's items.
 # Safe to re-run: every step finds by name and creates or updates in place. ADR 0008.
 #
 #   scripts/planning.sh tunnel49
 #   scripts/planning.sh --plan tunnel49    list what would change; change nothing (ADR 0012)
 #
-# Normally run by the planning workflow (Actions → "Setup · Issue types and project" → Run workflow, then Approve) as the
-# tunnel49-loom-planning App: org Issue types and Projects (read and write), repo Issues (read).
+# Normally run by the planning workflow (Actions → "Setup · Project items" → Run workflow, then Approve) as the
+# tunnel49-loom-planning App: org Projects (read and write), repo Issues (read).
 # Linking a repo to the project is done by repo-setup, which has the repo rights it needs.
 # Locally it needs an org owner's gh login with the `project` and `admin:org` scopes.
 #
@@ -15,7 +15,8 @@
 # warning at the end, not a failure:
 #   - switch a project's built-in workflows on or off: compared with config only;
 #     workflows the config doesn't name (such as the issue-status sync) are listed, not changed.
-# The project's title, short description, Status options and views are kept by Tackler, not here.
+# The project's title, short description, Status options and views, and the org's issue types and
+# fields, are kept by Tackler, not here.
 # Requires: gh (GH_TOKEN or a gh login), jq.
 set -euo pipefail
 
@@ -26,9 +27,6 @@ CONFIG="${PLANNING_CONFIG:-$(dirname "$0")/../config/planning.json}"
 
 # api() is in lib/plan.sh: it shows GitHub's error body and keeps it for the plan.
 gql() { api graphql "$@"; }
-
-DRIFT=0
-drift() { DRIFT=$((DRIFT + 1)); plan_note "$*"; }
 
 # Differences the API can't fix (built-in workflows). Listed in the log as they
 # are found and reported together as one warning at the end, with what to do in the UI.
@@ -42,108 +40,6 @@ cfg() { jq -c "$@" "$CONFIG"; }
 
 setup_planning() {
 MANUAL=()
-# GitHub can't change an issue field's data type: a declared field of another type stops the run
-# before anything changes. A field list the token can't read is left to the Issue fields section.
-if fields=$(api "orgs/$ORG/issue-fields" 2>/dev/null); then
-  while IFS=$'\t' read -r fname have_type want_type; do
-    echo "::error::issue field \`$fname\` is $have_type on GitHub and $want_type in config/planning.json. GitHub can't change a field's type: rename the field on GitHub or in the config." >&2
-    exit 1
-  done < <(jq -r --argjson want "$(cfg '[.issue_fields // [] | .[] | select(has("data_type")) | {name: (.name | ascii_downcase), data_type}]')" \
-    '.[] | (.name | ascii_downcase) as $n | . as $f | $want[] | select(.name == $n and .data_type != $f.data_type)
-     | [$f.name, $f.data_type, .data_type] | @tsv' <<<"$fields")
-fi
-: > "$PLAN_ERROR"
-# ------------------------------------------------------------------------ issue types
-plan_issue_types() {
-existing=$(api "orgs/$ORG/issue-types")
-while IFS= read -r t; do
-  name=$(jq -r .name <<<"$t")
-  enabled=$(jq -r .enabled <<<"$t")
-  id=$(jq -r --arg n "$name" 'map(select(.name | ascii_downcase == ($n | ascii_downcase))) | .[0].id // empty' <<<"$existing")
-  body=$(jq -c '{name, is_enabled: .enabled}
-               + (if has("description") then {description} else {} end)
-               + (if has("color") then {color} else {} end)' <<<"$t")
-  if [ -n "$id" ]; then
-    # Compare only the keys the config sets, so unchanged types aren't rewritten every run.
-    if jq -e --argjson want "$body" --arg id "$id" '.[] | select((.id | tostring) == $id)
-        | .name == $want.name and (if has("is_enabled") then .is_enabled else .enabled end) == $want.is_enabled
-          and ($want.description // .description) == .description
-          and ($want.color // .color) == .color' <<<"$existing" >/dev/null; then
-      echo "    $name: ok"
-    else
-      change "issue type \`$name\`: update (enabled: $enabled)" \
-        api -X PUT "orgs/$ORG/issue-types/$id" --input - <<<"$body" >/dev/null
-    fi
-  elif [ "$enabled" = true ]; then
-    change "issue type \`$name\`: create" api -X POST "orgs/$ORG/issue-types" --input - <<<"$body" >/dev/null
-  else
-    echo "    $name: absent, declared disabled (nothing to do)"
-  fi
-done < <(cfg '.issue_types[]')
-
-# Types on GitHub that the config doesn't mention: report, never delete (issues may use them).
-while IFS= read -r extra; do
-  drift "issue type '$extra' exists on $ORG but is not in config/planning.json"
-done < <(jq -r --argjson declared "$(cfg '[.issue_types[].name | ascii_downcase]')" \
-  '.[] | select((.name | ascii_downcase) as $n | $declared | index($n) | not) | .name' <<<"$existing")
-}
-plan_section "Issue types" plan_issue_types
-
-# ----------------------------------------------------------------------- issue fields
-# The org's issue fields (#252). Created as declared; never deleted.
-plan_issue_fields() {
-existing=$(api "orgs/$ORG/issue-fields")
-while IFS= read -r f; do
-  name=$(jq -r .name <<<"$f")
-  # Named only (GitHub's default fields, #255): kept as GitHub has it, neither compared nor made.
-  if ! jq -e 'has("data_type")' <<<"$f" >/dev/null; then
-    echo "    $name: named only, kept as GitHub has it"
-    continue
-  fi
-  body=$(jq -c '{name, data_type} + (if has("description") then {description} else {} end)
-               + (if has("visibility") then {visibility} else {} end)
-               + {options: [.options // [] | to_entries[] | .value + {priority: (.key + 1)}
-                   | {name, color, priority} + (if has("description") then {description} else {} end)]}' <<<"$f")
-  have=$(jq -c --arg n "$name" 'map(select(.name | ascii_downcase == ($n | ascii_downcase))) | .[0] // empty' <<<"$existing")
-  if [ -z "$have" ]; then
-    change "issue field \`$name\`: create" api -X POST "orgs/$ORG/issue-fields" --input - <<<"$body" >/dev/null
-    continue
-  fi
-  # An update replaces the whole option set: options GitHub has keep their ID (so issues keep
-  # their values), declared ones as declared, the rest as they are after them; new ones last.
-  want=$(jq -c --argjson have "$have" '
-      def key: .name | ascii_downcase;
-      ($have.options // [] | sort_by(.priority // 0)) as $old
-      | [.options[] | . as $o | ($old | map(select(key == ($o | key))) | .[0]) as $m
-          | (if $m then {id: $m.id} else {} end) + {name: $o.name, color: $o.color, description: $o.description}]
-        + [$old[] | . as $x | select([$o_names[] | . == ($x | key)] | any | not)
-           | {id, name, color, description}]
-      | to_entries | map(.value + {priority: (.key + 1)})' \
-      --argjson o_names "$(jq -c '[.options // [] | .[] | .name | ascii_downcase]' <<<"$body")" <<<"$body")
-  while IFS= read -r extra; do
-    drift "option '$extra' of issue field '$name' is not in config/planning.json"
-  done < <(jq -r --argjson o_names "$(jq -c '[.options[] | .name | ascii_downcase]' <<<"$body")" \
-    '.options // [] | .[] | select((.name | ascii_downcase) as $n | $o_names | index($n) | not) | .name' <<<"$have")
-  same=$(jq -n --argjson h "$have" --argjson b "$body" --argjson w "$want" '
-      ($h.options // [] | sort_by(.priority // 0) | map({id, name, color, description})) == ($w | map(del(.priority)))
-      and (($b.description // $h.description) == $h.description)
-      and ((($b.visibility // $h.visibility) | sub("restricted"; "organization_members_only")) == $h.visibility)')
-  if [ "$same" = true ]; then
-    echo "    $name: ok"
-  else
-    change "issue field \`$name\`: update" api -X PATCH "orgs/$ORG/issue-fields/$(jq -r .id <<<"$have")" --input - \
-      <<<"$(jq -c --argjson w "$want" '{description, visibility, options: $w} | with_entries(select(.value != null))' <<<"$body")" >/dev/null
-  fi
-done < <(cfg '.issue_fields // [] | .[]')
-
-# Fields on GitHub that the config doesn't name: report, never delete (issues may hold values).
-while IFS= read -r extra; do
-  drift "issue field '$extra' exists on $ORG but is not in config/planning.json"
-done < <(jq -r --argjson declared "$(cfg '[.issue_fields // [] | .[].name | ascii_downcase]')" \
-  '.[] | select((.name | ascii_downcase) as $n | $declared | index($n) | not) | .name' <<<"$existing")
-}
-plan_section "Issue fields" plan_issue_fields
-
 # --------------------------------------------------------------------------- project
 # The project is found by its number, which never changes; the config's title only names it in
 # messages. With no number yet, the project is created with that title and
@@ -314,7 +210,7 @@ if [ "$PLAN_MODE" = apply ] && [ "${#MANUAL[@]}" -gt 0 ]; then
     printf -- '- %s\n' "${MANUAL[@]}"
   fi >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi
-section "Done: $DRIFT drift warning(s), ${#MANUAL[@]} step(s) by hand. Project: https://github.com/orgs/$ORG/projects/$NUMBER"
+section "Done: ${#MANUAL[@]} step(s) by hand. Project: https://github.com/orgs/$ORG/projects/$NUMBER"
 }
 
 plan_run setup_planning
