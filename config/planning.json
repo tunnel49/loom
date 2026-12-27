@@ -1,7 +1,7 @@
 {
   "_comment": "Planning as code: org issue types and fields, and the Weave GitHub Project's items. Applied by the planning workflow (scripts/planning.sh, ADR 0008). The model is in issue #32.",
   "issue_types": [
-    { "name": "Goal",     "color": "blue",   "enabled": true,  "description": "What must be reached for a release: the Themes it needs, listed by reference" },
+    { "name": "Goal",     "color": "blue",   "enabled": false, "description": "Retired: Themes have taken its role (#812)" },
     { "name": "Theme",    "color": "purple", "enabled": true,  "description": "A grouping of issues by reference: a current focus or a long-lived area" },
     { "name": "Capture",  "color": "orange", "enabled": true,  "description": "Captured, not yet work: a Signal (observed, owed triage) or an Idea (wanted, owed nothing), as its Capture kind says; stays in Backlog until refined" },
     { "name": "Signal",   "color": "orange", "enabled": false,  "description": "An unrefined observation or incident; stays in Backlog until refined into proposals, stories or bugs" },
@@ -20,6 +20,37 @@
       "options": [
         { "name": "Signal", "color": "orange", "description": "Something observed, such as an incident or an odd result; owed triage: refine it or close it" },
         { "name": "Idea",   "color": "pink",   "description": "Something wanted; owed nothing, it may wait" }
+      ] },
+    { "name": "Size", "data_type": "single_select", "visibility": "all",
+      "description": "How many turns the factory's agent is expected to need for the change",
+      "options": [
+        { "name": "Small",       "color": "green",  "description": "Up to 10 turns" },
+        { "name": "Medium",      "color": "yellow", "description": "11 to 15 turns" },
+        { "name": "Large",       "color": "orange", "description": "16 to 30 turns" },
+        { "name": "Extra large", "color": "red",    "description": "More than 30 turns" }
+      ] },
+    { "name": "Certainty", "data_type": "single_select", "visibility": "all",
+      "description": "How likely the factory is to get the change right without anyone else fixing its pull request",
+      "options": [
+        { "name": "High",   "color": "green",  "description": "Probably needs no fix by anyone else" },
+        { "name": "Medium", "color": "yellow", "description": "Could go either way" },
+        { "name": "Low",    "color": "red",    "description": "Probably needs a fix: look closer before it is built" }
+      ] },
+    { "name": "Pillar", "data_type": "single_select", "visibility": "all",
+      "description": "The part of the project the issue helps the most; empty when it is none of them",
+      "options": [
+        { "name": "Intake",   "color": "blue",   "description": "Do we build the right thing?" },
+        { "name": "Building", "color": "green",  "description": "Does the code get written without us?" },
+        { "name": "Trust",    "color": "purple", "description": "Do we know that it's right without reading it?" },
+        { "name": "Insight",  "color": "yellow", "description": "Do we see how it's going, and improve from it?" },
+        { "name": "Platform", "color": "gray",   "description": "Is what it runs on safe, and managed as code?" }
+      ] },
+    { "name": "Behind it", "data_type": "single_select", "visibility": "all",
+      "description": "What the issue names as its reason",
+      "options": [
+        { "name": "Something happened", "color": "green",  "description": "An event, a measurement or a fault that was found" },
+        { "name": "Someone asked",      "color": "blue",   "description": "A request or a decision by a person" },
+        { "name": "Nothing named",      "color": "orange", "description": "Neither: it would only be good to have" }
       ] },
     { "name": "Effort" }, { "name": "Priority" }, { "name": "Start date" }, { "name": "Target date" }
   ],

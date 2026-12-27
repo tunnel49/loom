@@ -636,21 +636,19 @@ test_planning_turns_off_the_change_type() {
     "$FAKE_GH_STATE" >/dev/null || fail "the org's Change type is not kept and turned off"
 }
 
-test_planning_creates_the_goal_type_for_release_goals() {
-  # A Goal says what must be reached for a release and lists the Themes it needs (#310). GitHub
-  # has no Goal type, so planning creates it, enabled, and a second plan has nothing for it.
+test_planning_turns_off_the_goal_type() {
+  # Themes took over what Goals were for (#812). The type is turned off, never deleted: an issue
+  # that used it keeps it.
   fresh
-  project_number null
+  new_project
+  edit '.orgs.tunnel49.issue_types += [{"id": 9, "name": "Goal", "description": "What a release needs", "color": "blue", "is_enabled": true}]'
   plan planning.sh tunnel49
-  expect_in "$T/plan.md" "issue type \`Goal\`: create"
+  expect_in "$T/plan.md" "issue type \`Goal\`: update (enabled: false)"
   apply planning.sh tunnel49
   expect_rc 0 "Apply"
   jq -e '[.orgs.tunnel49.issue_types[] | select(.name == "Goal")]
-         | length == 1 and .[0].is_enabled == true and (.[0].description | test("release"))' \
-    "$FAKE_GH_STATE" >/dev/null || fail "the org has no enabled Goal type described by its release"
-  project_number 1
-  plan planning.sh tunnel49
-  expect_not_in "$T/plan.md" "issue type \`Goal\`"
+         | length == 1 and .[0].id == 9 and .[0].is_enabled == false' \
+    "$FAKE_GH_STATE" >/dev/null || fail "the org's Goal type is not kept and turned off"
 }
 
 test_planning_leaves_the_projects_settings_to_tackler() {
@@ -911,13 +909,15 @@ test_planning_creates_a_missing_issue_field() {
   expect_no_changes "the plan after Apply"
 }
 
-# a_capture_kind <jq filter>: the fake org gets the Capture kind field, as planning would make it,
-# changed by the filter (as if someone edited it by hand). Option IDs 501 and 502.
+# a_capture_kind <jq filter>: the fake org gets the declared issue fields, as planning would make them,
+# with Capture kind changed by the filter (as if someone edited it by hand). Its option IDs are 501 and 502.
 a_capture_kind() {
-  jq --argjson cfg "$(jq -c '.issue_fields[] | select(.name == "Capture kind")' "$PLANNING_CONFIG")" \
-    '.orgs.tunnel49.issue_fields = [$cfg | {id: 500, node_id: "IF_500", name, description, data_type, visibility,
-       options: [.options | to_entries[] | {id: (501 + .key), name: .value.name, description: .value.description,
-                 color: .value.color, priority: (.key + 1)}]} | '"$1"']' \
+  jq --argjson cfg "$(jq -c '[.issue_fields[] | select(has("data_type"))] | sort_by(.name != "Capture kind")' "$PLANNING_CONFIG")" \
+    '.orgs.tunnel49.issue_fields = [$cfg | to_entries[] | (500 + 10 * .key) as $id | .value
+       | {id: $id, node_id: "IF_\($id)", name, description, data_type, visibility,
+          options: [.options | to_entries[] | {id: ($id + 1 + .key), name: .value.name, description: .value.description,
+                    color: .value.color, priority: (.key + 1)}]}
+       | if .name == "Capture kind" then ('"$1"') else . end]' \
     "$FAKE_GH_STATE" > "$T/state.tmp" && mv "$T/state.tmp" "$FAKE_GH_STATE"
 }
 
@@ -955,14 +955,14 @@ test_planning_keeps_a_field_made_by_hand() {
   fresh
   new_project
   a_capture_kind '.'
-  edit '.orgs.tunnel49.issue_fields += [{id: 600, node_id: "IF_600", name: "Severity", data_type: "number",
+  edit '.orgs.tunnel49.issue_fields += [{id: 900, node_id: "IF_900", name: "Severity", data_type: "number",
          description: null, visibility: "organization_members_only", options: null}]'
   plan planning.sh tunnel49
   expect_in "$T/plan.md" "issue field 'Severity' exists on tunnel49 but is not in config/planning.json"
   expect_no_changes "the plan"
   apply planning.sh tunnel49
   expect_rc 0 "Apply"
-  jq -e '[.orgs.tunnel49.issue_fields[] | .name] == ["Capture kind", "Severity"]' "$FAKE_GH_STATE" >/dev/null ||
+  jq -e '[.orgs.tunnel49.issue_fields[] | .name] | index("Capture kind") != null and index("Severity") != null' "$FAKE_GH_STATE" >/dev/null ||
     fail "the field made by hand is gone" "$FAKE_GH_STATE"
 }
 
@@ -1023,9 +1023,9 @@ test_planning_keeps_a_field_named_only() {
   fresh
   new_project
   a_capture_kind '.'
-  edit '.orgs.tunnel49.issue_fields += [{id: 610, node_id: "IF_610", name: "Priority", data_type: "single_select",
+  edit '.orgs.tunnel49.issue_fields += [{id: 910, node_id: "IF_910", name: "Priority", data_type: "single_select",
          description: "Level of importance", visibility: "organization_members_only",
-         options: [{id: 611, name: "Urgent", description: null, color: "red", priority: 1}]}]'
+         options: [{id: 911, name: "Urgent", description: null, color: "red", priority: 1}]}]'
   jq '.issue_fields += [{"name": "Priority"}]' "$PLANNING_CONFIG" > "$T/planning.tmp" && mv "$T/planning.tmp" "$PLANNING_CONFIG"
   plan planning.sh tunnel49
   expect_no_changes "the plan"
@@ -1033,7 +1033,7 @@ test_planning_keeps_a_field_named_only() {
   apply planning.sh tunnel49
   expect_rc 0 "Apply"
   expect_not_in "$T/out" "Priority' exists"
-  jq -e '.orgs.tunnel49.issue_fields[] | select(.name == "Priority") | .options == [{id: 611, name: "Urgent", description: null, color: "red", priority: 1}]' \
+  jq -e '.orgs.tunnel49.issue_fields[] | select(.name == "Priority") | .options == [{id: 911, name: "Urgent", description: null, color: "red", priority: 1}]' \
     "$FAKE_GH_STATE" >/dev/null || fail "Priority was changed" "$FAKE_GH_STATE"
 }
 
