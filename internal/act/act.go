@@ -29,6 +29,7 @@ import (
 	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/modelproxy"
 	"github.com/tunnel49/loom/internal/patch"
+	"github.com/tunnel49/loom/internal/prtext"
 	"github.com/tunnel49/loom/internal/tasks"
 	"github.com/tunnel49/loom/internal/workspace"
 )
@@ -56,6 +57,10 @@ func claude(d definition.Definition, system string) []string {
 	// A fix hands back its report and its answers to the reviewers' threads in one form, and still changes files.
 	if d.Answers {
 		form = []string{"--json-schema", answers.Schema}
+	}
+	// A propose or a record hands back its report and the texts of its pull request in one form, and still changes files.
+	if d.PullRequest {
+		form = []string{"--json-schema", prtext.Schema}
 	}
 	command := []string{"claude", "-p", "--system-prompt", system, "--model", model, "--max-turns", "120",
 		"--tools", tools, "--dangerously-skip-permissions",
@@ -207,7 +212,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		return fmt.Errorf("act: preparing the key for the result: %w", err)
 	}
 	// A step that hands back findings or an answer has no report.
-	var reportKey, answersKey *envelope.Key
+	var reportKey, answersKey, textsKey *envelope.Key
 	if d.Result == "" {
 		if reportKey, err = envelope.NewKey(context.Background(), kms); err != nil {
 			return fmt.Errorf("act: preparing the key for the report: %w", err)
@@ -216,6 +221,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if d.Answers {
 		if answersKey, err = envelope.NewKey(context.Background(), kms); err != nil {
 			return fmt.Errorf("act: preparing the key for the answers: %w", err)
+		}
+	}
+	if d.PullRequest {
+		if textsKey, err = envelope.NewKey(context.Background(), kms); err != nil {
+			return fmt.Errorf("act: preparing the key for the texts of the pull request: %w", err)
 		}
 	}
 	gid, err := buildWorkspace(d, getenv)
@@ -263,6 +273,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
 	var handOn []byte
 	var form answers.Form
+	var texts prtext.Form
 	var output bytes.Buffer
 	var agentErr error
 	// Anthropic's address and authority are only set in tests.
@@ -299,6 +310,15 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 				return err
 			}
 			if form, err = answers.Parse(given); err != nil {
+				return fmt.Errorf("act: %w", err)
+			}
+		}
+		if d.PullRequest {
+			given, err := handedBack(output.Bytes(), "its report and the texts for the pull request")
+			if err != nil {
+				return err
+			}
+			if texts, err = prtext.Parse(given); err != nil {
 				return fmt.Errorf("act: %w", err)
 			}
 		}
@@ -376,6 +396,22 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 			return fmt.Errorf("act: encrypting the answers: %w", err)
 		}
 	}
+	var sealedTexts []byte
+	if d.PullRequest {
+		said = nil
+		if strings.TrimSpace(texts.Report) != "" {
+			said = []byte(texts.Report)
+		}
+		if texts.Texts != nil {
+			given, err := json.Marshal(texts.Texts)
+			if err != nil {
+				return err
+			}
+			if sealedTexts, err = textsKey.Seal(given); err != nil {
+				return fmt.Errorf("act: encrypting the texts of the pull request: %w", err)
+			}
+		}
+	}
 	if len(sentences) > 0 {
 		said = []byte(strings.TrimSpace(strings.Join(sentences, "\n") + "\n\n" + string(said)))
 	}
@@ -386,6 +422,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	if sealedReport != nil {
 		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "report.sealed"), sealedReport, 0o644); err != nil {
+			return err
+		}
+	}
+	if sealedTexts != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "texts.sealed"), sealedTexts, 0o644); err != nil {
 			return err
 		}
 	}

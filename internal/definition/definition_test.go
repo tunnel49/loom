@@ -361,3 +361,22 @@ func TestADefinitionCanAskForSubIssues(t *testing.T) {
 		t.Errorf("definition = %+v, %v; want no sub-issues", d, err)
 	}
 }
+
+// Scenario: What the agent is held to (spec step-result): propose and record ask for the texts of their pull request, and a
+// definition that asks for them with another result or with answers is refused.
+func TestPullRequestTexts(t *testing.T) {
+	for _, step := range []string{"propose", "record"} {
+		data, err := os.ReadFile("../../config/sandbox/" + step + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d, err := definition.Parse(data); err != nil || !d.PullRequest {
+			t.Errorf("%s: pull-request = %v, %v; want it asked for", step, d.PullRequest, err)
+		}
+	}
+	for name, text := range map[string]string{"findings": "result: findings\n", "answers": "answers: true\n"} {
+		if _, err := definition.Parse([]byte("pull-request: true\n" + text)); err == nil {
+			t.Errorf("a definition with pull-request and %s is accepted", name)
+		}
+	}
+}

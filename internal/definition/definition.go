@@ -49,6 +49,9 @@ type Definition struct {
 	// Answers asks the agent, besides its changes and its report, for an answer to each open thread of the reviewers on
 	// the pull request it works on (spec fix-step, internal/answers).
 	Answers bool `yaml:"answers"`
+	// PullRequest asks the agent, besides its changes and its report, for the title, the What and the Why of the pull
+	// request that the step opens (spec step-result, internal/prtext).
+	PullRequest bool `yaml:"pull-request"`
 	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
 	Scratch string `yaml:"scratch"`
 }
@@ -135,6 +138,9 @@ func Parse(data []byte) (Definition, error) {
 	}
 	if d.Answers && d.Result != "" {
 		return Definition{}, errors.New("sandbox definition: answers is for a step whose result is a patch")
+	}
+	if d.PullRequest && (d.Result != "" || d.Answers) {
+		return Definition{}, errors.New("sandbox definition: pull-request is for a step whose result is a patch, and that has no answers")
 	}
 	if err := d.checkChecks(); err != nil {
 		return Definition{}, err

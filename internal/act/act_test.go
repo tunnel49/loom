@@ -645,7 +645,7 @@ func handedBack(t *testing.T, j job) string {
 	return handedBackAs(t, j, "patch.sealed")
 }
 
-// handedBackAs is handedBack for a file called name, which only a patch's report may be beside.
+// handedBackAs is handedBack for a file called name, which only a patch's report and texts may be beside.
 func handedBackAs(t *testing.T, j job, name string) string {
 	t.Helper()
 	files, err := os.ReadDir(j.upload)
@@ -653,7 +653,7 @@ func handedBackAs(t *testing.T, j job, name string) string {
 		t.Fatal(err)
 	}
 	if name == "patch.sealed" {
-		files = slices.DeleteFunc(files, func(f os.DirEntry) bool { return f.Name() == "report.sealed" })
+		files = slices.DeleteFunc(files, func(f os.DirEntry) bool { return f.Name() == "report.sealed" || f.Name() == "texts.sealed" })
 	}
 	if len(files) != 1 || files[0].Name() != name {
 		t.Fatalf("the job uploads %v, want %s alone", files, name)

@@ -94,6 +94,9 @@ func check(loom string, getenv func(string) string) (string, error) {
 		return "", err
 	}
 	if d.Result == "" {
+		if err := keepTexts(getenv, d); err != nil {
+			return "", fmt.Errorf("the pull request can't be opened: %w", err)
+		}
 		why, err := archiveBuilt(loom, getenv)
 		if err != nil {
 			return "", err
