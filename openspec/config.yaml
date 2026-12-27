@@ -25,8 +25,7 @@ rules:
       to main (docs/conventions.md)
     - For a change that the factory builds, the agent gets the proposal, the specs and the tasks, and neither
       the design nor the issue. Write every limit it must hold to into one of them
-    - Keep the change small - one intent, said in a sentence. If it needs "and also", reads like
-      a list of features, or part of its tasks could ship on their own, propose several changes
+    - docs/conventions.md says what a change is, under "Issues". Work that is more than one is proposed as several
     - Solve a problem we have, and say in the Why where it has shown. One that we only expect waits until
       the ones we have are solved
   specs:
@@ -69,7 +68,6 @@ rules:
       (config/sandbox/implement.yaml), and says what should be there, not how to go about it. That includes
       README.md and the pages in docs/ that the change makes wrong. Decision records, FACTORY.md, CLAUDE.md,
       archiving, pull requests, issues, releases and what a person does go in the proposal's Impact instead
-    - A list that gets long means the change is too big. Propose several changes
     - tasks.md lists what the tests have to show, taken from the spec scenarios and their cases - one line per
       behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
     - Add no tasks for code structure or for writing tests; items are added and removed as the
