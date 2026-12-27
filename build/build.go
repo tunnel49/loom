@@ -478,7 +478,9 @@ type Activities struct {
 	// Job is the address of the run of the job that runs the Activities, which a comment can link. Empty when it isn't known.
 	Job string
 	// Warn is called with the text of a warning for the run page of the flow. Nothing when nil.
-	Warn    func(string)
+	Warn func(string)
+	// Answer is how long GitHub may take for one answer when a session is saved. A minute when zero.
+	Answer  time.Duration
 	Clock   Clock // the time that waiting is measured by; the real one when empty
 	Grafana Grafana
 

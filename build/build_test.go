@@ -454,7 +454,7 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 	a := activitiesOn(server, cmp.Or(f.clock, new(virtualClock)))
 	a.Definitions = cmp.Or(f.definitions, oneReviewer)
 	a.Grafana = f.grafana.settings()
-	a.Warn = f.warn
+	a.Warn, a.Answer = f.warn, f.patience
 	f.wrapSave(a, env)
 	for _, p := range prepare {
 		p(env)

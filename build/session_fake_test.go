@@ -27,6 +27,7 @@ type sessionFake struct {
 	answers   []artifactAnswer
 	filler    int                // how many artifacts of other names each issue has already
 	afterPost func(saved int)    // called after an artifact is saved, with how many are
+	patience  time.Duration      // how long GitHub may take for one answer; the real limit when zero
 	noCancel  bool               // GitHub refuses to cancel a run
 	lostAfter int                // the first try of the Activity is lost after this many artifacts are saved
 	artifacts []savedArtifact    // all that were saved, in order
@@ -41,8 +42,9 @@ type sessionFake struct {
 type artifactAnswer struct {
 	status     int
 	message    string
-	retryAfter int  // seconds, for the header Retry-After
-	saved      bool // the artifact is saved all the same
+	retryAfter int           // seconds, for the header Retry-After
+	saved      bool          // the artifact is saved all the same
+	silent     time.Duration // GitHub says nothing for so long
 }
 
 type savedArtifact struct {
@@ -204,6 +206,11 @@ func (f *fakeGitHub) artifactsOf(w http.ResponseWriter, r *http.Request, reposit
 		f.answers = f.answers[1:]
 		if a.saved {
 			save()
+		}
+		if a.silent > 0 {
+			f.mu.Unlock()
+			time.Sleep(a.silent)
+			f.mu.Lock()
 		}
 		if a.retryAfter > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(a.retryAfter))

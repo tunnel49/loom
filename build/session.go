@@ -1,6 +1,7 @@
 package build
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,9 @@ const (
 	sessionBudget = 10 * time.Minute
 	// sessionRetry is how long the Activity waits before it tries again, when GitHub gives no delay.
 	sessionRetry = 15 * time.Second
+	// sessionAnswer is how long GitHub may take for one answer. It is shorter than the Activity's heartbeat allows, or
+	// Temporal would take a GitHub that is silent for a lost job.
+	sessionAnswer = time.Minute
 )
 
 // Session is what the Activity that saves a session is asked: the step, and its run in GitHub. It holds no session.
@@ -40,12 +44,13 @@ func saveSession(ctx workflow.Context, s Step, id int64, unended bool) {
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
 	options := workflow.ActivityOptions{
-		StartToCloseTimeout:    sessionBudget + 5*time.Minute,
-		ScheduleToCloseTimeout: 2*sessionBudget + 10*time.Minute,
-		HeartbeatTimeout:       4 * heartbeat,
-		Summary:                s.title() + ": the session of the run " + fmt.Sprint(id),
+		// No limit on all tries together: Temporal would count the time in which no job runs the flow, and a job that takes
+		// it up later than that would save nothing.
+		StartToCloseTimeout: sessionBudget + 5*time.Minute,
+		HeartbeatTimeout:    4 * heartbeat,
+		Summary:             s.title() + ": the session of the run " + fmt.Sprint(id),
 		// Only a lost job makes it try again: the Activity gives no error of its own.
-		RetryPolicy: &temporal.RetryPolicy{InitialInterval: 15 * time.Second, BackoffCoefficient: 1, MaximumAttempts: 100},
+		RetryPolicy: &temporal.RetryPolicy{InitialInterval: 15 * time.Second, BackoffCoefficient: 1},
 	}
 	err := workflow.ExecuteActivity(workflow.WithActivityOptions(uncancelled, options), saveType,
 		Session{Step: s, Run: id, Unended: unended}).Get(uncancelled, nil)
@@ -111,11 +116,14 @@ func (a *Activities) saveSession(ctx context.Context, s Session) (string, error)
 					return err
 				}
 				have, mayHave = names, false
+				activity.RecordHeartbeat(ctx)
 			}
 			if have[name] {
 				return nil
 			}
-			err := a.GitHub.call(ctx, "POST", path, map[string]string{"name": name, "type": "generic", "body": part}, nil)
+			one, cancel := a.oneAnswer(ctx)
+			defer cancel()
+			err := a.GitHub.call(one, "POST", path, map[string]string{"name": name, "type": "generic", "body": part}, nil)
 			var answer *badAnswer
 			if err != nil && !(errors.As(err, &answer) && (answer.status == 429 || answer.status/100 == 4)) {
 				mayHave = true // the artifact may be saved, and only the answer lost
@@ -130,6 +138,11 @@ func (a *Activities) saveSession(ctx context.Context, s Session) (string, error)
 		}
 	}
 	return "", nil
+}
+
+// oneAnswer gives the context of what GitHub is asked at one time.
+func (a *Activities) oneAnswer(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, cmp.Or(a.Answer, sessionAnswer))
 }
 
 // patiently calls try until it succeeds, fails for good, or the deadline is near. 429, 5xx and no answer are tried again
@@ -175,7 +188,7 @@ func (a *Activities) actLog(ctx context.Context, run int64) ([]byte, bool, error
 			Steps      []json.RawMessage `json:"steps"`
 		} `json:"jobs"`
 	}
-	one, cancel := context.WithTimeout(ctx, time.Minute)
+	one, cancel := a.oneAnswer(ctx)
 	defer cancel()
 	if err := a.GitHub.call(one, "GET", a.GitHub.actions()+fmt.Sprintf("runs/%d/jobs?per_page=100", run), nil, &jobs); err != nil {
 		return nil, false, err
@@ -196,7 +209,7 @@ func (a *Activities) actLog(ctx context.Context, run int64) ([]byte, bool, error
 // artifactNames gives the names of all artifacts of an issue, from the pages of its list.
 func (a *Activities) artifactNames(ctx context.Context, path string) (map[string]bool, error) {
 	names := map[string]bool{}
-	one, cancel := context.WithTimeout(ctx, time.Minute)
+	one, cancel := a.oneAnswer(ctx)
 	defer cancel()
 	for page := 1; ; page++ {
 		var list []struct {

@@ -330,7 +330,7 @@ and you have the session, byte for byte. The same log always gives the same part
 
 The Activity "Save the session" reads and saves, in the job's own process, so the session is never in what Temporal keeps. It
 waits at most 10 minutes for each run, tries again when GitHub throttles it (not before the delay GitHub gives), fails or
-doesn't answer, and lists the issue's artifacts before a new try so that none is on the issue twice. The step's span in
+doesn't answer within a minute, and lists the issue's artifacts before a new try so that none is on the issue twice. The step's span in
 Grafana ends when the run ended, not when the session was saved.
 
 A run that ended before its agent started has no session: nothing is saved and nothing is warned about. When a session can't

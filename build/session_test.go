@@ -347,6 +347,31 @@ func TestGitHubsAnswerIsLostAndNothingSaved(t *testing.T) {
 	noWarning(t, f)
 }
 
+// Scenario: GitHub's answer is lost (spec agent-sessions): GitHub takes the artifact and then says nothing. The Activity
+// stops waiting by itself, before Temporal takes its job for lost.
+func TestGitHubSaysNothing(t *testing.T) {
+	f := &fakeGitHub{patience: 500 * time.Millisecond, logs: map[int]string{101: logOf(threeLines...)},
+		answers: []artifactAnswer{{status: 201, saved: true, silent: 2 * time.Second}}}
+	tries := 0
+	began := time.Now()
+	_, err := runIn(t, "loom", f, func(env *testsuite.TestWorkflowEnvironment) {
+		env.SetOnActivityStartedListener(func(info *activity.Info, _ context.Context, args converter.EncodedValues) {
+			var s build.Session
+			if info.ActivityType.Name == "Save the session" && args.Get(&s) == nil && s.Run == 101 {
+				tries++
+			}
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(began); took >= 2*time.Second || tries != 1 {
+		t.Errorf("it took %v and %d tries of the Activity, want one that doesn't wait for GitHub's 2 seconds", took, tries)
+	}
+	hasSession(t, f, "loom", 41, []string{"implement run 101"}, strings.Join(threeLines, "\n"))
+	noWarning(t, f)
+}
+
 // Scenario: The job is lost between two parts (spec agent-sessions), also when the issue has more artifacts than a page.
 func TestTheJobIsLostBetweenTwoParts(t *testing.T) {
 	for _, filler := range []int{0, 250} {
