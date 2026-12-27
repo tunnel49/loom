@@ -28,8 +28,9 @@ None.
 `internal/definition`, `internal/act`, `internal/container`, a small program for the hook, `config/sandbox/implement.yaml` and
 `docs/sandbox.md`. The agent's image and the workflow files stay as they are.
 
-- The step's definition names the folders, and in each that has a `go.mod` it is `go test -timeout 2m ./...` that runs. `implement`
-  names the root and `build/`. With that time limit Go stops a test that hangs, and names it. The slowest package took 39 seconds.
+- The step's definition names the folders, and in each that has a `go.mod` it is `go test -timeout 5m ./...` that runs. `implement`
+  names the root and `build/`. With that time limit Go stops a test that hangs, and names it. The limit
+  holds for a whole package, and the slowest one took up to 140 seconds in the sandbox.
 - `config/sandbox/implement.yaml` tells the agent, after what is there:
 
   > After each turn in which you change a file, `go test ./...` runs by itself in the root and in `build/`, where there is a Go
