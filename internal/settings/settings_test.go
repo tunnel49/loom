@@ -47,7 +47,9 @@ func find(steps []step, is func(step) bool) int {
 	return -1
 }
 
-func settings(s step) bool { return strings.HasSuffix(s.Uses, "/.github/actions/settings") }
+func settings(s step) bool {
+	return strings.HasSuffix(strings.TrimSuffix(s.Uses, "@main"), "/.github/actions/settings")
+}
 
 func using(action string) func(step) bool {
 	return func(s step) bool { return strings.HasPrefix(s.Uses, action+"@") }
@@ -63,6 +65,10 @@ func TestTheActionReadsTheBranch(t *testing.T) {
 	}
 	if ref := steps[0].With["ref"]; !using("actions/checkout")(steps[0]) || ref != "refs/heads/environment" {
 		t.Errorf("the first step uses %s with ref %q, want a checkout of refs/heads/environment", steps[0].Uses, ref)
+	}
+	// temple's audit runs the action in another repository, which has no such branch.
+	if repo := steps[0].With["repository"]; repo != "tunnel49/loom" {
+		t.Errorf("the branch is read from the repository %q, want tunnel49/loom", repo)
 	}
 	if want := `cat "` + steps[0].With["path"] + `/settings.env" >> "$GITHUB_ENV"`; steps[1].Run != want {
 		t.Errorf("the second step runs %q, want %q", steps[1].Run, want)
@@ -111,10 +117,10 @@ func TestTheAppThatOpensPullRequests(t *testing.T) {
 	}
 }
 
-// Not a scenario: loom#936 changes no behaviour. The Apps of intake and audit-dispatch have no private key: each
+// Not a scenario: loom#936 and loom#937 change no behaviour. The Apps of intake, audit-dispatch and audit have no private key: each
 // workflow signs in with its own identity and the client ID from the settings, which it reads first.
 func TestTheAppsThatTrustAWorkflow(t *testing.T) {
-	for name, id := range map[string]string{"intake": "INTAKE_CLIENT_ID", "audit-dispatch": "AUDIT_DISPATCH_CLIENT_ID"} {
+	for name, id := range map[string]string{"intake": "INTAKE_CLIENT_ID", "audit-dispatch": "AUDIT_DISPATCH_CLIENT_ID", "audit": "AUDIT_CLIENT_ID"} {
 		var w struct {
 			Jobs map[string]struct {
 				Permissions map[string]string
