@@ -1,9 +1,11 @@
+# issue-discussion Specification
+
 ## Purpose
 
 How the factory answers what people write on one of loom's Tasks: when the flow `discuss` runs a round, what the issue gets
 from it, and what happens when a round fails.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: A round answers what isn't answered yet
 When someone with Write in loom was the last to write a comment that no answer covers, the flow `discuss` SHALL run the step
@@ -83,8 +85,8 @@ issue, show an image or be read as markup.
 - **THEN** the answer names that comment, and a flow that is started after it starts no run
 
 #### Scenario: An answer that tries to act
-- **WHEN** the agent's text holds ```` ``` ````, `Closes #1`, `tunnel49/loom#1`, `GH-1`, the address of an issue, a user's name after an `@` and after `&#64;`, an image link, `<img src="x">` and `<!-- loom:answer`
-- **THEN** the comment shows all of it as text, and has no mention, no link to an issue, no image and no mark but its own
+- **WHEN** the agent's text holds ```` ``` ````, `Closes #1`, `tunnel49/loom#1`, `tunnel49/loom/issues/1`, `GH-1`, the address of an issue, a user's name after an `@` and after `&#64;`, an image link, `<img src="x">`, `<!-- loom:answer`, `www.example.com`, `$x^2$`, and lines that begin with `- `, `3. `, `---`, `:-` or four spaces
+- **THEN** the comment shows all of it as text, and has no mention, no link to an issue or an address, no image, no formula, no list, heading, table or code, and no mark but its own
 
 ### Requirement: A round that fails says so on the issue
 When the flow fails or is cancelled for an issue in loom, the issue SHALL get one comment that says that the factory couldn't
@@ -109,16 +111,16 @@ too, with GitHub's own message. No comment of the flow's SHALL be there twice.
 - **THEN** a run of the step is started for the same comment
 
 #### Scenario: GitHub refuses the comment
-- **WHEN** the step has failed, and GitHub refuses the comment that says so with "Resource not accessible by integration"
-- **THEN** the flow fails, and the run page has the step's reason and that message
+- **WHEN** the step has failed or the flow was cancelled, and GitHub refuses the comment that says so with "Resource not accessible by integration"
+- **THEN** the flow ends as failed or as cancelled, and the run page has the reason and that message
 
 #### Scenario: GitHub's answer is lost
-- **WHEN** GitHub writes a comment of the flow's, an answer or one that says that a round failed, and GitHub's reply to the flow is lost
-- **THEN** the issue has that comment once
+- **WHEN** GitHub writes a comment of the flow's, an answer or one that says that a round failed, and GitHub's reply to the flow is lost, also when GitHub then refuses to give the issue's comments
+- **THEN** the issue has that comment once, and no answer has a comment beside it that says that the factory couldn't answer
 
 ### Requirement: A round waits only for its own issue's rounds
 A round SHALL hold no lock. It SHALL wait for no flow but another round of the same issue, and no other flow SHALL wait for
-it. When the job that runs a round is lost, the round SHALL stay open. A job for the same issue SHALL first finish a round
+it. When the job that runs a round is lost, the round SHALL stay open for up to 48 hours. A job for the same issue SHALL first finish a round
 that is open there, and SHALL then run a round of its own and end as that one did.
 
 #### Scenario: A build is open
@@ -156,6 +158,10 @@ cancelled. It SHALL NOT wait for Claude's limit to reset.
 #### Scenario: The flow is cancelled
 - **WHEN** the flow is cancelled while its step runs
 - **THEN** the step's run is cancelled, the issue gets the comment that says that the factory couldn't answer, and the flow ends as cancelled once that run has ended
+
+#### Scenario: Cancelled while the answer is written
+- **WHEN** the flow is cancelled after its step has ended, while the answer is being written
+- **THEN** the issue gets the answer and no comment that says that the factory couldn't answer, and the flow succeeds
 
 #### Scenario: Claude's limit is used up
 - **WHEN** the step fails with "Claude's limit is used up until 2026-12-24T07:00:00Z." in the error of its job `act`, at 05:00 UTC that day
