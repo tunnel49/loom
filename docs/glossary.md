@@ -34,8 +34,7 @@ stay in lower case. Write a term as it stands in this list.
   issues. [conventions.md](conventions.md#issues) says what each of them is.
 - **Change**: what one Task delivers, in one pull request. In a repo that uses OpenSpec it is also the folder in
   `openspec/changes/` that describes it.
-- **Behaviour**: what the software does, as seen from outside. The scenarios of a spec describe it, and a Behaviour test shows
-  that it holds. How an agent, a person or someone else's program behaves has no capital.
+- **Behaviour**: any characteristic of the software that a user of it can observe (measure) from outside.
 - **Value**: what someone gets from a Story, the part after its "in order to". The value of a setting or a field has no
   capital.
 - **Flow**: a Temporal workflow of the factory that runs Steps, such as `build` or `propose`.
@@ -58,7 +57,8 @@ stay in lower case. Write a term as it stands in this list.
 - **patch**: the changes to files that a Step hands back, which the finalize job checks.
 - **issue artifact**: what the work on a Task leaves on its issue beside the pull request: research, plans, findings.
 - **behaviour case** and **golden case**: what an agent's instructions are tested on
-  ([ADR 0032](decisions/0032-instructions-are-tested-on-cases/adr.md)).
+  ([ADR 0032](decisions/0032-instructions-are-tested-on-cases/adr.md)). They are about how an
+  agent behaves, not about the software's Behaviour.
 - **decision record**: a choice and its reason, in `docs/decisions/`.
 - Words of one repo, which it explains itself: **stage** in [Tackler](https://github.com/tunnel49/tackler/blob/main/FACTORY.md),
   **vocabulary** in [dialekt](https://github.com/tunnel49/dialekt/blob/main/FACTORY.md) and **audit** in
