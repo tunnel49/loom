@@ -57,7 +57,7 @@ const (
 
 // steps are the steps that a flow runs besides the reviewers, which loom's definitions name. Each is waited for by an
 // Activity that has its name, capitalised.
-var steps = []string{"implement", "propose", "record", "fix", "discuss"}
+var steps = []string{"implement", "propose", "record", "fix", "discuss", "split"}
 
 // typeOfStep is the name of the Activity that lasts as long as the step's run.
 func typeOfStep(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
@@ -106,6 +106,9 @@ type Built struct {
 	NoComment   string   `json:",omitempty"` // why the Task's issue has no comment with the page, when it should have one
 	Comment     string   `json:",omitempty"` // the comment that a round of the discussion wrote
 	Quiet       bool     `json:",omitempty"` // a round's step ran and found nothing that needed an answer
+	Tasks       []string `json:",omitempty"` // the Tasks that the flow split filed
+	// NothingToFile: the flow split's step ran and handed back no Task and nothing unclear.
+	NothingToFile bool `json:",omitempty"`
 }
 
 // Review is what came of one reviewer: its run and what it found, or why it has no result.
@@ -514,6 +517,13 @@ func (a *Activities) Register(r registry) {
 	named(a.StepAnswer, answerType)
 	named(a.WriteAnswer, writeType)
 	named(a.SayFailed, failedType)
+	named(a.FindStory, storyType)
+	named(a.StepTasks, tasksType)
+	named(a.StorySubIssues, knownType)
+	named(a.FileTask, fileType)
+	named(a.LinkSubIssue, subLinkType)
+	named(a.BlockTask, blockType)
+	named(a.WriteSplit, splitCommentType)
 	named(a.ReviewCount, countType)
 	named(a.Reviewers, reviewersType)
 	named(a.FindPhase, phaseType)

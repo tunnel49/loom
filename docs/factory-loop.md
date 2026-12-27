@@ -238,6 +238,31 @@ sandbox runs steps side by side, so a round waits there for no other step. To st
 comment is a change of `start-task.yaml` and `build.yaml` that is still to be made by hand (spec
 [issue-discussion](../openspec/specs/issue-discussion/spec.md)).
 
+<a id="the-flow-split"></a>**The flow `split`** makes the Tasks of one of loom's own Stories. It reads the issue: it is open, has the label
+`loom:active` and is a Story (otherwise it starts no step, writes nothing, and succeeds with the reason). It runs the step
+`split` ([sandbox.md](sandbox.md#a-step-that-splits-a-story)) once and files each Task that the step hands back (the artifact
+`tasks`), in the order of its list: an issue in loom of the type Task, with no label, so that nothing starts on it by itself; then
+it makes the issue a sub-issue of the Story, and sets what blocks it (the Tasks before it in the list, and the sub-issues of
+the Story that name a change it comes after). A Task's text begins with what it gives the Story, and names its change under
+`## Change`. Then it writes one comment on the Story: a link to the step's run, a link to each Task, and what is unclear,
+numbered, each with its suggestion. The agent's words are shown as text, as in the answers of `discuss`. The Story's title, text
+and labels are never changed. When the step hands back no Task and nothing unclear, no comment is written, and the flow
+succeeds and says that there was nothing to file. It holds the repository's lock, like every flow but `discuss`, keeps a build's rules
+for its step, and doesn't wait for Claude's limit.
+
+- **A Task that comes after a change that nobody knows** (neither the step's list nor a sub-issue of the Story names it): the flow
+  files nothing, writes no comment and fails, naming the Task and the change.
+- **When GitHub refuses** a Task or one of its links, the flow tries none of them again, files no further Task, writes no
+  comment and fails with GitHub's message and links to the Tasks it had filed.
+- **What to do after a start that broke off:** look at the Tasks that the failure names, and at the Story's sub-issues, and
+  finish or close what is half done: a Task without its link as a sub-issue, or without what blocks it. Then start the flow again.
+  The step is told every sub-issue that is there, open and closed, so it hands back only what is missing. A Task that was
+  filed but isn't a sub-issue is not told to it, so link it first or close it.
+- **To start it,** give the form of `build.yaml` the flow `split`, the repository `loom` and the Story's number. The label does
+  not start it yet: that is a change of `start-task.yaml` that is still to be made by hand.
+
+Spec [story-split](../openspec/changes/tasks-from-a-story/specs/story-split/spec.md).
+
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
 name before that, such as `review loom-e2e#41`. Beside each in the list, except for `discuss`, is a second entry, the lock, of
 the type "Lock the repository" and named after the repository alone, such as `loom-e2e`. A flow holds it from before its first

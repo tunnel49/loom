@@ -237,13 +237,13 @@ func TestUnknownResult(t *testing.T) {
 }
 
 // Scenario: A definition with a result that is none of the kinds (spec agent-sandbox, task 2.6): it is refused, and the message
-// names the kinds there are; the two there are can be named.
+// names the kinds there are; the three there are can be named.
 func TestResultsThereAre(t *testing.T) {
 	_, err := definition.Parse([]byte("result: patch\n"))
-	if err == nil || !strings.Contains(err.Error(), "findings, answer") {
-		t.Errorf("error = %v, want one that names findings and answer", err)
+	if err == nil || !strings.Contains(err.Error(), "findings, answer, tasks") {
+		t.Errorf("error = %v, want one that names findings, answer and tasks", err)
 	}
-	for _, kind := range []string{"findings", "answer"} {
+	for _, kind := range []string{"findings", "answer", "tasks"} {
 		if d, err := definition.Parse([]byte("result: " + kind + "\n")); err != nil || d.Result != kind {
 			t.Errorf("result %s: %+v, %v", kind, d, err)
 		}
@@ -348,5 +348,16 @@ func TestFixInstructions(t *testing.T) {
 		if !strings.Contains(d.Instructions, told) {
 			t.Errorf("the instructions lack %q: %s", told, d.Instructions)
 		}
+	}
+}
+
+// Scenario: Open and closed sub-issues (spec agent-sandbox): a definition can ask for the sub-issues, and doesn't by default.
+func TestADefinitionCanAskForSubIssues(t *testing.T) {
+	d, err := definition.Parse([]byte("sub-issues: true\nresult: tasks\n"))
+	if err != nil || !d.SubIssues || d.Result != definition.Tasks {
+		t.Errorf("definition = %+v, %v", d, err)
+	}
+	if d, err := definition.Parse([]byte("instructions: x\n")); err != nil || d.SubIssues {
+		t.Errorf("definition = %+v, %v; want no sub-issues", d, err)
 	}
 }

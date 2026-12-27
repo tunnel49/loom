@@ -24,10 +24,24 @@ type Issue struct {
 	// Comments are the comments on it, oldest first. CommentsRefusal is why GitHub gives none of them; empty: it does.
 	Comments        []Text
 	CommentsRefusal string
+	// SubIssues are the issue's sub-issues. SubIssuesRefusal is why GitHub gives none of them; empty: it does.
+	SubIssues        []SubIssue
+	SubIssuesRefusal string
 	// Compare is what it answers when asked where a commit of tunnel49/loom-e2e left main; nil: it knows no commit.
 	Compare *Compare
 	// InLoom: the issue is tunnel49/loom#7, where the factory's own answers count, and not tunnel49/loom-e2e#7.
 	InLoom bool
+}
+
+// SubIssue is a sub-issue of the issue. Nobody has written it since Author opened it, unless an Editor changed it. Repository
+// is the repository's name in tunnel49, loom when it is empty; State is OPEN or CLOSED, and Reason, for a closed one, COMPLETED
+// or NOT_PLANNED.
+type SubIssue struct {
+	Number         int
+	Repository     string
+	State, Reason  string
+	Title, Body    string
+	Author, Editor string
 }
 
 // Compare says where a commit left main: MergeBase gives the commit where it did, from the commit asked about. Refusal,
@@ -187,6 +201,15 @@ func GitHubWithHistory(t *testing.T, issue Issue, roles map[string]string, pull 
 			answer(w, http.StatusBadRequest, map[string]string{"message": "Problems parsing JSON"})
 			return
 		}
+		if strings.Contains(in.Query, "subIssues(") {
+			if issue.SubIssuesRefusal != "" {
+				answer(w, http.StatusOK, map[string]any{"data": map[string]any{"repository": map[string]any{"issue": nil}},
+					"errors": []any{map[string]string{"type": "FORBIDDEN", "message": issue.SubIssuesRefusal}}})
+				return
+			}
+			answerSubIssues(w, answer, issue.SubIssues)
+			return
+		}
 		if strings.Contains(in.Query, "comments(") && !strings.Contains(in.Query, "pullRequest(") {
 			if issue.CommentsRefusal != "" {
 				answer(w, http.StatusOK, map[string]any{"data": map[string]any{"repository": map[string]any{"issue": nil}},
@@ -248,3 +271,36 @@ const (
 	NoSuchIssue = "Could not resolve to an Issue with that number."
 	BadToken    = "Bad credentials"
 )
+
+// answerSubIssues gives an issue's sub-issues, all written on the first day, and edited on the second by their Editor.
+func answerSubIssues(w http.ResponseWriter, answer func(http.ResponseWriter, int, any), subs []SubIssue) {
+	user := func(login string) any {
+		if login == "" {
+			return nil
+		}
+		if name, bot := strings.CutSuffix(login, "[bot]"); bot {
+			return map[string]string{"__typename": "Bot", "login": name}
+		}
+		return map[string]string{"__typename": "User", "login": login}
+	}
+	nodes := []any{}
+	for _, s := range subs {
+		repo := s.Repository
+		if repo == "" {
+			repo = "loom"
+		}
+		var edited, reason any
+		if s.Editor != "" {
+			edited = "2026-12-02T12:00:00Z"
+		}
+		if s.Reason != "" {
+			reason = s.Reason
+		}
+		nodes = append(nodes, map[string]any{"number": s.Number, "state": s.State, "stateReason": reason,
+			"repository": map[string]string{"nameWithOwner": "tunnel49/" + repo}, "title": s.Title, "body": s.Body,
+			"createdAt": "2026-12-01T12:00:00Z", "author": user(s.Author), "lastEditedAt": edited, "editor": user(s.Editor),
+			"timelineItems": map[string]any{"nodes": []any{}}})
+	}
+	answer(w, http.StatusOK, map[string]any{"data": map[string]any{"repository": map[string]any{"issue": map[string]any{
+		"subIssues": map[string]any{"nodes": nodes}}}}})
+}

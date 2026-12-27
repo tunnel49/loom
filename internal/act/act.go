@@ -29,6 +29,7 @@ import (
 	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/modelproxy"
 	"github.com/tunnel49/loom/internal/patch"
+	"github.com/tunnel49/loom/internal/tasks"
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
@@ -49,6 +50,8 @@ func claude(d definition.Definition, system string) []string {
 		tools, form = "Bash,Read", []string{"--json-schema", findings.Schema}
 	case definition.Answer:
 		tools, form = "Bash,Read", []string{"--json-schema", answer.Schema}
+	case definition.Tasks:
+		tools, form = "Bash,Read", []string{"--json-schema", tasks.Schema}
 	}
 	// A fix hands back its report and its answers to the reviewers' threads in one form, and still changes files.
 	if d.Answers {
@@ -242,6 +245,8 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		resultName, promptName = "findings", "prompt-findings.md"
 	case definition.Answer:
 		resultName, promptName = "answer", "prompt-answer.md"
+	case definition.Tasks:
+		resultName, promptName = "tasks", "prompt-tasks.md"
 	}
 	system, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", promptName))
 	if err != nil {
@@ -283,6 +288,9 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 			return err
 		case definition.Answer:
 			handOn, err = handedBack(output.Bytes(), "an answer")
+			return err
+		case definition.Tasks:
+			handOn, err = handedBack(output.Bytes(), "Tasks")
 			return err
 		}
 		if d.Answers {
