@@ -36,7 +36,7 @@ func TestTwoReviewersInDialekt(t *testing.T) {
 func TestAFixInDialektIsReviewed(t *testing.T) {
 	full := "tunnel49/dialekt"
 	f := &fakeGitHub{definitions: two(t),
-		pulls:   []map[string]any{pull(8, "tunnel49-loom-finalize[bot]", "main", "implement/7-a-title", full, "c0ff33")},
+		pulls:   []map[string]any{pull(full, 8, "tunnel49-loom-finalize[bot]", "main", "implement/7-a-title", full, "c0ff33")},
 		review:  &fakeReview{counts: `{"block":1,"soon":0}`},
 		reviews: map[string]*fakeReview{"review-two": {counts: `{"block":0,"soon":3}`}}}
 	got, err := runFixIn(t, "dialekt", f)
