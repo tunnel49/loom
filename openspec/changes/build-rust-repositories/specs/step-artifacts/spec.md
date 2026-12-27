@@ -1,12 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: The Rust packages a commit needs come with it
-When the step's language is Rust and its definition opens the `Cargo.lock` in the commit's root, the prepare job SHALL
-hand on, beside the commit's files, the packages from outside the repository that it names, each checked against its hash there. They SHALL come from
-crates.io alone. When the job can't hand on every file of them, it SHALL upload nothing.
+When the step's definition asks for them with `packages: cargo`, the prepare job SHALL hand on, beside the commit's
+files, the packages from outside the repository that the `Cargo.lock` in its root names, each checked against its hash
+there. They SHALL come from crates.io alone. When the job can't hand on every file of them, it SHALL upload nothing.
 
 #### Scenario: A commit that needs a package
-- **WHEN** the prepare job runs for a step that opens `Cargo.lock`, and a commit whose `Cargo.lock` names a package from crates.io
+- **WHEN** the prepare job runs for a step whose definition asks for Rust packages, and a commit whose `Cargo.lock` names a package from crates.io
 - **THEN** that package's files are among the files handed on, under `vendor/` in the root
 
 #### Scenario: A commit that needs no package
@@ -33,17 +33,13 @@ crates.io alone. When the job can't hand on every file of them, it SHALL upload 
 - **WHEN** a package that the commit needs holds the file `tests/server.pem`
 - **THEN** the job fails, its log names that file with its path under `vendor/`, and nothing is uploaded
 
-#### Scenario: A step in Go in a repository that also has Rust
-- **WHEN** the prepare job runs for an issue whose change names the language `go`, and a commit that has `go.mod` and `Cargo.lock` in its root, each of which needs a package
-- **THEN** the Go module is handed on under `vendor/`, and Cargo isn't started
-
-#### Scenario: Several languages and no change to say which
-- **WHEN** the prepare job runs for the step `propose` and the same commit
+#### Scenario: A definition that doesn't ask for them
+- **WHEN** the prepare job runs for a step that opens every file and doesn't ask for Rust packages, and a commit with a `Cargo.lock` and no `go.mod`
 - **THEN** it fetches no package, and hands on the commit's files alone
 
-#### Scenario: A step that doesn't open Cargo.lock
-- **WHEN** the prepare job runs for a step that doesn't open `Cargo.lock`, and a commit that has one
-- **THEN** it fetches no package, and hands on the commit's files alone
+#### Scenario: A repository with Go and Rust
+- **WHEN** the prepare job runs for a commit with a `go.mod` and a `Cargo.lock` in its root that each need a package, once for a step that asks for Rust packages and once for one that opens `go.mod` and doesn't ask
+- **THEN** the first gets the Rust package under `vendor/` and no Go module, and the second the Go module and no Rust package
 
 ### Requirement: A commit doesn't decide how its Rust packages are fetched
 The commit's Cargo settings and the Rust toolchain that it names SHALL have no effect on where the prepare job gets packages
@@ -65,9 +61,9 @@ SHALL change nothing outside the commit's folder on its account.
 ## MODIFIED Requirements
 
 ### Requirement: The Go modules a commit needs come with it
-When the step's language is Go, the prepare job SHALL hand on, beside the commit's files and for every `go.mod` in the
-commit that the step's definition opens, the Go modules that it names and the code of its module needs, each checked
-against the `go.sum` beside it. When it can't, it SHALL upload nothing.
+Unless the step's definition asks for Rust packages, the prepare job SHALL hand on, beside the commit's files and for every
+`go.mod` in the commit that the definition opens, the Go modules that it names and the code of its module needs, each
+checked against the `go.sum` beside it. When it can't, it SHALL upload nothing.
 
 #### Scenario: A commit that needs another module
 - **WHEN** the prepare job runs for a step that opens `go.mod`, and a commit whose code uses another module
@@ -92,7 +88,3 @@ against the `go.sum` beside it. When it can't, it SHALL upload nothing.
 #### Scenario: A step that doesn't open go.mod
 - **WHEN** the prepare job runs for a step that doesn't open `go.mod`
 - **THEN** it downloads no module, and hands on the commit's files alone
-
-#### Scenario: A step whose Task is in another language
-- **WHEN** the prepare job runs for an issue whose change names the language `rust`, and a commit that has `go.mod` and `Cargo.lock` in its root, each of which needs a package
-- **THEN** the package that `Cargo.lock` names is handed on under `vendor/`, and no Go module is
