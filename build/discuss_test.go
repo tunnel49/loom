@@ -11,6 +11,8 @@ import (
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
+
+	"github.com/tunnel49/loom/build"
 )
 
 var discussStarted = map[string]string{"step": "discuss", "repository": "loom", "issue": "479"}
@@ -515,6 +517,31 @@ func TestGitHubsAnswerIsLost(t *testing.T) {
 	})
 }
 
+// Scenario: GitHub's answer is lost (spec issue-discussion): GitHub then refuses to give the comments, once or for good.
+func TestGitHubsAnswerIsLostAndThenRefuses(t *testing.T) {
+	for name, refusals := range map[string]int{"once": 1, "for good": 0} {
+		t.Run(name, func(t *testing.T) {
+			d := newDiscussion()
+			d.lostReplies = 1
+			d.onWrite = func() {
+				d.mu.Lock()
+				defer d.mu.Unlock()
+				d.commentsRefuse, d.refusals = "Resource not accessible by integration", refusals
+			}
+			got, err := runDiscuss(t, d)
+			if refusals == 1 && (err != nil || got.Comment != commentURL(479, 5000) || got.Run != runURL(101)) {
+				t.Errorf("got %+v, %v, want the answer that is on the issue", got, err)
+			}
+			if refusals == 0 {
+				failsWith(t, err, "the answer can't be written", "the comment that says so can't be written", "Resource not accessible by integration")
+			}
+			if len(d.answers()) != 1 || failureComments(d) != 0 {
+				t.Errorf("the issue got %q, want the answer only", bodiesOf(d.answers()))
+			}
+		})
+	}
+}
+
 // Scenario: The step takes too long (spec issue-discussion).
 func TestTheDiscussionStepTakesTooLong(t *testing.T) {
 	d := newDiscussion()
@@ -543,6 +570,42 @@ func TestTheDiscussionIsCancelled(t *testing.T) {
 	}
 	if !slices.Equal(bodiesOf(d.answers()), []string{failedComment}) || d.runs[0].conclusion != "cancelled" || d.runs[0].status != "completed" {
 		t.Errorf("the issue got %q and the run is %+v, want the comment and a run that was cancelled", bodiesOf(d.answers()), d.runs[0])
+	}
+}
+
+// Scenario: Cancelled while the answer is written (spec issue-discussion).
+func TestCancelledWhileTheAnswerIsWritten(t *testing.T) {
+	d := newDiscussion()
+	got, err := runDiscuss(t, d, func(env *testsuite.TestWorkflowEnvironment) {
+		d.onWrite = func() {
+			env.CancelWorkflow()
+			time.Sleep(100 * time.Millisecond)
+		}
+	})
+	if err != nil || got.Comment != commentURL(479, 5000) {
+		t.Errorf("got %+v, %v, want the answer", got, err)
+	}
+	if len(d.answers()) != 1 || failureComments(d) != 0 {
+		t.Errorf("the issue got %q, want the answer only", bodiesOf(d.answers()))
+	}
+}
+
+// Scenario: GitHub refuses the comment (spec issue-discussion): of a round that is cancelled.
+func TestGitHubRefusesTheCommentOfACancelledRound(t *testing.T) {
+	d := newDiscussion()
+	d.hold("479")
+	d.writeRefuse = "Resource not accessible by integration"
+	_, err := runDiscuss(t, d, func(env *testsuite.TestWorkflowEnvironment) {
+		d.onRead = func(_, n int) {
+			if n == 5 {
+				env.CancelWorkflow()
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
+	})
+	if !temporal.IsCanceledError(err) || !strings.Contains(build.Reason(err), "cancelled; the comment that says so can't be written: ") ||
+		!strings.Contains(build.Reason(err), "Resource not accessible by integration") {
+		t.Errorf("got %q (%v), want cancelled, with GitHub's own message", build.Reason(err), err)
 	}
 }
 

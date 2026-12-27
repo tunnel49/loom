@@ -699,7 +699,12 @@ func Reason(err error) string {
 	if errors.As(err, &app) {
 		return app.Message()
 	}
-	if temporal.IsCanceledError(err) {
+	var cancelled *temporal.CanceledError
+	if errors.As(err, &cancelled) {
+		var more string
+		if cancelled.HasDetails() && cancelled.Details(&more) == nil && more != "" {
+			return "the build was cancelled; " + more
+		}
 		return "the build was cancelled"
 	}
 	return err.Error()

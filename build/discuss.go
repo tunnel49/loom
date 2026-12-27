@@ -80,25 +80,38 @@ func discussIssue(ctx workflow.Context, c Change) (Built, error) {
 		return Built{}, temporal.NewNonRetryableApplicationError(fmt.Sprintf(
 			"the flow discuss answers on loom's own issues only, and %s isn't one", c), "NotLoom", nil)
 	}
-	answered := false
-	built, err := round(ctx, c, &answered)
-	if err == nil || answered {
-		return built, err
+	var tried attempt
+	built, err := round(ctx, c, &tried)
+	if err == nil {
+		return built, nil
 	}
 	// The comment is the flow's to write also when the flow is cancelled.
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
 	saying := labelled(every(uncancelled, 10*time.Second, 2*time.Minute), "Say on "+c.String()+" that the round failed")
-	if sayErr := workflow.ExecuteActivity(saying, failedType, c).Get(uncancelled, nil); sayErr != nil && !temporal.IsCanceledError(err) {
-		return Built{}, temporal.NewNonRetryableApplicationError(
-			fmt.Sprintf("%s; the comment that says so can't be written: %s", Reason(err), Reason(sayErr)), "NoFailureComment", nil)
+	var answer string
+	if sayErr := workflow.ExecuteActivity(saying, failedType, c, tried).Get(uncancelled, &answer); sayErr != nil {
+		text := "the comment that says so can't be written: " + Reason(sayErr)
+		if temporal.IsCanceledError(err) {
+			return Built{}, temporal.NewCanceledError(text)
+		}
+		return Built{}, temporal.NewNonRetryableApplicationError(Reason(err)+"; "+text, "NoFailureComment", nil)
+	}
+	if answer != "" {
+		return Built{Run: tried.Run, Comment: answer}, nil
 	}
 	return built, err
 }
 
-// round does what discussIssue is for, without saying on the issue that it failed. It sets answered once the answer is
-// on the issue.
-func round(ctx workflow.Context, c Change, answered *bool) (Built, error) {
+// attempt is the answer that a round has tried to write, and the step's run that gave it. It is empty before that.
+type attempt struct {
+	Handed Handed
+	Run    string
+}
+
+// round does what discussIssue is for, without saying on the issue that it failed. It sets tried before it writes
+// the answer, which can be on the issue also when the writing fails.
+func round(ctx workflow.Context, c Change, tried *attempt) (Built, error) {
 	fail := func(err error, text, kind string) (Built, error) {
 		if ctx.Err() != nil || temporal.IsCanceledError(err) {
 			return Built{}, err
@@ -130,12 +143,15 @@ func round(ctx workflow.Context, c Change, answered *bool) (Built, error) {
 	if !handed.needed() {
 		return Built{Run: step.URL, Quiet: true}, nil
 	}
+	*tried = attempt{Handed: handed, Run: step.URL}
+	// The answer is there, so it is written also when the flow is cancelled meanwhile: a write can't be taken back.
+	uncancelled, done := workflow.NewDisconnectedContext(ctx)
+	defer done()
 	var comment string
-	writing := labelled(every(ctx, 10*time.Second, 2*time.Minute), "Write the answer on "+c.String())
-	if err := workflow.ExecuteActivity(writing, writeType, c, handed, step.URL).Get(ctx, &comment); err != nil {
+	writing := labelled(every(uncancelled, 10*time.Second, 2*time.Minute), "Write the answer on "+c.String())
+	if err := workflow.ExecuteActivity(writing, writeType, c, handed, step.URL).Get(uncancelled, &comment); err != nil {
 		return fail(err, "the answer can't be written ("+step.URL+"): ", "NoAnswerComment")
 	}
-	*answered = true
 	return Built{Run: step.URL, Comment: comment}, nil
 }
 
@@ -361,14 +377,8 @@ func (a *Activities) StepAnswer(ctx context.Context, c Change, id int64) (Handed
 // later try looks for the comment first.
 func (a *Activities) post(ctx context.Context, c Change, body string) (string, error) {
 	if activity.GetInfo(ctx).Attempt > 1 {
-		all, err := a.comments(ctx, c)
-		if err != nil {
-			return "", refusedBy(err)
-		}
-		for _, m := range all {
-			if m.writer().rest() == "github-actions[bot]" && strings.TrimSpace(m.Body) == strings.TrimSpace(body) {
-				return m.URL, nil
-			}
+		if there, err := a.find(ctx, c, body); err != nil || there != "" {
+			return there, err
 		}
 	}
 	var made struct {
@@ -381,15 +391,35 @@ func (a *Activities) post(ctx context.Context, c Change, body string) (string, e
 	return made.URL, nil
 }
 
+// find gives the address of the factory's comment on the issue that has this text, or nothing when there is none.
+func (a *Activities) find(ctx context.Context, c Change, body string) (string, error) {
+	all, err := a.comments(ctx, c)
+	if err != nil {
+		return "", refusedBy(err)
+	}
+	for _, m := range all {
+		if m.writer().rest() == "github-actions[bot]" && strings.TrimSpace(m.Body) == strings.TrimSpace(body) {
+			return m.URL, nil
+		}
+	}
+	return "", nil
+}
+
 // WriteAnswer writes the step's answer as a comment on the issue and gives its address.
 func (a *Activities) WriteAnswer(ctx context.Context, c Change, h Handed, run string) (string, error) {
 	return a.post(ctx, c, answerBody(h, run))
 }
 
-// SayFailed writes the comment that says that the round failed.
-func (a *Activities) SayFailed(ctx context.Context, c Change) error {
+// SayFailed writes the comment that says that the round failed. When the round has tried to write its answer and that is on
+// the issue after all, it writes nothing and gives the answer's address.
+func (a *Activities) SayFailed(ctx context.Context, c Change, tried attempt) (string, error) {
+	if tried.Run != "" {
+		if there, err := a.find(ctx, c, answerBody(tried.Handed, tried.Run)); err != nil || there != "" {
+			return there, err
+		}
+	}
 	_, err := a.post(ctx, c, failedBody(a.Job))
-	return err
+	return "", err
 }
 
 // failedBody is the comment of a round that failed. It holds no reason, which may hold words of the agent's, and doesn't

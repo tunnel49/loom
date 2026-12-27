@@ -61,10 +61,12 @@ type fakeDiscussion struct {
 	// GitHub's faults
 	issueRefuse    string // refuses to give the issue, with this message
 	commentsRefuse string // refuses to give the comments
+	refusals       int    // how often it refuses them; always if 0
 	roleRefuse     string // refuses to give a role
 	writeRefuse    string // refuses to write a comment
 	lostReplies    int    // how many comments are written and then answered with 502
 	eyesRefuse     string // refuses 👀
+	onWrite        func() // called when a comment is about to be written
 
 	mu       sync.Mutex
 	nextID   int64
@@ -381,6 +383,11 @@ func (d *fakeDiscussion) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.mu.Unlock()
 		return
 	case r.Method == "POST" && strings.HasPrefix(path, repo+"issues/") && strings.HasSuffix(path, "/comments"):
+		if hook := d.onWrite; hook != nil {
+			d.mu.Unlock()
+			hook()
+			d.mu.Lock()
+		}
 		d.requests = append(d.requests, "write")
 		issue := strings.TrimSuffix(strings.TrimPrefix(path, repo+"issues/"), "/comments")
 		var posted struct{ Body string }
@@ -425,6 +432,11 @@ func (d *fakeDiscussion) serveGraphQL(w http.ResponseWriter, body []byte) {
 	_ = json.Unmarshal(body, &q)
 	if d.commentsRefuse != "" {
 		answer(w, 403, map[string]any{"message": d.commentsRefuse})
+		if d.refusals > 0 {
+			if d.refusals--; d.refusals == 0 {
+				d.commentsRefuse = ""
+			}
+		}
 		return
 	}
 	if q.Variables.Owner != "tunnel49" || q.Variables.Name != "loom" || q.Variables.First != 100 {

@@ -109,16 +109,16 @@ too, with GitHub's own message. No comment of the flow's SHALL be there twice.
 - **THEN** a run of the step is started for the same comment
 
 #### Scenario: GitHub refuses the comment
-- **WHEN** the step has failed, and GitHub refuses the comment that says so with "Resource not accessible by integration"
-- **THEN** the flow fails, and the run page has the step's reason and that message
+- **WHEN** the step has failed or the flow was cancelled, and GitHub refuses the comment that says so with "Resource not accessible by integration"
+- **THEN** the flow ends as failed or as cancelled, and the run page has the reason and that message
 
 #### Scenario: GitHub's answer is lost
-- **WHEN** GitHub writes a comment of the flow's, an answer or one that says that a round failed, and GitHub's reply to the flow is lost
-- **THEN** the issue has that comment once
+- **WHEN** GitHub writes a comment of the flow's, an answer or one that says that a round failed, and GitHub's reply to the flow is lost, also when GitHub then refuses to give the issue's comments
+- **THEN** the issue has that comment once, and no answer has a comment beside it that says that the factory couldn't answer
 
 ### Requirement: A round waits only for its own issue's rounds
 A round SHALL hold no lock. It SHALL wait for no flow but another round of the same issue, and no other flow SHALL wait for
-it. When the job that runs a round is lost, the round SHALL stay open. A job for the same issue SHALL first finish a round
+it. When the job that runs a round is lost, the round SHALL stay open for up to 48 hours. A job for the same issue SHALL first finish a round
 that is open there, and SHALL then run a round of its own and end as that one did.
 
 #### Scenario: A build is open
@@ -156,6 +156,10 @@ cancelled. It SHALL NOT wait for Claude's limit to reset.
 #### Scenario: The flow is cancelled
 - **WHEN** the flow is cancelled while its step runs
 - **THEN** the step's run is cancelled, the issue gets the comment that says that the factory couldn't answer, and the flow ends as cancelled once that run has ended
+
+#### Scenario: Cancelled while the answer is written
+- **WHEN** the flow is cancelled after its step has ended, while the answer is being written
+- **THEN** the issue gets the answer and no comment that says that the factory couldn't answer, and the flow succeeds
 
 #### Scenario: Claude's limit is used up
 - **WHEN** the step fails with "Claude's limit is used up until 2026-12-24T07:00:00Z." in the error of its job `act`, at 05:00 UTC that day

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"go.temporal.io/api/enums/v1"
 )
@@ -170,6 +171,13 @@ func TestTheRoundsJobIsRunAgain(t *testing.T) {
 	d := newDiscussion()
 	temporal, github := discussServers(t, d)
 	loseRound(t, d, temporal, github)
+	left, err := dial(t, temporal).DescribeWorkflowExecution(t.Context(), "discuss loom#479", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stays := left.GetExecutionConfig().GetWorkflowExecutionTimeout().AsDuration(); stays != 48*time.Hour {
+		t.Errorf("the round stays open for %s, want 48 hours", stays)
+	}
 	code, out := discussJob(t.Context(), "discuss", temporal, github, "479")
 	ends(t, code, 0, out, "Finished discuss loom#479 first", "everything on the issue is answered")
 	wantStarted(t, d, 1)

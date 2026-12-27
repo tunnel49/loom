@@ -215,13 +215,9 @@ func finish(ctx context.Context, temporal client.Client, asked work, out io.Writ
 // It says whether the flow is the job's own, which it isn't when another job started it a moment ago.
 func begin(ctx context.Context, temporal client.Client, asked work) (client.WorkflowRun, bool, error) {
 	change := asked.Change
-	timeout := 48 * time.Hour
-	if asked.Flow == discussing {
-		timeout = 3 * time.Hour // the step may take 2, and a round waits for no Claude limit
-	}
 	run, err := temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID: asked.name(), TaskQueue: queueOf(asked),
-		WorkflowExecutionTimeout:                 timeout, // implement and each of four reviews may run twice, with 5 hours' wait for Claude's limit between: 33 hours
+		WorkflowExecutionTimeout:                 48 * time.Hour, // implement and each of four reviews may run twice, with 5 hours' wait for Claude's limit between: 33 hours
 		WorkflowExecutionErrorWhenAlreadyStarted: true,
 		WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
 		Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit},
