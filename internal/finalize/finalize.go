@@ -88,7 +88,7 @@ func check(loom string, getenv func(string) string) (string, error) {
 		return "", err
 	}
 	if d.Result == "" {
-		why, err := archiveBuilt(loom, getenv)
+		why, err := archiveBuilt(getenv)
 		if err != nil {
 			return "", err
 		}

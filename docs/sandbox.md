@@ -426,13 +426,13 @@ there and the Why only links the issue and says that it asks for it.
 **How the pull request archives its change.** When the issue names an OpenSpec change and the step isn't `propose`,
 prepare hands the change's name on as `change.md.sealed`, which the act job passes on unchanged. Finalize's first run, once
 the patch has passed, archives the change in the commit it pushes, if the change is still beside the archive and every
-task in its `tasks.md` is ticked. No agent takes part, and the files that the patch may change stay as they are. It
-installs OpenSpec with `npm ci --ignore-scripts` from `config/openspec/` (the version that ci validates with, pinned with
-integrity hashes, `OpenSpecVersion` in `internal/finalize`), on an export of the index's `openspec/` folder, and runs
-`openspec archive <change> -y` from the image of `images/agent/Containerfile`'s node stage, with Podman or Docker, with no
-network, none of the job's environment and only that folder to write to; it all may take three minutes; `OPENSPEC_TELEMETRY` is `0`. When a task isn't
-ticked, when OpenSpec exits with an error or when it can't be run, the change stays and the commit holds the patch's changes
-alone. The reason, with each unticked task or the message of the failed command, is cut at 4 KiB, has its `#<number>`, `@`
+task in its `tasks.md` is ticked. No agent takes part, and the files that the patch may change stay as they are. Finalize
+merges the change into the specs with Go code of its own (`internal/finalize`), on an export of the index's `openspec/`
+folder, and moves it to `openspec/changes/archive/<day in UTC>-<change>/`. It fetches and runs no package, and needs no npm,
+Podman or Docker. It refuses a change that modifies, removes or renames a requirement that its spec lacks, adds or
+renames to a name that the spec has, leaves out a scenario of a requirement it modifies, has a part that can't be read as
+a change or a new spec without a Purpose, or whose folder in the archive is taken. When a task isn't ticked or the change
+is refused, the change stays and the commit holds the patch's changes alone. The reason, with each unticked task or the reason for the refusal, is cut at 4 KiB, has its `#<number>`, `@`
 and `://` broken so that it links and closes nothing, goes on the run page, and goes in `not-archived.md` in `RUNNER_TEMP`
 for the second run, which puts it under "Not archived" in the pull request's description, in a code fence.
 
