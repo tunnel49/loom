@@ -235,8 +235,9 @@ starts a new try. It fails for an issue outside loom. It runs beside the other f
 round of the same issue (each issue has a Task Queue of its own), and no other flow waits for it, so its entry in Temporal's
 list, `discuss loom#479`, has no lock beside it. It keeps a build's rules for its step but doesn't wait for Claude's limit. The
 sandbox runs one step at a time for the whole factory, so a round may wait there for another repository's step, which counts
-towards its 2 hours. To start it, give the form the flow `discuss`, the repository `loom` and the issue; starting it by a new
-comment is a change of `start-task.yaml` and `build.yaml` that is still to be made by hand (spec
+towards its 2 hours. A new comment by someone with Write starts it (`start-task.yaml`), but not one by `t49-wren`, the account
+that Claude's sessions write with, nor a change to an older comment. After those, or after a round that failed, write another
+comment, or give the form the flow `discuss`, the repository `loom` and the issue (spec
 [issue-discussion](../openspec/specs/issue-discussion/spec.md)).
 
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its
