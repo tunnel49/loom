@@ -156,9 +156,13 @@ func TestAnotherCommentWhileARoundIsOpen(t *testing.T) {
 	if !slices.Equal(d.eventsNow(), want) {
 		t.Errorf("there were %v, want %v: the second run only after the first round had ended", d.eventsNow(), want)
 	}
-	if body := d.answers()[1].body; !strings.HasPrefix(body, "<!-- loom:answer read-to: "+commentURL(479, 4712)) {
-		t.Errorf("the second answer is\n%s\nwant it to cover the later comment", body)
+	// The step names the newest comment that it told its agent, which is the first round's answer: it stands after the later comment.
+	if body := d.answers()[1].body; !strings.HasPrefix(body, "<!-- loom:answer read-to: "+commentURL(479, 5000)+" -->") {
+		t.Errorf("the second answer is\n%s\nwant it to have read up to the first round's answer", body)
 	}
+	code, out = discussJob(t.Context(), "discuss", temporal, github, "479")
+	ends(t, code, 0, out, "everything on the issue is answered")
+	wantStarted(t, d, 2)
 }
 
 // Scenario: The job is run again (spec issue-discussion).

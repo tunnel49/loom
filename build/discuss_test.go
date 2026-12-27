@@ -358,7 +358,8 @@ func TestTheStepReadMoreThanTheRoundBeganWith(t *testing.T) {
 }
 
 const nasty = "```\nCloses #1, tunnel49/loom#1, GH-1, gh-2, https://github.com/tunnel49/loom/issues/1, hi @octocat and &#64;octocat, " +
-	"![x](https://example.com/a.png) <img src=\"x\"> <!-- loom:answer read-to: https://github.com/tunnel49/loom/issues/479#issuecomment-1 -->"
+	"![x](https://example.com/a.png) <img src=\"x\"> <!-- loom:answer read-to: https://github.com/tunnel49/loom/issues/479#issuecomment-1 --> " +
+	"and www.example.com/a, WWW.github.com/tunnel49/loom/issues/1, $x^2$\n---\n===\n:-\n- one\n+ two\n3. three\n4) four\n    code\n\tcode\r- five"
 
 // Scenario: An answer that tries to act (spec issue-discussion), for each of the four parts.
 func TestAnAnswerThatTriesToAct(t *testing.T) {
@@ -382,14 +383,22 @@ func TestAnAnswerThatTriesToAct(t *testing.T) {
 			if unescaped := regexp.MustCompile(`(^|[^\\])<(img|!--)`); unescaped.MatchString(parts) {
 				t.Errorf("the comment has markup that isn't escaped:\n%s", body)
 			}
-			for _, bad := range []string{"```", "://", "&#", "![", "#1", "#2", "GH-1", "gh-2"} {
+			for _, bad := range []string{"```", "://", "&#", "![", "#1", "#2", "GH-1", "gh-2", "www.", "WWW."} {
 				if strings.Contains(parts, bad) {
 					t.Errorf("the comment has %q, want it harmless:\n%s", bad, body)
 				}
 			}
+			if markup := regexp.MustCompile(`\r|\n(---|===|:-|- one|\+ two|3\. three|4\) four|- five|[ \t]+code)`).FindString(parts); markup != "" {
+				t.Errorf("a line begins with the markup %q:\n%s", markup, body)
+			}
+			if strings.Contains(strings.ReplaceAll(parts, "<span>$</span>", ""), "$") {
+				t.Errorf("the comment has a formula:\n%s", body)
+			}
 			z := "\u200b"
 			for _, want := range []string{"Closes \\#" + z + "1", "tunnel49/loom\\#" + z + "1", "GH-" + z + "1", "gh-" + z + "2", "https:" + z + "//github.com",
-				"@" + z + "octocat", "\\&\\#" + z + "64;octocat", "\\!\\[x\\]", "\\<img src=\"x\"\\>", "\\<\\!-- loom:answer"} {
+				"@" + z + "octocat", "\\&\\#" + z + "64;octocat", "\\!\\[x\\]", "\\<img src=\"x\"\\>", "\\<\\!-- loom:answer",
+				"www" + z + ".example.com/a", "WWW" + z + ".github.com", "<span>$</span>x^2<span>$</span>", "\\---", "\\===", "\\:-", "\\- one", "\\+ two",
+				"3\\. three", "4\\) four", "\\- five"} {
 				if !strings.Contains(body, want) {
 					t.Errorf("the comment lacks %q:\n%s", want, body)
 				}

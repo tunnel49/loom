@@ -236,8 +236,7 @@ round of the same issue (each issue has a Task Queue of its own), and no other f
 list, `discuss loom#479`, has no lock beside it. It keeps a build's rules for its step but doesn't wait for Claude's limit. The
 sandbox runs one step at a time for the whole factory, so a round may wait there for another repository's step, which counts
 towards its 2 hours. To start it, give the form the flow `discuss`, the repository `loom` and the issue; starting it by a new
-comment is a change of `start-task.yaml` and `build.yaml` that is still to be made by hand, and the step's run must upload the
-artifact `answer` (`finalize.yaml`), or every round fails after its step (spec
+comment is a change of `start-task.yaml` and `build.yaml` that is still to be made by hand (spec
 [issue-discussion](../openspec/specs/issue-discussion/spec.md)).
 
 To follow a build, open it in Temporal's UI under its repository and issue, such as `loom-e2e#41`; another flow has its

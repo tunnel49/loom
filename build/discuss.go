@@ -405,6 +405,8 @@ func failedBody(job string) string {
 var (
 	issueReference = regexp.MustCompile(`#(\d)`)
 	ghReference    = regexp.MustCompile(`(?i)(gh-)(\d)`)
+	webAddress     = regexp.MustCompile(`(?i)(www)\.`)
+	lineStart      = regexp.MustCompile(`(?m)^[ \t]*(\d*)([-+=:.)]?)`)
 	lineBreaks     = regexp.MustCompile(`\s*\n\s*`)
 	digits         = regexp.MustCompile(`^\d+$`)
 )
@@ -413,11 +415,14 @@ var (
 const zeroWidth = "\u200b"
 
 // harmless makes text that an agent wrote one that notifies, links and closes nothing, shows no image and is no markup, and
-// that still reads as it was written, also on a phone.
+// that still reads as it was written, also on a phone. A line loses its indentation, which would make it code. In www. the
+// zero-width space stands before the dot: after it, GitHub would still link the address. A dollar sign begins a formula even
+// after a backslash, so it gets the tags that GitHub's documentation gives for it.
 func harmless(s string) string {
-	s = strings.NewReplacer("\r\n", "\n", "@", "@"+zeroWidth, "://", ":"+zeroWidth+"//").Replace(s)
+	s = strings.NewReplacer("\r\n", "\n", "\r", "\n", "@", "@"+zeroWidth, "://", ":"+zeroWidth+"//").Replace(s)
 	s = issueReference.ReplaceAllString(s, "#"+zeroWidth+"$1")
 	s = ghReference.ReplaceAllString(s, "${1}"+zeroWidth+"$2")
+	s = webAddress.ReplaceAllString(s, "${1}"+zeroWidth+".")
 	var b strings.Builder
 	for _, r := range s {
 		if strings.ContainsRune("\\`*_[]<>&!|~#", r) {
@@ -425,7 +430,14 @@ func harmless(s string) string {
 		}
 		b.WriteRune(r)
 	}
-	return b.String()
+	s = lineStart.ReplaceAllStringFunc(b.String(), func(start string) string {
+		parts := lineStart.FindStringSubmatch(start)
+		if parts[2] == "" {
+			return parts[1]
+		}
+		return parts[1] + `\` + parts[2] // a list, a heading's underline or a table
+	})
+	return strings.ReplaceAll(s, "$", "<span>$</span>")
 }
 
 // oneLine is harmless for text that stands in one line, or in one item of a list.
