@@ -28,8 +28,8 @@ flowchart TD
    code is written, and no later step can edit them.
 3. **Behaviour tests.** An agent writes the behaviour tests from the frozen scenarios. It can read
    the specs and the existing tests, but not the implementation.
-4. **Implement, in one step.** The step's scope is the whole change, so each Task has to be
-   tightly bounded and small enough to review in one go. The agent builds against the behaviour
+4. **Implement, in one step.** The step's scope is the whole change
+   ([one Task](conventions.md#issues)). The agent builds against the behaviour
    tests and may add unit tests of its own. It is not told to work test-first. This is a starting
    point to test against other ways of splitting ([ADR 0021](decisions/0021-one-step-per-task/adr.md)).
 5. **Pull request.** The run ends in one pull request for the whole change. ci runs on it.
@@ -38,7 +38,7 @@ flowchart TD
    `config/factory-repositories.yaml`, none so far. There the workflow `factory-merge` merges a pull request on
    which every condition holds, or puts it in the merge queue where `main` has one ([ADR 0026](decisions/0026-an-app-merges-in-factory-repos/adr.md)).
 
-**One run is one change:** one Task, one small OpenSpec change, one pull request
+**One run is one change:** one Task, one OpenSpec change, one pull request
 ([conventions.md](conventions.md#issues)).
 
 **One run at a time per repo.** Only one flow works on a repo at any time, except for the flow `discuss`; the next waits. A

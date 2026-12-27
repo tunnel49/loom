@@ -24,9 +24,9 @@ investigations and rules that every repo follows
 | Theme | A grouping of issues by reference: a current focus or a long-lived area |
 | Capture | Captured, not yet work; its **Capture kind** field says which: a Signal (something observed, owed triage) or an Idea (something wanted, owed nothing). Stays in Backlog until refined |
 | Proposal | A design discussion (RFC). Once accepted, it has Stories as sub-issues, and it produces an ADR |
-| Story | A need plus acceptance criteria: a unit of **value**; may span repos |
+| Story | The smallest amount of **value**. It is achieved by doing one or more units of work |
 | Bug | Something is wrong; same role as a story |
-| Task | A unit of **work**: exactly one change, done in one PR |
+| Task | A unit of **work**: the smallest viable change. It changes the behaviour in some way, and is individually deployable |
 
 - **Work does not begin without a Task.** A Story or Bug says what is needed and why; each
   piece of work toward it is a Task. **A Task is exactly one change**: one PR does it and
@@ -36,20 +36,12 @@ investigations and rules that every repo follows
   before its Task's PR, in a `docs` PR, and the Task's PR archives it itself. When the PR says under "Not archived"
   that it didn't (a task isn't ticked, or OpenSpec refused), a person archives the change in a `docs` PR after the
   merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
-- **Keep changes small** ([OpenSpec: right-size the
-  change](https://openspec.dev/docs/writing-specs)). A change has one intent you can say in a
-  sentence; needing "and also" to describe it means split it. It is too big when its scope
-  reads like a list of features, its review would take an afternoon, or part of its tasks
-  could ship on their own. A bigger need is several small changes, each its own Task.
-- **A Story describes the value, its Task the work.** A Story often has a single Task, and even then the two
-  differ in text and scope: the Story says who needs what and how we know it is met, the Task what changes.
-  A Story opens with "As a … I want … in order to …": who gets the value (a person or an AI agent), what they want,
-  and the value itself. Keep it minimal: a Story that needs much explaining is too big or not clear yet.
+- **A Story opens with "As a … I want … in order to …":** who gets the value (a person or an AI agent), what they
+  want, and the value itself.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,
   findings).
 - **A Task is only ever a sub-issue** of the Story or Bug it serves, in any repo, so the parent's
-  progress shows the work. A Proposal generally has Stories, not Tasks: a Story is the smallest
-  unit of value, so it comes before the work. Exception: routine maintenance with nothing above
+  progress shows the work. A Proposal generally has Stories, not Tasks. Exception: routine maintenance with nothing above
   it, such as a Renovate or Dependabot update, may be a Task on its own. A `chore` PR still needs
   no issue at all.
 
