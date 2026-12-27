@@ -21,6 +21,13 @@
         { "name": "Signal", "color": "orange", "description": "Something observed, such as an incident or an odd result; owed triage: refine it or close it" },
         { "name": "Idea",   "color": "pink",   "description": "Something wanted; owed nothing, it may wait" }
       ] },
+    { "name": "Story kind", "data_type": "single_select", "visibility": "all", "pin_to": ["Story"],
+      "description": "What a Story brings: something new, something put right, or something made better",
+      "options": [
+        { "name": "Feature",     "color": "green",  "description": "Something that wasn't possible before" },
+        { "name": "Bug",         "color": "red",    "description": "Something that doesn't work as it was meant to, and has to be put right" },
+        { "name": "Improvement", "color": "blue",   "description": "Something that works, made better, such as faster, safer or simpler" }
+      ] },
     { "name": "Size", "data_type": "single_select", "visibility": "all",
       "description": "For a Task: how many turns the factory's agent is expected to need for the change",
       "options": [
