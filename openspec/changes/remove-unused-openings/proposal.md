@@ -66,7 +66,7 @@ channels and trust assumptions, the comparison with Anthropic's guidance):
 - The verify job, every collector but `lines`, and the examples of rules over their facts.
 - The hook that refuses an edit, the managed settings, and telling the agent the policy's patterns up front. No agent is
   given the patterns: finalize checks the patch against them, and that stays.
-- Limits on memory, processors and processes. What does limit a run: 60 turns, the act job's 30 minutes, and the sizes of
+- Limits on memory, processors and processes. What does limit a run: its turns, the time the act job may take, and the sizes of
   `/tmp` and the home folder.
 - Steps that read something private, and what was to follow from it for logs and target repositories.
 - Plans: a model proxy in Cloud Run, the fix and chat workflows running in this sandbox, the open points of the POC.
