@@ -133,4 +133,3 @@ also when the command isn't asked to send, and the key is `a-grafana-key`.
   are in the error.
 - `the scoring is refused and says {}`: the exit code is 2, standard output is empty, and those words are in the error.
 - `nothing that is printed holds {}`: those words are neither in standard output nor in the error.
-
