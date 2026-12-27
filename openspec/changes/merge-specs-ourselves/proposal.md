@@ -59,9 +59,9 @@ run". OpenSpec refuses a modified requirement that leaves out a scenario, and it
   empty line stands between any two of these parts and after each heading of level one or two, and the file ends with one line
   break. If a spec has another `##` section after its requirements, what is added comes before that section.
 - A Purpose in a change's part for a spec that is there already is passed over: the spec keeps its own.
-- A renamed requirement that is also modified has to keep its scenarios too. OpenSpec seems not to look there: one past change,
-  `open-code-folders`, moved a scenario out of a requirement that it renamed. A change that means to drop a scenario removes the
-  requirement and adds one with another name, as this one does.
+- A renamed requirement that is also modified has to keep its scenarios too. OpenSpec 2.3.0 refuses such a change as well, tried on
+  2026-12-27. One past change in the archive, `open-code-folders`, did move a scenario out of a requirement that it renamed. A
+  change that means to drop a scenario removes the requirement and adds one with another name, as this one does.
 - What OpenSpec checks beyond the merge, such as a requirement's length, finalize doesn't check. loom's ci does, on the pull
   request.
 - `internal/specrun` already merges added, changed and removed requirements in memory, and `internal/prepare` already reads which

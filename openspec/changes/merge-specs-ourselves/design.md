@@ -66,8 +66,8 @@ flowchart LR
 
 ## Choices
 
-- **A renamed requirement has to keep its scenarios too.** OpenSpec seems to let one go there, and one past change used that. It is
-  the same loss whatever the requirement is called, and there is another way to drop a scenario on purpose.
+- **A renamed requirement has to keep its scenarios too,** as OpenSpec asks today. It is the same loss whatever the requirement is
+  called, and there is another way to drop a scenario on purpose.
 - **A new spec without a Purpose is refused.** ci refuses such a spec, so merging it would only move the failure to a pull request
   that nobody but a person can put right.
 - **A part that can't be read as a change is refused.** Passed over, its requirements would go to the archive without ever being in a
