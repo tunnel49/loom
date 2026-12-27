@@ -17,8 +17,10 @@ mentions whoever asked for the design. For that:
 
 - the step `propose` hands the agent's reason out of the sandbox when the agent wrote nothing
 - the flow knows who asked, also when a workflow started it for them
-- a step that is given the issue's discussion is given this comment too, so that the factory can answer what people write
-  below it
+- a step that is given the issue's discussion is given this comment too, so that it knows what people answer to
+- an answer below the comment starts the design again. The step `propose` then reads what was decided there, since
+  [loom#710](https://github.com/tunnel49/loom/issues/710) gives it the discussion. Nobody has to copy the answer into the Task
+  or set the label again
 
 ## The comments
 
@@ -44,15 +46,12 @@ Without one, because the step broke down:
   Anyone can copy the mark. The comment is no answer: an answer begins with `<!-- loom:answer`.
 - When nobody is known who asked, the text begins with "The factory".
 - The agent's text is made harmless as in the answers to a discussion (`harmless` in `build/discuss.go`).
-- GitHub takes at most 65,536 characters in a comment, and refuses a longer one. A reason that doesn't fit once it is made
-  harmless is cut, in the agent's own text so that nothing is left half escaped, and the comment then says that the rest is in
-  the log of the run's job `act`.
 
 ## Limits to hold to
 
 - Who asked is `GITHUB_TRIGGERING_ACTOR`, the person who started the run of the flow's job, or ran it again. When that is an
   App, whose name ends in `[bot]`, it is the person named in `ASKED_BY`, which the job gets from the workflow that started it.
-  When that is empty, an App's name or no login (letters, digits, `-` and `_` only), nobody is mentioned.
+  When that is empty or an App's name too, nobody is mentioned.
 - Who asked goes into the flow when it starts and stays with it. A job that finishes a flow which another job left mentions
   the one who asked for that flow, not its own starter. Who asked doesn't make it another flow: a job still takes an open flow
   for the same issue as the one it was asked for. A flow that was started before this change knows nobody, and still ends well.
@@ -73,7 +72,9 @@ None.
 - `change-writing`: adds "The issue says why there is no design", "The comment mentions who asked and nobody else" and "One
   comment for one try". The requirements it has stay as they are.
 - `step-result`: adds "A proposal that changes nothing hands on the reason".
-- `step-artifacts`: modifies "Every artifact is encrypted", which gets a fourth exception.
+- `issue-discussion`: adds "An answer to why there is no design starts the design again", and modifies "A round answers what
+  isn't answered yet", which leaves room for it.
+- `step-artifacts`: modifies "Every artifact is encrypted", which gets a fifth exception.
 - `agent-sandbox`: modifies "Only what someone with Write in loom wrote in a discussion reaches an agent", which gets a second
   comment of the factory's.
 
@@ -95,20 +96,30 @@ None.
   The instructions of the step `discuss` call what the factory wrote the agent's own earlier answers, the last of which names
   the comment up to which it had read. This comment names none, so the agent has to be told it in other words than an answer,
   such as "The factory wrote no design for this Task, and said why". The instructions then stay as they are.
-- The flow `discuss` stays as it is. It already takes no comment by `github-actions[bot]` without the mark of an answer for an
-  answer, or for something to reply to.
+- **Going on from an answer.** A comment on an active Task starts the flow `discuss` already. That flow takes no comment by
+  `github-actions[bot]` without the mark of an answer for an answer, or for something to reply to, and that stays. What is new
+  is where it goes on: it starts `build.yaml` on `main` with the flow `task`, the repository, the issue and `asked-by`, once and
+  without trying again, as `build/` starts `sandbox.yaml` today. The job's token has `actions: write`. `FindPhase` in
+  `build/task.go` says whether a design is due. The flow `task` waits for the repository's lock, so the flow `discuss` doesn't
+  wait for it to end.
+- Two answers in a row can start the flow `task` twice. The second finds the open pull request and starts nothing, or tries
+  once more with both answers.
+- **Built after [loom#710](https://github.com/tunnel49/loom/issues/710)** ([its pull
+  request](https://github.com/tunnel49/loom/pull/872)). Without it the step wouldn't see the answer, and would write the same
+  reason again.
 - `build/` is a Go module of its own, so the mark is written down in both modules.
 
-By hand, in `.github/workflows/`, since the factory can't change workflow files. Until then a flow that a workflow started
-mentions nobody, and every comment is the one without a reason:
+By hand, in `.github/workflows/`, since the factory can't change workflow files. The first comes before the pull request that
+builds this is merged, since GitHub refuses an input that `build.yaml` doesn't have. Until the others are there, a flow that a
+workflow started mentions nobody, and every comment is the one without a reason:
 
+- `build.yaml`: an optional input `asked-by`, and `ASKED_BY: ${{ inputs.asked-by }}` in the job's `env`.
 - `finalize.yaml`, after the step `check`: uploads `${{ runner.temp }}/upload/no-change.json` as the artifact `no-change`, with
   `if: failure() && steps.check.outcome == 'failure'`, `if-no-files-found: ignore` and `retention-days: 1`.
-- `build.yaml`: an optional input `asked-by`, and `ASKED_BY: ${{ inputs.asked-by }}` in the job's `env`.
 - `start-task.yaml`, in the step that starts the flow: `WHO: ${{ github.event.sender.login }}` in its `env`, and
-  `-f "inputs[asked-by]=$WHO"` in the call. That is who set the label, commented or merged. GitHub refuses an input that
-  `build.yaml` doesn't have, so this comes together with the line above or after it.
+  `-f "inputs[asked-by]=$WHO"` in the call. That is who set the label, commented or merged.
 
 Not in this change: the flows `record`, `build` and `fix`; assignees on issues
-([weave#81](https://github.com/tunnel49/weave/issues/81)); starting the step again from an answer; and a flow `task` that fails
-before it knows that a design is due, such as for a Task that names no change.
+([weave#81](https://github.com/tunnel49/weave/issues/81)); starting the first design from a discussion
+([loom#711](https://github.com/tunnel49/loom/issues/711)); and a flow `task` that fails before it knows that a design is due,
+such as for a Task that names no Change.

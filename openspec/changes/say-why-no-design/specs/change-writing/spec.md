@@ -22,10 +22,6 @@ the comment. A flow that wrote a design or is cancelled SHALL write no such comm
 - **WHEN** the step's run fails, and GitHub keeps refusing to give what it handed on
 - **THEN** the issue has the comment that says that there is no reason from the agent, with a link to the step's run, and the flow fails as it does without the comment
 
-#### Scenario: A long reason
-- **WHEN** the reason is longer than a comment on GitHub can be, which is 65,536 characters
-- **THEN** the issue has one new comment with the beginning of the reason, which says that the rest is in the log of the job `act` and links the step's run
-
 #### Scenario: A design is written
 - **WHEN** the step opens pull request 700 for issue 522 in loom and asks for no recording
 - **THEN** the flow succeeds, and the issue has no new comment
@@ -57,7 +53,7 @@ discussion.
 - **THEN** the comment mentions `alice` and nobody else
 
 #### Scenario: Nobody to mention
-- **WHEN** `github-actions[bot]` starts the flow's job, and who asked is empty, `tunnel49-loom-merge[bot]`, `alice @bob` or `tunnel49/admins`, and the step fails
+- **WHEN** `github-actions[bot]` starts the flow's job, and names nobody or `tunnel49-loom-merge[bot]`, and the step fails
 - **THEN** the issue has the comment, and it mentions nobody
 
 #### Scenario: A reason that tries to act
