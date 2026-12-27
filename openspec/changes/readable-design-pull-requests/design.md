@@ -1,24 +1,27 @@
 ## Summary
 
 When the factory has designed something, it asks you to approve it. And what do you read first? A title that stops in the middle, and a
-sentence that repeats the name of the work and tells you nothing. So somebody rewrites it by hand, every time. With this change, the
-one who wrote the design also says what will be different, and why that is needed. The same goes for a decision that is written down.
-Why wasn't it so from the start? Because this text ends up in the history of the code, and there a few careless words can close
-somebody's work. So the factory breaks whatever in them could act. What could go wrong? The title may not fit. Then the attempt fails,
-says why, and has to be started again. And the text may promise more than the design holds, so you still read the design. If you say
-yes, you can see what you are approving before you open anything else.
+sentence that repeats the Task's title and tells you nothing. So we rewrite it by hand, every time. With this change, the agent
+that wrote the design also writes what will be different, and why that is needed. A decision record gets the same. Why wasn't it so
+from the start? Because this text ends up in the history of the code, and GitHub reads it there: the word "closes" and an issue's
+number are enough to close that issue. So the factory breaks up whatever could act. What could go wrong? The title may not fit. Then
+the run fails, says why, and has to be started again. And the text may promise more than the design holds, so you still read the
+design. If you say yes, you can see what you are approving before you open anything else.
 
 ## Script
 
-Setting: a pull request with a design has just been opened, and a person has a minute to spare.
+Setting: the factory has designed how a Story is split into Tasks, and opens the pull request for it.
 
-Actors: Narrator; Designer, the agent that wrote the design; Factory, which opens the pull request; Owner, who approves it.
+Actors: Narrator; Agent, which wrote the design; Finalize, the job that opens the pull request; Owner, who approves it.
 
 ### Scene 1: The first thing you read
 
-**Designer:** Words in a file are counted. That is the title. Writers had to open an editor to see how long a text is. That is why.
+**Narrator:** The last time, the title ended in "instead of not", and the text only said that a Task names the change.
 
-**Factory:** I open the pull request with your words. Below them I add where the work comes from, and what a yes means.
+**Agent:** Now I hand back three texts beside the design. The title: a Task says what it assumes. What will be different: the factory
+files the Tasks even when the Story leaves something open. And why: it read three real Stories, and filed no Task for any of them.
+
+**Finalize:** I open the pull request with those. Below them I link the Task, and say what merging does.
 
 **Owner:** So I know what this is, and I haven't opened the Task. Now I read the design itself.
 
@@ -26,25 +29,25 @@ Actors: Narrator; Designer, the agent that wrote the design; Factory, which open
 
 ### Scene 2: Words that would do something
 
-**Designer:** This is needed because the old way broke. It also closes number one.
+**Agent:** My reason ends with: this also closes number one.
 
-**Narrator:** In the history of the code, that last sentence is an order. Number one would be closed, and nobody asked for that.
+**Narrator:** Once that is merged, GitHub takes it as an order. Issue number one would be closed, and nobody asked for that.
 
-**Factory:** I keep the sentence, but I pull the sign and the number apart. You can read it, and it does nothing.
+**Finalize:** I keep the sentence, but I pull the sign and the number apart. You can read it, and it does nothing.
 
 *A What and a Why that try to act*
 
 ### Scene 3: A title that doesn't fit
 
-**Designer:** My title is a long one. It says everything.
+**Agent:** My title names an issue, since that is where it all began.
 
-**Factory:** It is too long, and I don't cut titles any more. I open nothing, and I say why.
+**Finalize:** I can't use that, and I don't rewrite titles. I open nothing, and the run page says why.
 
 **Owner:** That costs me another run. Does it happen often?
 
-**Narrator:** It shouldn't. The designer is held to the length while it still works, and can shorten the title itself.
+**Narrator:** It shouldn't. The agent is told to name no issue, and a title that is too long is sent back to it while it still works.
 
-*A title that is too long*
+*A title that names an issue or a person, A title that is too long*
 
 ## Choices
 
