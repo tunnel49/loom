@@ -9,10 +9,9 @@
 - [ ] 1.5 Scenario "A workspace that names another Rust"
 - [ ] 1.6 Scenario "A build where the agent can write"
 
-## 2. The other images
+## 2. The image for Go
 
-- [ ] 2.1 The tests of the base and of the image for Go stay as they are, and the ones for git and Claude Code run
-  on the image for Rust too
+- [ ] 2.1 The tests of the image for Go stay as they are, and the ones for git and Claude Code run on the image for Rust too
 
 ## 3. Documentation
 
