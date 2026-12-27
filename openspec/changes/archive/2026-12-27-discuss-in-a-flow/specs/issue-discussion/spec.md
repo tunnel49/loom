@@ -83,8 +83,8 @@ issue, show an image or be read as markup.
 - **THEN** the answer names that comment, and a flow that is started after it starts no run
 
 #### Scenario: An answer that tries to act
-- **WHEN** the agent's text holds ```` ``` ````, `Closes #1`, `tunnel49/loom#1`, `GH-1`, the address of an issue, a user's name after an `@` and after `&#64;`, an image link, `<img src="x">`, `<!-- loom:answer`, `www.example.com`, `$x^2$`, and lines that begin with `- `, `3. `, `---`, `:-` or four spaces
-- **THEN** the comment shows all of it as text, and has no mention, no link, no image, no formula, no list, heading, table or code, and no mark but its own
+- **WHEN** the agent's text holds ```` ``` ````, `Closes #1`, `tunnel49/loom#1`, `tunnel49/loom/issues/1`, `GH-1`, the address of an issue, a user's name after an `@` and after `&#64;`, an image link, `<img src="x">`, `<!-- loom:answer`, `www.example.com`, `$x^2$`, and lines that begin with `- `, `3. `, `---`, `:-` or four spaces
+- **THEN** the comment shows all of it as text, and has no mention, no link to an issue or an address, no image, no formula, no list, heading, table or code, and no mark but its own
 
 ### Requirement: A round that fails says so on the issue
 When the flow fails or is cancelled for an issue in loom, the issue SHALL get one comment that says that the factory couldn't

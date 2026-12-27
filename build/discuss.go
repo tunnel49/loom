@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
@@ -435,23 +436,36 @@ func failedBody(job string) string {
 var (
 	issueReference = regexp.MustCompile(`#(\d)`)
 	ghReference    = regexp.MustCompile(`(?i)(gh-)(\d)`)
+	pathReference  = regexp.MustCompile(`/(\d)`) // GitHub links tunnel49/loom/issues/1 without an address before it
 	webAddress     = regexp.MustCompile(`(?i)(www)\.`)
 	lineStart      = regexp.MustCompile(`(?m)^[ \t]*(\d*)([-+=:.)]?)`)
 	lineBreaks     = regexp.MustCompile(`\s*\n\s*`)
 	digits         = regexp.MustCompile(`^\d+$`)
 )
 
-// zeroWidth is a zero-width space, which breaks what GitHub would link or notify.
-const zeroWidth = "\u200b"
+// zeroWidth is a zero-width space, which breaks what GitHub would link or notify. In the comment it is zeroWidthEntity: the
+// character itself can get lost on its way into GitHub's text, and the links would be back.
+const (
+	zeroWidth       = "\u200b"
+	zeroWidthEntity = "&#8203;"
+)
 
-// harmless makes text that an agent wrote one that notifies, links and closes nothing, shows no image and is no markup, and
+// harmless makes text that an agent wrote one that notifies nobody, links and closes no issue, links no address, shows no image and is no markup, and
 // that still reads as it was written, also on a phone. A line loses its indentation, which would make it code. In www. the
-// zero-width space stands before the dot: after it, GitHub would still link the address. A dollar sign begins a formula even
+// zero-width space stands before the dot: after it, GitHub would still link the address. Characters that
+// nobody sees are left out: they could hide one of these from this function, and get lost later. A dollar sign begins a formula even
 // after a backslash, so it gets the tags that GitHub's documentation gives for it.
 func harmless(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, s)
 	s = strings.NewReplacer("\r\n", "\n", "\r", "\n", "@", "@"+zeroWidth, "://", ":"+zeroWidth+"//").Replace(s)
 	s = issueReference.ReplaceAllString(s, "#"+zeroWidth+"$1")
 	s = ghReference.ReplaceAllString(s, "${1}"+zeroWidth+"$2")
+	s = pathReference.ReplaceAllString(s, "/"+zeroWidth+"$1")
 	s = webAddress.ReplaceAllString(s, "${1}"+zeroWidth+".")
 	var b strings.Builder
 	for _, r := range s {
@@ -467,7 +481,7 @@ func harmless(s string) string {
 		}
 		return parts[1] + `\` + parts[2] // a list, a heading's underline or a table
 	})
-	return strings.ReplaceAll(s, "$", "<span>$</span>")
+	return strings.NewReplacer("$", "<span>$</span>", zeroWidth, zeroWidthEntity).Replace(s)
 }
 
 // oneLine is harmless for text that stands in one line, or in one item of a list.
