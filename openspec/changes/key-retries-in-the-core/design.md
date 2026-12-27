@@ -1,49 +1,37 @@
 ## Summary
 
-Before the factory hands a file on, it locks it, and for that it asks Google for a key. Sometimes Google is away for a moment.
-Then we ask again, a little later, and after a minute at most we give up. That works, and it stays exactly as it is. So why
-touch it? Because the part that makes the call also decides whether to call again. To test that, we had to give it a toy
-clock, and so our tests never tried the real waiting. With this change, the caller only calls and tells what it heard.
-Somebody else decides. The toy clock goes, because Go can now make time fly in a test all by itself. So what could go wrong?
-While moving the rules, we could lose one, and a short outage would cost a run again. That is why the tests go through every
-answer that leads to another call. If you say yes, nothing looks different from the outside, and the rules are in one place.
+We want tests that try what really happens when Google doesn't answer. The factory encrypts every file that it hands from one
+job to the next, with a key service of Google's called Cloud K M S. When that service doesn't answer, the factory asks again,
+and gives up within a minute. That works, and stays as it is. So why change the code? The part that sends the request also
+decides whether to send another. To test it, we gave it a clock that only tests use, so the real waiting was never tested.
+With this change, one part only sends the request and says what came back, and another decides what to do. The clock for tests
+goes, since Go can now run a test's waiting time in an instant. So what could go wrong? A rule could get lost on the way, and a
+short outage would cost a run. The tests therefore try every answer that leads to another request. If you say yes, the factory
+does the same as before, and its tests show it.
 
 ## Script
 
-Setting: the factory's mail room, where every file is locked before it leaves.
+Setting: a job encrypts a file before it hands it on.
 
-Actors: Narrator; Caller, who phones Google; Clerk, who locks the files; Google, who keeps the master key.
+Actors: Narrator; Request, the part that calls Google's key service; Encryption, the part that encrypts files.
 
-### Scene 1: Nobody picks up
+### Scene 1: The first call isn't answered
 
-**Clerk:** I have a file to lock. Call Google, please.
+**Request:** No answer in eight seconds.
 
-**Caller:** Eight seconds, and not a word.
+**Encryption:** I wait a second and ask again.
 
-**Narrator:** Until now, the caller would have made up its own mind. Now it only tells what it heard.
+**Request:** Here is the key.
 
-**Clerk:** Then I wait a second. Call once more.
-
-**Google:** Here I am. Your key is ready.
+**Narrator:** Until now, the first of the two would have decided that by itself.
 
 *Cloud KMS doesn't answer the first call*
 
-### Scene 2: Google stays away
+### Scene 2: The key service refuses
 
-**Caller:** That was the fifth call. They say they are unavailable.
+**Request:** Google says that we aren't allowed to use this key.
 
-**Clerk:** Then that's enough. I stop here, and I write down what Google said.
-
-**Narrator:** The file doesn't leave the room. The run fails in under a minute, and its log says why.
-
-*Cloud KMS stays unavailable*
-
-### Scene 3: A clear no
-
-**Google:** You are not allowed to use this key.
-
-**Caller:** They said no, and these were their words.
-
-**Clerk:** A no stays a no. We don't call again.
+**Encryption:** Asking again won't change that. I stop, and the log gets Google's own words.
 
 *Cloud KMS refuses a call*
+
