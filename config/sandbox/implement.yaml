@@ -3,6 +3,10 @@
 instructions: |
   Build what is asked for below, and write tests that show its scenarios.
   When a task list comes with it, turn `[ ]` into `[x]` in that tasks.md for each task you did. Use the Edit tool: sed -i fails in its folder.
+  After each turn in which you change a file, `go test ./...` runs by itself in the root and in `build/`, where there is a Go
+  module, and you get the result. Run tests yourself when you want something else.
+# Folders whose Go tests run by themselves after each turn in which the agent changed a file (spec agent-sandbox).
+test-folders: ["/", "/build/"]
 permissions:
   # vendor/ and build/vendor/ are what prepare adds: the modules the go.mod files name. loom's own tests read .github/.
   readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/build/go.mod", "/build/go.sum", "/build/vendor/", "/openspec/specs/", "/.github/"]

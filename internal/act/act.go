@@ -40,7 +40,8 @@ import (
 // tools are those that make sense there. It prints each thing it does, as a line of JSON.
 // For a step d whose result is findings or an answer, it has the model hand it back in its form, and leaves out the
 // tools that change files.
-func claude(d definition.Definition, system string) []string {
+// hook is the path in the container of the program that runs the step's tests, if there is one.
+func claude(d definition.Definition, system, hook string) []string {
 	model, tools := d.Model, "Bash,Edit,Read,Write"
 	if model == "" {
 		model = "sonnet"
@@ -69,10 +70,56 @@ func claude(d definition.Definition, system string) []string {
 		// A refusal then ends the run, instead of Claude Code going on with another model.
 		command = append(command, "--settings", `{"switchModelsOnFlag":false}`)
 	}
+	if hook != "" && len(d.TestDirs()) > 0 {
+		command = append(command, "--settings", hookSettings(hook, d.TestDirs()))
+	}
 	if d.Effort != "" {
 		command = append(command, "--effort", d.Effort)
 	}
 	return append(command, form...)
+}
+
+// hookPath is where the hook program is in the agent's container.
+const hookPath = "/opt/loom/testhook"
+
+// hookSettings are Claude Code's settings that run the hook program: once before the agent's first turn, to note the
+// files, and after the tools of each turn, which gives the agent the tests' result. Neither holds the agent back.
+func hookSettings(hook string, folders []string) string {
+	command := func(args ...string) []map[string]any {
+		return []map[string]any{{"hooks": []map[string]any{{"type": "command", "command": strings.Join(append([]string{hook}, args...), " ")}}}}
+	}
+	settings, _ := json.Marshal(map[string]any{"hooks": map[string]any{
+		"SessionStart":  command("session-start"),
+		"PostToolBatch": command(append([]string{"after-batch"}, folders...)...),
+	}})
+	return string(settings)
+}
+
+// buildHook builds the hook program from loom's checkout, static and readable for every user, in a new folder that it
+// gives. The caller removes the folder.
+func buildHook(loom string, out io.Writer) (string, error) {
+	dir, err := os.MkdirTemp("", "hook-")
+	if err != nil {
+		return "", err
+	}
+	// Nothing of the build is left on the machine but the program.
+	cache, err := os.MkdirTemp("", "hook-cache-")
+	if err != nil {
+		return dir, err
+	}
+	defer os.RemoveAll(cache)
+	cmd := exec.Command("go", "build", "-trimpath", "-o", filepath.Join(dir, "testhook"), "./cmd/testhook")
+	cmd.Dir = loom
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOCACHE="+filepath.Join(cache, "cache"), "GOPATH="+filepath.Join(cache, "path"),
+		"GOFLAGS=-modcacherw", "GOTOOLCHAIN=local", "GOENV=off", "HOME="+cache)
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Run(); err != nil {
+		return dir, fmt.Errorf("act: building the hook that runs the tests: %w", err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		return dir, err
+	}
+	return dir, os.Chmod(filepath.Join(dir, "testhook"), 0o755)
 }
 
 // refused says whether output, what Claude Code printed, ends with a refusal of the model: its last line has the
@@ -271,6 +318,18 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	dir := getenv("WORKSPACE_DIR")
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
+	var hook string
+	if len(d.TestDirs()) > 0 {
+		folder, err := buildHook(loom, out)
+		if folder != "" {
+			defer os.RemoveAll(folder)
+		}
+		if err != nil {
+			return err
+		}
+		agent.ReadOnly = []container.Mount{{Host: filepath.Join(folder, "testhook"), Path: hookPath}}
+		hook = hookPath
+	}
 	var handOn []byte
 	var form answers.Form
 	var texts prtext.Form
@@ -284,7 +343,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		told := prompt(d.Instructions, string(factory), string(issue))
 		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
 		agent.Stdin = told
-		runErr := runAgent(agent, claude(d, string(system)), proxy, &output, out)
+		runErr := runAgent(agent, claude(d, string(system), hook), proxy, &output, out)
 		if d.Result == definition.Findings && refused(output.Bytes()) {
 			agentErr = errors.New("refused")
 			return fmt.Errorf("act: the model %s refused the request: the review is not handed back by another model", d.Model)

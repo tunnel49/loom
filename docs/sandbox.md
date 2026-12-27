@@ -655,6 +655,15 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   as the last `rate_limit_event` line of its output gives them, also when it failed. When there is none, the log says so.
   A command that passes its time limit is stopped (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`); otherwise
   Claude Code moves it to the background and waits for it, up to 10 minutes, before it exits.
+- **The tests run by themselves:** a definition can name folders in `test-folders`, as `["/", "/build/"]`. After each turn in
+  which the agent changed a file, however it did (Bash included: a hook compares the files with those after the turn
+  before), `go test -timeout 2m ./...` runs in each of them that has a `go.mod`; the others are passed over without a word.
+  The agent gets the result with that turn's results, and no turn is spent: one line when all pass, otherwise the names of
+  what fails and then the output, in at most 8,000 characters, with a note when the rest is left out. A test that hangs is
+  stopped after 2 minutes and named. The result never holds the agent back or keeps it from ending, and ci still tests the
+  pull request. The hook is `cmd/testhook`: the act job builds it on the runner (static, `CGO_ENABLED=0`) and mounts it
+  read-only in the container, and passes it to Claude Code with `--settings` (`SessionStart` and `PostToolBatch`). Only
+  `implement` names folders, the root and `build/`; with none named, nothing runs.
 - **Environment:** no secrets. The model credential stays with the model proxy.
 
 ### Files: permissions and policy

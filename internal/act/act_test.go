@@ -312,6 +312,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 			t.Fatal(err)
 		}
 	}
+	copyHook(t, loom)
 	if name := more["STEP"]; name != "" { // a step that isn't trial
 		if err := os.WriteFile(filepath.Join(loom, "config", "sandbox", name+".yaml"), []byte(s.definition), 0o755); err != nil {
 			t.Fatal(err)
@@ -1106,5 +1107,36 @@ func TestPin(t *testing.T) {
 	}
 	if !regexp.MustCompile(`^ghcr\.io/tunnel49/loom/agent@sha256:[0-9a-f]{64}\n$`).Match(pin) {
 		t.Errorf("config/sandbox/agent-image = %q, want loom's agent image by digest", pin)
+	}
+}
+
+// copyHook puts the source of the hook program in the checkout of loom that the job builds it from, which holds only what
+// the tests write there: the program and its package, and a module of their own.
+func copyHook(t *testing.T, loom string) {
+	t.Helper()
+	root := filepath.Join("..", "..")
+	if err := os.WriteFile(filepath.Join(loom, "go.mod"), []byte("module github.com/tunnel49/loom\n\ngo 1.21\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"cmd/testhook", "internal/testhook"} {
+		if err := os.MkdirAll(filepath.Join(loom, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		files, err := filepath.Glob(filepath.Join(root, dir, "*.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			data, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(loom, dir, filepath.Base(f)), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
