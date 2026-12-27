@@ -1,47 +1,34 @@
 ## Summary
 
-The agent works in a closed room, and there must be no key in it. We built the room that way. But does anyone ever look?
-Hardly. One test glances at the one place where the most important key would never show, even if it were there. So if a later
-change left a key inside, we wouldn't know. With this change, a program goes into the room, as the agent does, and turns
-everything over. It must find nothing. But how do we know that it searches well? We hide keys there ourselves, and it has
-to find every one. So what could go wrong? The keys in the test are made up, so it can't see a mistake that only a real run
-makes. And when the factory gets a new kind of key, somebody has to tell the test. The agent that builds this can't try it
-out, either. Our checks on the pull request do that. If you say yes, nothing in the factory works differently. You only hear
-about it when a key gets in.
+We want to be told when a change to the factory lets an agent reach one of our tokens. The agent works in a container that gets
+none, and we built it that way. Does a test check that? Hardly. The one we have looks in a single place, where the most
+important token wouldn't show even if it were there. With this change, a test starts the container and searches it from the
+inside: every process, the home folder, and every file that the agent can read. It fails when it finds a token. How do we know
+that it searches well? In a second run we put made-up tokens there ourselves, and it has to find each of them. So what could go
+wrong? When the factory gets a new kind of token, a person has to add it to the test. If you say yes, nothing in the factory
+works differently, and each pull request is checked for this.
 
 ## Script
 
-Setting: the closed room that the factory's agent works in.
+Setting: a pull request that changes the factory's code. Its checks are running.
 
-Actors: Narrator; Searcher, a program that looks for keys; Builder, who changes the factory.
+Actors: Narrator; Test, which starts the agent's container and searches it.
 
-### Scene 1: An empty room
+### Scene 1: No token is found
 
-**Narrator:** Outside the door hang all the keys of the job. The searcher goes in, as the agent would.
+**Test:** I gave the job made-up tokens, and started the agent's container. I found none of them in there.
 
-**Searcher:** I looked in every drawer, and in the pockets of everyone in here. There is one label that says "key", and
-nothing hangs on it.
+**Test:** Then I put them in, and searched again. This time I found every one.
 
-**Narrator:** That label is meant to be there. Without it, the agent's tool won't start.
-
-*A program looks for the job's tokens*
-
-### Scene 2: Someone hid them
-
-**Narrator:** Now we hide the keys ourselves, to see whether the searcher is any good.
-
-**Searcher:** One in a pocket, one in the desk, one behind the bookshelf. Here is the list.
-
-**Narrator:** It has them all. So when it says that a room is empty, we can believe it.
+**Narrator:** So the first answer can be trusted.
 
 *A program looks for the job's tokens*
 
-### Scene 3: A change goes wrong
+### Scene 2: A change lets a token in
 
-**Builder:** I pass a few more settings into the room. That will save some time.
+**Narrator:** Another pull request passes all of the job's settings on to the container, and one of them is a token.
 
-**Searcher:** One of your settings is a key.
-
-**Narrator:** The check on the pull request fails and says which key it is and where it lies. The change doesn't go in.
+**Test:** I found it in the environment of a process. I fail, and I say which token it is and where it was.
 
 *A program looks for the job's tokens*
+
