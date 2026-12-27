@@ -5,14 +5,14 @@ factory's agents work has no Rust, and no C compiler, which Rust needs to link a
 change there. An image is published only once it is on `main`, so it has to be there before a step can work in Rust.
 
 Task: [loom#846](https://github.com/tunnel49/loom/issues/846), part of
-[loom#284](https://github.com/tunnel49/loom/issues/284). It comes after the change `an-image-for-each-language`
-([loom#855](https://github.com/tunnel49/loom/issues/855)), which lets a step run in the image for its Task's language, and before
-[loom#845](https://github.com/tunnel49/loom/issues/845), which brings the packages and opens the files.
+[loom#284](https://github.com/tunnel49/loom/issues/284). It comes after the change `a-task-names-its-sandbox`
+([loom#855](https://github.com/tunnel49/loom/issues/855)), with which a sandbox's definition can name its image, and before
+[loom#845](https://github.com/tunnel49/loom/issues/845), which adds the sandbox `rust` that uses this one.
 
 ## What Changes
 
-- `images/agent/Containerfile` gets a second target, `rust`: an image for Rust, beside today's, which is the one for Go. A step whose Task is in
-  Rust runs in it, once a person has published it and named it in `config/sandbox/agent-image`.
+- `images/agent/Containerfile` gets a second target, `rust`: an image for Rust, beside today's, which is the one for Go. The
+  definitions of the sandbox `rust` will name it, once a person has published it.
 - That image has Claude Code and git, as today's has, and Rust 1.100.0 with Cargo, `clippy` and `rustfmt`, and a C compiler and C
   library to link with.
 - Cargo builds there without a network. It takes packages of crates.io from the workspace's folder `vendor/`, and puts what
@@ -63,8 +63,7 @@ None.
 
 - `images/agent/`, tests in `internal/container`, and `docs/sandbox.md`. The settings of the agent's container stay as they are.
 - The image for Go stays the last stage of the Containerfile, since the workflow builds without naming a target, and
-  `config/sandbox/agent-image` stays as it is. The code that picks an image
-  reads that file, and has no list of languages to add Rust to.
+  `config/sandbox/agent-image` stays as it is. The code that picks an image needs no change: a definition names it.
 - `internal/finalize` reads the `FROM` line of the node stage in the Containerfile, so that line stays as it is.
 - **The tests that build and run the image need a network, Podman and gVisor.** They skip themselves in the sandbox of the
   agent that builds this change, and first run in ci on its pull request. That agent's report says so.
@@ -75,13 +74,13 @@ None.
     `{"files":{},"package":"<64 hex digits>"}`, with the same digits as that package's `checksum` in `Cargo.lock`. Cargo
     compares the two, so a small package made up for the test will do.
 - ci runs on x86_64 only, so nothing there tries the archive for aarch64.
-- The image for Rust is about 440 MB larger, packed, than one without a language's tools. Only steps for work in Rust download
+- The image for Rust is about 440 MB larger, packed, than one without a language's tools. Only steps in the sandbox `rust` download
   it. ci builds one more image. If its job then takes longer than its 15 minutes, a person raises that limit: the agent can't
   change workflows.
 - **After the merge,** a person adds the target to the workflow that publishes the images, as
-  `ghcr.io/tunnel49/loom/agent-rust`, and a pull request of its own puts the line `rust Cargo.toml <its digest>` in
-  `config/sandbox/agent-image`. Until then a step in a repository with Rust alone runs in the image for Go, which has no Rust, and a
-  change that names `rust` as its language is refused.
+  `ghcr.io/tunnel49/loom/agent-rust`, and a pull request of its own puts its digest in
+  `config/sandbox/agent-image-rust`. No definition names that file until
+  [loom#845](https://github.com/tunnel49/loom/issues/845) is built, so nothing uses the image before.
 - Not in this change: getting a repository's packages into `vendor/`, and the files that a step opens in a Rust repository
   ([loom#845](https://github.com/tunnel49/loom/issues/845)). The second container that `docs/sandbox.md` calls `run-tests`,
   which no step uses yet, has another home folder and isn't prepared for Cargo.

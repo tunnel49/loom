@@ -5,12 +5,12 @@ because the container image they work in has only the tools for Go. This change 
 tools for checking code, and the C compiler that Rust needs to finish a program. An agent has no network. So where do the
 packages come from that a project uses? Rust looks for them in a folder beside the code, and filling that folder is the next
 change. So what could go wrong? The image is large, so an agent that works in Rust starts a little later. Work in Go doesn't
-notice, because its image stays the same. If you say yes, the factory gets one more image to keep up to date. It is used once
-it is published and named in the factory's list, which is a small step of its own.
+notice, because its image stays the same. If you say yes, the factory gets one more image to keep up to date. No agent
+works in it until the sandbox for Rust is there, which is the next change.
 
 ## Script
 
-Setting: a step for a Task in Rust. Its agent works in the image for Rust, without a network.
+Setting: a step in the sandbox for Rust, once there is one. Its agent works in this image, without a network.
 
 Actors: Narrator; Agent, which makes the change; Cargo, Rust's own build tool.
 
@@ -47,10 +47,8 @@ What the Task had already decided is in the proposal, with its reasons. This was
 
 ## Risks
 
-- A step for work in Rust waits for a download that is about 440 MB larger. → Only there, and once for each step.
+- A step in the sandbox `rust` waits for a download that is about 440 MB larger. → Only there, and once for each step.
 - ci builds one more image in a job that may take 15 minutes. → The pull request shows whether that is still enough. A person
   raises the limit if not.
-- Until the line for Rust is there, a step in a repository with Rust alone runs without it. → No Task in Rust is started before
-  that.
 - The agent that builds this can't run the image. → The proposal gives it the hashes, the digest and the settings that were
   tried, and ci runs the tests on its pull request.
