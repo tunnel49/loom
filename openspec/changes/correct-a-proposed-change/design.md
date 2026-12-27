@@ -1,62 +1,47 @@
 ## Summary
 
-When the factory proposes a change, you read it and decide. Often it is nearly right, and you write beside it what should be
-different. But nobody in the factory reads that. So you rewrite the proposal yourself, or have a new one written by an agent
-that never heard your objection. What changes? You ask for a correction, and an agent takes the proposal as it stands, reads
-what was said about it, and corrects it in place. It writes down the reason too, because whoever builds the change never sees
-the conversation. Can a corrected proposal slip past you? No. A new version needs a new yes. So what could go wrong? The agent
-could take a passing thought for an agreement. That is why it reports what it changed, and what it left alone. And the design
-isn't recorded again, so after a correction, read it instead of listening. If you say yes, you can talk a proposal into shape
-instead of starting over.
+We want to correct a proposed change by talking about it, on the pull request where it is read. Today nobody in the factory
+reads what you write there. So somebody rewrites the proposal by hand, or starts over and loses what was said. With this
+change, you start a correction, and an agent takes the proposal as it stands, reads the comments, and changes what was agreed.
+It also writes down the reason, because the agent that builds the change never sees the comments. Can a corrected proposal be
+merged without you? No. A new version needs a new approval. So what could go wrong? The agent could take a loose thought for an
+agreement. So it reports what it changed, and what it left alone. The recording isn't made again either, so after a correction
+you have to read the design. If you say yes, a proposal that is nearly right no longer has to be written again.
 
 ## Script
 
-Setting: the factory has proposed a small tool that counts words, and two people are reading the proposal.
+Setting: a pull request with a proposed change for a small tool that counts lines.
 
-Actors: Narrator; Owner, who decides; Colleague, who knows the old tool; Corrector, the factory's new step.
+Actors: Narrator; Owner; Colleague, who also reads the proposal; Correct, the factory's new step.
 
-### Scene 1: An objection is taken up
+### Scene 1: Something is agreed
 
-**Colleague:** It skips empty lines. The old tool counts them, and people compare the two.
+**Colleague:** The tool skips empty lines. People will compare it with the old one, which counts them.
 
 **Owner:** Agreed. Count them.
 
-**Corrector:** The proposal now says that empty lines count, and why: because people compare it with the old tool. The
-scenario and the task list say the same.
-
-**Owner:** That is what I meant. Now I approve it.
+**Correct:** The proposal now says that empty lines count, and why. The scenario and the task list say the same. I have added a
+commit to the pull request.
 
 *What is said on the pull request*, *A correction on a pull request*
 
-### Scene 2: Nobody has decided yet
+### Scene 2: Nothing is agreed yet
 
 **Colleague:** Should it read several files at once?
 
-**Owner:** I don't know. Let me think.
+**Owner:** I don't know yet.
 
-**Corrector:** I see a question and no answer. I change nothing, and say so.
-
-**Narrator:** So the proposal stays as it was, and the run says that nothing was corrected.
+**Correct:** That is a question without an answer. I change nothing, and report the question.
 
 *Told to leave open what is open*, *The agent changes nothing*
 
-### Scene 3: Somebody was faster
+### Scene 3: The pull request changes while the agent works
 
-**Narrator:** While the corrector is writing, the owner changes a line by hand.
+**Narrator:** The owner edits a line by hand while the step runs.
 
-**Corrector:** The proposal isn't the one I started from. I put nothing on top of it.
-
-**Owner:** Then I ask once more, and write my remark again.
+**Correct:** The proposal isn't the one that I started from, so I add no commit. The step fails and says so.
 
 *The proposal moved or was closed in the meantime*
-
-### Scene 4: The wrong door
-
-**Owner:** Correct this one, please.
-
-**Corrector:** This one is code, and not a proposal. There is another step for that.
-
-*A pull request with code*
 
 ## A proposal's way
 
