@@ -26,7 +26,7 @@ investigations and rules that every repo follows
 | Proposal | A design discussion (RFC). Once accepted, it has Stories as sub-issues, and it produces an ADR |
 | Story | The smallest amount of **Value**. It is achieved by doing one or more units of work |
 | Bug | Something is wrong; same role as a Story |
-| Task | A unit of **work**, individually deployable. Its kind says which: a **Change** (the smallest viable change; it changes a Behaviour), a **Refactoring** (it changes the code and no Behaviour), **Docs** (it changes documentation) or a **Chore** (it is trivial, such as a spelling error or a version) |
+| Task | A unit of **work**, individually deployable. Its kind says which: a **Change** (the smallest viable change; it changes a Behaviour), a **Refactoring** (it changes the code, or only its tests, and no Behaviour), **Docs** (it changes documentation) or a **Chore** (it is trivial, such as a spelling error or a version) |
 
 - **Work does not begin without a Task.** A Story or Bug says what is needed and why; each
   piece of work towards it is a Task. One PR does a Task and closes it. The PR to `main` is the unit that ships, so work

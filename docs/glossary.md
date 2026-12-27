@@ -33,8 +33,8 @@ stay in lower case. Write a term as it stands in this list.
 - **Theme**, **Capture** (a **Signal** or an **Idea**), **Proposal**, **Story**, **Bug** and **Task**: the types of our
   issues. [conventions.md](conventions.md#issues) says what each of them is.
 - **Change**, **Refactoring**, **Docs** and **Chore**: the kinds of a Task. A Change is the smallest viable change: it changes
-  a Behaviour. A Refactoring changes the code and no Behaviour. Docs changes documentation. A Chore is trivial, such as a
-  spelling error or a version.
+  a Behaviour. A Refactoring changes the code, or only its tests, and no Behaviour. Docs changes documentation. A Chore is
+  trivial, such as a spelling error or a version.
 - **Behaviour**: any characteristic of the software that a user of it can observe (measure) from outside.
 - **Value**: what someone gets from a Story, the part after its "in order to". The value of a setting or a field has no
   capital.
