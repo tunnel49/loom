@@ -73,6 +73,7 @@ type fakeGitHub struct {
 	titleHangs     bool                   // never answers when it is asked for
 	titleAsks      int                    // how often GitHub was asked for it
 	writes         []string               // every request that wasn't a GET to an issue's comments, as "METHOD path"
+	sessionFake
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
@@ -97,6 +98,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	if r.Header.Get("Authorization") != "Bearer a-token" {
 		answer(w, 401, map[string]any{"message": "Bad credentials"})
+		return
+	}
+	if f.serveSessions(w, r) {
 		return
 	}
 	switch path := r.URL.Path; {
@@ -466,7 +470,8 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 	a := activitiesOn(server, cmp.Or(f.clock, new(virtualClock)))
 	a.Definitions = cmp.Or(f.definitions, oneReviewer)
 	a.Grafana = f.grafana.settings()
-	a.Register(env)
+	a.Warn, a.Answer = f.warn, f.patience
+	f.wrapSave(a, env)
 	for _, p := range prepare {
 		p(env)
 	}

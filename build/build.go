@@ -58,7 +58,7 @@ const (
 
 // steps are the steps that a flow runs besides the reviewers, which loom's definitions name. Each is waited for by an
 // Activity that has its name, capitalised.
-var steps = []string{"implement", "propose", "record", "fix"}
+var steps = []string{"implement", "propose", "record", "fix", "discuss", "split"}
 
 // typeOfStep is the name of the Activity that lasts as long as the step's run.
 func typeOfStep(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
@@ -105,6 +105,13 @@ type Built struct {
 	Recording   string   `json:",omitempty"` // the page that plays the design, when it was recorded
 	NoRecording string   `json:",omitempty"` // why a design that was to be recorded isn't, with the link to its run if there is one
 	NoComment   string   `json:",omitempty"` // why the Task's issue has no comment with the page, when it should have one
+	Comment     string   `json:",omitempty"` // the comment that a round of the discussion wrote
+	Quiet       bool     `json:",omitempty"` // a round's step ran and found nothing that needed an answer
+	Tasks       []string `json:",omitempty"` // the Tasks that the flow split filed
+	// NothingToFile: the flow split's step ran and handed back no Task and nothing unclear.
+	NothingToFile bool `json:",omitempty"`
+	// TurnedDown: the flow split's step turned the Story down, and the flow wrote the reason in Comment.
+	TurnedDown bool `json:",omitempty"`
 }
 
 // Review is what came of one reviewer: its run and what it found, or why it has no result.
@@ -133,7 +140,7 @@ func (p PullRequest) url() string {
 }
 
 // reviewed are the repositories whose changes are reviewed. A review's findings are public (loom#169).
-var reviewed = []string{"loom", "loom-e2e"}
+var reviewed = []string{"loom", "loom-e2e", "dialekt"}
 
 // BuildChange builds one change, has it reviewed and gives what came of it. Once there is a pull request, nothing
 // but being cancelled makes it fail.
@@ -354,8 +361,17 @@ func runStepWaiting(ctx workflow.Context, s Step, limit time.Duration, sofar str
 // runStep runs a step and gives its run once it has succeeded. Temporal's page says so meanwhile, after sofar.
 func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r run, err error) {
 	var id int64
+	var ended time.Time
+	unended := false
 	began := workflow.Now(ctx)
-	defer func() { trackerOf(ctx).step(s, id, began, workflow.Now(ctx), err) }()
+	defer func() { trackerOf(ctx).step(s, id, began, ended, err) }()
+	// Saving the session comes after the step's span has its end, which is when the run ended.
+	defer func() {
+		ended = workflow.Now(ctx)
+		if id != 0 {
+			saveSession(ctx, s, id, unended)
+		}
+	}()
 	// A step doesn't outlive its build: these go on when the build is cancelled.
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
@@ -374,6 +390,7 @@ func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r
 				fmt.Sprintf("the step took longer than %s and was stopped: %s", limit, Reason(err)), "TookTooLong", nil)
 		}
 		if stopErr := stop(uncancelled, s, id); stopErr != nil {
+			unended = true
 			return run{}, temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("%s; stopping it failed: %s", Reason(err), Reason(stopErr)), "StillRunning", nil)
 		}
@@ -461,8 +478,14 @@ type Activities struct {
 	// Definitions is the directory of the steps' definitions on loom's main: config/sandbox, which the job has beside
 	// build/. ../config/sandbox when empty.
 	Definitions string
-	Clock       Clock // the time that waiting is measured by; the real one when empty
-	Grafana     Grafana
+	// Job is the address of the run of the job that runs the Activities, which a comment can link. Empty when it isn't known.
+	Job string
+	// Warn is called with the text of a warning for the run page of the flow. Nothing when nil.
+	Warn func(string)
+	// Answer is how long GitHub may take for one answer when a session is saved. A minute when zero.
+	Answer  time.Duration
+	Clock   Clock // the time that waiting is measured by; the real one when empty
+	Grafana Grafana
 
 	warned   grafanaWarned
 	themes   themeCache
@@ -507,6 +530,18 @@ func (a *Activities) Register(r registry) {
 	named(a.StopStep, stopType)
 	named(a.OpenedPullRequest, pullType)
 	named(a.FactoryPullRequests, fixType)
+	named(a.FindDiscussion, discussionType)
+	named(a.SetEyes, eyesType)
+	named(a.StepAnswer, answerType)
+	named(a.WriteAnswer, writeType)
+	named(a.SayFailed, failedType)
+	named(a.FindStory, storyType)
+	named(a.StepTasks, tasksType)
+	named(a.StorySubIssues, knownType)
+	named(a.FileTask, fileType)
+	named(a.LinkSubIssue, subLinkType)
+	named(a.BlockTask, blockType)
+	named(a.WriteSplit, splitCommentType)
 	named(a.ReviewCount, countType)
 	named(a.Reviewers, reviewersType)
 	named(a.FindPhase, phaseType)
@@ -514,6 +549,7 @@ func (a *Activities) Register(r registry) {
 	named(a.Recorded, recordedType)
 	named(a.CommentPage, commentType)
 	named(a.SendToGrafana, grafanaType)
+	named(a.SaveSession, saveType)
 	// Every definition's step, so that a build that goes on in a job of a later main finds its reviewers' Activities.
 	names, _, _ := a.definitions() // what is wrong with one shows when a build looks for its reviewers
 	for _, name := range slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(steps), names...)))) {
@@ -692,7 +728,12 @@ func Reason(err error) string {
 	if errors.As(err, &app) {
 		return app.Message()
 	}
-	if temporal.IsCanceledError(err) {
+	var cancelled *temporal.CanceledError
+	if errors.As(err, &cancelled) {
+		var more string
+		if cancelled.HasDetails() && cancelled.Details(&more) == nil && more != "" {
+			return "the build was cancelled; " + more
+		}
 		return "the build was cancelled"
 	}
 	return err.Error()

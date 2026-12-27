@@ -17,6 +17,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tunnel49/loom/internal/finalize"
+	"github.com/tunnel49/loom/internal/prtext"
 )
 
 const appToken = "an-app-token"
@@ -40,6 +41,16 @@ type gitHub struct {
 	// dispatches are the repository_dispatch requests that tunnel49/starling got; dispatchRefusal is why it takes none.
 	dispatches      []map[string]any
 	dispatchRefusal string
+	// threads are the review threads of pull request 8 (threads_test.go), replies the answers written in them by the
+	// first comment's ID, resolved the IDs of those resolved, and the refusals why GitHub refuses to reply (by the first
+	// comment's ID) or to resolve (by the thread's ID).
+	threads        []fakeThread
+	replies        map[int64][]string
+	resolved       []string
+	replyRefusal   map[int64]string
+	resolveRefusal map[string]string
+	// texts are the title, the What and the Why that the agent of a propose or a record handed back; nil: defaultTexts.
+	texts *prtext.Texts
 }
 
 // newGitHub gives a GitHub whose repo has main at the commit that checkout has checked out.
@@ -118,6 +129,7 @@ func newGitHub(t *testing.T, checkout string) *gitHub {
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"id": 1}`))
 	})
+	g.serveThreads(mux)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, password, _ := r.BasicAuth()
 		if password != appToken && r.Header.Get("Authorization") != "Bearer "+appToken {
@@ -146,6 +158,7 @@ func (g *gitHub) open(t *testing.T, checkout string, more map[string]string) job
 		"UPLOAD_DIR": t.TempDir(),
 	}
 	maps.Copy(env, more)
+	g.keepTexts(t, env)
 	var log bytes.Buffer
 	code := finalize.OpenPullRequest(func(name string) string { return env[name] }, &log)
 	if strings.Contains(log.String(), appToken) {

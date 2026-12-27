@@ -17,6 +17,9 @@
 # Runs on main only: Google gives Temporal's key only to a run on main in the environment `build`
 # (tunnel49/tackler, config/gcp/project-factory/folders/weave/loom.yaml). The job's own token starts
 # and stops the sandbox runs.
+#
+# The App tunnel49-loom-sessions (apps/sessions.json) trusts this file on main, so any job here can write to issues in
+# every repo of ours. Never run an agent here, or code that an agent wrote before it is on main.
 name: "Agent · Build a change"
 run-name: "${{ inputs.flow != 'build' && format('{0} ', inputs.flow) || '' }}${{ inputs.repository }}#${{ inputs.issue }}"
 
@@ -40,9 +43,9 @@ on:
 permissions: {}
 
 # One flow at a time per repo. Every waiting run keeps its place (queue: max); without it, a third run
-# would replace the second.
+# would replace the second. An answer to a discussion changes no code, so it waits only for its own issue's.
 concurrency:
-  group: build-${{ inputs.repository }}
+  group: ${{ inputs.flow == 'discuss' && format('discuss-{0}-{1}', inputs.repository, inputs.issue) || format('build-{0}', inputs.repository) }}
   cancel-in-progress: false
   queue: max
 

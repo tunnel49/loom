@@ -11,7 +11,7 @@ metadata:
     backstage.io/view-url: https://github.com/tunnel49/loom/blob/main/apps/intake.json
     tunnel49.net/permission-ceiling: issues=read,organization_projects=write,metadata=read
     tunnel49.net/repository-ceiling: all
-    tunnel49.net/key: environment-secret
+    tunnel49.net/key: none
 spec:
   type: github-app
   owner: group:maintainers

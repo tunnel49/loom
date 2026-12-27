@@ -3,8 +3,8 @@
 **Decided:** our prompt, `config/sandbox/prompt.md`, replaces Claude Code's built-in system prompt. Claude
 Code stays the harness, kept as lean as it allows.
 
-**For your change**
-- The step's instructions and its issue come after the prompt. What only one step needs goes there.
+**For your Change**
+- The Step's instructions and its issue come after the prompt. What only one Step needs goes there.
 - Keep the prompt under 1,000 words. That is a ceiling, not a length to fill.
 - What the agent is told about a repo is in `FACTORY.md`
   ([0024](../0024-factory-agents-get-factory-md/adr.md)).

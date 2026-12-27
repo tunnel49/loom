@@ -22,12 +22,15 @@ import (
 	"time"
 
 	"github.com/tunnel49/loom/internal/answer"
+	"github.com/tunnel49/loom/internal/answers"
 	"github.com/tunnel49/loom/internal/container"
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/modelproxy"
 	"github.com/tunnel49/loom/internal/patch"
+	"github.com/tunnel49/loom/internal/prtext"
+	"github.com/tunnel49/loom/internal/tasks"
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
@@ -48,8 +51,18 @@ func claude(d definition.Definition, system string) []string {
 		tools, form = "Bash,Read", []string{"--json-schema", findings.Schema}
 	case definition.Answer:
 		tools, form = "Bash,Read", []string{"--json-schema", answer.Schema}
+	case definition.Tasks:
+		tools, form = "Bash,Read", []string{"--json-schema", tasks.Schema}
 	}
-	command := []string{"claude", "-p", "--system-prompt", system, "--model", model, "--max-turns", "60",
+	// A fix hands back its report and its answers to the reviewers' threads in one form, and still changes files.
+	if d.Answers {
+		form = []string{"--json-schema", answers.Schema}
+	}
+	// A propose or a record hands back its report and the texts of its pull request in one form, and still changes files.
+	if d.PullRequest {
+		form = []string{"--json-schema", prtext.Schema}
+	}
+	command := []string{"claude", "-p", "--system-prompt", system, "--model", model, "--max-turns", "120",
 		"--tools", tools, "--dangerously-skip-permissions",
 		"--output-format", "stream-json", "--verbose"}
 	if d.Result == definition.Findings {
@@ -73,16 +86,16 @@ func refused(output []byte) bool {
 	return json.Unmarshal(lines[len(lines)-1], &last) == nil && last.Type == "result" && last.StopReason == "refusal"
 }
 
-// handedBack gives the findings or the answer, as kind says, in output, what Claude Code printed: they are in its last
-// line, which says how it ended.
-func handedBack(output []byte, kind string) ([]byte, error) {
+// handedBack gives what the agent handed back in output, what Claude Code printed, in the form it was asked for: it is
+// in its last line, which says how it ended. what names it in the error.
+func handedBack(output []byte, what string) ([]byte, error) {
 	var last struct {
 		Type   string
 		Output json.RawMessage `json:"structured_output"`
 	}
 	lines := bytes.Split(bytes.TrimSpace(output), []byte("\n"))
 	if err := json.Unmarshal(lines[len(lines)-1], &last); err != nil || last.Type != "result" || len(last.Output) == 0 {
-		return nil, fmt.Errorf("act: the agent stopped without handing back %s: its output is above in the log", kind)
+		return nil, fmt.Errorf("act: the agent stopped without handing back %s: its output is above in the log", what)
 	}
 	return last.Output, nil
 }
@@ -144,10 +157,47 @@ func switchSentence(s switched) string {
 	return fmt.Sprintf("After a refusal, %s went on with the work of %s.", s.to, s.from)
 }
 
-// prompt is what the step's agent is told: its instructions, then what the repository's FACTORY.md
+// conventionsIntro introduces loom's conventions on issues in what the agent is told.
+const conventionsIntro = "What a Story, a Task and a change are, from the conventions of loom, the factory's own repository. They hold for this work, whichever repository it is in:"
+
+// issueConventions gives the section "Issues" of docs/conventions.md in loom, a checkout of loom's main, from its heading to
+// before the next heading of that level, or an error that says what is missing.
+func issueConventions(loom string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(loom, "docs", "conventions.md"))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", errors.New("act: the step asks for loom's conventions on issues, and loom's main has no docs/conventions.md")
+	} else if err != nil {
+		return "", err
+	}
+	var section []string
+	found, fenced := false, false
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
+			fenced = !fenced
+		}
+		if !fenced && strings.HasPrefix(line, "## ") {
+			if found {
+				break
+			}
+			found = strings.TrimRight(line, " \t\r") == "## Issues"
+		}
+		if found {
+			section = append(section, line)
+		}
+	}
+	if !found {
+		return "", errors.New(`act: the step asks for loom's conventions on issues, and docs/conventions.md on loom's main has no section "## Issues"`)
+	}
+	return strings.TrimRight(strings.Join(section, "\n"), "\n") + "\n", nil
+}
+
+// prompt is what the step's agent is told: its instructions, then the conventions, then what the repository's FACTORY.md
 // says and the issue it works on, if any.
-func prompt(instructions, factory, issue string) string {
+func prompt(instructions, conventions, factory, issue string) string {
 	told := instructions
+	if conventions != "" {
+		told = strings.TrimRight(told, "\n") + "\n\n" + conventionsIntro + "\n\n" + conventions
+	}
 	if factory != "" {
 		told = strings.TrimRight(told, "\n") + "\n\nAbout the repository, from its FACTORY.md:\n\n" + factory
 	}
@@ -183,6 +233,12 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	var conventions string
+	if d.IssueConventions {
+		if conventions, err = issueConventions(loom); err != nil {
+			return err
+		}
+	}
 	issue, err := open(kms, getenv, "issue.md")
 	if err != nil {
 		return err
@@ -199,10 +255,20 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		return fmt.Errorf("act: preparing the key for the result: %w", err)
 	}
 	// A step that hands back findings or an answer has no report.
-	var reportKey *envelope.Key
+	var reportKey, answersKey, textsKey *envelope.Key
 	if d.Result == "" {
 		if reportKey, err = envelope.NewKey(context.Background(), kms); err != nil {
 			return fmt.Errorf("act: preparing the key for the report: %w", err)
+		}
+	}
+	if d.Answers {
+		if answersKey, err = envelope.NewKey(context.Background(), kms); err != nil {
+			return fmt.Errorf("act: preparing the key for the answers: %w", err)
+		}
+	}
+	if d.PullRequest {
+		if textsKey, err = envelope.NewKey(context.Background(), kms); err != nil {
+			return fmt.Errorf("act: preparing the key for the texts of the pull request: %w", err)
 		}
 	}
 	gid, err := buildWorkspace(d, getenv)
@@ -232,6 +298,8 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		resultName, promptName = "findings", "prompt-findings.md"
 	case definition.Answer:
 		resultName, promptName = "answer", "prompt-answer.md"
+	case definition.Tasks:
+		resultName, promptName = "tasks", "prompt-tasks.md"
 	}
 	system, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", promptName))
 	if err != nil {
@@ -247,6 +315,8 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	dir := getenv("WORKSPACE_DIR")
 	agent := container.Agent{Runtime: getenv("RUNSC"), Image: image, Workspace: dir, WorkspaceGID: gid}
 	var handOn []byte
+	var form answers.Form
+	var texts prtext.Form
 	var output bytes.Buffer
 	var agentErr error
 	// Anthropic's address and authority are only set in tests.
@@ -254,7 +324,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	// What the agent is told holds the issue's text. The proxy's log and the patch's container can name paths
 	// the agent chose.
 	err = asText(out, func() (err error) {
-		told := prompt(d.Instructions, string(factory), string(issue))
+		told := prompt(d.Instructions, conventions, string(factory), string(issue))
 		fmt.Fprintf(out, "What the agent is told:\n\n%s\n", told)
 		agent.Stdin = told
 		runErr := runAgent(agent, claude(d, string(system)), proxy, &output, out)
@@ -273,6 +343,27 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 		case definition.Answer:
 			handOn, err = handedBack(output.Bytes(), "an answer")
 			return err
+		case definition.Tasks:
+			handOn, err = handedBack(output.Bytes(), "Tasks")
+			return err
+		}
+		if d.Answers {
+			given, err := handedBack(output.Bytes(), "its report and its answers")
+			if err != nil {
+				return err
+			}
+			if form, err = answers.Parse(given); err != nil {
+				return fmt.Errorf("act: %w", err)
+			}
+		}
+		if d.PullRequest {
+			given, err := handedBack(output.Bytes(), "its report and the texts for the pull request")
+			if err != nil {
+				return err
+			}
+			if texts, err = prtext.Parse(given); err != nil {
+				return fmt.Errorf("act: %w", err)
+			}
 		}
 		handOn, err = patch.Diff(agent.Runtime, string(format), view, dir, out)
 		return err
@@ -333,6 +424,37 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	// Both are encrypted before either is written: when one can't be, nothing is uploaded.
 	var sealedReport []byte
 	said := report(output.Bytes())
+	var sealedAnswers []byte
+	if d.Answers {
+		// The report is a part of the form, and the last thing the agent said is its JSON.
+		said = nil
+		if strings.TrimSpace(form.Report) != "" {
+			said = []byte(form.Report)
+		}
+		list, err := json.Marshal(append([]answers.Answer{}, form.Answers...))
+		if err != nil {
+			return err
+		}
+		if sealedAnswers, err = answersKey.Seal(list); err != nil {
+			return fmt.Errorf("act: encrypting the answers: %w", err)
+		}
+	}
+	var sealedTexts []byte
+	if d.PullRequest {
+		said = nil
+		if strings.TrimSpace(texts.Report) != "" {
+			said = []byte(texts.Report)
+		}
+		if texts.Texts != nil {
+			given, err := json.Marshal(texts.Texts)
+			if err != nil {
+				return err
+			}
+			if sealedTexts, err = textsKey.Seal(given); err != nil {
+				return fmt.Errorf("act: encrypting the texts of the pull request: %w", err)
+			}
+		}
+	}
 	if len(sentences) > 0 {
 		said = []byte(strings.TrimSpace(strings.Join(sentences, "\n") + "\n\n" + string(said)))
 	}
@@ -343,6 +465,16 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	}
 	if sealedReport != nil {
 		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "report.sealed"), sealedReport, 0o644); err != nil {
+			return err
+		}
+	}
+	if sealedTexts != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "texts.sealed"), sealedTexts, 0o644); err != nil {
+			return err
+		}
+	}
+	if sealedAnswers != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "answers.sealed"), sealedAnswers, 0o644); err != nil {
 			return err
 		}
 	}
@@ -379,7 +511,10 @@ func runAgent(agent container.Agent, command []string, proxy modelproxy.Proxy, o
 		"CLAUDE_CODE_DISABLE_CLAUDE_MDS=1",
 		// Otherwise a command that passes its time limit goes on in the background, and Claude Code
 		// waits for it, up to 10 minutes, before it exits. With this it is stopped.
-		"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1")
+		"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+		// How often Claude Code gives back what doesn't fit the form (--json-schema) before it ends with an error, and all
+		// the agent made is lost. Without this it is 5.
+		"MAX_STRUCTURED_OUTPUT_RETRIES=20")
 	if err = agent.Run(io.MultiWriter(out, output), out, command...); err != nil {
 		err = fmt.Errorf("act: the step's command: %w", err)
 	}

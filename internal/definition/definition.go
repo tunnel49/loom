@@ -24,7 +24,7 @@ type Definition struct {
 	Model string `yaml:"model"`
 	// Effort is the effort the agent makes, one of Efforts; empty: what Claude Code picks.
 	Effort string `yaml:"effort"`
-	// Result is what the agent hands back: a patch of what it changed, when empty, Findings, or an Answer.
+	// Result is what the agent hands back: a patch of what it changed, when empty, Findings, an Answer or Tasks.
 	Result      string `yaml:"result"`
 	Permissions struct {
 		Readable []string `yaml:"readable"`
@@ -43,6 +43,18 @@ type Definition struct {
 	// Discussion asks for the Task's discussion: the agent is told the issue's title and text and what people with
 	// Write in loom wrote on it, after what else it is told (spec agent-sandbox).
 	Discussion bool `yaml:"discussion"`
+	// SubIssues asks for the issue's sub-issues, open and closed: the agent is told each with its number, state, title and
+	// text, after the issue (spec agent-sandbox).
+	SubIssues bool `yaml:"sub-issues"`
+	// IssueConventions asks for loom's conventions on issues: the agent is told the section "Issues" of docs/conventions.md
+	// on loom's main, right after the step's instructions (spec agent-sandbox).
+	IssueConventions bool `yaml:"issue-conventions"`
+	// Answers asks the agent, besides its changes and its report, for an answer to each open thread of the reviewers on
+	// the pull request it works on (spec fix-step, internal/answers).
+	Answers bool `yaml:"answers"`
+	// PullRequest asks the agent, besides its changes and its report, for the title, the What and the Why of the pull
+	// request that the step opens (spec step-result, internal/prtext).
+	PullRequest bool `yaml:"pull-request"`
 	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
 	Scratch string `yaml:"scratch"`
 }
@@ -77,12 +89,15 @@ const Findings = "findings"
 // Answer is the Result of a step whose agent answers a discussion: what it says to the people in it (internal/answer).
 const Answer = "answer"
 
+// Tasks is the Result of a step whose agent splits a Story: the Tasks it needs and what is unclear (internal/tasks).
+const Tasks = "tasks"
+
 // Discuss is the name of the step whose agent answers what people wrote on an issue (spec discuss-step). Its message holds
 // the issue's own text, whatever change the issue names.
 const Discuss = "discuss"
 
 // Results are the kinds of result a definition may name, beside the patch that it gives by naming none.
-var Results = []string{Findings, Answer}
+var Results = []string{Findings, Answer, Tasks}
 
 // Efforts are the levels of effort that Claude Code takes as --effort.
 var Efforts = []string{"low", "medium", "high", "xhigh", "max"}
@@ -123,6 +138,12 @@ func Parse(data []byte) (Definition, error) {
 	}
 	if d.Result != "" && !slices.Contains(Results, d.Result) {
 		return Definition{}, fmt.Errorf("sandbox definition: result %q is not one of %s", d.Result, strings.Join(Results, ", "))
+	}
+	if d.Answers && d.Result != "" {
+		return Definition{}, errors.New("sandbox definition: answers is for a step whose result is a patch")
+	}
+	if d.PullRequest && (d.Result != "" || d.Answers) {
+		return Definition{}, errors.New("sandbox definition: pull-request is for a step whose result is a patch, and that has no answers")
 	}
 	if err := d.checkChecks(); err != nil {
 		return Definition{}, err

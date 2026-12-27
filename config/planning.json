@@ -1,28 +1,5 @@
 {
-  "_comment": "Planning as code: org issue types and fields, and the Weave GitHub Project's items. Applied by the planning workflow (scripts/planning.sh, ADR 0008). The model is in issue #32.",
-  "issue_types": [
-    { "name": "Goal",     "color": "blue",   "enabled": true,  "description": "What must be reached for a release: the Themes it needs, listed by reference" },
-    { "name": "Theme",    "color": "purple", "enabled": true,  "description": "A grouping of issues by reference: a current focus or a long-lived area" },
-    { "name": "Capture",  "color": "orange", "enabled": true,  "description": "Captured, not yet work: a Signal (observed, owed triage) or an Idea (wanted, owed nothing), as its Capture kind says; stays in Backlog until refined" },
-    { "name": "Signal",   "color": "orange", "enabled": false,  "description": "An unrefined observation or incident; stays in Backlog until refined into proposals, stories or bugs" },
-    { "name": "Proposal", "color": "yellow", "enabled": true,  "description": "A design discussion (RFC); produces stories and an ADR when accepted" },
-    { "name": "Idea",     "color": "pink",   "enabled": false,  "description": "A thought worth keeping, not planned; stays in Backlog until it becomes a proposal or story" },
-    { "name": "Story",    "color": "green",  "enabled": true,  "description": "A need plus acceptance criteria; may span repos" },
-    { "name": "Bug",      "color": "red",    "enabled": true,  "description": "Something is wrong; same role as a story" },
-    { "name": "Change",   "color": "blue",   "enabled": false, "description": "Retired: a Task is one change (#264)" },
-    { "name": "Task",     "color": "gray",   "enabled": true,  "description": "A unit of work: one change (one OpenSpec change where the repo uses OpenSpec), one PR; only ever a sub-issue of the issue it serves; routine maintenance may stand alone" },
-    { "name": "Feature",  "enabled": false }
-  ],
-  "_issue_fields": "Org issue fields (#252). planning creates and updates them; it never deletes a field or an option, and stops when a field's data type differs (GitHub can't change it). Options are matched by name. GitHub has no API to pin a field to an issue type: pin_to names the types to pin it to by hand (docs/setup.md); planning doesn't read it. A field named without a data_type (GitHub's four default fields, #255) is kept as GitHub has it: neither compared nor reported.",
-  "issue_fields": [
-    { "name": "Capture kind", "data_type": "single_select", "visibility": "all", "pin_to": ["Capture"],
-      "description": "What a Capture issue holds: something observed, owed triage, or something wanted, owed nothing",
-      "options": [
-        { "name": "Signal", "color": "orange", "description": "Something observed, such as an incident or an odd result; owed triage: refine it or close it" },
-        { "name": "Idea",   "color": "pink",   "description": "Something wanted; owed nothing, it may wait" }
-      ] },
-    { "name": "Effort" }, { "name": "Priority" }, { "name": "Start date" }, { "name": "Target date" }
-  ],
+  "_comment": "Planning as code: the Weave GitHub Project's items. Applied by the planning workflow (scripts/planning.sh, ADR 0008). The organization's issue types and fields are Tackler's (tunnel49/tackler, config/github/issues.yaml).",
   "_pr_kinds": "The kinds of pull request intake sets as the project's field PR kind (Tackler makes the field and its options), by the files a pull request changes. A pull request gets the first kind that one of its files fits: a file fits when it matches files, in the form of .gitignore, and not except. The last kind has no files and is for the rest. Nothing reads the kind to decide what may merge.",
   "pr_kinds": [
     { "name": "Decision", "files": ["/docs/decisions/"] },
@@ -37,8 +14,8 @@
     "title": "Weave",
     "_repositories_topic": "Repos on the project: every org repo with this topic. Setup · Repo settings adds it to each repo it sets up. Add \"repositories\": [\"name\"] to include others by name.",
     "repositories_topic": "loom",
-    "_repositories": "Repos on the project by name, beside the topic: tackler uses the Weave board but not Setup · Repo settings, which would apply loom's rulesets over its own (#155); weave holds the issues that belong to no single repo, and is set up by Tackler.",
-    "repositories": ["tackler", "weave"],
+    "_repositories": "Repos on the project by name, beside the topic: tackler uses the Weave board but not Setup · Repo settings, which would apply loom's rulesets over its own (#155); weave holds the issues that belong to no single repo, and is set up by Tackler; dialekt is public and set up by Tackler too, so loom's repository settings are not applied to it, and it has no topic (loom#848).",
+    "repositories": ["tackler", "weave", "dialekt"],
     "_workflows": {
       "Item closed": "on: a closed issue or PR shows as Done",
       "Pull request merged": "on: a merged PR shows as Done",
