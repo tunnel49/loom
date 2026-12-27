@@ -389,7 +389,7 @@ link_project() {
     return
   fi
   if [ -z "$PROJECT_NUMBER" ]; then
-    plan_note "config/planning.json gives no project.number, so $REPO isn't linked to $title; run Setup · Issue types and project first"
+    plan_note "config/planning.json gives no project.number, so $REPO isn't linked to $title; run Setup · Project items first"
     return
   fi
   if ! project=$(find_project); then
@@ -397,7 +397,7 @@ link_project() {
     return
   fi
   if [ -z "$project" ]; then
-    plan_note "no open project #$PROJECT_NUMBER in ${REPO%%/*}; run Setup · Issue types and project first"
+    plan_note "no open project #$PROJECT_NUMBER in ${REPO%%/*}; run Setup · Project items first"
     return
   fi
   if jq -e --arg r "${REPO#*/}" '.repositories.nodes | any(.name == $r)' <<<"$project" >/dev/null; then

@@ -3,7 +3,7 @@
 **Decided:** agents sign in to Claude with `CLAUDE_CODE_OAUTH_TOKEN`, from the operator's Max plan. It is
 one organization secret, and every workflow reads it from there.
 
-**For your change**
+**For your Change**
 - Don't store the token a second time. A workflow gets it passed from the one secret.
 - Runs share the plan's limits with interactive use, so don't start more than is needed.
 - A refused login (401) must show as an error, not fail quietly.

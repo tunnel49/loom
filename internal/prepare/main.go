@@ -17,7 +17,8 @@ import (
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. It packs the
 // commit in COMMIT_DIR for step STEP and leaves the files to upload, encrypted, in UPLOAD_DIR: beside
 // Run's, issue.md, what the agent is told of the issue the step works on, empty when it works on none, and
-// reason.md, the reason that the pull request gives (reasonOf), only when there is one.
+// reason.md, the reason that the pull request gives (reasonOf), only when there is one, and for a step whose result is an
+// answer read-to.md, the address of the newest comment that the agent is told, empty when there is none.
 // For the step fix, issue.md ends with what people wrote on the pull request it works on (fix.go). Its messages go to out.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	if err := seal(loom, getenv, out); err != nil {
@@ -48,11 +49,19 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 			return err
 		}
 	}
-	packed, err := Run(loom, getenv("STEP"), getenv("COMMIT_DIR"), plain, getenv("GOPROXY"))
+	packed, err := Run(loom, getenv("STEP"), getenv("COMMIT_DIR"), plain, getenv("GOPROXY"), getenv)
 	if err != nil {
 		return err
 	}
-	title, issue, change, err := readIssue(getenv)
+	data, err := os.ReadFile(filepath.Join(plain, "definition.yaml"))
+	if err != nil {
+		return err
+	}
+	asked, err := definition.Parse(data)
+	if err != nil {
+		return err
+	}
+	title, issue, change, readTo, err := readIssue(getenv, out, asked.Discussion, asked.SubIssues)
 	if err != nil {
 		return err
 	}
@@ -67,6 +76,13 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 		return err
 	}
 	names := []string{"definition.yaml", "issue.md", "object-format", "workspace.tar"}
+	// The address of the newest comment the agent is told goes on to finalize, which the agent never touches.
+	if asked.Result == definition.Answer {
+		if err := os.WriteFile(filepath.Join(plain, "read-to.md"), []byte(readTo), 0o600); err != nil {
+			return err
+		}
+		names = append(names, "read-to.md")
+	}
 	if change != "" {
 		if getenv("STEP") == definition.Implement {
 			if err := checkUpToDate(getenv, getenv("COMMIT_DIR"), change); err != nil {
@@ -79,15 +95,22 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if data, err = openSpecs(data, getenv("COMMIT_DIR"), change); err != nil {
+		if data, err = openSpecs(data, getenv("COMMIT_DIR"), getenv("STEP"), change); err != nil {
 			return err
 		}
 		if err := os.WriteFile(def, data, 0o644); err != nil {
 			return err
 		}
-		reason, err := readReason(getenv("COMMIT_DIR"), change)
+		reason, err := readReason(getenv("COMMIT_DIR"), getenv("STEP"), change)
 		if err != nil {
 			return fmt.Errorf("prepare: %s#%s names the change %s: %w", getenv("REPOSITORY"), getenv("ISSUE"), change, err)
+		}
+		// Finalize archives the change that the step builds.
+		if getenv("STEP") != definition.Propose {
+			if err := os.WriteFile(filepath.Join(plain, "change.md"), []byte(change), 0o600); err != nil {
+				return err
+			}
+			names = append(names, "change.md")
 		}
 		if reason != "" {
 			if err := os.WriteFile(filepath.Join(plain, "reason.md"), []byte(reason), 0o600); err != nil {

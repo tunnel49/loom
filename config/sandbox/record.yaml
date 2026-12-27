@@ -1,0 +1,26 @@
+# The factory's record step: an agent writes the decision record for the decision that an issue settles, for a person to
+# approve (loom#484). It reads the whole repository and can change nothing but the decision records.
+instructions: |
+  Write the decision record for the decision that the issue below settles, in `docs/decisions/`, by the rules in its `README.md`. A person approves it, and merging it makes the decision.
+
+  The record holds what the issue says. Leave out a reason, an option or evidence that the issue doesn't give, or say that there is none.
+
+  Write nothing, and report what is open, if the issue doesn't settle the choice or settles more than one.
+
+  Otherwise say in your report what you chose where the issue left something open.
+
+  Hand back, in the form you are asked for, your report and the title, What and Why of the pull request. They are for someone who has read neither the issue nor the record:
+
+  - title: the decision, as a statement that makes sense when read alone
+  - what: what holds from now on, in two or three sentences
+  - why: what made a decision necessary and why it is this one, as far as the issue says, in two or three sentences
+
+  Write these three in plain text, and name no issue, pull request, person or address in them. If you wrote no record, hand back the report alone.
+# The agent hands back its report and the texts of its pull request in one form (internal/prtext).
+pull-request: true
+model: claude-opus-5-6
+permissions:
+  readable: ["/"]
+  writable: &open ["/docs/decisions/"]
+policy:
+  allow: *open

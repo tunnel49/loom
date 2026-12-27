@@ -162,6 +162,9 @@ func check(loom string, getenv func(string) string) (merge, error) {
 	if h.Step == definition.Propose {
 		return merge{}, fmt.Errorf("a person has to approve a proposal: %s#%d was opened by the step %s", h.Repository, h.Number, h.Step)
 	}
+	if h.Step == definition.Record {
+		return merge{}, fmt.Errorf("a person has to approve a decision: %s#%d was opened by the step %s", h.Repository, h.Number, h.Step)
+	}
 	var list struct{ Repositories []string }
 	if err := readConfig(loom, "factory-repositories.yaml", &list); err != nil {
 		return merge{}, err

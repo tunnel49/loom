@@ -5,7 +5,7 @@
 # the definition opens, checks and pulls the agent's image pinned in config/sandbox/agent-image,
 # runs Claude Code on the step's instructions and the issue in its container, with the model proxy beside it, makes
 # the patch of its changes in another one and uploads it, encrypted, as the run's artifact
-# `result`, where a step that reviews hands back findings instead.
+# `result`, where a step that reviews hands back findings instead, and one that discusses an answer.
 # finalize, in finalize.yaml, checks what it gets and, when it is a patch for an issue, opens a pull request with it.
 #
 # Runs on main only: by hand for a step, a repo of the organization and an issue there, or, when the
@@ -27,7 +27,10 @@ on:
       - cmd/act/**
       - cmd/finalize/**
       - cmd/prepare/**
+      - cmd/testhook/**
       - internal/act/**
+      - internal/answer/**
+      - internal/answers/**
       - internal/container/**
       - internal/definition/**
       - internal/envelope/**
@@ -38,6 +41,8 @@ on:
       - internal/patch/**
       - internal/prepare/**
       - internal/result/**
+      - internal/tasks/**
+      - internal/testhook/**
       - internal/workspace/**
       - .github/actions/sandbox-setup/**
       - .github/actions/settings/**
@@ -62,10 +67,12 @@ on:
 
 permissions: {}
 
-# One run at a time. queue: max keeps every run that waits, in the order they came; by default GitHub
-# keeps one and cancels it when another comes, so a push could drop a step started on an issue.
+# Runs go side by side, each on machines of its own; only the same step on the same issue waits for the one before it.
+# That no two steps write to one branch is kept by the flows that start them: one flow at a time for each repository
+# (docs/factory-loop.md). queue: max keeps every run that waits, in the order they came; by default GitHub keeps one and
+# cancels it when another comes.
 concurrency:
-  group: sandbox
+  group: sandbox-${{ inputs.step }}-${{ inputs.repository }}-${{ inputs.issue }}
   cancel-in-progress: false
   queue: max
 
@@ -145,9 +152,10 @@ jobs:
   act:
     needs: prepare
     runs-on: ubuntu-latest
-    # An agent has 60 turns, and a cold `go test` takes about half a minute. The sign-in
-    # to Google Cloud lasts five minutes, so the job uses it only before the agent starts.
-    timeout-minutes: 30
+    # An agent has 120 turns, and all of loom's tests take up to about 1.5 minutes. When this limit is reached, all the
+    # agent's work is lost, so it is well above what a build takes. The sign-in to Google Cloud lasts five minutes, so
+    # the job uses it only before the agent starts.
+    timeout-minutes: 60
     environment:
       name: act
       deployment: false

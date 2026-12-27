@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/github"
 )
 
@@ -104,7 +105,8 @@ func checkUpToDate(getenv func(string) string, commit, change string) error {
 		return err
 	}
 	defer root.Close()
-	specs, err := specsOf(root, change)
+	dir := changeDir(root, definition.Implement, change)
+	specs, err := specsOf(root, dir)
 	if err != nil {
 		return err
 	}
@@ -114,7 +116,7 @@ func checkUpToDate(getenv func(string) string, commit, change string) error {
 		if err != nil {
 			return err
 		}
-		spec := strings.TrimSuffix(strings.TrimPrefix(path, "openspec/changes/"+change+"/specs/"), "/spec.md")
+		spec := strings.TrimSuffix(strings.TrimPrefix(path, dir+"/specs/"), "/spec.md")
 		all = append(all, touchedBy(spec, string(data))...)
 	}
 	if len(all) == 0 {
@@ -130,7 +132,7 @@ func checkUpToDate(getenv func(string) string, commit, change string) error {
 	head, repo := strings.TrimSpace(string(out)), getenv("REPOSITORY")
 	var edits []struct{ SHA string }
 	err = github.Call(getenv, http.MethodGet, fmt.Sprintf("/repos/%s/commits?path=%s&sha=%s&per_page=1",
-		repo, url.QueryEscape("openspec/changes/"+change), url.QueryEscape(head)), nil, &edits)
+		repo, url.QueryEscape(dir), url.QueryEscape(head)), nil, &edits)
 	if err != nil {
 		return fmt.Errorf("prepare: reading the commit that last edited the change %s: %w", change, err)
 	}

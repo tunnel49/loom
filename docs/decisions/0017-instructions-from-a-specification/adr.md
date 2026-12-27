@@ -3,7 +3,7 @@
 **Decided:** before any instruction is written, it is written down what must be true when the agent is done,
 and how anyone could see it.
 
-**For your change**
+**For your Change**
 - Use Anthropic's guide and skill-creator as they are. Give our principles beside them:
   1. Start from the outcome.
   2. Give the goal and the reason, not the method.

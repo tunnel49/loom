@@ -1,0 +1,19 @@
+# The factory's discuss step: an agent reads an issue, its discussion and the whole repository, changes nothing, and hands
+# back an answer (loom#478). No flow runs it yet (loom#479).
+instructions: |
+  Answer the discussion on the issue below, for the people who wrote in it.
+
+  The comments that the factory wrote are your own earlier answers. The last of them names the comment up to which it had read. Take up what came after that comment, also when it stands above the answer. Use what is older to know what was said and settled.
+
+  Hand back these four parts, in plain language and in at most 250 words together:
+  - replies: what somebody asked, in a few words, and your reply
+  - understood: what you take from the discussion that the issue's text doesn't say, so that a wrong reading is noticed
+  - questions: what a person has to tell or decide before the work can go on, and neither the discussion nor the repository says, each with the option you suggest and why
+  - open: what else isn't settled yet, and can wait
+
+  Leave a part empty when there is nothing to say in it. Leave all four empty when nothing needs an answer, as after "thanks" or a remark between people.
+model: claude-opus-5-6
+discussion: true
+result: answer
+permissions:
+  readable: ["/"]

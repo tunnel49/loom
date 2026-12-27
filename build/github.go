@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -57,6 +58,15 @@ func (g GitHub) list(ctx context.Context) ([]run, error) {
 	return answer.Runs, err
 }
 
+// listRecordings gives the latest runs of the repository's that were started by a repository_dispatch.
+func (g GitHub) listRecordings(ctx context.Context, repository string) ([]run, error) {
+	var answer struct {
+		Runs []run `json:"workflow_runs"`
+	}
+	err := g.call(ctx, "GET", "/repos/"+repository+"/actions/runs?event=repository_dispatch", nil, &answer)
+	return answer.Runs, err
+}
+
 func (g GitHub) cancel(ctx context.Context, id int64) error {
 	return g.call(ctx, "POST", g.actions()+fmt.Sprintf("runs/%d/cancel", id), nil, nil)
 }
@@ -93,8 +103,9 @@ func (g GitHub) artifact(ctx context.Context, id int64, name, file string) ([]by
 
 // badAnswer is an answer other than 2xx, with GitHub's own message.
 type badAnswer struct {
-	status  int
-	message string
+	status     int
+	message    string
+	retryAfter time.Duration // GitHub's Retry-After, when it gave one
 }
 
 func (e *badAnswer) Error() string { return fmt.Sprintf("GitHub answered %d: %s", e.status, e.message) }
@@ -132,7 +143,8 @@ func (g GitHub) send(ctx context.Context, method, path string, body any) ([]byte
 		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
-		return nil, &badAnswer{resp.StatusCode, string(data)}
+		wait, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		return nil, &badAnswer{resp.StatusCode, string(data), time.Duration(max(wait, 0)) * time.Second}
 	}
 	return data, nil
 }

@@ -142,7 +142,7 @@ func TestTemporalsPageOfABuild(t *testing.T) {
 		t.Fatal(out)
 	}
 	read := converter.GetDefaultDataConverter().FromPayload
-	about, err := server.Client().DescribeWorkflow(t.Context(), "loom-e2e", "")
+	about, err := server.Client().DescribeWorkflow(t.Context(), "loom-e2e#41", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestTemporalsPageOfABuild(t *testing.T) {
 		t.Errorf("label = %q, %v", label, err)
 	}
 	var named []string
-	events := server.Client().GetWorkflowHistory(t.Context(), "loom-e2e", "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+	events := server.Client().GetWorkflowHistory(t.Context(), "loom-e2e#41", "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
 	for events.HasNext() {
 		event, err := events.Next()
 		if err != nil {
@@ -167,8 +167,8 @@ func TestTemporalsPageOfABuild(t *testing.T) {
 	}
 	pull := "[review loom-e2e PR 8](" + pullRequest + ")"
 	want := "Start the GitHub run • [implement loom-e2e#41](https://github.com/tunnel49/loom-e2e/issues/41), " +
-		"Implement • [loom-e2e#41, GitHub run](" + runURL(101) + "), Find the pull request • , " +
-		"Find the reviewers • , Start the GitHub run • " + pull + ", Review • [loom-e2e#41, GitHub run](" + runURL(102) + "), " +
+		"Implement • [loom-e2e#41, GitHub run](" + runURL(101) + "), Save the session • implement loom-e2e#41: the session of the run 101, Find the pull request • , " +
+		"Send it to Grafana • Send loom-e2e#41 to Grafana, Find the reviewers • , Start the GitHub run • " + pull + ", Review • [loom-e2e#41, GitHub run](" + runURL(102) + "), Save the session • review loom-e2e#41: the session of the run 102, " +
 		"Count the review's findings • "
 	if got := strings.Join(named, ", "); got != want {
 		t.Errorf("the timeline names\n%s\nwant\n%s", got, want)

@@ -13,17 +13,21 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/tunnel49/loom/internal/answer"
 	"github.com/tunnel49/loom/internal/checks"
 	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/result"
+	"github.com/tunnel49/loom/internal/tasks"
 )
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. For a step whose result is
 // a patch, it checks the one in ARTIFACT_DIR on COMMIT_DIR, a checkout of the commit that step STEP worked on,
 // and leaves its changes in the index there. For one whose result is findings, it checks their form and leaves
-// how many there are in UPLOAD_DIR as review.json, for a later workflow. The job output result says which it was.
+// how many there are in UPLOAD_DIR as review.json, for a later workflow. For one whose result is an answer, it checks the
+// form and leaves the answer in UPLOAD_DIR as answer.json, and writes nothing to GitHub. For one whose result is Tasks, it
+// checks them and leaves them in UPLOAD_DIR as tasks.json, and writes nothing to GitHub either. The job output result says which it was.
 // What it found goes to out as one annotation, which GitHub shows on the run page.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	shown, err := check(loom, getenv)
@@ -52,29 +56,57 @@ func check(loom string, getenv func(string) string) (string, error) {
 		return "", err
 	}
 	kind := "patch"
-	if d.Result == definition.Findings {
+	switch d.Result {
+	case definition.Findings:
 		kind = "findings"
+	case definition.Answer:
+		kind = "answer"
+	case definition.Tasks:
+		kind = "tasks"
 	}
 	handed, err := open(getenv, kind)
 	if err != nil {
 		return "", err
 	}
 	var shown string
-	if d.Result != definition.Findings {
+	if d.Result == "" {
 		if err := keepReport(getenv); err != nil {
 			return "", err
 		}
 		if err := keepReason(getenv); err != nil {
 			return "", err
 		}
+		if err := keepAnswers(getenv, d); err != nil {
+			return "", err
+		}
 	}
-	if d.Result == definition.Findings {
-		shown, err = checkFindings(getenv, handed)
-	} else {
+	switch d.Result {
+	case definition.Findings:
+		shown, err = checkFindings(getenv, handed, d.Discussion)
+	case definition.Answer:
+		shown, err = checkAnswer(getenv, handed)
+	case definition.Tasks:
+		shown, err = checkTasks(getenv, handed)
+	default:
 		shown, err = checkPatch(d, getenv, handed)
 	}
 	if err != nil {
 		return "", err
+	}
+	if d.Result == "" {
+		if err := keepTexts(getenv, d); err != nil {
+			return "", fmt.Errorf("the pull request can't be opened: %w", err)
+		}
+		why, err := archiveBuilt(loom, getenv)
+		if err != nil {
+			return "", err
+		}
+		if err := keepNotArchived(getenv, why); err != nil {
+			return "", err
+		}
+		if why != "" {
+			shown += "\n\n" + defang(why)
+		}
 	}
 	outputs, err := os.OpenFile(getenv("GITHUB_OUTPUT"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -217,7 +249,7 @@ func linesFact(lines map[string][]string) map[string]any {
 
 // checkFindings gives the findings of a review of COMMIT that need a person, and leaves the count of all of them
 // for a later workflow.
-func checkFindings(getenv func(string) string, handed []byte) (string, error) {
+func checkFindings(getenv func(string) string, handed []byte, discussion bool) (string, error) {
 	found, err := findings.Parse(handed)
 	if err != nil {
 		return "", err
@@ -225,9 +257,11 @@ func checkFindings(getenv func(string) string, handed []byte) (string, error) {
 	count := findings.CountOf(found)
 	handOn, err := json.Marshal(struct {
 		Repository string `json:"repository"`
+		Step       string `json:"step"`
 		Commit     string `json:"commit"`
+		Discussion bool   `json:"discussion"`
 		findings.Count
-	}{getenv("REPOSITORY"), getenv("COMMIT"), count})
+	}{getenv("REPOSITORY"), getenv("STEP"), getenv("COMMIT"), discussion, count})
 	if err != nil {
 		return "", err
 	}
@@ -243,16 +277,59 @@ func checkFindings(getenv func(string) string, handed []byte) (string, error) {
 			return "", err
 		}
 	}
-	if len(found) == 0 {
-		return "The review found nothing.", nil
+	had := "The reviewer had not been given the Task's discussion."
+	if discussion {
+		had = "The reviewer had the Task's discussion."
 	}
-	shown := fmt.Sprintf("The review found %d block, %d soon and %d note.", count.Block, count.Soon, count.Note)
+	if len(found) == 0 {
+		return "The review found nothing. " + had, nil
+	}
+	shown := fmt.Sprintf("The review found %d block, %d soon and %d note. %s", count.Block, count.Soon, count.Note, had)
 	for _, f := range found {
 		if f.Weight != "note" {
 			shown += fmt.Sprintf("\n\n%s: %s\n%s", f.Weight, f.Place, f.Problem)
 		}
 	}
 	return shown, nil
+}
+
+// checkAnswer gives the answer, in words, if it is in its form, and leaves it in UPLOAD_DIR as answer.json, with whether
+// anything needed one and the address of the newest comment that the prepare job told the agent, which the agent
+// can't change.
+func checkAnswer(getenv func(string) string, handed []byte) (string, error) {
+	a, err := answer.Parse(handed)
+	if err != nil {
+		return "", err
+	}
+	readTo, err := open(getenv, "read-to.md")
+	if err != nil {
+		return "", err
+	}
+	handOn, err := answer.HandOn(a, string(readTo))
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "answer.json"), handOn, 0o644); err != nil {
+		return "", err
+	}
+	return answer.Text(a), nil
+}
+
+// checkTasks gives the Tasks and what is unclear, in words, if they are in their form, and leaves them in UPLOAD_DIR as
+// tasks.json.
+func checkTasks(getenv func(string) string, handed []byte) (string, error) {
+	r, err := tasks.Parse(handed)
+	if err != nil {
+		return "", err
+	}
+	handOn, err := tasks.HandOn(r)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "tasks.json"), handOn, 0o644); err != nil {
+		return "", err
+	}
+	return tasks.Text(r), nil
 }
 
 // list gives the paths, one per line and quoted: the agent chose them.

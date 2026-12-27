@@ -142,7 +142,7 @@ They measure whether the code is correct, not whether it is well designed.
   ones.
 - **[TDD-Agent](https://arxiv.org/abs/2608.16742)** (Yu et al., 2026). Read: page. Most of its failures
   were code that passed the agent's own tests and failed the held-out ones, which supports having a
-  separate agent write the behaviour tests. **It also speaks against us:** its agent writes its own tests
+  separate agent write the Behaviour tests. **It also speaks against us:** its agent writes its own tests
   first, and still beat an agent that doesn't (78% against 61% with one model, less with two others).
 
 ### [Combining the strengths of radiologists and AI for breast cancer screening](https://pmc.ncbi.nlm.nih.gov/articles/PMC9839981/) (Leibig et al., 2022)

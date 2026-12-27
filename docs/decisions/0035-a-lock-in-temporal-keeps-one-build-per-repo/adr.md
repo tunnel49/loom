@@ -5,7 +5,7 @@ a small child workflow whose ID names the repo alone. Temporal never has two ope
 refuses a second lock, however the second build was started. This replaces the point of
 [0022](../0022-temporal-runs-the-factory/adr.md) that the Workflow ID is the repo's name.
 
-**For your change**
+**For your Change**
 - Another workflow that must be alone in a repo takes the same lock. It doesn't use its own name as one.
 - Don't rely on GitHub's concurrency group for this. It only makes runs wait their turn.
 - The lock is freed when the build ends, also when the build is terminated.

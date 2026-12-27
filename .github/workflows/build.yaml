@@ -17,6 +17,9 @@
 # Runs on main only: Google gives Temporal's key only to a run on main in the environment `build`
 # (tunnel49/tackler, config/gcp/project-factory/folders/weave/loom.yaml). The job's own token starts
 # and stops the sandbox runs.
+#
+# The App tunnel49-loom-sessions (apps/sessions.json) trusts this file on main, so any job here can write to issues in
+# every repo of ours. Never run an agent here, or code that an agent wrote before it is on main.
 name: "Agent · Build a change"
 run-name: "${{ inputs.flow != 'build' && format('{0} ', inputs.flow) || '' }}${{ inputs.repository }}#${{ inputs.issue }}"
 
@@ -33,13 +36,16 @@ on:
       issue:
         description: The number of the issue there, last written by someone with Write in loom
         required: true
+      commit:
+        description: The commit there that the flow works on, by its full SHA (only review takes one)
+        required: false
 
 permissions: {}
 
 # One flow at a time per repo. Every waiting run keeps its place (queue: max); without it, a third run
-# would replace the second.
+# would replace the second. An answer to a discussion changes no code, so it waits only for its own issue's.
 concurrency:
-  group: build-${{ inputs.repository }}
+  group: ${{ inputs.flow == 'discuss' && format('discuss-{0}-{1}', inputs.repository, inputs.issue) || format('build-{0}', inputs.repository) }}
   cancel-in-progress: false
   queue: max
 
@@ -62,6 +68,7 @@ jobs:
       FLOW: ${{ inputs.flow }}
       REPOSITORY: ${{ inputs.repository }}
       ISSUE: ${{ inputs.issue }}
+      COMMIT: ${{ inputs.commit }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -98,18 +105,38 @@ jobs:
           echo "::add-mask::$key"
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
+      # Without it the flow runs as well, and only Grafana lacks the run: so a refusal is a warning.
+      - name: Get Grafana's key
+        id: grafana
+        if: env.GRAFANA_KEY_SECRET != ''
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.auth_token }}
+        shell: bash # so that a pipe fails when any part of it does
+        run: |
+          answer=$(curl -sS --fail-with-body -H @- <<<"Authorization: Bearer $GOOGLE_TOKEN" \
+            "https://secretmanager.googleapis.com/v1/$GRAFANA_KEY_SECRET/versions/latest:access" 2>&1) ||
+            { echo "$answer"; echo "::warning title=Grafana::Google didn't give Grafana's key; the log says why."; exit 0; }
+          key=$(jq -r .payload.data <<<"$answer" | base64 -d)
+          echo "::add-mask::$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      # Grafana's address and user are among the settings: GRAFANA_OTLP_URL and GRAFANA_OTLP_USER.
       - name: Run the flow
         working-directory: build
-        env: &temporal
+        env:
           GH_TOKEN: ${{ github.token }}
           TEMPORAL_ADDRESS: ${{ env.TEMPORAL_NAMESPACE }}.tmprl.cloud:7233
           TEMPORAL_API_KEY: ${{ steps.temporal.outputs.key }}
+          GRAFANA_KEY: ${{ steps.grafana.outputs.key }}
         run: go run ./cmd/build
 
       # After a build that failed too: that is when something may have repeated itself.
       - name: Show what Temporal billed
         if: always() && steps.temporal.outcome == 'success'
         working-directory: build
-        env: *temporal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEMPORAL_ADDRESS: ${{ env.TEMPORAL_NAMESPACE }}.tmprl.cloud:7233
+          TEMPORAL_API_KEY: ${{ steps.temporal.outputs.key }}
         shell: bash
         run: go run ./cmd/use | tee -a "$GITHUB_STEP_SUMMARY"

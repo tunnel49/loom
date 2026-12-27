@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,7 +57,7 @@ const (
 
 // steps are the steps that a flow runs besides the reviewers, which loom's definitions name. Each is waited for by an
 // Activity that has its name, capitalised.
-var steps = []string{"implement", "propose"}
+var steps = []string{"implement", "propose", "record", "fix", "discuss", "split"}
 
 // typeOfStep is the name of the Activity that lasts as long as the step's run.
 func typeOfStep(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
@@ -98,7 +99,18 @@ type Built struct {
 	Run         string
 	PullRequest string
 	Reviews     []Review // one for each reviewer, in the order they ran
+	Nothing     string   `json:",omitempty"` // why a flow that works on a Task started no step
 	NoReview    string   // why a change that should have been reviewed wasn't, or why there is no link to its pull request
+	Recording   string   `json:",omitempty"` // the page that plays the design, when it was recorded
+	NoRecording string   `json:",omitempty"` // why a design that was to be recorded isn't, with the link to its run if there is one
+	NoComment   string   `json:",omitempty"` // why the Task's issue has no comment with the page, when it should have one
+	Comment     string   `json:",omitempty"` // the comment that a round of the discussion wrote
+	Quiet       bool     `json:",omitempty"` // a round's step ran and found nothing that needed an answer
+	Tasks       []string `json:",omitempty"` // the Tasks that the flow split filed
+	// NothingToFile: the flow split's step ran and handed back no Task and nothing unclear.
+	NothingToFile bool `json:",omitempty"`
+	// TurnedDown: the flow split's step turned the Story down, and the flow wrote the reason in Comment.
+	TurnedDown bool `json:",omitempty"`
 }
 
 // Review is what came of one reviewer: its run and what it found, or why it has no result.
@@ -127,25 +139,40 @@ func (p PullRequest) url() string {
 }
 
 // reviewed are the repositories whose changes are reviewed. A review's findings are public (loom#169).
-var reviewed = []string{"loom", "loom-e2e"}
+var reviewed = []string{"loom", "loom-e2e", "dialekt"}
 
 // BuildChange builds one change, has it reviewed and gives what came of it. Once there is a pull request, nothing
 // but being cancelled makes it fail.
 func BuildChange(ctx workflow.Context, c Change) (Built, error) {
-	implement, err := runStep(ctx, Step{Name: "implement", Change: c}, 2*time.Hour, "")
+	return traced(buildChange, building)(ctx, c)
+}
+
+func buildChange(ctx workflow.Context, c Change) (Built, error) {
+	implement, err := runStepWaiting(ctx, Step{Name: "implement", Change: c}, 2*time.Hour, "")
 	if err != nil {
 		return Built{}, err
 	}
 	built := Built{Run: implement.URL}
 	var pr PullRequest
 	reading := every(ctx, 15*time.Second, 2*time.Minute)
-	if err := workflow.ExecuteActivity(reading, pullType, implement.ID).Get(ctx, &pr); err != nil {
+	err = workflow.ExecuteActivity(reading, pullType, implement.ID).Get(ctx, &pr)
+	if err == nil {
+		trackerOf(ctx).opened(implement.ID, pr)
+	}
+	trackerOf(ctx).flush(ctx)
+	if err != nil {
 		return built.without(ctx, "the pull request can't be read from the step's run", err)
 	}
 	built.PullRequest = pr.url()
 	if !slices.Contains(reviewed, c.Repository) {
 		return built, nil
 	}
+	return built.reviewed(ctx, c, pr)
+}
+
+// reviewed has the commit that a step pushed to the pull request pr reviewed, by each reviewer one after the other, and
+// gives the build with what each found. Nothing but being cancelled makes it fail.
+func (built Built) reviewed(ctx workflow.Context, c Change, pr PullRequest) (Built, error) {
 	names, err := reviewers(ctx)
 	if err != nil {
 		return built.without(ctx, "the reviewers can't be read", err)
@@ -182,8 +209,9 @@ func reviewers(ctx workflow.Context) ([]string, error) {
 // review runs one reviewer and counts its findings. What goes wrong with it is in the Review it gives, since another
 // reviewer runs all the same; only a build that is cancelled gives an error.
 func review(ctx workflow.Context, s Step, sofar string) (Review, error) {
+	defer trackerOf(ctx).flush(ctx)
 	r := Review{Name: s.Name}
-	done, err := runStep(ctx, s, reviewLimit, sofar)
+	done, err := runStepWaiting(ctx, s, reviewLimit, sofar)
 	if err != nil {
 		if ctx.Err() != nil {
 			return r, err
@@ -197,7 +225,9 @@ func review(ctx workflow.Context, s Step, sofar string) (Review, error) {
 			return r, err
 		}
 		r.Missing = fmt.Sprintf("what the review found can't be read: %s: %s", Reason(err), done.URL)
+		return r, nil
 	}
+	trackerOf(ctx).found(done.ID, r.Findings)
 	return r, nil
 }
 
@@ -218,6 +248,10 @@ const reviewFailed = "ReviewFailed"
 // ReviewCommit has a commit that exists reviewed for an issue, by the reviewers that a build runs. It writes no code and
 // opens no pull request. What they find doesn't make it fail, but a review that fails does, once the others have run.
 func ReviewCommit(ctx workflow.Context, c Change) (Built, error) {
+	return traced(reviewCommit, "review")(ctx, c)
+}
+
+func reviewCommit(ctx workflow.Context, c Change) (Built, error) {
 	switch {
 	case c.Commit == "":
 		return Built{}, temporal.NewNonRetryableApplicationError("the flow review needs a commit, and none is given", "NoCommit", nil)
@@ -272,19 +306,80 @@ func labelled(ctx workflow.Context, summary string) workflow.Context {
 	return workflow.WithActivityOptions(ctx, options)
 }
 
+// limitSentence is the sentence that the act job's error holds when Claude's limit stopped its agent, with the time in
+// UTC at which the limit resets when Claude Code gave one (internal/act). Another job's error can quote what the agent
+// wrote, such as a file's name, so it doesn't count.
+var limitSentence = regexp.MustCompile(`(?s)its job act failed: .*?Claude's limit is used up(?: until (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ))?\.`)
+
+// limitWait is how far off a reset may be for a build to wait for it, and limitMargin how long after it the build
+// starts the step again: GitHub's clock, Temporal's and Anthropic's differ a little.
+const (
+	limitWait   = 5 * time.Hour
+	limitMargin = time.Minute
+)
+
+// limitReset gives the time at which Claude's limit resets, when err is the failure of a step whose job's error says
+// that the limit is used up until then.
+func limitReset(err error) (time.Time, bool) {
+	var app *temporal.ApplicationError
+	if !errors.As(err, &app) || app.Type() != stepFailed {
+		return time.Time{}, false
+	}
+	m := limitSentence.FindStringSubmatch(app.Message())
+	if m == nil || m[1] == "" {
+		return time.Time{}, false
+	}
+	t, perr := time.Parse(time.RFC3339, m[1])
+	return t, perr == nil
+}
+
+// runStepWaiting is runStep, but when Claude's limit stopped the step's run and resets within 5 hours, it waits until
+// then and runs the step once more on the same inputs. A second run that fails fails the step, whatever the reason.
+func runStepWaiting(ctx workflow.Context, s Step, limit time.Duration, sofar string) (run, error) {
+	r, err := runStep(ctx, s, limit, sofar)
+	if err == nil || ctx.Err() != nil {
+		return r, err
+	}
+	reset, ok := limitReset(err)
+	now := workflow.Now(ctx)
+	if !ok || reset.Sub(now) > limitWait {
+		return r, err
+	}
+	if wait := reset.Add(limitMargin).Sub(now); wait > 0 {
+		trackerOf(ctx).flush(ctx) // Grafana mostly doesn't find what reaches it hours late
+		workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sClaude's limit is used up: the step %s waits until %s UTC to run again.",
+			sofar, s.Name, reset.Add(limitMargin).UTC().Format("2006-01-02 15:04")))
+		summary := fmt.Sprintf("%s waits for Claude's limit until %s UTC", s.title(), reset.Add(limitMargin).UTC().Format("2006-01-02 15:04"))
+		if err := workflow.NewTimerWithOptions(ctx, wait, workflow.TimerOptions{Summary: summary}).Get(ctx, nil); err != nil {
+			return run{}, err
+		}
+	}
+	return runStep(ctx, s, limit, sofar)
+}
+
 // runStep runs a step and gives its run once it has succeeded. Temporal's page says so meanwhile, after sofar.
-func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (run, error) {
+func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r run, err error) {
+	var id int64
+	var ended time.Time
+	unended := false
+	began := workflow.Now(ctx)
+	defer func() { trackerOf(ctx).step(s, id, began, ended, err) }()
+	// Saving the session comes after the step's span has its end, which is when the run ended.
+	defer func() {
+		ended = workflow.Now(ctx)
+		if id != 0 {
+			saveSession(ctx, s, id, unended)
+		}
+	}()
 	// A step doesn't outlive its build: these go on when the build is cancelled.
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
 	workflow.SetCurrentDetails(ctx, sofar+"Starting the step "+s.Name+".")
-	id, err := start(uncancelled, s)
-	if err != nil {
+	if id, err = start(uncancelled, s); err != nil {
 		return run{}, err
 	}
 	workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sThe step %s runs: [its run](%s).", sofar, s.Name, runURL(id)))
-	r, err := follow(ctx, s, id, limit)
-	if err != nil {
+	if r, err = follow(ctx, s, id, limit); err != nil {
 		var app *temporal.ApplicationError
 		if errors.As(err, &app) && app.Type() == stepFailed {
 			return run{}, err // the run has ended: there is nothing to stop
@@ -294,8 +389,15 @@ func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r
 				fmt.Sprintf("the step took longer than %s and was stopped: %s", limit, Reason(err)), "TookTooLong", nil)
 		}
 		if stopErr := stop(uncancelled, s, id); stopErr != nil {
+			unended = true
 			return run{}, temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("%s; stopping it failed: %s", Reason(err), Reason(stopErr)), "StillRunning", nil)
+		}
+		// The time also passes while no job runs the build, so the run may have succeeded before it was to be stopped.
+		if ctx.Err() == nil {
+			if r, followErr := follow(ctx, s, id, 2*time.Minute); followErr == nil {
+				return r, nil
+			}
 		}
 		return run{}, err
 	}
@@ -375,7 +477,17 @@ type Activities struct {
 	// Definitions is the directory of the steps' definitions on loom's main: config/sandbox, which the job has beside
 	// build/. ../config/sandbox when empty.
 	Definitions string
-	Clock       Clock // the time that waiting is measured by; the real one when empty
+	// Job is the address of the run of the job that runs the Activities, which a comment can link. Empty when it isn't known.
+	Job string
+	// Warn is called with the text of a warning for the run page of the flow. Nothing when nil.
+	Warn func(string)
+	// Answer is how long GitHub may take for one answer when a session is saved. A minute when zero.
+	Answer  time.Duration
+	Clock   Clock // the time that waiting is measured by; the real one when empty
+	Grafana Grafana
+
+	warned grafanaWarned
+	themes themeCache
 }
 
 // Clock is time as an Activity that waits sees it, which a test can replace.
@@ -415,8 +527,27 @@ func (a *Activities) Register(r registry) {
 	named(a.FindStep, findType)
 	named(a.StopStep, stopType)
 	named(a.OpenedPullRequest, pullType)
+	named(a.FactoryPullRequests, fixType)
+	named(a.FindDiscussion, discussionType)
+	named(a.SetEyes, eyesType)
+	named(a.StepAnswer, answerType)
+	named(a.WriteAnswer, writeType)
+	named(a.SayFailed, failedType)
+	named(a.FindStory, storyType)
+	named(a.StepTasks, tasksType)
+	named(a.StorySubIssues, knownType)
+	named(a.FileTask, fileType)
+	named(a.LinkSubIssue, subLinkType)
+	named(a.BlockTask, blockType)
+	named(a.WriteSplit, splitCommentType)
 	named(a.ReviewCount, countType)
 	named(a.Reviewers, reviewersType)
+	named(a.FindPhase, phaseType)
+	named(a.AskedRecording, askedType)
+	named(a.Recorded, recordedType)
+	named(a.CommentPage, commentType)
+	named(a.SendToGrafana, grafanaType)
+	named(a.SaveSession, saveType)
 	// Every definition's step, so that a build that goes on in a job of a later main finds its reviewers' Activities.
 	names, _, _ := a.definitions() // what is wrong with one shows when a build looks for its reviewers
 	for _, name := range slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(steps), names...)))) {
@@ -595,7 +726,12 @@ func Reason(err error) string {
 	if errors.As(err, &app) {
 		return app.Message()
 	}
-	if temporal.IsCanceledError(err) {
+	var cancelled *temporal.CanceledError
+	if errors.As(err, &cancelled) {
+		var more string
+		if cancelled.HasDetails() && cancelled.Details(&more) == nil && more != "" {
+			return "the build was cancelled; " + more
+		}
 		return "the build was cancelled"
 	}
 	return err.Error()

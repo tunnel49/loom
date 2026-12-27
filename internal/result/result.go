@@ -255,11 +255,35 @@ func longestRun(s string, c byte) int {
 // FindingsLimit is the most bytes of findings that a comment on a pull request holds.
 const FindingsLimit = 16 << 10
 
+// fenced shows text that an agent wrote in a code fence longer than the longest run of backticks in it, so it can't close
+// the fence and add live links, images, mentions or closing keywords. Past FindingsLimit bytes it is cut after a whole
+// character, and the note says where all of it is.
+func fenced(intro, text, run string, what string) string {
+	note := ""
+	if len(text) > FindingsLimit {
+		cut := FindingsLimit
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = text[:cut]
+		note = fmt.Sprintf("\n(%s were cut at %d bytes. All of them are on the [run's page](%s).)\n", what, FindingsLimit, run)
+	}
+	fence := strings.Repeat("`", max(3, longestRun(text, '`')+1))
+	return intro + fence + "text\n" + text + "\n" + fence + "\n" + note
+}
+
+// FindingThread is the body of the review thread for one finding that weighs block or soon. step is the reviewer,
+// run the address of the review's run.
+func FindingThread(step, run string, f findings.Finding) string {
+	intro := fmt.Sprintf("The review by `%s` ([run](%s)) found this, which weighs %s, in the agent's own words and shown as written:\n", step, run, f.Weight)
+	return fenced(intro, f.Place+"\n"+f.Problem, run, "The finding was")
+}
+
 // FindingsComment is the body of the comment that tells a pull request of a review. step is the reviewer, definition
-// the address of its definition as the review ran with it, run the address of the review's run. It holds the place and
-// text of the findings that weigh block or soon, which an agent wrote, in a code fence longer than the longest run of
-// backticks in them, so they can't close it and add live links, images, mentions or closing keywords.
-func FindingsComment(step, definition, run string, found []findings.Finding) string {
+// the address of its definition as the review ran with it, run the address of the review's run. threaded says for each
+// of found whether it got a thread, and may be shorter than found. It holds the place and text of the findings that
+// weigh block or soon and got no thread, which an agent wrote, in a code fence they can't close.
+func FindingsComment(step, definition, run string, found []findings.Finding, threaded []bool) string {
 	count := findings.CountOf(found)
 	if len(found) == 0 {
 		return fmt.Sprintf("The review by [`%s`](%s) of this pull request's newest commit ([run](%s)) found nothing.\n", step, definition, run)
@@ -267,23 +291,23 @@ func FindingsComment(step, definition, run string, found []findings.Finding) str
 	head := fmt.Sprintf("The review by [`%s`](%s) of this pull request's newest commit ([run](%s)) found %d block, %d soon and %d note.\n",
 		step, definition, run, count.Block, count.Soon, count.Note)
 	var text strings.Builder
-	for _, f := range found {
-		if f.Weight != "note" {
+	threads := 0
+	for i, f := range found {
+		if i < len(threaded) && threaded[i] {
+			threads++
+		} else if f.Weight != "note" {
 			fmt.Fprintf(&text, "%s: %s\n%s\n\n", f.Weight, f.Place, f.Problem)
 		}
 	}
-	shown, note := strings.TrimRight(text.String(), "\n"), ""
-	if len(shown) > FindingsLimit {
-		cut := FindingsLimit
-		for cut > 0 && !utf8.RuneStart(shown[cut]) {
-			cut--
-		}
-		shown = shown[:cut]
-		note = fmt.Sprintf("\n(The findings were cut at %d bytes. All of them are on the [run's page](%s).)\n", FindingsLimit, run)
+	if threads > 0 {
+		head += fmt.Sprintf("%d of them are threads on this pull request.\n", threads)
 	}
+	shown := strings.TrimRight(text.String(), "\n")
 	if shown == "" {
-		return head + "None of them weighs block or soon.\n"
+		if threads == 0 {
+			head += "None of them weighs block or soon.\n"
+		}
+		return head
 	}
-	fence := strings.Repeat("`", max(3, longestRun(shown, '`')+1))
-	return head + "The findings that weigh block or soon, in the agent's own words and shown as written:\n" + fence + "text\n" + shown + "\n" + fence + "\n" + note
+	return fenced(head+"The findings that weigh block or soon and got no thread, in the agent's own words and shown as written:\n", shown, run, "The findings")
 }

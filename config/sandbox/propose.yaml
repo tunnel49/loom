@@ -1,15 +1,31 @@
 # The factory's propose step: an agent writes the OpenSpec change that a Task names, for a person to approve before
 # it is built (loom#472). It reads the whole repository and can change nothing but changes.
+discussion: true
 instructions: |
   Write the OpenSpec change that the Task below names under `## Change`, in `openspec/changes/`, in a folder with that name. A person decides on it before it is built.
 
-  The change is then built by an agent that gets its proposal, specs and task list, and nothing else of what you read or wrote. That agent works without a network and does the whole task list in one run. Its result is one pull request, which should be small enough to review in one go and leave the repository working.
+  The change is then built by an agent that gets its proposal, specs and task list, and nothing else of what you read or wrote. That agent works without a network and does the whole task list in one run.
+
+  The Task's discussion, the comments on its issue, follows its text. Follow what people settled there, and write it into the change: the agent that builds the change doesn't get the discussion, so the change can't refer to it. Where the discussion and the Task's text differ, what a person wrote last counts, by the times given, and say in your report where they differ. What the factory wrote is a suggestion until a person agrees with it, and so is what `t49-wren` wrote, the account that Claude's sessions write with.
 
   `openspec/config.yaml` has the repository's rules for changes, and `openspec/changes/archive/` has earlier ones to go by.
+
+  Write nothing, and report what a person has to decide, if a question that the work can't go on without is still open in the discussion.
 
   Write nothing, and report why, if the Task takes more than one change, or rests on a choice that binds later changes too and that `docs/decisions/` doesn't settle. Say then how you would split it, or what a person has to decide.
 
   Otherwise say in your report what you chose where the Task left something open.
+
+  Hand back, in the form you are asked for, your report and the title, What and Why of the pull request. They are for someone who has read neither the Task nor the change:
+
+  - title: what will be true once the change is built, so that it makes sense when read alone
+  - what: what will be different once the change is built, in two or three sentences
+  - why: why that is needed, with what went wrong or was missing, in two or three sentences
+
+  Write these three in plain text, and name no issue, pull request, person or address in them. If you wrote no change, hand back the report alone.
+# The agent hands back its report and the texts of its pull request in one form (internal/prtext).
+pull-request: true
+issue-conventions: true
 model: claude-opus-5-6
 permissions:
   readable: ["/"]

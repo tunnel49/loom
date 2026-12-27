@@ -49,15 +49,27 @@ func temporalServer(t *testing.T) *testsuite.DevServer {
 // succeeds at the given try, one second apart. onTry is told of each try.
 func aBuild(t *testing.T, server *testsuite.DevServer, succeedsAt int32, onTry func(client.WorkflowRun, int32)) {
 	t.Helper()
+	aBuildNamed(t, server, "loom-e2e", "loom-e2e", false, succeedsAt, onTry)
+}
+
+// aBuildNamed is aBuild under a Workflow ID, for the repository that is the Task Queue. A build that holds a lock does
+// so as the flows do.
+func aBuildNamed(t *testing.T, server *testsuite.DevServer, id, repository string, locking bool, succeedsAt int32, onTry func(client.WorkflowRun, int32)) {
+	t.Helper()
 	c := server.Client()
-	w := worker.New(c, "loom-e2e", worker.Options{})
+	w := worker.New(c, repository, worker.Options{})
 	started := make(chan client.WorkflowRun, 1)
-	w.RegisterWorkflowWithOptions(func(ctx workflow.Context) error {
-		return workflow.ExecuteActivity(workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+	flow := func(ctx workflow.Context, _ build.Change) (build.Built, error) {
+		return build.Built{}, workflow.ExecuteActivity(workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 			StartToCloseTimeout: 10 * time.Second,
 			RetryPolicy:         &temporal.RetryPolicy{InitialInterval: time.Second, BackoffCoefficient: 1},
 		}), "try").Get(ctx, nil)
-	}, workflow.RegisterOptions{Name: "build"})
+	}
+	if locking {
+		flow = build.Locking(flow)
+	}
+	w.RegisterWorkflowWithOptions(flow, workflow.RegisterOptions{Name: "build"})
+	w.RegisterWorkflowWithOptions(build.Lock, workflow.RegisterOptions{Name: build.LockType})
 	w.RegisterActivityWithOptions(func(ctx context.Context) error {
 		n := activity.GetInfo(ctx).Attempt
 		if onTry != nil {
@@ -74,7 +86,7 @@ func aBuild(t *testing.T, server *testsuite.DevServer, succeedsAt int32, onTry f
 		t.Fatal(err)
 	}
 	defer w.Stop()
-	run, err := c.ExecuteWorkflow(t.Context(), client.StartWorkflowOptions{ID: "loom-e2e", TaskQueue: "loom-e2e"}, "build")
+	run, err := c.ExecuteWorkflow(t.Context(), client.StartWorkflowOptions{ID: id, TaskQueue: repository}, "build", build.Change{Repository: repository, Issue: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,6 +199,37 @@ func TestABuildThatTriedSeveralTimes(t *testing.T) {
 	}
 	if len(f.opened) != 0 {
 		t.Errorf("opened %+v", f.opened)
+	}
+}
+
+// Scenario: A build that held a lock (spec temporal-use).
+func TestABuildThatHeldALock(t *testing.T) {
+	server := temporalServer(t)
+	aBuildNamed(t, server, "loom-e2e#41", "loom-e2e", true, 1, nil)
+	code, out, problems := report(t, server.FrontendHostPort(), &fakeIssues{}, at(), nil)
+	if code != 0 || problems != "" {
+		t.Fatalf("ended with %d: %s", code, problems)
+	}
+	// The build's start and its try, and the lock's start and its signal.
+	for _, name := range []string{"The last build of loom-e2e", "This month", "All builds kept"} {
+		if n, _ := row(t, out, name); n != 4 {
+			t.Errorf("%s has %d Actions, want 4", name, n)
+		}
+	}
+}
+
+// Scenario: Builds with the old and the new name (spec temporal-use).
+func TestBuildsWithTheOldAndTheNewName(t *testing.T) {
+	server := temporalServer(t)
+	aBuild(t, server, 1, nil)                                        // loom-e2e: 2 Actions
+	aBuildNamed(t, server, "loom-e2e#41", "loom-e2e", false, 2, nil) // 3 Actions, the last of loom-e2e
+	aBuildNamed(t, server, "loom#7", "loom", false, 1, nil)          // 2 Actions, of another repository
+	_, out, _ := report(t, server.FrontendHostPort(), &fakeIssues{}, at(), nil)
+	if n, _ := row(t, out, "The last build of loom-e2e"); n != 3 {
+		t.Errorf("the last build has %d Actions, want 3", n)
+	}
+	if n, _ := row(t, out, "All builds kept"); n != 7 {
+		t.Errorf("all builds have %d Actions, want 7", n)
 	}
 }
 

@@ -2,6 +2,7 @@ package act_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -42,6 +43,8 @@ const (
 
 	prompt         = "You carry out one step."
 	findingsPrompt = "You carry out a review."
+	answerPrompt   = "You carry out an answer."
+	tasksPrompt    = "You carry out a split."
 	instructions   = "Add a line to the notes."
 	trialFile      = `
 instructions: ` + instructions + `
@@ -56,7 +59,22 @@ type step struct {
 	definition string
 	commit     map[string]string
 	parent     map[string]string // the files of the commit before it; nil: the checkout has no git
+	before     map[string]string // the files of the commit before the parent, when there is one
+	// made is called with the checkout's folder, once its commits are made.
+	made  func(dir string)
+	first bool // without parent: the checkout has git, and the commit is its first
+	// prepareFails: the prepare job is to fail, and runStep gives its log and what it left to upload.
+	prepareFails bool
+	// conventions is loom's docs/conventions.md on main; empty: sampleConventions. noConventions: loom has none.
+	conventions   string
+	noConventions bool
 }
+
+// sampleConventions is a docs/conventions.md with a section "Issues" among others.
+const sampleConventions = "# Change conventions\n\nIntroduction.\n\n## Issues\n\nA Story is value.\n\n```\n## not a heading\n```\n\nA Task is work.\n\n## Pull requests\n\nOne PR.\n"
+
+// firstTmpDir is the folder for temporary files before any test changed TMPDIR: runStep makes its machine's folder there, not in the last one.
+var firstTmpDir = os.TempDir()
 
 // trial makes README.md readable, notes/todo.txt writable and leaves scripts/run.sh hidden.
 var trial = step{definition: trialFile, commit: map[string]string{"README.md": readme, "notes/todo.txt": todo, "scripts/run.sh": script}}
@@ -64,7 +82,7 @@ var trial = step{definition: trialFile, commit: map[string]string{"README.md": r
 // podmanStandIn logs in with the token on standard input, as podman does, unless LOGIN_REFUSAL
 // makes the registry refuse it, and pulls the agent's image only with that login. It runs a command
 // with no container around it: in the workspace bound at /workspace, and with the host's folder for
-// each argument that names a mounted one. The agent's command fails with COMMAND_FAILURE as its
+// each argument that names a mounted one, and with the number of tries that Claude Code gives the agent for its form. The agent's command fails with COMMAND_FAILURE as its
 // output, and the patch's with PATCH_FAILURE, neither ending its last line. It records each call.
 // The model proxy is this test's own program (standInProxy).
 // Given CONTAINER_IMAGE, it hands the runs to the real Podman instead, with that image for the pin,
@@ -83,7 +101,7 @@ fi
 if [ "$cmd" = run ]; then
 	mounts=
 	while case "$1" in *@sha256:*) false ;; esac; do
-		case "$1" in type=bind,src=*) mounts="$mounts ${1#type=bind,src=}" ;; esac
+		case "$1" in type=bind,src=*) mounts="$mounts ${1#type=bind,src=}" ;; MAX_STRUCTURED_OUTPUT_RETRIES=*) export "$1" ;; esac
 		shift
 	done
 	image=$1 failure=$PATCH_FAILURE
@@ -129,7 +147,7 @@ esac
 // Given AGENT_SCRIPT, it runs that in the workspace after the changes. Given EARLIER_LINES, it prints them before the last line.
 // Given LAST_LINE, it prints that as its last line, and ends with the status EXIT.
 const claudeStandIn = `#!/bin/sh
-[ "$1" != -p ] || echo "told: $2<end>"
+[ "$1" != -p ] || { printf 'told: '; cat; echo '<end>'; }
 for arg; do [ "$last" != --system-prompt ] || echo "system prompt: $arg<end>"; last=$arg; done
 find . -type f | sort
 if [ -z "$TRY_WRITE" ]; then
@@ -156,7 +174,8 @@ for arg; do
 	[ "$last" != --model ] || echo "model: $arg"
 	[ "$last" != --tools ] || echo "tools: $arg"
 	[ "$last" != --effort ] || echo "effort: $arg"
-	[ "$last" != --json-schema ] || form=1
+	[ "$last" != --settings ] || echo "settings: $arg"
+	[ "$last" != --json-schema ] || { form=1; echo "form: $arg"; echo "tries: $MAX_STRUCTURED_OUTPUT_RETRIES"; }
 	last=$arg
 done
 [ -z "$form" ] || echo "{\"type\":\"result\",\"subtype\":\"success\"$ANSWER}"
@@ -247,8 +266,22 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	kms := envelopetest.CloudKMS(t, "", 0)
 	commit := t.TempDir()
 	if s.parent != nil {
+		if s.before != nil {
+			gittest.Commit(t, commit, s.before)
+		}
 		gittest.Commit(t, commit, s.parent)
 		gittest.Commit(t, commit, s.commit)
+	} else if s.first {
+		gittest.Commit(t, commit, s.commit)
+	}
+	if s.parent != nil || s.first {
+		// As the checkout of a job has it: GitHub's repository is its origin.
+		if out, err := exec.Command("git", "-C", commit, "remote", "add", "origin", "file://"+commit).CombinedOutput(); err != nil {
+			t.Fatalf("git remote add: %v: %s", err, out)
+		}
+		if s.made != nil {
+			s.made(commit)
+		}
 	}
 	for name, content := range s.commit {
 		path := filepath.Join(commit, filepath.FromSlash(name))
@@ -261,7 +294,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	}
 	loom, bin, artifact := t.TempDir(), t.TempDir(), t.TempDir()
 	// Not in the test's own folder: a socket's path can't be longer than 107 bytes.
-	machine, err := os.MkdirTemp("", "")
+	machine, err := os.MkdirTemp(firstTmpDir, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,6 +306,8 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		filepath.Join(loom, "config", "sandbox", "agent-image"):        pinned + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt.md"):          prompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt-findings.md"): findingsPrompt + "\n",
+		filepath.Join(loom, "config", "sandbox", "prompt-answer.md"):   answerPrompt + "\n",
+		filepath.Join(loom, "config", "sandbox", "prompt-tasks.md"):    tasksPrompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "trial.yaml"):         s.definition,
 		filepath.Join(bin, "podman"):                                   podmanStandIn,
 		filepath.Join(bin, "gh"):                                       ghStandIn,
@@ -281,6 +316,15 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		filepath.Join(bin, "docker"):                                   dockerStandIn,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !s.noConventions {
+		text := cmp.Or(s.conventions, sampleConventions)
+		if err := os.MkdirAll(filepath.Join(loom, "docs"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(loom, "docs", "conventions.md"), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -297,6 +341,9 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	maps.Copy(prepared, more)
 	var out jobLog
 	if code := prepare.Main(loom, func(name string) string { return prepared[name] }, &out); code != 0 {
+		if s.prepareFails {
+			return job{code: code, log: out.text.String(), upload: artifact, kms: kms}
+		}
 		t.Fatalf("the prepare job failed:\n%s", out.text.String())
 	}
 	set, err := os.ReadFile(outputs)
@@ -614,7 +661,7 @@ func handedBack(t *testing.T, j job) string {
 	return handedBackAs(t, j, "patch.sealed")
 }
 
-// handedBackAs is handedBack for a file called name, which only a patch's report may be beside.
+// handedBackAs is handedBack for a file called name, which only a patch's report and texts may be beside.
 func handedBackAs(t *testing.T, j job, name string) string {
 	t.Helper()
 	files, err := os.ReadDir(j.upload)
@@ -622,7 +669,7 @@ func handedBackAs(t *testing.T, j job, name string) string {
 		t.Fatal(err)
 	}
 	if name == "patch.sealed" {
-		files = slices.DeleteFunc(files, func(f os.DirEntry) bool { return f.Name() == "report.sealed" })
+		files = slices.DeleteFunc(files, func(f os.DirEntry) bool { return f.Name() == "report.sealed" || f.Name() == "texts.sealed" })
 	}
 	if len(files) != 1 || files[0].Name() != name {
 		t.Fatalf("the job uploads %v, want %s alone", files, name)
@@ -780,6 +827,23 @@ func TestStepInItsContainer(t *testing.T) {
 	}
 }
 
+// Scenario: A long discussion (spec agent-sandbox), in the containers for real: what the agent is told is longer than
+// the 128 KiB that one argument of a command can hold on Linux, and all of it reaches the model.
+func TestTheAgentIsToldMoreThanAnArgumentHolds(t *testing.T) {
+	issue := githubtest.Issue{Title: "Count words", Body: strings.Repeat("Count every word. ", 10_000) + "The last word.", Author: "ada"}
+	j, a := stepInContainers(t, trial, map[string]string{
+		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
+		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin"}),
+	}, modelproxytest.Model("Read."))
+	if j.code != 0 {
+		t.Fatalf("exit code %d", j.code)
+	}
+	got := a.Requests()
+	if len(got) != 1 || !strings.Contains(got[0].Text, instructions) || !strings.Contains(got[0].Text, issue.Body) {
+		t.Errorf("want one request, not %d, with the instructions and all of the issue", len(got))
+	}
+}
+
 // Scenarios: A repository with a FACTORY.md, A repository with CLAUDE.md files (spec agent-sandbox), in
 // the containers for real.
 func TestOnlyFactoryMDReachesTheModel(t *testing.T) {
@@ -811,12 +875,12 @@ func TestOnlyFactoryMDReachesTheModel(t *testing.T) {
 // Scenario: An agent that never finishes (spec agent-sandbox), in the containers for real.
 func TestAgentThatNeverFinishes(t *testing.T) {
 	again := modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/README.md"}}
-	j, a := inContainers(t, modelproxytest.Model("Done at last.", slices.Repeat([]modelproxytest.ToolCall{again}, 100)...))
+	j, a := inContainers(t, modelproxytest.Model("Done at last.", slices.Repeat([]modelproxytest.ToolCall{again}, 200)...))
 	if j.code == 0 {
 		t.Error("the job succeeded")
 	}
-	if n := len(a.Requests()); n != 60 || !strings.Contains(j.log, "Reached maximum number of turns (60)") {
-		t.Errorf("want the agent stopped after 60 requests, not %d, and the log to say so:\n%s", n, j.log)
+	if n := len(a.Requests()); n != 120 || !strings.Contains(j.log, "Reached maximum number of turns (120)") {
+		t.Errorf("want the agent stopped after 120 requests, not %d, and the log to say so:\n%s", n, j.log)
 	}
 	if files, err := os.ReadDir(j.upload); err != nil || len(files) > 0 {
 		t.Errorf("the job uploads %v, %v", files, err)

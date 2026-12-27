@@ -3,7 +3,7 @@
 **Decided:** prompts, models and ways to split work are compared on our own Tasks, by measures. Nobody picks
 between diffs by hand.
 
-**For your change**
+**For your Change**
 - A variant is one combination of prompt, model and tool version. Score it without knowing which is older.
 - Measure hidden acceptance tests, lines changed, tokens and minutes. A shorter prompt gets a small
   advantage, but not for leaving out a rule ([0037](../0037-removing-an-instruction-takes-a-case/adr.md)).

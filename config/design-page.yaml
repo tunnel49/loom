@@ -1,0 +1,10 @@
+narrator: {voice: af_heart, pace: 1.0}
+# By the name in the script, such as "Reviewer: {voice: am_michael, pace: 1.1}". A higher pace is faster.
+actors: {}
+# For the actors not named above, in the order in which they first speak.
+others:
+  - {voice: am_michael, pace: 1.0}
+  - {voice: bm_george, pace: 1.0}
+  - {voice: af_bella, pace: 1.0}
+  - {voice: am_fenrir, pace: 1.0}
+  - {voice: bm_fable, pace: 1.0}

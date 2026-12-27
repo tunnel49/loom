@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,26 +30,46 @@ import (
 // fakeGitHub answers the GitHub Actions calls a build makes. What it does depends on how often it was
 // asked, not on the time, which Temporal's test environment skips.
 type fakeGitHub struct {
-	refuse      string // refuses to start a run, with this message
-	loseAnswer  bool   // starts the first run, then answers 502
-	listedAfter int    // how many times the list of runs lacks the new run
-	endsAfter   int    // how many reads find a run still going
-	neverEnds   bool   // unless it is cancelled
-	conclusion  string // how the run ends; success if empty
-	failedReads int    // how many reads are answered with 502 first
-	unknownFor  int    // how many reads are answered with 404 first, as for a moment after a run was started
-	failedJob   string // the job that fails when the run fails; finalize if empty
-	jobMessage  string // its message; "the patch changes nothing" if empty
-	noMessage   bool   // the job has only the annotation that GitHub adds to every failed job
-	noJobs      bool   // GitHub refuses to list the run's jobs
-	endedFirst  bool   // refuses to cancel the run, since it has ended
-	noArtifact  bool   // implement's run has no artifact
-	review      *fakeReview
-	reviews     map[string]*fakeReview // by step, for a reviewer that isn't named review
-	definitions string                 // the directory of definitions the Activities read; oneReviewer if empty
-	clock       *virtualClock          // what the Activities that wait see as time; a new one if nil
-	onStart     func()                 // called while a run is being started
-	onRead      func()                 // called when a run is read
+	refuse         string // refuses to start a run, with this message
+	loseAnswer     bool   // starts the first run, then answers 502
+	listedAfter    int    // how many times the list of runs lacks the new run
+	endsAfter      int    // how many reads find a run still going
+	neverEnds      bool   // unless it is cancelled
+	conclusion     string // how the run ends; success if empty
+	failedReads    int    // how many reads are answered with 502 first
+	unknownFor     int    // how many reads are answered with 404 first, as for a moment after a run was started
+	failedJob      string // the job that fails when the run fails; finalize if empty
+	jobMessage     string // its message; "the patch changes nothing" if empty
+	noMessage      bool   // the job has only the annotation that GitHub adds to every failed job
+	noJobs         bool   // GitHub refuses to list the run's jobs
+	endedFirst     bool   // refuses to cancel the run, since it has succeeded
+	noArtifact     bool   // implement's run has no artifact
+	review         *fakeReview
+	reviews        map[string]*fakeReview // by step, for a reviewer that isn't named review
+	definitions    string                 // the directory of definitions the Activities read; oneReviewer if empty
+	clock          *virtualClock          // what the Activities that wait see as time; a new one if nil
+	onStart        func()                 // called while a run is being started
+	onRead         func()                 // called when a run is read
+	pulls          []map[string]any       // the open pull requests of loom-e2e, newest first
+	pullsRefuse    string                 // refuses to list them, with this message
+	failRuns       map[int]string         // runs, by ID, that end as failure, with the message of their job
+	grafana        *fakeGrafana           // where the flow sends its runs; nowhere if nil
+	recording      string                 // the recording.json of the step propose's artifact; none if empty
+	starling       []map[string]any       // the runs of tunnel49/starling started by a dispatch, newest first
+	onStarling     func()                 // called when they are listed
+	starlingReads  int                    // how many times they were listed
+	starlingRefuse string                 // refuses to list them, with this message
+	themes         []fakeTheme            // the open Themes, each in the repository of its page
+	themesRefuse   string                 // refuses to list them with 403, with this message
+	themesHang     bool                   // never answers when they are asked for
+	parentsRefuse  string                 // refuses to give the issue above with 403, with this message
+	parents        map[string]string      // the issue above each issue, as "tunnel49/loom#41"
+	themeAsks      int                    // how often GitHub was asked about Themes or parents
+	comments       []string               // the bodies of the comments on the issue of the Task in loom, oldest first
+	commentRefuse  string                 // refuses to make a comment, with this message
+	commentFails   int                    // how many times it answers 502 before a comment is made
+	writes         []string               // every request that wasn't a GET to an issue's comments, as "METHOD path"
+	sessionFake
 
 	mu      sync.Mutex
 	runs    []map[string]any // newest first, as GitHub lists them
@@ -72,6 +94,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	if r.Header.Get("Authorization") != "Bearer a-token" {
 		answer(w, 401, map[string]any{"message": "Bad credentials"})
+		return
+	}
+	if f.serveSessions(w, r) {
 		return
 	}
 	switch path := r.URL.Path; {
@@ -112,6 +137,16 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, map[string]any{"workflow_run_id": id})
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/pulls"):
+		if f.pullsRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.pullsRefuse})
+			return
+		}
+		if q := r.URL.Query(); q.Get("state") != "open" || q.Get("per_page") != "100" {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		answer(w, 200, f.pulls)
 	case r.Method == "GET" && path == "/repos/tunnel49/loom/actions/workflows/sandbox.yaml/runs":
 		list := f.runs
 		if f.listedAfter != 0 {
@@ -141,6 +176,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if f.conclusion != "" {
 				run["conclusion"] = f.conclusion
 			}
+			if _, fails := f.failRuns[run["id"].(int)]; fails {
+				run["conclusion"] = "failure"
+			}
 		}
 		answer(w, 200, run)
 	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/jobs", f.runs[0]["id"]):
@@ -149,6 +187,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		name := cmp.Or(f.failedJob, "finalize")
+		if _, fails := f.failRuns[f.runs[0]["id"].(int)]; fails && f.failedJob == "" {
+			name = "act"
+		}
 		answer(w, 200, map[string]any{"jobs": []any{
 			map[string]any{"id": 7, "name": "prepare", "conclusion": "success"},
 			map[string]any{"id": 8, "name": name, "conclusion": "failure"},
@@ -158,14 +199,14 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !f.noMessage {
 			notes = append(notes,
 				map[string]any{"annotation_level": "notice", "message": "a notice"},
-				map[string]any{"annotation_level": "failure", "message": cmp.Or(f.jobMessage, "the patch changes nothing")})
+				map[string]any{"annotation_level": "failure", "message": cmp.Or(f.failRuns[f.runs[0]["id"].(int)], f.jobMessage, "the patch changes nothing")})
 		}
 		answer(w, 200, notes)
 	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/artifacts", f.runs[0]["id"]):
 		// The artifact's ID is the run's.
 		list := []any{map[string]any{"id": f.runs[0]["id"]}}
 		wanted := "review"
-		if step := f.starts[len(f.starts)-1]["step"]; step == "implement" || step == "propose" {
+		if step := f.starts[len(f.starts)-1]["step"]; step == "implement" || step == "propose" || step == "record" || step == "fix" {
 			wanted = "pull-request"
 		}
 		if r.URL.Query().Get("name") != wanted || f.noArtifact {
@@ -177,7 +218,10 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && path == "/stored":
 		last := f.starts[len(f.starts)-1]
 		name, content := "pull-request.json", fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"c0ff33","step":"implement","issue":41}`, last["repository"])
-		if last["step"] != "implement" && last["step"] != "propose" {
+		if last["step"] == "fix" {
+			content = fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"beef42","step":"fix","issue":7}`, last["repository"])
+		}
+		if last["step"] != "implement" && last["step"] != "propose" && last["step"] != "record" && last["step"] != "fix" {
 			name, content = "review.json", `{"commit":"c0ff33","block":0,"soon":0,"note":0}`
 			rv := f.reviews[last["step"]]
 			if last["step"] == "review" && f.review != nil {
@@ -190,19 +234,121 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		z := zip.NewWriter(w)
 		file, _ := z.Create(name)
 		_, _ = file.Write([]byte(content))
+		if last["step"] == "propose" && f.recording != "" {
+			file, _ = z.Create("recording.json")
+			_, _ = file.Write([]byte(f.recording))
+		}
 		_ = z.Close()
 	case r.Method == "POST" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/cancel", f.runs[0]["id"]):
 		f.cancels++
 		f.neverEnds, f.endsAfter, f.conclusion = false, 1, "cancelled" // it takes a moment
 		if f.endedFirst {
+			f.conclusion = "" // as a run that nobody stopped
 			answer(w, 409, map[string]any{"message": "Cannot cancel a workflow run that is completed."})
 			return
 		}
 		answer(w, 202, map[string]any{})
+	case r.Method == "GET" && path == "/repos/tunnel49/starling/actions/runs":
+		if r.URL.Query().Get("event") != "repository_dispatch" {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		f.starlingReads++
+		if f.onStarling != nil {
+			f.onStarling()
+		}
+		if f.starlingRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.starlingRefuse})
+			return
+		}
+		answer(w, 200, map[string]any{"workflow_runs": f.starling})
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/issues"):
+		f.themeAsks++
+		if q := r.URL.Query(); q.Get("type") != "Theme" || q.Get("state") != "open" {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		if f.themesRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.themesRefuse})
+			return
+		}
+		if f.themesHang {
+			io.Copy(io.Discard, r.Body) // else the server doesn't notice that the client has gone
+			<-r.Context().Done()
+			return
+		}
+		list := []any{}
+		for _, th := range f.themes {
+			if strings.HasPrefix(th.url, "https://github.com"+strings.TrimPrefix(path, "/repos")+"/") {
+				list = append(list, map[string]any{"html_url": th.url, "title": th.title, "body": th.body})
+			}
+		}
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		size, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
+		if page < 1 || size < 1 || size > 100 {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		answer(w, 200, list[min((page-1)*size, len(list)):min(page*size, len(list))])
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/parent"):
+		f.themeAsks++
+		if f.parentsRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.parentsRefuse})
+			return
+		}
+		parts := strings.Split(path, "/") // "", repos, owner, repo, issues, number, parent
+		parent, ok := f.parents[parts[2]+"/"+parts[3]+"#"+parts[5]]
+		if !ok {
+			answer(w, 404, map[string]any{"message": "Not Found"})
+			return
+		}
+		repo, number, _ := strings.Cut(parent, "#")
+		answer(w, 200, map[string]any{"html_url": "https://github.com/" + repo + "/issues/" + number})
+	case strings.HasPrefix(path, "/repos/tunnel49/loom/issues/") && strings.HasSuffix(path, "/comments") && r.Method == "GET":
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		if r.URL.Query().Get("per_page") != "100" || page < 1 {
+			answer(w, 422, map[string]any{"message": "unexpected query"})
+			return
+		}
+		list := []map[string]any{}
+		for _, body := range f.comments[min((page-1)*100, len(f.comments)):min(page*100, len(f.comments))] {
+			list = append(list, map[string]any{"body": body})
+		}
+		answer(w, 200, list)
+	case strings.HasPrefix(path, "/repos/tunnel49/loom/issues/") && strings.HasSuffix(path, "/comments") && r.Method == "POST":
+		f.writes = append(f.writes, r.Method+" "+path)
+		if f.commentFails > 0 {
+			f.commentFails--
+			answer(w, 502, map[string]any{"message": "Bad Gateway"})
+			return
+		}
+		if f.commentRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.commentRefuse, "documentation_url": "https://docs.github.com/rest"})
+			return
+		}
+		var body struct{ Body string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.comments = append(f.comments, body.Body)
+		answer(w, 201, map[string]any{"id": 1})
 	default:
+		if r.Method != "GET" {
+			f.writes = append(f.writes, r.Method+" "+path)
+		}
 		answer(w, 404, map[string]any{"message": "Not Found"})
 	}
 }
+
+// fakeTheme is an open Theme: its page, its title and its text.
+type fakeTheme struct{ url, title, body string }
+
+// recordingRun is a run of tunnel49/starling that was created at the time, with the status and conclusion given.
+func recordingRun(id int, title string, created time.Time, status, conclusion string) map[string]any {
+	return map[string]any{"id": id, "display_title": title, "status": status, "conclusion": conclusion,
+		"created_at": created.UTC().Format(time.RFC3339), "html_url": fmt.Sprintf("https://github.com/tunnel49/starling/actions/runs/%d", id)}
+}
+
+const recordingURL = "https://github.com/tunnel49/starling/actions/runs/9"
+const recordingPage = "https://tunnel49.github.io/starling/loom-e2e-7.html"
 
 func (f *fakeGitHub) add(id int, title string, created time.Time) {
 	f.runs = append([]map[string]any{{"id": id, "display_title": title, "status": "in_progress",
@@ -307,7 +453,9 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
 	a := activitiesOn(server, cmp.Or(f.clock, new(virtualClock)))
 	a.Definitions = cmp.Or(f.definitions, oneReviewer)
-	a.Register(env)
+	a.Grafana = f.grafana.settings()
+	a.Warn, a.Answer = f.warn, f.patience
+	f.wrapSave(a, env)
 	for _, p := range prepare {
 		p(env)
 	}
@@ -485,10 +633,10 @@ func TestTheBuildIsCancelledWhileItsStepIsBeingStarted(t *testing.T) {
 
 // Scenario: The step ends just before it is stopped (spec change-build).
 func TestTheStepEndsJustBeforeItIsStopped(t *testing.T) {
-	_, err := run(t, &fakeGitHub{neverEnds: true, endedFirst: true})
-	failsWith(t, err, "took longer than 2h")
-	if strings.Contains(build.Reason(err), "Cannot cancel") {
-		t.Errorf("got %v", err)
+	f := &fakeGitHub{neverEnds: true, endedFirst: true}
+	got, err := run(t, f)
+	if err != nil || got.Run != runURL(101) || len(f.startsOf("implement")) != 1 {
+		t.Errorf("got %+v, %v; want the run that succeeded", got, err)
 	}
 }
 

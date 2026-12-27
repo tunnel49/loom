@@ -1,61 +1,56 @@
 # Change conventions
 
-One set of rules for every change to a Loom repo, whoever makes it: an operator, a Claude
+One set of rules for all work on a Loom repo, whoever makes it: an operator, a Claude
 session working on Loom, or one of Loom's agents (implement, fix, chat). This file is the single
 source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
-`tunnel49/loom/.github/actions/conventions`, so a change here reaches all of them.
+`tunnel49/loom/.github/actions/conventions`, so a change here reaches all of them. The steps `split` and `propose` are told the section "Issues" and find it by that
+heading, so keep the heading.
 
 ## Issues
 
 Work starts from an issue, and every issue has a type: the org's issue types, declared in
-`config/planning.json`. Labels are only for state that automation reads or writes, plus `outdated` for an issue that
+[Tackler](https://github.com/tunnel49/tackler/blob/main/config/github/issues.yaml). Labels are only for state that automation reads or writes, plus `outdated` for an issue that
 no longer matches what was decided and is kept as history, and `idea`, which a Capture issue
 whose kind is Idea also carries, because REST search can't filter on issue fields; what sets
 issues of one type apart is an issue field, such as Capture kind. The Signal and Idea types
 were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)).
 
 **An issue lives in the repo its pull request will land in.** One that concerns several repos, or
-none yet, lives in [weave](https://github.com/tunnel49/weave/issues): Goals, Themes, ideas,
+none yet, lives in [weave](https://github.com/tunnel49/weave/issues): Themes, Ideas,
 investigations and rules that every repo follows
 ([#111](https://github.com/tunnel49/loom/issues/111)).
 
 | Type | What it is |
 |---|---|
-| Goal | What must be reached for a release: the Themes it needs, listed by reference, with text and links |
 | Theme | A grouping of issues by reference: a current focus or a long-lived area |
 | Capture | Captured, not yet work; its **Capture kind** field says which: a Signal (something observed, owed triage) or an Idea (something wanted, owed nothing). Stays in Backlog until refined |
-| Proposal | A design discussion (RFC); produces stories and an ADR when accepted |
-| Story | A need plus acceptance criteria: a unit of **value**; may span repos |
-| Bug | Something is wrong; same role as a story |
-| Task | A unit of **work**: exactly one change, done in one PR |
+| Proposal | A design discussion (RFC). Once accepted, it has Stories as sub-issues, and it produces an ADR |
+| Story | The smallest amount of **Value**. It is achieved by doing one or more units of work |
+| Bug | Something is wrong; same role as a Story |
+| Task | A unit of **work**, individually deployable. Its kind says which: a **Change** (the smallest viable change; it changes a Behaviour), a **Refactoring** (it changes the code, or only its tests, and no Behaviour), **Docs** (it changes documentation) or a **Chore** (it is trivial, such as a spelling error or a version) |
 
 - **Work does not begin without a Task.** A Story or Bug says what is needed and why; each
-  piece of work toward it is a Task. **A Task is exactly one change**: one PR does it and
-  closes it, and work that needs several changes is several Tasks. Where the repo uses
-  OpenSpec, the change is one OpenSpec change. The PR to `main` is the unit that ships, so an
-  OpenSpec change is shipped, and archived, by its one PR. A change that the factory builds is on `main`
-  before its Task's PR, and is archived after it, each in a `docs` PR
-  ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
-- **Keep changes small** ([OpenSpec: right-size the
-  change](https://openspec.dev/docs/writing-specs)). A change has one intent you can say in a
-  sentence; needing "and also" to describe it means split it. It is too big when its scope
-  reads like a list of features, its review would take an afternoon, or part of its tasks
-  could ship on their own. A bigger need is several small changes, each its own Task.
+  piece of work towards it is a Task. One PR does a Task and closes it. The PR to `main` is the unit that ships, so work
+  that needs several PRs is several Tasks.
+- **Only a Change needs a spec.** Where the repo uses OpenSpec, it is described as one OpenSpec Change, which is shipped,
+  and archived, by the Task's PR. One that the factory builds is on `main` before that, in a `docs` PR of its own, and the
+  Task's PR archives it itself. When the PR says under "Not archived" that it didn't (a task isn't ticked, or OpenSpec
+  refused), a person archives it in a `docs` PR after the merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
+  The other kinds have no spec, since they change no Behaviour.
+- **A Story opens with "As a … I want … in order to …":** who gets the Value (a person or an AI agent), what they
+  want, and the Value itself.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,
   findings).
-- **A Task is only ever a sub-issue** of the issue it serves (a Story, Bug or Proposal,
-  in any repo), so the parent's progress shows the work. Exception: routine maintenance with
-  nothing above it, such as a Renovate or Dependabot update, may be a Task on its own. A
-  `chore` PR still needs no issue at all.
+- **A Task is only ever a sub-issue** of the Story or Bug it serves, in any repo, so the parent's
+  progress shows the work. A Proposal generally has Stories, not Tasks. Exception: a Chore with nothing above
+  it, such as a Renovate or Dependabot update, may be a Task on its own. A `chore` PR still needs
+  no issue at all.
 
 How the types relate. Between issues, a solid arrow is a sub-issue (parent to child) and a
 dashed arrow is a reference or a refinement, not a sub-issue.
 
 ```mermaid
 flowchart TB
-  Goal["Goal<br/>what a release needs"]
-  Theme["Theme<br/>a focus or an area"]
-
   subgraph captured["Capture: not yet work"]
     Signal["kind Signal<br/>owed triage"]
     Idea["kind Idea<br/>owed nothing"]
@@ -68,44 +63,40 @@ flowchart TB
     Task["Task<br/>a unit of work"]
   end
 
-  Maint["Task on its own<br/>routine maintenance only"]
+  Maint["Chore on its own"]
   PR["Pull requests"]
   Art["Issue artifacts<br/>research, plans, findings"]
   ADR
 
-  Goal -. lists by reference .-> Theme
-  Theme -. lists by reference .-> planned
   Signal -. refined into .-> Proposal
   Signal -.-> Story
   Signal -.-> Bug
   Idea -. becomes .-> Proposal
   Idea -.-> Story
-  Proposal -. accepted: produces .-> Story
+  Proposal -- accepted --> Story
   Proposal -.-> ADR
   Story --> Task
   Bug --> Task
-  Proposal --> Task
-  Task == "one change,<br/>one PR" ==> PR
+  Task == "one PR" ==> PR
   Task ==> Art
   Maint ==> PR
 ```
 
-A Goal says what must be reached for a release and lists the Themes needed to reach it, by
-reference, as a Theme lists its issues. Not every Theme belongs to a Goal, and one Theme can
-serve two Goals; an issue has only one parent, so sub-issues can't express that. A Goal needs
-no board: its text and links are the roadmap to that release
-([#310](https://github.com/tunnel49/loom/issues/310)). A Theme lists issues by reference rather than as sub-issues. A Capture issue is not yet work:
-it waits in Backlog and turns into planned issues. Of kind Signal (something observed), it is
-owed triage: refine it or close it. Of kind Idea (something wanted), it is owed nothing and may
-wait. Every piece of work hangs under a Task (bold arrows): the Task holds
+**Themes are not a level in this picture.** A Task has one Story or Bug above it, as a sub-issue. A Theme
+links Stories and Bugs by reference, many to many: it holds several of them, and each can be in several
+Themes or in none. It doesn't list their Tasks.
+
+A Capture issue is not yet work: it waits in Backlog and turns into planned issues. Of kind Signal
+(something observed), it is owed triage: refine it or close it. Of kind Idea (something wanted), it is
+owed nothing and may wait. Every piece of work hangs under a Task (bold arrows): the Task holds
 its one PR and its issue artifacts, and that PR closes it. A PR closes only its Task: the
 issue above it is closed by hand, by an operator or by a Claude session working on Loom, once its
 outcome holds in use, with a comment saying how that was seen.
 
 ## Pull requests
 
-- **One PR per change.** Follow-up fixes to a change go onto its open PR, not a new PR stacked
-  on top. Open a new PR only for a separate change.
+- **One PR per Task.** Follow-up fixes go onto its open PR, not a new PR stacked
+  on top. Open a new PR only for a separate Task.
 - **The title is a Conventional Commit header:** `type(scope): outcome`.
   - `type`: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`, `perf` or
     `revert`; add `!` after the type or scope for a breaking change.
@@ -121,7 +112,11 @@ outcome holds in use, with a comment saying how that was seen.
 - **Link the issue.** Every PR except `chore` and `docs` is linked to the issue it closes,
   its one Task: write `Closes #12` in the description, or link it under Development. An issue it
   works on but doesn't finish is named with `Refs #12`.
-- **A PR is a draft until it has been verified** as far as it can be before the merge.
+- **A PR is a draft until its work is done** and verified as far as it can be before the merge. One that
+  has to wait, for another PR or an Apply, is ready too: an open review thread that says what it waits for
+  holds the merge until it is resolved.
+- **Whoever marks a PR ready also chooses when it merges:** with auto-merge on, a loom PR joins the merge
+  queue as soon as it is approved.
 - **No person is named** in PRs, issues or commits. Give the reason itself, not who asked for it.
 - **The description is the commit's body and footers** ([Conventional Commits
   1.0](https://www.conventionalcommits.org/en/v1.0.0/)), written under these headings, in this
@@ -156,12 +151,19 @@ outcome holds in use, with a comment saying how that was seen.
 
   Closes #75
   ```
-- **Retitle when the change moves.** If the scope changes while the PR is open, update the title
+- **Retitle when the work moves.** If the scope changes while the PR is open, update the title
   to match before it merges.
 
 The `pr-title` check enforces the title, the headings, the footers and the linked issue on every PR, and the `loom-main`
 ruleset requires it. Linking an issue under Development fires no PR event, so re-run the check
 after doing that. In a merge queue the check passes as it is, since it had to pass on the PR first.
+
+## Terms
+
+- **Write a term as [glossary.md](glossary.md) does.** Ours have a capital where the word also has an everyday meaning: a
+  Change is ours, and a change is any change. This holds for instructions, specs, decision records, docs, issues and pull
+  requests, in every repo. A new term gets its line there.
+- **Write British English:** behaviour, organise, colour. Names in code, a tool's own terms and quotes stay as they are.
 
 ## Workflow runs
 
@@ -217,7 +219,7 @@ run, so never put an input that holds a secret or a one-time code in it.
   (`implement/<issue>-<slug>`, `chat/…`); other names are fine.
 - Never push to `main`; never force-push or rebase a branch someone else is working on.
 - After a squash merge, git doesn't see your local branch as merged. Delete it
-  (`git branch -D`) and start the next change from a fresh `origin/main`.
+  (`git branch -D`) and start the next Task from a fresh `origin/main`.
 
 ## Merging
 

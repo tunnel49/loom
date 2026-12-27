@@ -3,7 +3,7 @@
 **Decided:** `apps/<role>.json` says what each of loom's Apps may do. An App is created from it on the
 bootstrap page, and app-setup stores its key.
 
-**For your change**
+**For your Change**
 - Change permissions in the manifest first, by pull request, then by hand on the App's page: GitHub has no
   API for it. Each privileged run warns when the two differ.
 - The one-time code works once, for an hour. Check everything that can fail before it is used.

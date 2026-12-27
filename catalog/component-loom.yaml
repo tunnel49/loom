@@ -25,3 +25,4 @@ spec:
     - resource:tunnel49-loom-readonly
     - resource:tunnel49-loom-intake
     - resource:tunnel49-loom-audit-dispatch
+    - resource:tunnel49-loom-sessions
