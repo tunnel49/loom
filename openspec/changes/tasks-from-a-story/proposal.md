@@ -138,8 +138,8 @@ None. The scenarios of `split-step` run as tests with the sentences that the glo
 
 ## Impact
 
-- `build/`, `config/sandbox/`, `internal/definition`, `internal/prepare`, `internal/act`, `internal/finalize`, a small package for the
-  form of the result beside `internal/answer`, `docs/sandbox.md` and `docs/factory-loop.md`. No App gets a new right.
+- `build/`, `config/sandbox/`, `internal/definition`, `internal/prepare`, `internal/act`, `internal/finalize`, the package `internal/tasks`
+  for the form of the result, beside `internal/answer`, `docs/sandbox.md` and `docs/factory-loop.md`. No App gets a new right.
 - The step gets what the step `discuss` gets: the tools Bash and Read, the form by `--json-schema`, another model after a refusal, and no
   report. In `finalize.yaml` every sign-in as the App asks for `patch` or `findings`, so with Tasks the job gets no token that can write.
 - `build/` is a Go module of its own and can't import `internal/`. It has a copy already of how a change is named (`changeNamed`
@@ -161,7 +161,7 @@ By hand, after this, in `.github/workflows/`:
 
 - `finalize.yaml` uploads `UPLOAD_DIR` as the artifact `tasks` when the check's output `result` is `tasks`, as it does for `answer`. Without
   it, every run of the flow fails after its step and files nothing.
-- `sandbox.yaml` names the new package in its list of paths.
+- `sandbox.yaml` names `internal/tasks` in its list of paths.
 
 Until the label starts the flow, which is a later change by hand in `start-task.yaml`, someone starts it from the form of `build.yaml` with
 the flow `split`, the repository `loom` and the Story's number. That form needs no change.
