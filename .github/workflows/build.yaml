@@ -40,9 +40,9 @@ on:
 permissions: {}
 
 # One flow at a time per repo. Every waiting run keeps its place (queue: max); without it, a third run
-# would replace the second.
+# would replace the second. An answer to a discussion changes no code, so it waits only for its own issue's.
 concurrency:
-  group: build-${{ inputs.repository }}
+  group: ${{ inputs.flow == 'discuss' && format('discuss-{0}-{1}', inputs.repository, inputs.issue) || format('build-{0}', inputs.repository) }}
   cancel-in-progress: false
   queue: max
 
