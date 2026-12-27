@@ -1,21 +1,21 @@
 ## Summary
 
-Our agents work inside a sealed box, and everything they need has to be in that box from the start. Today it has Go. It has
-no Rust. So when one of our projects is written in Rust, an agent there can write code, but it can't build it or test it.
-This change puts Rust in the box, together with the tools that check its style, and a C compiler, because Rust can't finish
-a program without one. Does the box get a way out to the internet? No. If a project needs packages from outside, Rust looks
-for them in a folder beside the code. Somebody has to fill that folder, and that is the next change, not this one. So what
-could go wrong? The box gets a good deal bigger, and every agent carries it, also the ones that never touch Rust. And Go
-could start to behave differently, because it uses a C compiler as soon as it finds one. So we tell it not to. If you say
-yes, you say yes to one bigger box for everybody. Nothing changes for the agents on that day. They move into the new box
-only when a person says so, in a step of its own.
+Our agents work inside a sealed box, and everything they need has to be in that box from the start. There is a box for Go,
+and a plain one. There is none for Rust. So when one of our projects is written in Rust, an agent there can write code, but
+it can't build it or test it. This change makes a third box, with Rust, the tools that check its style, and a C compiler,
+because Rust can't finish a program without one. Does the box get a way out to the internet? No. If a project needs packages
+from outside, Rust looks for them in a folder beside the code. Somebody has to fill that folder, and that is the next change,
+not this one. So what could go wrong? This box is a good deal bigger than the others, and an agent that needs it waits a
+little longer for it. The agents that never touch Rust don't notice, because they keep the box they have. If you say yes, you
+say yes to one more box to look after. No agent moves into it on that day. That takes a person who says so, in a step of its
+own.
 
 ## Script
 
 Setting: the sealed box in which an agent works. There is no way out to the internet.
 
-Actors: Narrator; Agent, which changes a project; Cargo, the tool that builds Rust; Go, the tool that was there before;
-Builder, which makes the box.
+Actors: Narrator; Agent, which changes a project; Cargo, the tool that builds Rust; Porter, who hands out the boxes; Builder,
+which makes them.
 
 ### Scene 1: The first Rust project
 
@@ -46,19 +46,19 @@ both, and your tests pass.
 
 *A workspace that names another Rust*
 
-### Scene 3: Go finds a new neighbour
+### Scene 3: The right box
 
-**Go:** There is a C compiler in here now. I could use it.
+**Porter:** Your project has Rust's own file at the top. Here is the box for Rust.
 
-**Narrator:** Nobody asked for that. Builds would take longer, and some would come out different from yesterday.
+**Agent:** And the one who works on the Go project next door?
 
-**Go:** But my instructions say no C. So I work as I always did.
+**Porter:** Gets the box for Go. Nothing has changed there, and it is as light as ever.
 
-**Agent:** And if I need it one day?
+**Narrator:** And before the box for Rust has been made?
 
-**Go:** Then ask me, and I'll use it.
+**Porter:** Then I have nothing to give you. I say so at once, and you don't start in the wrong one.
 
-*A Go module with a file for cgo*
+*A step in a Rust repository, No image for Rust yet*
 
 ### Scene 4: The wrong archive
 
@@ -74,17 +74,18 @@ both, and your tests pass.
 
 What the Task had already decided is in the proposal, with its reasons. This was left open:
 
-- **`CGO_ENABLED=0` in the image.** Go turns cgo on by itself once it finds `gcc`. It would then compile C for packages such
-  as `net` in each run, which starts with an empty cache, and take other files of a module than it does today. An agent that
-  needs cgo, for `go test -race`, can still set it for one command. Turned down: leaving it to Go, since the Task wants Go
-  to work as before.
+- **The C compiler comes with what the image is built on.** `buildpack-deps:trixie` is a larger image than Rust needs, 238 MB
+  packed more than `trixie-scm`, but it is pinned by one digest. Turned down: `apt-get install gcc` on the shared base, which
+  is smaller and would take whatever version is there on the day.
 - **No scenario for an archive with another hash.** `sha256sum -c` in the build stops it, as npm's hashes and the images'
   digests do for the other parts, which have no scenario either. A test would download the archive once more in each ci run.
 
 ## Risks
 
-- The image grows by about 440 MB packed, and each step of each repository pulls it. → One image for all is how it is today.
-- ci builds the image in two jobs that may take 15 minutes. → The pull request shows whether that is still enough. A person
+- A step in a Rust repository waits for a download that is about 440 MB larger. → Only there, and once for each step.
+- ci builds one more image in a job that may take 15 minutes. → The pull request shows whether that is still enough. A person
   raises the limit if not.
+- A Go repository in which someone puts a `Cargo.toml` in the root has two languages, and its steps stop. → That is what the
+  change before this one decided, and the message names both files.
 - The agent that builds this can't run the image. → The proposal gives it the hashes, the digest and the settings that were
   tried, and ci runs the tests on its pull request.
