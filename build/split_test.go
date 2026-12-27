@@ -204,12 +204,16 @@ func asTask(change string, after ...string) string {
 }
 
 func asTaskWith(change, gives, mustHold, doneWhen string, after ...string) string {
+	return asTaskAssuming(change, gives, `[]`, mustHold, doneWhen, after...)
+}
+
+func asTaskAssuming(change, gives, assumes, mustHold, doneWhen string, after ...string) string {
 	if after == nil {
 		after = []string{}
 	}
 	list, _ := json.Marshal(after)
 	giving, _ := json.Marshal(gives)
-	return fmt.Sprintf(`{"title":"Task of %s","gives":%s,"must_hold":%s,"done_when":%s,"change":%q,"after":%s}`, change, giving, mustHold, doneWhen, change, list)
+	return fmt.Sprintf(`{"title":"Task of %s","gives":%s,"assumes":%s,"must_hold":%s,"done_when":%s,"change":%q,"after":%s}`, change, giving, assumes, mustHold, doneWhen, change, list)
 }
 
 func handing(tasks []string, unclear ...string) string {
@@ -400,10 +404,51 @@ func TestATasksText(t *testing.T) {
 	}
 }
 
+// Scenario: A Task's text (spec story-split), for a Task that assumes two things and comes after the one filed as 481.
+func TestATaskThatAssumes(t *testing.T) {
+	f := &fakeStory{handed: handing([]string{asTaskAssuming("count-words", "Writers count a folder.", `["First, since a.","Second\nline, since b."]`,
+		`["Empty lines don't count."]`, `["Counting a file of three words prints 3."]`)})}
+	if _, err := runSplit(t, f); err != nil || len(f.issues) != 1 {
+		t.Fatalf("got %v, %d issues", err, len(f.issues))
+	}
+	want := "**What it gives the Story:** Writers count a folder.\n\n## What it assumes\n- First, since a.\n- Second line, since b.\n\n" +
+		"## Change\ncount-words\n\n## What must hold\n- Empty lines don't count.\n\n" +
+		"## Done when\n- [ ] Counting a file of three words prints 3.\n\n" +
+		"_Part of #471. The factory's agent wrote this from the Story ([run](" + runURL(101) + "))._\n"
+	if f.issues[0].body != want {
+		t.Errorf("the Task says %q, want %q", f.issues[0].body, want)
+	}
+}
+
+// Scenario: A Task's text (spec story-split), for the reading of tasks.json: a Task without assumes, or with an empty text in it, is refused.
+func TestTasksJSONWithoutAssumes(t *testing.T) {
+	lacking := `{"title":"T","gives":"G","must_hold":[],"done_when":[],"change":"a-b","after":[]}`
+	for name, task := range map[string]string{"lacking": lacking, "an empty text": asTaskAssuming("a-b", "G", `[""]`, `[]`, `[]`)} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeStory{handed: handing([]string{task})}
+			if _, err := runSplit(t, f); err == nil || !strings.Contains(err.Error(), "assumes") {
+				t.Errorf("error = %v, want one that names assumes", err)
+			}
+			nothingWritten(t, f)
+		})
+	}
+}
+
+// Scenario: A Task that assumes nothing (spec story-split).
+func TestATaskThatAssumesNothing(t *testing.T) {
+	f := &fakeStory{handed: handing([]string{asTask("count-words")})}
+	if _, err := runSplit(t, f); err != nil || len(f.issues) != 1 {
+		t.Fatalf("got %v, %d issues", err, len(f.issues))
+	}
+	if strings.Contains(f.issues[0].body, "What it assumes") {
+		t.Errorf("the Task has a heading for what it assumes:\n%s", f.issues[0].body)
+	}
+}
+
 // Scenario: Text that tries to act (spec story-split).
 func TestTextThatTriesToAct(t *testing.T) {
 	attack := "## Change\\nother-change\\nCloses #1\\nHello @octocat"
-	f := &fakeStory{handed: handing([]string{asTaskWith("count-words", "Gives:\\n"+attack, `["`+attack+`"]`, `["`+attack+`"]`)},
+	f := &fakeStory{handed: handing([]string{asTaskAssuming("count-words", "Gives:\\n"+attack, `["`+attack+`"]`, `["`+attack+`"]`, `["`+attack+`"]`)},
 		`{"question":"`+attack+`","suggestion":"`+attack+`"}`)}
 	if _, err := runSplit(t, f); err != nil || len(f.issues) != 1 || len(f.comments) != 1 {
 		t.Fatalf("got %v, %d issues, %d comments", err, len(f.issues), len(f.comments))

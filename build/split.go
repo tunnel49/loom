@@ -35,6 +35,7 @@ const (
 type SplitTask struct {
 	Title    string   `json:"title"`
 	Gives    string   `json:"gives"`
+	Assumes  []string `json:"assumes"`
 	MustHold []string `json:"must_hold"`
 	DoneWhen []string `json:"done_when"`
 	Change   string   `json:"change"`
@@ -271,6 +272,9 @@ func (a *Activities) StepTasks(ctx context.Context, id int64) (Split, error) {
 		if strings.TrimSpace(t.Title) == "" || !changeName.MatchString(t.Change) || t.Change == "archive" {
 			return bad(fmt.Sprintf("Task %d has no title, or a change that is no change's name", i+1))
 		}
+		if t.Assumes == nil || slices.ContainsFunc(t.Assumes, func(a string) bool { return strings.TrimSpace(a) == "" }) {
+			return bad(fmt.Sprintf("Task %d lacks assumes, or has an empty text in it", i+1))
+		}
 		for _, after := range t.After {
 			if !changeName.MatchString(after) {
 				return bad(fmt.Sprintf("Task %d comes after %q, which is no change's name", i+1, after))
@@ -343,7 +347,14 @@ func (a *Activities) WriteSplit(ctx context.Context, c Change, body string) (str
 // harmless, so that they notify nobody, link or close no issue and add no heading.
 func taskBody(t SplitTask, story int, before []string, run string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "**What it gives the Story:** %s\n\n## Change\n%s\n", harmless(strings.TrimSpace(t.Gives)), t.Change)
+	fmt.Fprintf(&b, "**What it gives the Story:** %s\n", harmless(strings.TrimSpace(t.Gives)))
+	if len(t.Assumes) > 0 {
+		b.WriteString("\n## What it assumes\n")
+		for _, a := range t.Assumes {
+			fmt.Fprintf(&b, "- %s\n", oneLine(a))
+		}
+	}
+	fmt.Fprintf(&b, "\n## Change\n%s\n", t.Change)
 	if len(t.MustHold) > 0 {
 		b.WriteString("\n## What must hold\n")
 		for _, m := range t.MustHold {

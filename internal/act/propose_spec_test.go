@@ -24,11 +24,11 @@ func TestProposeSpec(t *testing.T) {
 		"run-the-propose-spec")
 }
 
-// TestSplitSpec runs the spec split-step, which the change tasks-from-a-story adds: an agent that is asked for Tasks hands back two
+// TestSplitSpec runs the spec split-step, with the change tasks-say-what-they-assume: an agent that is asked for Tasks hands back two
 // empty lists, and the issue has no sub-issues.
 func TestSplitSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/split-step/spec.md", func() specrun.Steps { return stepSteps(t) },
-		"tasks-from-a-story")
+		"tasks-say-what-they-assume")
 }
 
 // TestReviewSpec runs the spec review-step, with the change that rewrites its scenarios.

@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	firstTask = `{"title":"Words in a file are counted","gives":"Writers see how long a text is.","must_hold":["Empty lines don't count."],` +
+	firstTask = `{"title":"Words in a file are counted","gives":"Writers see how long a text is.",` +
+		`"assumes":["A missing file is an error, since the other commands treat it so."],"must_hold":["Empty lines don't count."],` +
 		`"done_when":["Counting a file of three words prints 3."],"change":"count-words","after":[]}`
-	secondTask = `{"title":"Words are counted in many files","gives":"Writers count a folder.","must_hold":[],` +
+	secondTask = `{"title":"Words are counted in many files","gives":"Writers count a folder.","assumes":[],"must_hold":[],` +
 		`"done_when":["A folder of two files prints both counts."],"change":"count-folder","after":["count-words"]}`
 	oneUnclear = `{"question":"What about a missing file?","suggestion":"Fail and name it."}`
 	twoTasks   = `{"tasks":[` + firstTask + `,` + secondTask + `],"unclear":[` + oneUnclear + `]}`
@@ -98,7 +99,9 @@ func TestTwoEmptyLists(t *testing.T) {
 func TestTasksInTheWrongForm(t *testing.T) {
 	with := func(task string) string { return `{"tasks":[` + task + `],"unclear":[]}` }
 	for name, c := range map[string]struct{ handed, says string }{
-		"a part lacking":                     {with(`{"title":"T","gives":"G","must_hold":[],"change":"a-b","after":[]}`), "Task 1 lacks done_when"},
+		"a part lacking":                     {with(`{"title":"T","gives":"G","assumes":[],"must_hold":[],"change":"a-b","after":[]}`), "Task 1 lacks done_when"},
+		"assumes lacking":                    {with(`{"title":"T","gives":"G","must_hold":[],"done_when":[],"change":"a-b","after":[]}`), "Task 1 lacks assumes"},
+		"an empty text in assumes":           {with(strings.Replace(firstTask, `"A missing file is an error, since the other commands treat it so."`, `""`, 1)), "empty line"},
 		"a name that OpenSpec wouldn't take": {with(strings.Replace(firstTask, `"count-words"`, `"Count Words"`, 1)), `"Count Words"`},
 		"the same change twice":              {`{"tasks":[` + firstTask + `,` + firstTask + `],"unclear":[]}`, "which an earlier Task has"},
 		"after a later one": {`{"tasks":[` + strings.Replace(firstTask, `"after":[]`, `"after":["count-folder"]`, 1) + `,` +

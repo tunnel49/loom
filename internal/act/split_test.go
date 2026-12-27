@@ -33,8 +33,11 @@ func onStory(t *testing.T) map[string]string {
 
 const twoEmptyLists = `{"tasks":[],"unclear":[]}`
 
-const someTasks = `{"tasks":[{"title":"Words in a file are counted","gives":"Writers see how long a text is.","must_hold":["Empty lines don't count."],` +
-	`"done_when":["Counting a file of three words prints 3."],"change":"count-words","after":[]}],` +
+const someTasks = `{"tasks":[{"title":"Words in a file are counted","gives":"Writers see how long a text is.",` +
+	`"assumes":["A missing file is an error, since the other commands treat it so."],"must_hold":["Empty lines don't count."],` +
+	`"done_when":["Counting a file of three words prints 3."],"change":"count-words","after":[]},` +
+	`{"title":"Words are counted in a folder","gives":"Writers count a folder.","assumes":[],"must_hold":[],"done_when":["A folder of two files prints both counts."],` +
+	`"change":"count-folder","after":["count-words"]}],` +
 	`"unclear":[{"question":"What about a missing file?","suggestion":"Fail and name it."}]}`
 
 // Scenarios: Open and closed sub-issues (spec agent-sandbox), and The prompt of a step that hands back Tasks.

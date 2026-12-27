@@ -243,9 +243,9 @@ comment is a change of `start-task.yaml` and `build.yaml` that is still to be ma
 `split` ([sandbox.md](sandbox.md#a-step-that-splits-a-story)) once and files each Task that the step hands back (the artifact
 `tasks`), in the order of its list: an issue in loom of the type Task, with no label, so that nothing starts on it by itself; then
 it makes the issue a sub-issue of the Story, and sets what blocks it (the Tasks before it in the list, and the sub-issues of
-the Story that name a change it comes after). A Task's text begins with what it gives the Story, and names its change under
-`## Change`. Then it writes one comment on the Story: a link to the step's run, a link to each Task, and what is unclear,
-numbered, each with its suggestion. The agent's words are shown as text, as in the answers of `discuss`. The Story's title, text
+the Story that name a change it comes after). A Task's text begins with what it gives the Story, then says what it assumes (no heading when it assumes nothing), and names its change under
+`## Change`. What a Task assumes is what to check and correct before the Task is worked on: a filed Task starts nothing by itself. Then it writes one comment on the Story: a link to the step's run, a link to each Task, and the questions that a
+person has to answer, numbered, each with its suggestion; the step asks only what a person has to answer. The agent's words are shown as text, as in the answers of `discuss`. The Story's title, text
 and labels are never changed. When the step hands back no Task and nothing unclear, no comment is written, and the flow
 succeeds and says that there was nothing to file. It holds the repository's lock, like every flow but `discuss`, keeps a build's rules
 for its step, and doesn't wait for Claude's limit.

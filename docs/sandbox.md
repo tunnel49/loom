@@ -217,18 +217,23 @@ until it is settled where other repos' findings go ([#169](https://github.com/tu
 `story-split`.
 
 - **What it says of the result:** `result: tasks`, the fourth kind beside a patch, findings and an answer.
+- **What it asks and what it assumes:** where the Story leaves something open, also a choice that nobody has made yet, the
+  agent settles it as it suggests and builds the Task on that, saying so under `assumes`. It asks, and leaves out every Task
+  that depends on the answer, in three cases only: the Story doesn't say what is gained or by whom, the work would go against
+  a decision that is made, or it belongs in another repository.
 - **What the agent is told:** the Story's title and text, and its sub-issues (`sub-issues: true`, see
   [the issue a step works on](#the-issue-a-step-works-on)), so that it hands back only what they don't cover.
 - **What the agent sees and can change:** the whole repository, to read. Nothing is writable. The model is Opus 5.6.
 - **What it hands back:** an object with two lists, `tasks` and `unclear`, both required and each possibly empty. A Task has
-  a `title`, what it `gives` the Story, what `must_hold`, when it is `done_when`, its `change` (the name of its OpenSpec change)
-  and the changes it comes `after`, which may be none. `unclear` holds questions, each with a `suggestion`. No text in them is
+  a `title`, what it `gives` the Story, what it `assumes` (each thing it takes as settled that the Story leaves open, with why;
+  the list may be empty), what `must_hold`, when it is `done_when`, its `change` (the name of its OpenSpec change)
+  and the changes it comes `after`, which may be none. `unclear` holds the questions that a person has to answer, each with a `suggestion`. No text in them is
   empty and no other name is taken. Claude Code holds the model to that form (`--json-schema`, the schema is in
   `internal/tasks`), and the agent has the tools Bash and Read. Like `discuss`, the step may go on with another model after
   a refusal, and hands on no report.
 - **Its prompt:** `config/sandbox/prompt-tasks.md`, beside `prompt.md`, `prompt-findings.md` and `prompt-answer.md`.
 - **What the jobs do:** the act job uploads `tasks.sealed`. Finalize checks the form (a change that OpenSpec wouldn't take as a
-  name, two Tasks for one change, a Task after itself or after a later one, a question without a suggestion are wrong), shows
+  name, two Tasks for one change, a Task after itself or after a later one, a Task without `assumes` or with an empty text in it, a question without a suggestion are wrong), shows
   the Tasks and what is unclear on the run page, or says that there is nothing to file, and fails when the form is wrong. It
   never signs in as the App: every sign-in in `finalize.yaml` asks for `patch` or `findings`, so with Tasks the job has no
   token that can write. It leaves `tasks.json` in `UPLOAD_DIR`.
