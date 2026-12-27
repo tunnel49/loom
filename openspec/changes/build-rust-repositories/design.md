@@ -90,3 +90,5 @@ sequenceDiagram
   has such a file. When one is needed, the exception is a change of its own.
 - **`Cargo.lock` stays closed for change, also for a new crate.** Opening it would let the agent write the hashes that the
   packages are checked against.
+- **A `Cargo.lock` in another form stops the run, and isn't read more cleverly.** Cargo writes the file itself, always in the
+  same form, so nobody meets this by accident. A reader of all of TOML would be a module more, to trust with the same question.

@@ -5,13 +5,16 @@
 - [ ] 1.1 Scenario "A commit that needs a package"
 - [ ] 1.2 Scenario "A commit that needs no package"
 - [ ] 1.3 Scenario "A package from somewhere else", for a git address and for another registry
-- [ ] 1.4 Scenario "A package that isn't the one in Cargo.lock"
-- [ ] 1.5 Scenario "A package that can't be had", and Cargo is told to leave `Cargo.lock` as it is (`--locked`)
-- [ ] 1.6 Scenario "A package with a file named like a secret"
-- [ ] 1.7 Case: a file named like a secret among the commit's own files, outside `vendor/`, is left out as before, and the job
+- [ ] 1.4 Scenario "A Cargo.lock that isn't written as Cargo writes it"
+- [ ] 1.5 Scenario "A package that isn't the one in Cargo.lock"
+- [ ] 1.6 Scenario "A package that can't be had", and Cargo is told to leave `Cargo.lock` as it is (`--locked`)
+- [ ] 1.7 Scenario "A package with a file named like a secret"
+- [ ] 1.8 Case: a file named like a secret among the commit's own files, outside `vendor/`, is left out as before, and the job
   succeeds
-- [ ] 1.8 Scenario "A step that doesn't open Cargo.lock"
-- [ ] 1.9 Scenario "A commit with its own settings"
+- [ ] 1.9 Scenario "A step that doesn't open Cargo.lock"
+- [ ] 1.10 Scenario "A commit with its own settings"
+- [ ] 1.11 Scenario "A commit whose vendor is a link"
+- [ ] 1.12 Scenario "A commit with a vendor folder of its own"
 
 ## 2. The step (spec implement-step)
 
