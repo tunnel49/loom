@@ -29,7 +29,7 @@ flowchart TD
 3. **Behaviour tests.** An agent writes the behaviour tests from the frozen scenarios. It can read
    the specs and the existing tests, but not the implementation.
 4. **Implement, in one step.** The step's scope is the whole change
-   ([what a change is](conventions.md#issues)). The agent builds against the behaviour
+   ([one Task](conventions.md#issues)). The agent builds against the behaviour
    tests and may add unit tests of its own. It is not told to work test-first. This is a starting
    point to test against other ways of splitting ([ADR 0021](decisions/0021-one-step-per-task/adr.md)).
 5. **Pull request.** The run ends in one pull request for the whole change. ci runs on it.

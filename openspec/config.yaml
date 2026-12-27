@@ -25,7 +25,7 @@ rules:
       to main (docs/conventions.md)
     - For a change that the factory builds, the agent gets the proposal, the specs and the tasks, and neither
       the design nor the issue. Write every limit it must hold to into one of them
-    - docs/conventions.md says what a change is, under "Issues". Work that is more than one is proposed as several
+    - A change is one Task, and docs/conventions.md says what that is. Work that is more is proposed as several
     - Solve a problem we have, and say in the Why where it has shown. One that we only expect waits until
       the ones we have are solved
   specs:
