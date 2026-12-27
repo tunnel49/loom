@@ -174,6 +174,9 @@ func TestWhatTheDesignerIsHeldTo(t *testing.T) {
 			if j.code != 0 {
 				t.Fatalf("exit code %d:\n%s", j.code, j.log)
 			}
+			if !strings.Contains(j.log, "\ntries: 20\n") {
+				t.Errorf("want an agent that has 20 tries to get the form right:\n%s", j.log)
+			}
 			_, line, _ := strings.Cut(j.log, "form: ")
 			line, _, _ = strings.Cut(line, "\n")
 			var form struct {

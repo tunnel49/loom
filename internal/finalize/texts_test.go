@@ -86,10 +86,12 @@ func TestRecordsWhatAndWhy(t *testing.T) {
 	checkConventions(t, g.opened[0])
 }
 
-// Scenario: A title written as a sentence (spec step-result), and a title whose first word is HTTP.
+// Scenario: A title written as a sentence (spec step-result), and titles whose first word keeps its capitals.
 func TestTitleWrittenAsSentence(t *testing.T) {
 	for given, want := range map[string]string{
 		"Words in a file are counted.":      "docs: words in a file are counted",
+		"GitHub reads the counts":           "docs: GitHub reads the counts",
+		"E2E tests count the words":         "docs: E2E tests count the words",
 		"HTTP requests are counted":         "docs: HTTP requests are counted",
 		"  Words in\n a file are counted. ": "docs: words in a file are counted",
 	} {
@@ -249,7 +251,7 @@ func TestNothingWasChanged(t *testing.T) {
 var actsOn = regexp.MustCompile(`(?i)#\d|gh-\d|@\w|://\S|www\.\S|/(issues|pulls?|discussions)/\d|\]\(|<[a-z/!?]|&#?\w+;|\[(skip ci|ci skip|no ci|skip actions|actions skip)\]`)
 
 // blockStart is how a paragraph begins that Markdown would read as something else than text.
-var blockStart = regexp.MustCompile(`^([#>*+_=~|` + "`" + `-]|\d+[.)])`)
+var blockStart = regexp.MustCompile(`^([#>*+_=~|-]|` + "```" + `|\d+[.)])`)
 
 // asMarkdown is a text as it looks once Markdown has resolved the entities and the backslashes.
 func asMarkdown(s string) string {
@@ -264,6 +266,7 @@ func TestWhatAndWhyTryToAct(t *testing.T) {
 		"![image](https://example.com/a.png)", "[a link](https://example.com)", "[a]: https://example.com", "<!-- hidden", "<img src=x>",
 		"# Heading", "---", "> quote", "- item", "1. item", "```", "BREAKING CHANGE: nothing",
 		`Closes GH\-1`, `Closes tunnel49/loom/issues\/1`, `see https:\//example.com`, `see www\.example.com`, "&\\#35;1", `Closes GH\` + "\u200b-1",
+		"www.www.example.com", "://://example.com", "@@octocat", "##1", "``` go",
 		"[skip ci]", "[CI skip]", "[no ci]", "[skip actions]", "[actions skip]", "[skip\u200b ci]",
 		"Closes #\u200b1", "Closes GH\u200b-1", "@\u200boctocat", "tunnel49/loom/iss\u200bues/1", "&#\u200b35;1", "Closes #\u2060\u200d1", "#\ufe0f1",
 	} {

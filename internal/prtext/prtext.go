@@ -119,12 +119,13 @@ func Prepare(t Texts) (Ready, error) {
 	return Ready{Prefix + title, what, why}, nil
 }
 
-// Title makes the title that the agent handed back one line, begins it in lower case, but for a first word such as
-// HTTP, and ends it without a full stop.
+// Title makes the title that the agent handed back one line, begins it in lower case, but for a first word that has a
+// capital further on, such as HTTP or GitHub, and ends it without a full stop.
 func Title(s string) string {
 	s = strings.TrimRight(oneLine(s), ". ")
 	first, size := utf8.DecodeRuneInString(s)
-	if second, _ := utf8.DecodeRuneInString(s[size:]); size > 0 && !unicode.IsUpper(second) {
+	word, _, _ := strings.Cut(s[size:], " ")
+	if size > 0 && !strings.ContainsFunc(word, unicode.IsUpper) {
 		s = string(unicode.ToLower(first)) + s[size:]
 	}
 	return s
@@ -187,6 +188,20 @@ func oneLine(s string) string {
 // a backslash only counts as Markdown; the latter stands only where a paragraph would begin as something else.
 func Plain(s string) string {
 	s = oneLine(s)
+	// More than once, since breaking one reference can take the beginning of the next with it: www.www.example.com.
+	for before := ""; before != s; {
+		before = s
+		s = broken(s)
+	}
+	// A single backtick begins code within the text, and only three of them a block of it.
+	if s != "" && (strings.ContainsRune("#>-+*_=~|", rune(s[0])) || strings.HasPrefix(s, "```")) {
+		s = `\` + s
+	}
+	return numbered.ReplaceAllString(s, `$1\$2`)
+}
+
+// broken puts a space into each reference, address, link and the like that it finds in s.
+func broken(s string) string {
 	// Markdown drops a backslash before punctuation, and GitHub links what is left: GH\-1 would become a reference.
 	s = escaped.ReplaceAllString(s, `\ $1`)
 	// GitHub starts no ci for a commit whose message holds one of these.
@@ -200,9 +215,5 @@ func Plain(s string) string {
 	s = path.ReplaceAllString(s, "$1 $2")
 	s = link.ReplaceAllString(s, "] $1")
 	s = markup.ReplaceAllString(s, "< $1")
-	s = breaking.ReplaceAllString(s, "$1 :")
-	if s != "" && strings.ContainsRune("#>-+*_=~`|", rune(s[0])) {
-		s = `\` + s
-	}
-	return numbered.ReplaceAllString(s, `$1\$2`)
+	return breaking.ReplaceAllString(s, "$1 :")
 }

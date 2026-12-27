@@ -539,7 +539,7 @@ write to a repository, and SHALL file nothing itself.
 
 ### Requirement: The pull request of a design or a record says what and why
 The title of a pull request that the step `propose` or `record` opens SHALL be `docs: ` and the title that its agent handed back,
-never cut. It SHALL begin in lower case, but for a first word such as HTTP, and end without a full stop. The What and the Why SHALL
+never cut. It SHALL begin in lower case, but for a first word such as HTTP or GitHub, and end without a full stop. The What and the Why SHALL
 each begin with the agent's, as one paragraph. In the Why, a paragraph SHALL follow that links the issue and says what merging does.
 
 #### Scenario: A design's What and Why
@@ -586,11 +586,11 @@ person, or keep ci from starting. Nothing SHALL be pushed then, no pull request 
 ### Requirement: An agent can correct its title while it runs
 The agent of the step `propose` or `record` SHALL be held, while it still runs, to a title of 1 to 54 characters without `#` and
 `@`, and to a What and a Why that aren't empty. A text that breaks this SHALL be given back to the agent with the reason, and
-SHALL NOT end the step.
+SHALL NOT end the step before the agent has tried 20 times.
 
 #### Scenario: What the agent is held to
 - **WHEN** the step `propose` or `record` starts its agent
-- **THEN** the form that the agent has to hand its texts back in takes a title of 54 characters, and takes none of 55 characters, no empty one and none that holds `#` or `@`
+- **THEN** the form that the agent has to hand its texts back in takes a title of 54 characters, and takes none of 55 characters, no empty one and none that holds `#` or `@`, and the agent has 20 tries
 
 ### Requirement: An agent's What and Why act on nothing
 What an agent wrote in the What and the Why SHALL be text and nothing else, both in the description, which GitHub reads as Markdown,

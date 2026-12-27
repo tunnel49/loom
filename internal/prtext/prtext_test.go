@@ -32,3 +32,11 @@ func TestPrepare(t *testing.T) {
 		t.Errorf("a title of 55 characters: %v", err)
 	}
 }
+
+// A text that begins with code keeps it as code: a backslash there would pair the other backticks one off.
+func TestPlainKeepsCodeAtTheBeginning(t *testing.T) {
+	const text = "`propose` and `record` say what changes."
+	if got := prtext.Plain(text); got != text {
+		t.Errorf("Plain(%q) = %q, want it unchanged", text, got)
+	}
+}

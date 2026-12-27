@@ -256,7 +256,7 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
 - **What the agent hands back:** with `pull-request: true` in its definition, Claude Code's `--json-schema` makes it hand back,
   as `structured_output`, its `report` and, when it changed files, a `pull_request` with a `title`, a `what` and a `why`
   (spec `step-result`, internal/prtext). The schema holds the title to 1 to 54 characters without `#` and `@`, so that the
-  agent corrects it while it runs, and the What and the Why to be non-empty. The schema can't know whether files were
+  agent corrects it while it runs, with 20 tries, and the What and the Why to be non-empty. The schema can't know whether files were
   changed, so finalize checks the rest. The act job uploads the three texts, encrypted, as `texts.sealed` beside the patch
   and the report, with a key made before the agent starts. An agent that changed nothing hands back its report alone.
 - **What it opens:** a pull request titled `docs: ` and the title that the agent handed back, never cut, from the branch
@@ -510,7 +510,7 @@ of the steps `propose` and `record` (`texts.sealed`, decrypted by finalize's fir
 characters (60 with `docs: `) or names an issue, a pull request, a person or an address (`#`, `@`, `GH-1` in any case,
 `owner/repo/issues/1`, `://`, `www.`), also with characters that nobody sees between its parts; it says which on the run page,
 with no word of the agent's. A patch that changes nothing is said first. The second run checks again before it pushes. The
-title is made one line, begins in lower case but for a first word such as HTTP, and ends without a full stop. The What and the Why become one paragraph each: characters that
+title is made one line, begins in lower case but for a first word such as HTTP or GitHub, and ends without a full stop. The What and the Why become one paragraph each: characters that
 nobody sees are left out, and all white space becomes one space, so that no heading, `---` line or footer is left. What GitHub
 would link or notify is broken with an ordinary space (`# 1`, `@ name`, `GH- 1`, `:// `, `www. `, `/issues/ 1`, `] (`, `< img`,
 `& #35;`), and so are a backslash before punctuation, which Markdown would drop, and the words that keep ci from starting

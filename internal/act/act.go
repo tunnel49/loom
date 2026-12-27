@@ -468,7 +468,10 @@ func runAgent(agent container.Agent, command []string, proxy modelproxy.Proxy, o
 		"CLAUDE_CODE_DISABLE_CLAUDE_MDS=1",
 		// Otherwise a command that passes its time limit goes on in the background, and Claude Code
 		// waits for it, up to 10 minutes, before it exits. With this it is stopped.
-		"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1")
+		"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1",
+		// How often Claude Code gives back what doesn't fit the form (--json-schema) before it ends with an error, and all
+		// the agent made is lost. Without this it is 5.
+		"MAX_STRUCTURED_OUTPUT_RETRIES=20")
 	if err = agent.Run(io.MultiWriter(out, output), out, command...); err != nil {
 		err = fmt.Errorf("act: the step's command: %w", err)
 	}
