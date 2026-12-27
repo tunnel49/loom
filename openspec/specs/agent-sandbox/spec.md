@@ -490,7 +490,7 @@ its digest with build provenance that names that repository, branch and workflow
 ### Requirement: A step can be given its Task's discussion
 A step's definition SHALL be able to ask for the discussion. The step's agent SHALL then get, after the change if
 it is told one, the issue's title and text and every comment on it, word for word, the oldest first and each with who wrote
-it and its address. A step whose definition doesn't ask SHALL get no comment. A step that asks and works on no issue SHALL
+it, when it was last written, and its address. It SHALL be told when the title and text were last written. A step whose definition doesn't ask SHALL get no comment. A step that asks and works on no issue SHALL
 stop before the agent starts.
 
 #### Scenario: A Task with a discussion
@@ -500,6 +500,10 @@ stop before the agent starts.
 #### Scenario: A Task whose change is to be written
 - **WHEN** the step `propose` runs for one of loom's issues that names a change and has a comment by someone with Write in loom, an answer of the factory and another comment by that person, whether or not the commit has that change
 - **THEN** the model gets the step's instructions, after them the issue's title and text, and last all three comments with who wrote them, the oldest first, and none of the change's files
+
+#### Scenario: What was written last
+- **WHEN** a step that asks for the discussion runs for one of loom's issues with a comment that was changed later and an answer of the factory, and the issue's text or title was changed after both
+- **THEN** the model gets the time of the comment's last change, the time of the answer, and the time when the title and text were last written
 
 #### Scenario: An issue that names no change
 - **WHEN** a step that asks for the discussion runs for an issue without `## Change` that has a comment by someone with Write in loom

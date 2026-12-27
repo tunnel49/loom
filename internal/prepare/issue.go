@@ -49,12 +49,13 @@ func readIssue(getenv func(string) string, out io.Writer, discussion bool) (titl
 		return "", "", "", "", fmt.Errorf("prepare: reading %s#%d: %w", repo, number, err)
 	}
 	i := answer.Data.Repository.Issue
-	if err := checkWrite(getenv, i.lastWriter()); err != nil {
+	writer, at := i.last()
+	if err := checkWrite(getenv, writer); err != nil {
 		return "", "", "", "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
 	}
 	var said string
 	if discussion {
-		if said, readTo, err = readDiscussion(getenv, out, number); err != nil {
+		if said, readTo, err = readDiscussion(getenv, out, number, at); err != nil {
 			return "", "", "", "", err
 		}
 	}
@@ -134,8 +135,8 @@ func (u user) restLogin() string {
 	return u.Login
 }
 
-// lastWriter gives the login of the last one to open the issue, change its text or rename it.
-func (i issue) lastWriter() string {
+// last gives the login of the last one to open the issue, change its text or rename it, and when that was.
+func (i issue) last() (login, at string) {
 	last, at := i.Author, i.CreatedAt
 	if i.LastEditedAt > at {
 		last, at = i.Editor, i.LastEditedAt
@@ -145,7 +146,7 @@ func (i issue) lastWriter() string {
 			last, at = renamed.Actor, renamed.CreatedAt
 		}
 	}
-	return last.Login
+	return last.Login, at
 }
 
 // checkWrite checks that user has at least the role Write in GITHUB_REPOSITORY, the repository of the

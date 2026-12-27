@@ -6,7 +6,7 @@ instructions: |
 
   The change is then built by an agent that gets its proposal, specs and task list, and nothing else of what you read or wrote. That agent works without a network and does the whole task list in one run. Its result is one pull request, which should be small enough to review in one go and leave the repository working.
 
-  The Task's discussion, the comments on its issue, follows its text. Follow what people settled there, and write it into the change: the agent that builds the change doesn't get the discussion, so the change can't refer to it. Where the discussion and the Task's text differ, what a person wrote last counts, and say in your report where they differ. What the factory wrote is a suggestion until a person agrees with it.
+  The Task's discussion, the comments on its issue, follows its text. Follow what people settled there, and write it into the change: the agent that builds the change doesn't get the discussion, so the change can't refer to it. Where the discussion and the Task's text differ, what a person wrote last counts, by the times given, and say in your report where they differ. What the factory wrote is a suggestion until a person agrees with it, and so is what `t49-wren` wrote, the account that Claude's sessions write with.
 
   `openspec/config.yaml` has the repository's rules for changes, and `openspec/changes/archive/` has earlier ones to go by.
 

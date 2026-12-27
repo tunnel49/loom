@@ -97,7 +97,7 @@ pattern matches files.
 A step is started for a repo and, if it needs one, an issue there. prepare reads the issue's title and
 text and hands them on beside the definition, and the agent is told them after the step's
 instructions. An issue's comments are left out, unless the step's definition says `discussion: true`: the agent is
-then also told what people with Write in loom wrote on the issue, oldest first and each with its writer and its address,
+then also told what people with Write in loom wrote on the issue, oldest first and each with its writer, its address and when it was last written,
 after the change or the issue (all comments, 100 at a time; a comment that someone without Write in loom, or an App, was the
 last to write is left out, and the prepare job's log names whose it was, not what it said). The one exception is an answer
 of the factory: on loom's own issues, a comment that `github-actions[bot]` (the name of a workflow's own token) was the last
@@ -213,7 +213,8 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
   the text, as [above](#the-issue-a-step-works-on) (what it was when the step started; a later comment doesn't reach the
   change). It is asked to write into the change what people settled there, since the agent that builds the change gets
   the change alone. Where the discussion and the Task's text differ, what a person wrote last counts, and the agent
-  reports the difference. What the factory wrote is a suggestion until a person agrees. The agent also writes nothing,
+  reports the difference. What the factory wrote is a suggestion until a person agrees, and so is what `t49-wren` wrote,
+  the account that Claude's sessions write with. The agent also writes nothing,
   and reports what a person has to decide, when a question that the work can't go on without is still open in the
   discussion.
 - **What the agent sees and can change:** the whole repository, decision records and archived changes included. It can

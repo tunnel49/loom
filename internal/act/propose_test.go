@@ -69,7 +69,7 @@ func toldPropose(t *testing.T) string {
 // Scenario: Told to follow the discussion (spec propose-step).
 func TestProposeToldToFollowTheDiscussion(t *testing.T) {
 	told := toldPropose(t)
-	for _, want := range []string{"The Task's discussion", "what a person wrote last counts", "What the factory wrote is a suggestion until a person agrees"} {
+	for _, want := range []string{"The Task's discussion", "what a person wrote last counts", "What the factory wrote is a suggestion until a person agrees", "the account that Claude's sessions write with"} {
 		if !strings.Contains(told, want) {
 			t.Errorf("the agent isn't told %q:\n%s", want, told)
 		}
