@@ -156,3 +156,13 @@ func TestMergePartSaysNothing(t *testing.T) {
 func TestMergeNewSpecWithoutPurpose(t *testing.T) {
 	refused(t, "", false, "## ADDED Requirements\n\n"+req("One", "1"), "count", "Purpose")
 }
+
+// Scenario: The last requirement is removed (spec step-result), and the case of one that is added in its place.
+func TestMergeLastRequirementRemoved(t *testing.T) {
+	spec := specOf("", req("One", "1"))
+	removed := "## REMOVED Requirements\n\n### Requirement: One\nReason.\n"
+	refused(t, spec, true, removed, "count", "One", "last requirement")
+	if got, want := merged(t, spec, removed+"\n## ADDED Requirements\n\n"+req("Two", "2")), specOf("", req("Two", "2")); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

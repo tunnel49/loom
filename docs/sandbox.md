@@ -431,7 +431,7 @@ merges the change into the specs with Go code of its own (`internal/finalize`), 
 folder, and moves it to `openspec/changes/archive/<day in UTC>-<change>/`. It fetches and runs no package, and needs no npm,
 Podman or Docker. It refuses a change that modifies, removes or renames a requirement that its spec lacks, adds or
 renames to a name that the spec has, leaves out a scenario of a requirement it modifies, has a part that can't be read as
-a change or a new spec without a Purpose, or whose folder in the archive is taken. When a task isn't ticked or the change
+a change or a new spec without a Purpose, takes a spec's last requirement away, or whose folder in the archive is taken. When a task isn't ticked or the change
 is refused, the change stays and the commit holds the patch's changes alone. The reason, with each unticked task or the reason for the refusal, is cut at 4 KiB, has its `#<number>`, `@`
 and `://` broken so that it links and closes nothing, goes on the run page, and goes in `not-archived.md` in `RUNNER_TEMP`
 for the second run, which puts it under "Not archived" in the pull request's description, in a code fence.

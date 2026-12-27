@@ -55,10 +55,10 @@ spec that isn't there yet SHALL be made from the change, with its Purpose. A hea
 - **THEN** the requirement is replaced whole, code block included, and the spec has no other requirement than before
 
 ### Requirement: A change that doesn't fit its specs is refused
-Finalize SHALL refuse a change that modifies, removes or renames a requirement that its spec doesn't have, adds one or renames
-one to a name that the spec already has, or modifies one, renamed or not, and leaves out one of its scenarios. It SHALL also
-refuse a part for a spec that it can't read as a change, a new spec without a Purpose, and a change whose folder in the
-archive is taken. It SHALL say why, naming the spec, requirement and scenario it is about.
+Finalize SHALL refuse a change that modifies, removes or renames a requirement its spec lacks, adds or renames one to a name
+the spec has, modifies one, renamed or not, and leaves out one of its scenarios, or removes a spec's last requirement. It
+SHALL also refuse a part it can't read as a change, a new spec without a Purpose, and a change whose folder in the archive is
+taken. It SHALL say why, naming the spec, requirement and scenario it is about.
 
 #### Scenario: A requirement that the spec doesn't have
 - **WHEN** a change modifies, removes or renames the requirement `Missing`, which the spec `count` doesn't have
@@ -79,6 +79,10 @@ archive is taken. It SHALL say why, naming the spec, requirement and scenario it
 #### Scenario: A new spec without a Purpose
 - **WHEN** a change adds a requirement to the spec `count`, which isn't there yet, and has no Purpose for it
 - **THEN** it isn't archived, and the reason names `count` and says that its Purpose is missing
+
+#### Scenario: The last requirement is removed
+- **WHEN** the spec `count` has the requirement `One` alone, and the change removes it and adds none
+- **THEN** it isn't archived, and the reason names `count` and `One`
 
 #### Scenario: Archived twice on one day
 - **WHEN** the change `count-words` is done on 2026-12-25, and the archive holds `2026-12-25-count-words` already

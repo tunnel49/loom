@@ -3,6 +3,7 @@ package finalize
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -246,6 +247,9 @@ func mergePart(name, spec string, exists bool, part string) (string, error) {
 			return fail("the requirement %q can't be added: the spec has no section ## Requirements", a.name)
 		}
 		bs = append(bs[:at:at], append([]block{a}, bs[at:]...)...)
+	}
+	if !slices.ContainsFunc(bs, func(b block) bool { return b.name != "" }) {
+		return fail("its last requirement %q can't be removed: a spec without requirements isn't valid", d.removed[len(d.removed)-1])
 	}
 	return render(bs), nil
 }
