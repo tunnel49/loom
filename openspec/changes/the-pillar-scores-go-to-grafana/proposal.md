@@ -131,8 +131,7 @@ After the run:
   of the connection holds them: `***` takes their place.
 - The test that runs the spec, `TestSpec` in `internal/pillars`, names this change too, beside the one it names today. The code of the new
   sentences goes where that of the other sentences about the pillars is at the time of the build.
-- **Before the build, by hand:** the sentences above are added to `openspec/specs/glossary.md`, since neither the agent that wrote this proposal nor
-  the one that builds it can write there.
+- The sentences above are in `openspec/specs/glossary.md` already, added together with this proposal.
 - **After the merge, by hand:** one run with `--send` and our key, once the key may write metrics. It is the first time that Grafana's real
   answer is seen.
 
