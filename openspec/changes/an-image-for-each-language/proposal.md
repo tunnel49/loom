@@ -11,9 +11,11 @@ Task: [loom#855](https://github.com/tunnel49/loom/issues/855), part of
 
 ## What Changes
 
-A step runs in the image for the language of its repository, or in the base that all these images share when the repository
-has no language that the factory knows. The base has Claude Code, git and the user that the agent runs as. The image for Go,
-the only language so far, is the base with Go.
+A step runs in the image for the language of its Task. A repository can have several languages; a Task is in one. The
+Task's change can name it. When it doesn't, the file in the repository's root tells it, so in a repository with one language
+nobody has to write anything. A repository with no language that the factory knows gets the base that all these images
+share, which has Claude Code, git and the user that the agent runs as. The image for Go, the only language so far, is the
+base with Go.
 
 ## The images
 
@@ -32,20 +34,31 @@ the only language so far, is the base with Go.
 
 ## Which image a step runs in
 
-`config/sandbox/agent-image` has a line for each image: `base`, or the name of the file that tells the language, then a space
-and the image by its digest. With this change it holds today's image twice:
+`config/sandbox/agent-image` has a line for each image. The base's holds the word `base` and the image by its digest. A
+language's holds its name, the file that tells it, and its image. With this change the file holds today's image twice:
 
 ```
 base ghcr.io/tunnel49/loom/agent@sha256:0744f458aaee8c201ee7a884b8e67c95256f7172a1bf41a625e46fedba709ca5
-go.mod ghcr.io/tunnel49/loom/agent@sha256:0744f458aaee8c201ee7a884b8e67c95256f7172a1bf41a625e46fedba709ca5
+go go.mod ghcr.io/tunnel49/loom/agent@sha256:0744f458aaee8c201ee7a884b8e67c95256f7172a1bf41a625e46fedba709ca5
 ```
 
-- The act job looks for the named files in the root of the commit that the prepare job packed, not in the agent's workspace,
-  which holds only what the step's definition opens. A file of that name in another folder doesn't count.
-- The code has no list of languages of its own. A new one gets its line when its image is published, and until then its
-  repositories get the base.
-- A Task is in one language. When the commit's root has several of the named files, the step fails before it logs in to the
-  registry. No repository has two today. Letting a Task say which language it is in is a change of its own.
+The prepare job finds the language, since it has the whole commit, reads the issue and its change, and has loom's `main` with
+this file. It hands the language on to the act job, which takes the image from its own checkout of loom's `main`. In this
+order:
+
+1. **The change names it:** the first line that isn't empty under the heading `## Language` in the change's `proposal.md`, with
+   or without backticks, as with `## Change` in an issue (`changeNamed`). It counts whatever is in the root, so work in a
+   language that has its files in another folder can be done too. This holds for every step that is told a change, so for the
+   build, its fixes and its reviews alike. The change is found as it is today, in the archive too.
+2. **Else the root tells it:** the one file of the list that is in the root of the commit. A file of that name in another
+   folder doesn't count.
+3. **Else the base,** when the root has none of the files. When it has several, a step that is told a change fails, and one
+   that isn't gets the base: `propose` and `discuss` only read and write text.
+
+- The code has no list of languages of its own. A new one gets its line when its image is published. Until then a repository
+  with its file gets the base, and a change that names it is refused.
+- `propose` is asked to write the heading when the work is in another language than the one the root tells, or the root tells
+  several. It is a paragraph of its own in `config/sandbox/propose.yaml`.
 
 ## Limits to hold to
 
@@ -62,13 +75,16 @@ None.
 
 ### Modified Capabilities
 
-- `agent-sandbox`: adds "A step runs in the image for its repository's language" and "The agent's images share one base".
+- `propose-step`: adds "The propose step says which language the work is in".
+- `agent-sandbox`: adds "A step runs in the image for its Task's language", "A step whose language isn't known doesn't start
+  its agent" and "The agent's images share one base".
   Modifies "Only an image built on loom's main runs" and "The act job gets the image pinned on loom's main", which speak of
-  one image, and "The agent builds and tests Go itself", which now holds only where `go.mod` is in the root.
+  one image, and "The agent builds and tests Go itself", which now holds only in the image for Go.
 
 ## Impact
 
-- `images/agent/Containerfile`, `config/sandbox/agent-image`, `internal/act`, `internal/container` and `docs/sandbox.md`.
+- `images/agent/Containerfile`, `config/sandbox/agent-image`, `config/sandbox/propose.yaml`, `internal/prepare`, `internal/act`,
+  `internal/container` and `docs/sandbox.md`.
 - The tests that build an image or start the agent's container need Podman and gVisor. They skip themselves in the
   sandbox of the agent that builds this change, and run in ci.
 - A repository whose only `go.mod` is in a subfolder keeps Go until the base's new digest is in `config/sandbox/agent-image`,
@@ -83,8 +99,9 @@ By hand, after this, in this order. Until both are done, every step runs in toda
    image; its words stay as they are.
 2. **`config/sandbox/agent-image`** gets the two new digests, both from the same run, so that Claude Code has one version.
 
-Also by a person: a decision record that each language has an image on the shared base, that a file in the commit's root
-tells the language, and that a Task is in one language. The Task decided this, and the changes for Rust rest on it.
+Also by a person: a decision record that each language has an image on the shared base, that a Task is in one language while
+a repository can have several, and that the change names the language where the root doesn't tell it. The changes for Rust
+rest on it.
 
 Not in this change: Rust ([loom#846](https://github.com/tunnel49/loom/issues/846),
 [loom#845](https://github.com/tunnel49/loom/issues/845)) and OpenTofu ([loom#458](https://github.com/tunnel49/loom/issues/458)).

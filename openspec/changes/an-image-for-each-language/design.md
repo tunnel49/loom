@@ -3,11 +3,12 @@
 Every agent in the factory works in the same room, with the same tools on the wall. Today those are the tools for one
 programming language. Soon we want to build something in another, and its tools are heavy. If we hang them on the same wall,
 everybody carries them, also those who never use them. So what changes? There is a plain room, with what every agent needs, and
-for each language a copy of it with that language's tools. How does the factory know which room to use? It looks at the project
-itself, where a file at the top says what language it is written in. If there is no such file, the agent gets the plain room.
-So what could go wrong? A project may have two languages at the top. Then the factory stops and says so, rather than guess.
-And a project that hides its language further down gets the plain room, without its tools. If you say yes, nothing looks
-different at first, because both rooms start out as the one we have. The new ones come when you put them in place.
+for each language a copy of it with that language's tools. How does the factory know which room to use? Each piece of work is in
+one language. Most projects are too, and then a file at the top of the project tells which, and nobody has to say anything. A
+project with several languages is fine as well: then the plan for the work says which one it is in, and you approve that
+together with the rest of the plan. So what could go wrong? The plan may forget to say it. Then the factory stops and tells
+you what to write, rather than guess. If you say yes, nothing looks different at first, because both rooms start out as the
+one we have. The new ones come when you put them in place.
 
 ## Script
 
@@ -37,11 +38,21 @@ Actors: Narrator; Porter, who shows each agent to a room; Agent, who does the wo
 
 **Porter:** This one says two languages at the top. Which one is the work in?
 
-**Narrator:** Nobody has told him. So he doesn't open any door, and writes down the two files that he found.
+**Agent:** The plan has a line for that. It says Rust.
 
-*Files of two languages*
+**Porter:** Then you get the room with the Rust tools. Whoever reviews your work gets the same one.
 
-### Scene 4: A room from somewhere else
+*A change that names its language, A review of a change that is archived*
+
+### Scene 4: The plan that forgot
+
+**Porter:** Two languages at the top again, and this plan doesn't say which.
+
+**Narrator:** He doesn't open any door. He writes down both languages, and the line that is missing from the plan.
+
+*Several languages and a change that names none*
+
+### Scene 5: A room from somewhere else
 
 **Guard:** This room has the right sign on the door, but it wasn't built in our own workshop.
 
@@ -51,13 +62,33 @@ Actors: Narrator; Porter, who shows each agent to a room; Agent, who does the wo
 
 *An image from elsewhere*
 
+## How a step gets its image
+
+```mermaid
+flowchart TD
+  A{"Does the change name a language?"} -- yes --> B{"Does it have an image?"}
+  B -- yes --> L["The image for that language"]
+  B -- no --> F["The step fails and says what to write"]
+  A -- no --> C{"How many languages do the files in the root tell?"}
+  C -- one --> L
+  C -- none --> P["The base"]
+  C -- several --> D{"Is the step told a change?"}
+  D -- yes --> F
+  D -- no --> P
+```
+
 ## Choices
 
+- **The change says the language, and not the issue.** It is approved together with the design, and the build, the fixes and
+  the reviews all find it in the same place.
+- **It doesn't follow from the files that the work will touch.** Nobody knows them before the build, and a review would then
+  run in another image than the build when a pull request also touches a page of text.
+- **No list of allowed languages for each repository.** Every image is built by loom and checked, so a wrong name costs a
+  failed run and nothing else.
 - **The list of images says which file stands for which language, and the code doesn't.** A list in the code would have to know
-  Rust now for the rule about two languages to mean anything, and a Rust repository would then fail until its image is there.
-  This way the rule can be tested today, and a new language starts to count when its image gets its line. The price is that a
+  Rust now for the rule about several languages to mean anything. This way the rule can be tested today, and a new language starts to count when its image gets its line. The price is that a
   forgotten line gives the base without a word. A test holds the lines that there are.
-- **Lines of two words, and not YAML.** The file keeps its name, which has no ending, and our YAML files end in `.yaml`.
+- **Lines of words, and not YAML.** The file keeps its name, which has no ending, and our YAML files end in `.yaml`.
 - **One file with a target for each image, and not a folder for each.** The base is then in one place, and an image for a
   language can't be built on an older one.
 - **A package for each image, and not one package for all.** The name then says which image a digest is, and a test can see

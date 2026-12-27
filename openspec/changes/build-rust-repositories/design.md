@@ -85,6 +85,9 @@ sequenceDiagram
 
 ## Choices
 
+- **A step gets the packages of its Task's language alone.** Go and Cargo both fill the folder `vendor/`, and each removes what
+  the other put there. A folder of its own for each would need Go to be told where to look, and an agent has no use for the
+  packages of a language that its image can't build.
 - **A file named like a secret stops the run, and isn't let through under `vendor/`.** An exception would hand on the files of a
   published package, which are no secret. But the Task asks for the failure, and none of the packages of dialekt's trial version
   has such a file. When one is needed, the exception is a change of its own.

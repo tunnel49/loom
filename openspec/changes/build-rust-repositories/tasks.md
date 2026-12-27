@@ -15,6 +15,8 @@
 - [ ] 1.10 Scenario "A commit with its own settings"
 - [ ] 1.11 Scenario "A commit whose vendor is a link"
 - [ ] 1.12 Scenario "A commit with a vendor folder of its own"
+- [ ] 1.13 Scenarios "A step in Go in a repository that also has Rust", "A step whose Task is in another language" and
+  "Several languages and no change to say which"
 
 ## 2. The step (spec implement-step)
 

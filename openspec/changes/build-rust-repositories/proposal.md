@@ -9,8 +9,9 @@ Task: [loom#845](https://github.com/tunnel49/loom/issues/845), part of
 
 ## What Changes
 
-- The prepare job hands on the Rust packages that the `Cargo.lock` in the root names, in `vendor/`, as it does with the
-  modules of a `go.mod`. They come from crates.io alone.
+- For work in Rust, the prepare job hands on the packages that the `Cargo.lock` in the root names, in `vendor/`, as it does
+  with the modules of a `go.mod`. They come from crates.io alone.
+- It fetches packages only for the language of the step's Task. So a repository can have Go and Rust side by side.
 - The steps `implement` and `fix` open `crates/` for change, and `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and
   `rustfmt.toml` in the root, `.cargo/` and `vendor/` for reading.
 
@@ -25,7 +26,7 @@ None.
 ### Modified Capabilities
 
 - `step-artifacts`: adds "The Rust packages a commit needs come with it" and "A commit doesn't decide how its Rust packages
-  are fetched".
+  are fetched", and modifies "The Go modules a commit needs come with it", which now holds for work in Go.
 - `implement-step`: modifies "The implement step opens the code, its configuration and its documentation" and "The implement
   step's agent finds no more than its work takes", and adds "The implement step builds Rust repositories". `fix-step` stays as
   it is: it already says that `fix` opens and allows the same as `implement`.
@@ -36,6 +37,7 @@ None.
 
 Before this is built:
 
+- [loom#855](https://github.com/tunnel49/loom/issues/855), which finds the language of a step, is merged.
 - [loom#846](https://github.com/tunnel49/loom/issues/846) and the pull request that starts using its image are merged. The
   image has Rust, and its own settings make Cargo take the packages of crates.io from `/workspace/vendor`. They also have to
   make Cargo build outside `/workspace`: the agent can't add a folder `target/` to the root. This change leaves the image as
@@ -43,6 +45,9 @@ Before this is built:
 
 How the packages are fetched:
 
+- Go and Cargo both fill `vendor/` in the root, and each removes what the other put there. The prepare job knows the language
+  of the step already (the change `an-image-for-each-language`, spec `agent-sandbox`), so it fetches for that one alone. A
+  step in the base fetches nothing.
 - The prepare job runs outside the sandbox, on GitHub's runner, with the Cargo that is installed there. Cargo reads
   `.cargo/config.toml` from the folder it is started in and those above it, and `rustup` downloads the toolchain that a
   `rust-toolchain.toml` there names. Started from an empty folder outside the commit, with `RUSTUP_TOOLCHAIN` set, it read
@@ -75,8 +80,6 @@ What follows from it:
 Not here:
 
 - A `Cargo.lock` in another folder than the root.
-- A repository with both a `go.mod` and a `Cargo.lock` in its root. Go and Cargo would both fill the same `vendor/`, and each
-  removes what the other put there. We have no such repository.
 
 By hand, after this: start the step `implement` on an issue in dialekt, and see in its log that the agent ran that
 repository's tests. No test here fetches from crates.io for real.

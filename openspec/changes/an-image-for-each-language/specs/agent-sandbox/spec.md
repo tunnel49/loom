@@ -1,22 +1,43 @@
 ## ADDED Requirements
 
-### Requirement: A step runs in the image for its repository's language
-On loom's `main`, `config/sandbox/agent-image` SHALL name an image for the base, and one for each file that tells a
-language, such as `go.mod`. A step SHALL run in the image named for the file that its commit has in the root, whether or
-not the step's definition opens that file, and in the base when the commit has none of them there. When it has several, the
-step SHALL fail before an agent starts.
+### Requirement: A step runs in the image for its Task's language
+On loom's `main`, `config/sandbox/agent-image` SHALL name an image for the base and one for each language, with the file
+that tells the language, such as `go.mod`. A step SHALL run in the image for the language that the proposal of its issue's
+change names under `## Language`. When it names none, the step SHALL run in the one whose file its commit has in the root,
+or in the base when there is no such file.
 
 #### Scenario: A Go repository
-- **WHEN** a step whose definition doesn't open `go.mod` runs for a commit that has `go.mod` in its root
-- **THEN** the agent runs in the image named for `go.mod`, and the base is neither checked nor pulled
+- **WHEN** a step whose definition doesn't open `go.mod` runs for a commit that has `go.mod` in its root, and its issue's change names no language
+- **THEN** the agent runs in the image for Go, and the base is neither checked nor pulled
 
 #### Scenario: A repository without a language
-- **WHEN** a step runs for a commit that has `go.mod` in the folder `tools/` and none of the named files in its root
-- **THEN** the agent runs in the base, and the image named for `go.mod` is neither checked nor pulled
+- **WHEN** a step runs for a commit that has `go.mod` in the folder `tools/` and no file that tells a language in its root, and its issue's change names no language
+- **THEN** the agent runs in the base, and the image for Go is neither checked nor pulled
 
-#### Scenario: Files of two languages
-- **WHEN** `config/sandbox/agent-image` names an image for `go.mod` and one for `Cargo.toml`, and a step runs for a commit that has both files in its root
-- **THEN** the act job fails, its log names both files, no image is pulled and no agent starts
+#### Scenario: A change that names its language
+- **WHEN** `config/sandbox/agent-image` names an image for Go and one for Rust, and a step runs for an issue whose change has `rust` under `## Language` in its proposal, for a commit that has `go.mod` in its root, alone or beside `Cargo.toml`, or neither of the two
+- **THEN** the agent runs in the image for Rust, and no other image is checked or pulled
+
+#### Scenario: A review of a change that is archived
+- **WHEN** the same change is in the archive of the commit, and a step that reviews it runs
+- **THEN** the agent runs in the image for Rust
+
+### Requirement: A step whose language isn't known doesn't start its agent
+When an issue's change names a language that has no image, or names none in a repository whose root tells several, the
+step SHALL fail before an agent starts, and say what to write in the proposal. A step whose issue names no change, or that
+is told its issue in place of the change, SHALL run in the base when the root tells several.
+
+#### Scenario: Several languages and a change that names none
+- **WHEN** a commit has `go.mod` and `Cargo.toml` in its root, both have an image, and a step runs for an issue whose change names no language
+- **THEN** the prepare job fails, its log names both languages and the heading `## Language`, and nothing is uploaded
+
+#### Scenario: A language that has no image
+- **WHEN** a step runs for an issue whose change has `cobol` under `## Language`
+- **THEN** the prepare job fails, its log names `cobol` and the languages that have an image, and nothing is uploaded
+
+#### Scenario: Several languages and no change
+- **WHEN** the step `propose` runs in a repository with `go.mod` and `Cargo.toml` in its root, both of which have an image, also when the commit has the change that its issue names
+- **THEN** the agent runs in the base
 
 ### Requirement: The agent's images share one base
 The base SHALL hold Claude Code, git and the user that the agent runs as. The image for a language SHALL hold all
@@ -55,7 +76,7 @@ afterwards, whether the pull succeeded or not.
 
 #### Scenario: The pinned image
 - **WHEN** the act job runs
-- **THEN** it checks and pulls the image whose digest is recorded on loom's `main` for its step's commit, and no login to the registry is left on its machine
+- **THEN** it checks and pulls the image that is recorded on loom's `main` for its step's language, by its digest, and no login to the registry is left on its machine
 
 #### Scenario: The registry refuses the login
 - **WHEN** the registry refuses the act job's token
@@ -66,7 +87,7 @@ afterwards, whether the pull succeeded or not.
 - **THEN** the job fails before it calls the registry, and its log names the missing secret
 
 ### Requirement: The agent builds and tests Go itself
-In a repository with a `go.mod` in its root, the agent SHALL be able to build, run and test a Go module in its own
+In the image for Go, the agent SHALL be able to build, run and test a Go module in its own
 container, from a cold start and with no network, also one that needs other modules or whose tests run git.
 
 #### Scenario: The agent tests a Go module
