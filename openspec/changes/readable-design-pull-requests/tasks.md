@@ -11,7 +11,8 @@
 
 - [ ] 2.1 Scenario "The texts for a pull request are handed on", also when Cloud KMS answers `401` from the moment the agent starts
 - [ ] 2.2 Case: the agent changed nothing and handed back its report alone. The job succeeds and hands on the report
-- [ ] 2.3 The steps `implement` and `fix` hand on what they did before, and their agents are asked for no title, What or Why
+- [ ] 2.3 Scenario "What the agent is held to" (spec step-result), for both steps
+- [ ] 2.4 The steps `implement` and `fix` hand on what they did before, and their agents are asked for no title, What or Why
 
 ## 3. The pull request (spec step-result)
 

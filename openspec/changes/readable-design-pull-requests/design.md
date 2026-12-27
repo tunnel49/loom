@@ -4,9 +4,10 @@ When the factory has designed something, it asks you to approve it. And what do 
 sentence that repeats the Task's title and tells you nothing. So we rewrite it by hand, every time. With this change, the agent
 that wrote the design also writes what will be different, and why that is needed. A decision record gets the same. Why wasn't it so
 from the start? Because this text ends up in the history of the code, and GitHub reads it there: the word "closes" and an issue's
-number are enough to close that issue. So the factory breaks up whatever could act. What could go wrong? The title may not fit. Then
-the run fails, says why, and has to be started again. And the text may promise more than the design holds, so you still read the
-design. If you say yes, you can see what you are approving before you open anything else.
+number are enough to close that issue. So the factory breaks up whatever could act. And if the title is too long? Then the agent
+hears it while it still works, and writes a shorter one. What could go wrong? If a title still can't be used at the end, the run
+fails, says why, and has to be started again. And the text may promise more than the design holds, so you still read the design. If
+you say yes, you can see what you are approving before you open anything else.
 
 ## Script
 
@@ -39,15 +40,15 @@ files the Tasks even when the Story leaves something open. And why: it read thre
 
 ### Scene 3: A title that doesn't fit
 
-**Agent:** My title names an issue, since that is where it all began.
+**Agent:** Here is my title: a Task says what it assumes, instead of not being filed.
 
-**Finalize:** I can't use that, and I don't rewrite titles. I open nothing, and the run page says why.
+**Narrator:** That is too long. The agent hears it at once, with the number of characters, while its work is still there.
 
-**Owner:** That costs me another run. Does it happen often?
+**Agent:** Then it is: a Task says what it assumes.
 
-**Narrator:** It shouldn't. The agent is told to name no issue, and a title that is too long is sent back to it while it still works.
+**Finalize:** That fits. I look once more myself. If it still didn't fit, I would open nothing, and the run page would say why.
 
-*A title that names an issue or a person, A title that is too long*
+*What the agent is held to, A title that is too long*
 
 ## Choices
 
@@ -57,7 +58,9 @@ files the Tasks even when the Story leaves something open. And why: it read thre
   "propose a Task says what it assumes" isn't a sentence. Until the type `spec` comes
   ([loom#628](https://github.com/tunnel49/loom/issues/628)), only `docs` in the title tells a design from what is built. The Why says it
   in words.
-- **A title that can't be used fails the step.** Going back to the old template would open the kind of pull request that this change is
+- **The agent is held to the title's limits while it runs.** Otherwise a few characters too many would throw away a finished design.
+  Claude Code can do this by itself, with the form it already uses for other steps, so no check of our own is needed.
+- **A title that still can't be used fails the step.** Going back to the old template would open the kind of pull request that this change is
   to end. What is lost is one run, and since nothing was pushed, it can be started again at once.
 - **The What and the Why are changed where they would act, and don't fail the step.** One stray `#` isn't worth a run, and a small break
   in a paragraph is easy to read past. In a title it isn't, and a break would make it longer.

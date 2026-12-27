@@ -81,6 +81,15 @@ person. Nothing SHALL be pushed then, no pull request SHALL be opened, and the r
 - **WHEN** the agent changed no file and hands back its report alone
 - **THEN** the finalize job fails, and the run page says that the patch changes nothing, and not that a text is missing
 
+### Requirement: An agent can correct its title while it runs
+The agent of the step `propose` or `record` SHALL be held, while it still runs, to a title of 1 to 54 characters without `#` and
+`@`, and to a What and a Why that aren't empty. A text that breaks this SHALL be given back to the agent with the reason, and
+SHALL NOT end the step.
+
+#### Scenario: What the agent is held to
+- **WHEN** the step `propose` or `record` starts its agent
+- **THEN** the form that the agent has to hand its texts back in takes a title of 54 characters, and takes none of 55 characters, no empty one and none that holds `#` or `@`
+
 ### Requirement: An agent's What and Why act on nothing
 What an agent wrote in the What and the Why SHALL be text and nothing else, both in the description, which GitHub reads as Markdown,
 and in the commit message, which it reads as it is written. It SHALL close and mention no issue, pull request or person, and add no

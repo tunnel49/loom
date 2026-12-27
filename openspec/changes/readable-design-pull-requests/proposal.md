@@ -20,7 +20,9 @@ Task: [loom#905](https://github.com/tunnel49/loom/issues/905), part of
 - The agents of the steps `propose` and `record` hand back, beside their report, a title, a What and a Why for the pull request.
 - The factory opens the pull request with them. It never cuts the title, and makes sure that nothing the agent wrote closes or
   mentions an issue, a pull request or a person, neither in the pull request nor in its commit on `main`.
-- When a text is missing or the title can't be used as it is, the step fails, says why and opens nothing.
+- A title that is too long, or that holds `#` or `@`, is given back to the agent while it still runs, with the reason, and the agent
+  corrects it. So a finished design isn't lost to a few characters.
+- As the last resort, when a text is still missing or the title can't be used as it is, the step fails, says why and opens nothing.
 
 What merging does stays the same: it approves a design and leaves its Task open, and it makes a decision and closes its issue.
 
@@ -90,7 +92,8 @@ None.
 
 - `step-result`: modifies "The pull request follows the conventions", "A proposal's pull request leaves its Task open" and "A
   record's pull request makes the decision". Adds "The pull request of a design or a record says what and why", "No pull request
-  without a title, a What and a Why that fit" and "An agent's What and Why act on nothing".
+  without a title, a What and a Why that fit", "An agent can correct its title while it runs" and "An agent's What and Why act on
+  nothing".
 - `step-artifacts`: modifies "The act job hands back the step's patch", since the three texts are handed on beside the report.
 - `propose-step`: adds "The propose step's agent says what changes and why".
 - `record-step`: adds "The record step's agent says what is decided and why".
@@ -104,8 +107,11 @@ None. The new scenario in `propose-step` uses sentences that the glossary has.
 - `config/sandbox/propose.yaml`, `config/sandbox/record.yaml`, `internal/definition`, `internal/act`, `internal/finalize` and
   `docs/`. No workflow file changes: the act job's files are uploaded and downloaded as a whole.
 - The step `fix` already hands back its report as a part of a form, with `answers: true` in its definition and Claude Code's
-  `--json-schema`. This works the same way. Claude Code holds the agent to the schema while it still runs, so the limits that a
-  schema can say, such as the title's length, belong there too. The factory checks the texts all the same.
+  `--json-schema`. This works the same way, and the schema holds the title's limits: `minLength` 1, `maxLength` 54 and the pattern
+  `^[^#@]*$`. Tried with Claude Code 2.1.358 and a stand-in for the model: a title of 68 characters came back as an error, "must NOT
+  have more than 54 characters (got 68)", one with `#1` as "must match pattern", and the run went on and took the third title.
+- The schema can't say everything. It doesn't know whether files were changed, so an agent that changed some and hands back no texts
+  isn't stopped there, and neither is a title with `GH-1` or an address. The factory checks all of it afterwards.
 - The texts are encrypted like the report. Their key has to be made before the agent starts, as the report's is: the job's sign-in
   to Google Cloud runs out after five minutes.
 - GitHub reads the same text in two ways: the description as Markdown, and the commit message as it is written. In a commit message,
