@@ -110,7 +110,7 @@ An issue that names an OpenSpec change under `## Change` stands for that change 
 [the step that proposes](#a-step-that-proposes)): the agent is told the
 change's proposal, specs and task list from the step's commit, in place of the issue's title and text
 ([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The steps `propose` and `discuss` are told the issue's title and text,
-whatever stands under `## Change`. The change is in `openspec/changes/<change>/`. Every
+whatever stands under `## Change` (`propose` is also told the discussion, after them). The change is in `openspec/changes/<change>/`. Every
 step but `implement`, `propose` and `discuss` also finds it in the archive of the commit, `openspec/changes/archive/<date>-<change>/`
 (the latest, when it was archived more than once), so that a review of the commit that archives its change still has it;
 one beside the archive comes first. `implement` doesn't, so that nothing is built twice. The run stops there when the
@@ -209,7 +209,13 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
 
 - **What the agent is told:** the Task's title and text, and the name of its change, whether or not the commit has that
   change yet. It never gets the change's files in their place. The prepare job stops when the issue has no `## Change`
-  with a change's name.
+  with a change's name. The definition says `discussion: true`, so the agent is also told the Task's discussion, after
+  the text, as [above](#the-issue-a-step-works-on) (what it was when the step started; a later comment doesn't reach the
+  change). It is asked to write into the change what people settled there, since the agent that builds the change gets
+  the change alone. Where the discussion and the Task's text differ, what a person wrote last counts, and the agent
+  reports the difference. What the factory wrote is a suggestion until a person agrees. The agent also writes nothing,
+  and reports what a person has to decide, when a question that the work can't go on without is still open in the
+  discussion.
 - **What the agent sees and can change:** the whole repository, decision records and archived changes included. It can
   change what is under `openspec/changes/` and nothing else, and the step's policy allows the same.
 - **What finalize checks:** the patch must change only files in the folder of one change, directly under

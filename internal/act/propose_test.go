@@ -54,3 +54,32 @@ func TestProposeAgentIsNotToldTheChange(t *testing.T) {
 		t.Errorf("exit code %d; want an agent told the Task and not the change:\n%s", j.code, told)
 	}
 }
+
+// toldPropose runs the step propose on countWordsTask and gives what its agent is told.
+func toldPropose(t *testing.T) string {
+	t.Helper()
+	j := runStep(t, propose(t), onProposal(t), nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	told, _, _ := strings.Cut(j.log[strings.Index(j.log, "told: "):], "<end>\n")
+	return told
+}
+
+// Scenario: Told to follow the discussion (spec propose-step).
+func TestProposeToldToFollowTheDiscussion(t *testing.T) {
+	told := toldPropose(t)
+	for _, want := range []string{"The Task's discussion", "what a person wrote last counts", "What the factory wrote is a suggestion until a person agrees"} {
+		if !strings.Contains(told, want) {
+			t.Errorf("the agent isn't told %q:\n%s", want, told)
+		}
+	}
+}
+
+// Scenario: Told to leave open questions to a person (spec propose-step).
+func TestProposeToldToLeaveOpenQuestionsToAPerson(t *testing.T) {
+	want := "a question that the work can't go on without is still open in the discussion"
+	if told := toldPropose(t); !strings.Contains(told, want) {
+		t.Errorf("the agent isn't told %q:\n%s", want, told)
+	}
+}
