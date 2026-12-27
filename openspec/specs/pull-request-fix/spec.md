@@ -53,7 +53,7 @@ the flow is cancelled, and SHALL go on where it was when the job that runs it is
 - **THEN** the step's run is cancelled, and the flow ends as cancelled once it has ended
 
 ### Requirement: A fixed pull request is reviewed
-When the step `fix` has pushed a commit in loom or loom-e2e, the flow SHALL have that commit reviewed as a build has the commit
+When the step `fix` has pushed a commit in loom, loom-e2e or dialekt, the flow SHALL have that commit reviewed as a build has the commit
 of its step `implement` reviewed: by the same reviewers, with the same limits and the same lines on the run page. Other
 repositories' fixes SHALL NOT be reviewed. No finding, and no review that fails or takes too long, SHALL make the flow fail
 or stop another review.

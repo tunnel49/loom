@@ -160,7 +160,7 @@ it as it is.
 - **THEN** the job for `discuss` runs its own flow and leaves the build of issue 41 open, and the last job finishes that build first and then builds issue 42
 
 ### Requirement: A build has its change reviewed
-When the step `implement` has opened a pull request in loom or loom-e2e, the build SHALL run every step whose definition has
+When the step `implement` has opened a pull request in loom, loom-e2e or dialekt, the build SHALL run every step whose definition has
 findings as its result, one at a time, on the commit that was pushed. The run page SHALL link the pull request, and each
 review's run with its number of `block` and `soon` findings. Other repositories' changes SHALL NOT be reviewed. No finding, and
 no review that fails or takes over 30 minutes, SHALL change how the build ends or stop another review.
