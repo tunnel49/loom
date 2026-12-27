@@ -36,8 +36,9 @@ investigations and rules that every repo follows
   before its Task's PR, in a `docs` PR, and the Task's PR archives it itself. When the PR says under "Not archived"
   that it didn't (a task isn't ticked, or OpenSpec refused), a person archives the change in a `docs` PR after the
   merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
-- **A change is the minimum amount of work that is individually deployable.** It is of use once it is
-  deployed, without waiting for the next change, and nothing in it could be taken out and deployed by itself.
+- **A change is the minimum amount of work that is individually deployable.** It can go out
+  alone without breaking anything, and nothing in it could be taken out and deployed by itself. It needs no value
+  of its own: that is the Story's, and may take all of its Tasks.
 - **A Story describes the value, its Task the work.** A Story often has a single Task, and even then the two
   differ in text and scope: the Story says who needs what and how we know it is met, the Task what changes.
   A Story opens with "As a … I want … in order to …": who gets the value (a person or an AI agent), what they want,
