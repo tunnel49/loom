@@ -1,60 +1,35 @@
 ## Summary
 
-You ask the factory for a design, and nothing comes. Is it still working? Did it ever start? Today you can't tell, although the
-agent may have said exactly what is missing, in a place where nobody looks. With this change, it says so where you asked: in a
-comment on the issue, in its own words, with your name on it. You can answer right there. And if something simply broke? Then
-the comment says that, and leads you to the run. So what could go wrong? The agent's text could try to call other people, or
-point at other work. That is why it is shown as plain text, and the only name that rings a bell is yours. The factory could
-also stumble while it writes, so it looks whether its comment is already there before it tries again. If you say yes, you say
-yes to one comment for each try that came to nothing, and to the agent's reason standing in the open.
+When you ask the factory for a design and it writes none, you should find out why, in the place where you asked. Today the
+issue stays silent. The factory's agent often has a good reason, such as a missing decision, but it stands at the end of a log
+where nobody looks. With this change, the factory writes a comment on the issue, with the agent's own words, and mentions you
+so that you are told. And if the run simply broke? Then the comment says that, and links the run. So what could go wrong? The
+agent's text could mention other people or point at other issues. So it is shown as plain text, and nobody but you is
+mentioned. If you say yes, you get one comment for each try that gave no design, and the agent's reason is public.
 
 ## Script
 
-**Setting:** A piece of work that waits for its design, on a late evening.
+Setting: a Task on loom, with the label that asks the factory for a design.
 
-**Actors:** Mona, who asks; the designer, an agent in a closed workshop; the flow, which carries things between the two; and a
-narrator.
+Actors: Narrator; Propose, the step whose agent writes the design; Flow, the part of the factory that runs that step; Owner.
 
-### Scene 1: There is a reason
+### Scene 1: The agent has a reason
 
-**Mona:** Please design this.
+**Propose:** I wrote no design. This Task takes two changes, and here is how I would split it.
 
-**Designer:** I can't. These are two pieces of work, and I would split them here.
+**Flow:** I put those words in a comment on the Task, and mention the owner.
 
-**Narrator:** Until now, that stayed in the workshop's log.
-
-**Flow:** Mona, there is no design, and this is what the designer says.
-
-**Mona:** Fair enough. The first half is what I need now.
+**Owner:** Then I make it two Tasks.
 
 *The agent says why, Started for someone*
 
-### Scene 2: The designer falls over
+### Scene 2: The step breaks down
 
-**Narrator:** This time the designer breaks off halfway, without a word.
+**Narrator:** This time the step stops halfway, and there is no reason from the agent.
 
-**Flow:** Mona, there is no design. I have no reason to give you, because the work broke down. Here is where you can see how far
-it got.
-
-**Mona:** Then I just ask again.
+**Flow:** I comment that there is no design because the step failed, and I link its run.
 
 *The step breaks down*
-
-### Scene 3: A name too many
-
-**Designer:** I can't do this. Mallory should decide, and that other issue can be closed.
-
-**Flow:** I pass on your words, but only as words. Nobody but Mona is called, and nothing gets closed.
-
-*A reason that tries to act*
-
-### Scene 4: The messenger is replaced
-
-**Narrator:** The flow has just put up its comment when the machine that it runs on is lost.
-
-**Flow:** I'm back, on another machine. Did I write to Mona already? Yes, there it is. Then I'm done.
-
-*Another job goes on with the flow*
 
 ## A try without a design
 
