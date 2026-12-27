@@ -26,8 +26,8 @@ Code's about git or pull requests.
 ### Requirement: A step can be given its issue's sub-issues
 A step's definition SHALL be able to ask for the sub-issues. Its agent SHALL then get, after the issue, each sub-issue, open or
 closed, with its number, its state, its title and its text. Title and text SHALL be left out, and the log SHALL name the writer, when
-someone without Write in loom wrote them last. The only exception SHALL be a Task of the factory's: an issue of loom's that
-`github-actions[bot]` was the last to write and whose text ends with the mark `<!-- loom:task`.
+someone without Write in loom wrote them last. The only exception SHALL be an issue of loom's that `github-actions[bot]`, the
+name of a workflow's own token, was the last to write: there, every workflow is loom's.
 
 #### Scenario: Open and closed sub-issues
 - **WHEN** a step that asks for them runs for an issue with an open sub-issue and one closed as not planned, both written by someone with Write in loom
@@ -38,13 +38,13 @@ someone without Write in loom wrote them last. The only exception SHALL be a Tas
 - **THEN** its agent is told "The issue has no sub-issues.", and the step runs
 
 #### Scenario: A sub-issue that the factory filed
-- **WHEN** a sub-issue in loom was opened by `github-actions[bot]` with the mark at its end, and nobody has changed it
+- **WHEN** a sub-issue in loom was filed by `github-actions[bot]`, and nobody has changed it
 - **THEN** the model gets its title and text
 
 #### Scenario: A sub-issue that nobody vouches for
-- **WHEN** a sub-issue was last written by someone without Write in loom, by `github-actions[bot]` without the mark, or by it with the mark but in another repository
+- **WHEN** a sub-issue was last written by someone without Write in loom
 - **THEN** the model gets its number and state and neither its title nor its text, and the prepare job's log names who wrote it and nothing of what they wrote
 
 #### Scenario: Sub-issues that can't be read
-- **WHEN** GitHub refuses the sub-issues, or the role of someone who wrote one
+- **WHEN** GitHub refuses the sub-issues
 - **THEN** the prepare job fails, its log holds GitHub's own message, and nothing is uploaded

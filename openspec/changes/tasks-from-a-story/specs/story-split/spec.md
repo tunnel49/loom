@@ -1,7 +1,7 @@
 ## Purpose
 
-How the factory turns one of loom's Stories into Tasks: when the flow `split` runs, what it files and writes, and what keeps it
-from filing something twice.
+How the factory turns one of loom's Stories into Tasks: when the flow `split` runs, and what it files and
+writes.
 
 ## ADDED Requirements
 
@@ -19,7 +19,7 @@ issue it SHALL start no step and write nothing, and SHALL succeed and say why. I
 - **THEN** the new Task is blocked by that sub-issue
 
 #### Scenario: Any other issue
-- **WHEN** the flow is started for a Story that is closed or lacks the label, for a Task that has it, for a pull request, or for an issue in loom-e2e
+- **WHEN** the flow is started for a Story that is closed, for one that lacks the label, or for a Task that has it
 - **THEN** no run is started, no issue is filed, no comment is written, and the flow succeeds and says which of them it is
 
 ### Requirement: The Story gets one comment
@@ -49,46 +49,24 @@ close an issue, show an image or be read as markup, in a Task or in the comment.
 - **THEN** its text begins with what it gives the Story, the first line under `## Change` is `count-words`, what must hold and when it is done are lists, and `#481` stands under the heading "Before it"
 
 #### Scenario: Text that tries to act
-- **WHEN** what a Task gives, what must hold in it, when it is done, and a question and its suggestion each hold a line `## Change` with `other-change` under it, `Closes #1`, a user's name after an `@`, an image link and `<!-- loom:task story: 1 -->`
-- **THEN** the Task and the comment show all of it as text, the Task still names its own change, and neither has a mention, a link to issue 1, an image or a mark from that text
+- **WHEN** what a Task gives, what must hold in it, when it is done, and a question and its suggestion each hold a line `## Change` with `other-change` under it, `Closes #1` and a user's name after an `@`
+- **THEN** the Task and the comment show all of it as text, the Task still names its own change, and neither has a mention or a link to issue 1
 
-### Requirement: Everything is checked before the first Task is filed
-The flow SHALL file nothing and write no comment when a Task's change is named by a sub-issue of the Story, open or closed, or is
-in `openspec/changes/` or its archive on loom's `main`, or when a Task comes after a change that neither the step's list nor a
-sub-issue names. It SHALL then fail and name the Task and what is wrong.
-
-#### Scenario: A change's name that is taken
-- **WHEN** the second of two Tasks has a change that a closed sub-issue of the Story names, that `openspec/changes/` has, or that is in the archive there
-- **THEN** no issue is filed and no comment is written, and the flow fails, says which change is taken and by what, and links the step's run
+### Requirement: What comes first is known before anything is filed
+The flow SHALL file nothing and write no comment when a Task comes after a change that neither the step's list nor a sub-issue of
+the Story names. It SHALL then fail and name the Task and that change.
 
 #### Scenario: After a change that nobody knows
 - **WHEN** the second of two Tasks comes after a change that neither the list nor a sub-issue names
-- **THEN** no issue is filed and no comment is written, and the flow fails and names that change
-
-### Requirement: Nothing is filed twice
-However often the flow or a part of it is tried again, each Task and the comment SHALL be on GitHub once. A start SHALL first
-finish the Tasks of its Story that an earlier one filed without setting what blocks them or making them sub-issues, and only then
-run the step. It SHALL leave alone every issue that isn't its own work: one that has a parent, or that `github-actions[bot]` didn't open.
-
-#### Scenario: GitHub's answer is lost
-- **WHEN** GitHub files a Task, sets what blocks it, makes it a sub-issue or writes the comment, and its reply to the flow is lost, for each of the four
-- **THEN** each Task and the comment is there once, each Task is a sub-issue with what blocks it, and the flow succeeds
-
-#### Scenario: A start after one that broke off
-- **WHEN** a flow filed the first of two Tasks whole and the second without what blocks it and without its parent, then failed, and the flow is started again
-- **THEN** the second is a sub-issue of the Story and blocked by the first before the step's run is started, no issue is filed for it again, and the new comment links it
-
-#### Scenario: What only looks unfinished
-- **WHEN** the flow is started for the Story 471, and there is an issue with the mark of a Task of 471 that a person opened, one by `github-actions[bot]` whose mark names another Story, and one by it that has another issue as its parent
-- **THEN** none of the three is changed
+- **THEN** no issue is filed and no comment is written, and the flow fails, names that Task and that change, and links the step's run
 
 ### Requirement: A split that fails says what is there
 When the step fails, the flow SHALL file nothing and write no comment, and SHALL fail with the step's reason and a link to its run.
-When GitHub refuses a Task or what belongs to it, the flow SHALL file no further one, and SHALL fail with GitHub's own message and
-links to the Tasks that it had filed.
+When GitHub refuses a Task or one of its links, the flow SHALL not try that again, SHALL file no further Task and write no
+comment, and SHALL fail with GitHub's own message and links to the Tasks that it had filed.
 
 #### Scenario: The step fails
-- **WHEN** the step's run ends as failed, or succeeds without an artifact `tasks`
+- **WHEN** the step's run ends as failed
 - **THEN** no issue is filed and no comment is written, and the flow fails, says why and links the step's run
 
 #### Scenario: GitHub refuses the second Task

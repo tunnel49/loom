@@ -4,8 +4,8 @@
 
 - [ ] 1.1 The spec `split-step` runs as a test, as `propose-step` does, with the change `tasks-from-a-story` named
 - [ ] 1.2 Scenarios "Open and closed sub-issues" and "No sub-issues"
-- [ ] 1.3 Scenarios "A sub-issue that the factory filed" and "A sub-issue that nobody vouches for", for each of its three
-- [ ] 1.4 Scenario "Sub-issues that can't be read", for both
+- [ ] 1.3 Scenarios "A sub-issue that the factory filed" and "A sub-issue that nobody vouches for"
+- [ ] 1.4 Scenario "Sub-issues that can't be read"
 - [ ] 1.5 Scenario "The prompt of a step that hands back Tasks"
 
 ## 2. What the step hands back (specs step-result and step-artifacts)
@@ -18,13 +18,11 @@
 ## 3. The flow (spec story-split)
 
 - [ ] 3.1 Scenario "A Story that says enough", started by the name `split` as the form does
-- [ ] 3.2 Scenarios "After a Task that is there already" and "Any other issue", for each of its five
+- [ ] 3.2 Scenarios "After a Task that is there already" and "Any other issue", for each of its three
 - [ ] 3.3 Scenarios "Tasks and something unclear", "A Story that is too unclear" and "Nothing left to file"
 - [ ] 3.4 Scenarios "A Task's text" and "Text that tries to act"
-- [ ] 3.5 Scenarios "A change's name that is taken", for each of the three, and "After a change that nobody knows"
-- [ ] 3.6 Scenario "GitHub's answer is lost", for each of the four
-- [ ] 3.7 Scenarios "A start after one that broke off" and "What only looks unfinished", for each of its three
-- [ ] 3.8 Scenarios "The step fails", for both, and "GitHub refuses the second Task"
+- [ ] 3.5 Scenario "After a change that nobody knows"
+- [ ] 3.6 Scenarios "The step fails" and "GitHub refuses the second Task"
 
 ## 4. Documentation
 

@@ -1,60 +1,51 @@
 ## Summary
 
-A Story says what people should gain. The work is done in Tasks, and today somebody writes those by hand. What gets lost on the way?
-Nobody can tell. With this change, the factory reads the Story and the code, and files a few Tasks under it. Each begins with what it
-gives the Story, and carries the limits that the Story sets. And if the Story is vague? Then the factory doesn't guess. It asks, in one
-comment, and suggests an answer to every question. The Story itself stays exactly as you wrote it. So what could go wrong? The Tasks
-could be poor, and nobody checks them before they are filed. But nothing is built from a Task until a person has started it, and a bad
-one is quickly closed. It could also stop halfway. Then you start it again, and it finishes what it began, without filing anything
-twice. If you say yes, Tasks come from the Story's purpose, and you are asked before something is assumed.
+We want Tasks to come from what a Story is for. Today a Claude session writes them by hand, and nobody sees what was lost on the way.
+That happened with Rust. The Task had no Story that it served, and its design allowed one language for each repository, though it had
+been said that only a Task has one. With this change, the factory reads a Story and the code, and files a few Tasks under it.
+Each begins with what it gives the Story, and carries the limits that the Story sets. And if the Story leaves something open? Then the
+factory doesn't guess. It asks in a comment, with a suggestion, and files only the Tasks that don't depend on the answer. The Story
+itself stays as it is. So what could go wrong? The Tasks could be poor, and nobody reads them before they are filed. But the factory
+goes on with none of them until someone has looked at it and started it, and a bad one is quickly closed.
 
 ## Script
 
-Setting: a Story about a small tool for writers.
+Setting: a Story in loom, "The factory can build Rust", with the label `loom:active`. Nothing is filed under it.
 
-Actors: Narrator; Owner, who wrote the Story; Splitter, the factory's new step; Clerk, the flow that files things.
+Actors: the owner, the factory, and a narrator.
 
 ### Scene 1: A Story that says enough
 
-**Owner:** Writers should see how long a text is. It has to work without a network.
+**Narrator:** The Story says that dialekt gains from this, since it is written in Rust. And it sets two limits. A repository can have
+several languages, and work in Go stays as fast as it is.
 
-**Splitter:** Two Tasks. First count the words, then show the count. Both have to work without a network, so both say so.
+**Factory:** I filed two Tasks. The first makes an image with Rust, beside the one for Go, so that Go doesn't have to download it. The
+second lets a Task say which image it is built in, because a repository can have several languages. It waits for the first.
 
-**Clerk:** I checked them, and filed them under your Story. The second one waits for the first. The links are in a comment.
+**Narrator:** Each Task has the limit that holds for it. Whoever designs the second one can't tie a repository to one language without
+going against its text.
 
-*A Story that says enough, Tasks and something unclear, A Task's text*
+*A Story that says enough, A Task's text*
 
-### Scene 2: A Story that doesn't
+### Scene 2: Something is left open
 
-**Owner:** Make the tool better.
+**Narrator:** Another Story says only that the factory should handle more languages.
 
-**Splitter:** Better for whom? I suggest writers, since the tool is made for them. I won't make up a Task from this.
+**Factory:** I filed nothing. Two things are unclear. Who gains from it? I suggest dialekt. And which language comes first? I suggest
+Rust, since dialekt is written in it.
 
-**Clerk:** Then I file nothing, and write down what you have to tell us.
-
-**Narrator:** The Owner changes the Story, and starts it again.
+**Owner:** Then I put that in the Story, and start it again.
 
 *A Story that is too unclear*
 
-### Scene 3: It breaks off
+### Scene 3: GitHub refuses
 
-**Clerk:** The first Task is filed. The second one is filed too, but now GitHub doesn't answer any more.
+**Factory:** I filed the first of three Tasks. GitHub refused the second one, so I stopped there. The run has GitHub's message and a
+link to the first.
 
-**Narrator:** The second Task hangs in the air. It belongs to no Story, and waits for nothing. Later, the Owner starts the flow again.
+**Narrator:** The owner starts it again. The factory sees the Task that is there, and files the other two.
 
-**Clerk:** I know this one, it has my mark. First I put it where it belongs. Now, Splitter, is anything missing?
-
-**Splitter:** No. Those two cover it.
-
-*A start after one that broke off, Nothing left to file*
-
-### Scene 4: A name that is taken
-
-**Splitter:** Here are two Tasks.
-
-**Clerk:** The second has the name of a change that was built long ago. The factory would take it for done. I file neither, and say why.
-
-*A change's name that is taken*
+*GitHub refuses the second Task, Open and closed sub-issues*
 
 ## Who hands what to whom
 
@@ -65,13 +56,11 @@ sequenceDiagram
   participant R as Step split, in the sandbox
   participant T as Tasks
   F->>S: open, active, a Story?
-  F->>T: finish what an earlier start left
   F->>R: start
   S->>R: title, text and sub-issues
   R->>F: Tasks and what is unclear, checked for their form
-  F->>F: check names and order against GitHub
   loop each Task
-    F->>T: file, set what blocks it, make it a sub-issue
+    F->>T: file, make it a sub-issue, set what blocks it
   end
   F->>S: one comment
 ```
@@ -82,12 +71,10 @@ sequenceDiagram
   is too much for one review, the step with its result (parts 1 and 2 of the task list) can go first and the flow after it.
 - **A Task that rests on something unclear is left out, and the others are filed.** Holding all of them back would let one small question
   stop work that it doesn't touch. After the answer is in the Story's text, another start files the rest.
-- **Being a sub-issue comes last.** It shows that a Task is whole, so a later start can tell what was left undone from GitHub alone.
-  Filing with the parent in one request would be simpler, but only the separate requests were tried with this token.
-- **What was closed isn't filed again.** The agent sees closed sub-issues, and the flow refuses their changes' names. That the same
-  work doesn't come back under a new name rests on the agent alone.
-- **A Task that a person takes out of the Story comes back** at the next start, unless it got another parent, since it then looks
-  unfinished. Closing it is the way to drop it.
+- **Nothing puts a broken start right by itself.** It hasn't happened yet, and closing or linking one Task by hand takes a minute. The
+  first draft of this design had a hidden mark in each Task and a repair at each start.
+- **What was filed or closed isn't filed again, and that rests on the agent.** It is told all sub-issues with their texts. A check of
+  the names in code would miss the same work under a new name anyway.
 - **A failure isn't told on the Story.** The Task asks for one comment, with the outcome. Whoever starts the flow sees the run.
 
 ## The cases the instructions were written to

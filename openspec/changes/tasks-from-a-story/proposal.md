@@ -92,8 +92,6 @@ count-words
 - [ ] Counting a file of three words prints 3.
 
 _Part of #471. The factory's agent wrote this from the Story ([run](https://github.com/tunnel49/loom/actions/runs/101))._
-
-<!-- loom:task story: 471 change: count-words after: 481 -->
 ```
 
 The comment on the Story. A part that is empty is left out with its heading, but without a Task the first part says "No Task was filed.":
@@ -110,19 +108,13 @@ The comment on the Story. A part that is empty is left out with its heading, but
 ```
 
 The agent's words in both are made harmless as in the answers of the flow `discuss` (`harmless` and `oneLine` in `build/discuss.go`). So
-they can't add a heading `## Change` or a mark either. A Task's title is put in as it is: GitHub reads no markup there.
+they can't add a heading `## Change` either. A Task's title is put in as it is: GitHub reads no markup there.
 
-## Nothing is filed twice
+## In which order
 
-- **The mark** that ends a Task's text names its Story, its change and the numbers of the issues that block it, without
-  `after:` when none does. It counts only on an issue of loom's that `github-actions[bot]` opened.
-- **In this order for each Task:** file the issue, set what blocks it, and last make it a sub-issue of the Story. So an issue with the
-  mark that has no parent is one that wasn't finished.
-- **A start first finishes those** of its Story, from what their marks say, and only then runs the step, whose agent so sees them.
-  They are in the comment too.
-- **Before filing on a second try,** the flow looks for an issue with the mark of that Story and change, and goes on with it.
-- **A change's name is used once.** The flow refuses a Task whose change a sub-issue of the Story names already, or that `main` has in
-  `openspec/changes/` or its archive. A Task whose change is in the archive would count as built.
+For each Task, in the order of the list: file the issue, make it a sub-issue of the Story, and set what blocks it. When GitHub refuses
+one of these, the flow stops, tries none of them again and links what it filed. A person looks at it then. A new start tells the agent
+all sub-issues that are there, and so gets only what is missing.
 
 The flow holds the repository's lock as every flow but `discuss` does, so two starts for one Story never overlap.
 
@@ -131,7 +123,7 @@ The flow holds the repository's lock as every flow but `discuss` does, so two st
 ### New Capabilities
 
 - `split-step`: what the split step's agent is asked for, and that it changes nothing.
-- `story-split`: when the flow `split` runs, what it files and writes, and what keeps it from filing something twice.
+- `story-split`: when the flow `split` runs, and what it files and writes.
 
 ### Modified Capabilities
 
@@ -150,8 +142,8 @@ None. The scenarios of `split-step` run as tests with the sentences that the glo
   form of the result beside `internal/answer`, `docs/sandbox.md` and `docs/factory-loop.md`. No App gets a new right.
 - The step gets what the step `discuss` gets: the tools Bash and Read, the form by `--json-schema`, another model after a refusal, and no
   report. In `finalize.yaml` every sign-in as the App asks for `patch` or `findings`, so with Tasks the job gets no token that can write.
-- `build/` is a Go module of its own and can't import `internal/`. It has copies already of how a change is named (`changeNamed`,
-  `changeName` and `archived` in `build/task.go`).
+- `build/` is a Go module of its own and can't import `internal/`. It has a copy already of how a change is named (`changeNamed`
+  in `build/task.go`).
 - What the specs `change-build` and `runs-in-grafana` say of every flow holds for this one: the lock, the step's 2 hours, and a span in
   Grafana. Like the flow `propose`, it doesn't wait for Claude's limit.
 - A Story whose text has a heading `## Change` stops in the prepare job or is told that change, as any issue is. Only Tasks name one.
@@ -160,10 +152,7 @@ None. The scenarios of `split-step` run as tests with the sentences that the glo
   - `POST /repos/tunnel49/loom/issues` with `title`, `body` and `"type": "Task"` answers with `id`, `number` and `html_url`.
   - `POST /repos/tunnel49/loom/issues/<number>/dependencies/blocked_by` with `{"issue_id": <id>}`, and `GET` on the same path.
   - `POST /repos/tunnel49/loom/issues/<Story>/sub_issues` with `{"sub_issue_id": <id>}`, and `GET` on the same path, with `per_page=100`:
-    GitHub allows an issue at most 100. Whether doing either `POST` twice is refused wasn't tried, so a second try looks first.
-  - `GET /repos/tunnel49/loom/issues/<number>/parent` answers 404 when there is none.
-  - `GET /repos/tunnel49/loom/issues?creator=github-actions%5Bbot%5D&state=all&per_page=100&page=<n>` lists what the factory opened, pull
-    requests included. Not tried by us.
+    GitHub allows an issue at most 100.
   - In GraphQL, for the prepare job: `subIssues(first: 100)` of an issue gives issues, with `number`, `state`, `stateReason`,
     `repository { nameWithOwner }` and the fields that `issueQuery` in `internal/prepare/issue.go` asks for. Not tried by us. A bot's
     login has no `[bot]` there: `github-actions`, with the `__typename` `Bot`.
