@@ -3,7 +3,7 @@
 **Decided:** every flow of [0006](../0006-privileged-operator-flows/adr.md) runs as Plan, then Apply. Plan
 only reads and needs no approval. Apply waits for approval with the plan on the page.
 
-**For your change**
+**For your Change**
 - Put every write behind `change "<what>" <command>` in `scripts/lib/plan.sh`, and read the current state
   first. Plan and Apply then share one path.
 - Apply plans again and stops if the result differs from what was approved.

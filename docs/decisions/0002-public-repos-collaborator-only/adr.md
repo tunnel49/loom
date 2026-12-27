@@ -2,7 +2,7 @@
 
 **Decided:** factory repos are public. Only collaborators open issues and pull requests.
 
-**For your change**
+**For your Change**
 - Everything in a repo is public, Actions logs included: no secrets, private data or `.env` files.
 - An outsider's text never reaches an agent. Strangers can still comment, so agents don't read comments
   unless the author was checked ([0007](../0007-operators-role/adr.md)).

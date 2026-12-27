@@ -4,7 +4,7 @@
 the planning flow applies them. The GitHub Project's title, description, Status options and views are
 declared in Tackler.
 
-**For your change**
+**For your Change**
 - Don't change any of these in GitHub's settings.
 - planning also puts loom's repos' open issues on the Project. It reports issue types that aren't declared, and never
   deletes one.

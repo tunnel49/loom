@@ -3,7 +3,7 @@
 **Decided:** Loom is the only product name. Everything in it is named by what it does, with the same name
 everywhere: workflow `<role>.yaml`, script `<role>.sh`, environment `<role>`, branch prefix `<role>/`.
 
-**For your change**
+**For your Change**
 - Pick a word that says what the part does. No pet names.
 - Issue labels that loom sets start with `loom:`.
 - A new App is called `tunnel49-loom-<role>`. `t49-loom-<role>` is decided

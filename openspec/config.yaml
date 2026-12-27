@@ -8,6 +8,7 @@ context: |
   its control repo (reusable workflows, setup scripts, decision records); product repos call
   its workflows. Setup scripts are bash, tested by tests/run.sh against a fake GitHub. The
   factory on Temporal (#204, #206) is new code in Go, tested with go test.
+  Write our terms as docs/glossary.md does: a Change is ours, and a change is any change.
   No behaviour without a spec scenario. Every test names the spec scenario it covers.
   Agents never call GitHub, Google Cloud, Temporal or the model for real in tests: tests use
   fakes. Everything in loom is public, Actions logs included: no secrets or private data.
@@ -15,15 +16,15 @@ context: |
 rules:
   proposal:
     - Before choosing anything, read the list in docs/decisions/README.md and open the records whose
-      line fits the change. Write what follows from them into the proposal, specs and design in full,
-      so that the agent building the change needs no record
-    - A choice that goes against a record, or that a later change would have to make again, gets a new
+      line fits the Change. Write what follows from them into the proposal, specs and design in full,
+      so that the agent building the Change needs no record
+    - A choice that goes against a record, or that a later Change would have to make again, gets a new
       record together with the proposal, never a task in tasks.md
-    - Name the spec requirements the change adds, modifies or removes
+    - Name the spec requirements the Change adds, modifies or removes
     - Give the whole reason in the Why, since the Task can change after the approval
-    - Link the Task the change works on; one Task, one change, shipped and archived by one PR
+    - Link the Task the Change works on; one Task, one Change, shipped and archived by one PR
       to main (docs/conventions.md)
-    - For a change that the factory builds, the agent gets the proposal, the specs and the tasks, and neither
+    - For a Change that the factory builds, the agent gets the proposal, the specs and the tasks, and neither
       the design nor the issue. Write every limit it must hold to into one of them
     - Keep the change small - one intent, said in a sentence. If it needs "and also", reads like
       a list of features, or part of its tasks could ship on their own, propose several changes
@@ -41,7 +42,7 @@ rules:
     - A requirement's own text, without its scenarios, has at most 500 characters. OpenSpec refuses a longer
       one, and the factory's agent can't run that check
     - A new spec's delta begins with "## Purpose" and a sentence of at least 50 characters on what the spec is about.
-      The pull request that builds the change archives it, and ci refuses a spec without its purpose
+      The pull request that builds the Change archives it, and ci refuses a spec without its purpose
     - Describe outcomes seen from outside (workflows, jobs, files, artifacts, requests, the pull
       request), not code structure or mechanics; mechanics go in design.md and unit tests
   design:
@@ -57,39 +58,39 @@ rules:
       leave trivial behaviour to the specs. A scene ends with the names of the spec scenarios it plays, in italics
     - When the change moves what talks to what, an order of events or a set of states, show that after the
       script in one small Mermaid diagram (flowchart with C4's boxes, sequence or state)
-    - The change's behaviour is fixed in advance by its spec scenarios; only the implementation
+    - The Change's behaviour is fixed in advance by its spec scenarios; only the implementation
       design is left open. Write more in design.md only for a real choice the specs leave open (an
       approach picked over another, a risk, a migration); never fix file names, functions, flags
       or call shapes in advance
-    - A guard names what gets past the step's definition, the sandbox and the review of the pull
+    - A guard names what gets past the Step's definition, the sandbox and the review of the pull
       request without it. If nothing does, leave it out
   tasks:
-    - The factory's agent gets this list and does all of it in one run. For a change that the factory builds,
-      every item is therefore something the agent can do in its sandbox, under the paths its step can change
+    - The factory's agent gets this list and does all of it in one run. For a Change that the factory builds,
+      every item is therefore something the agent can do in its sandbox, under the paths its Step can change
       (config/sandbox/implement.yaml), and says what should be there, not how to go about it. That includes
-      README.md and the pages in docs/ that the change makes wrong. Decision records, FACTORY.md, CLAUDE.md,
+      README.md and the pages in docs/ that the Change makes wrong. Decision records, FACTORY.md, CLAUDE.md,
       archiving, pull requests, issues, releases and what a person does go in the proposal's Impact instead
     - A list that gets long means the change is too big. Propose several changes
     - tasks.md lists what the tests have to show, taken from the spec scenarios and their cases - one line per
       behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
     - Add no tasks for code structure or for writing tests; items are added and removed as the
       work shows what is needed
-    - End with a task to correct the documentation the change makes wrong (README.md, docs/). A link there goes to
-      the spec in openspec/specs/, since the change's own folder moves when the change is archived
+    - End with a task to correct the documentation the Change makes wrong (README.md, docs/). A link there goes to
+      the spec in openspec/specs/, since the Change's own folder moves when the Change is archived
       CLAUDE.md changes only when an agent would get something wrong without the new text
 
 operations:
   apply:
     guidance:
       - >-
-        The behaviour is known in advance: the change's spec scenarios. Only the implementation
+        The behaviour is known in advance: the Change's spec scenarios. Only the implementation
         design is left open. Each item in tasks.md gets a concrete, runnable test. Tests and code
         can be written in any order.
       - >-
         Write the least code that makes every test pass. Never delete an assertion, and never
         paste a computed value in as the expected one.
       - >-
-        Refactor while every test passes, only as far as this change needs. Commit and push when
+        Refactor while every test passes, only as far as this Change needs. Commit and push when
         an item is done, then tick it.
       - >-
         Add cases you discover to the list in tasks.md, and remove items the design
