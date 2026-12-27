@@ -1,62 +1,45 @@
 ## Summary
 
-When the factory has built something, a few reviewers look at it before you do. Today they stand in line. The first one reads
-and writes down what it found, and only then does the next one begin. Why? Because there used to be a single desk for all of
-them. Now everyone has a desk, but they still stand in line. With this change they all sit down at once, and you wait only for
-the slowest. Do they miss anything that way? No, because none of them ever read what the others wrote. So what could go wrong?
-They all draw on the same allowance. If it runs out while they are reading, they all stop together, and all start again later.
-Before, that would have hit only one. And one that falls over still leaves the others alone. If you say yes, you get the same
-reviews as today, only sooner.
+We want you to get a built change sooner. When the factory has built one, four reviewers look at it, one after another, and that
+is most of the time a build takes. On one of our pull requests they took about thirty-six minutes together. Why did they wait
+for each other? Because the factory could only run one agent at a time. That limit is gone since today. So with this change the
+reviewers all start at once, and you wait only for the slowest one: about fifteen minutes in that example. Do the reviews get
+worse? No, because no reviewer reads what another one wrote. So what could go wrong? They all use the same limit at Claude. If
+it is used up while they run, all four stop, and all four start from the beginning when it resets. Before, that hit only one of
+them. If you say yes, you get the same reviews, only sooner.
 
 ## Script
 
-Setting: the factory has just finished a change. The reviewers are waiting to read it.
+Setting: the factory has just built a change and opened its pull request.
 
-Actors: Narrator; Builder, who wrote the change; Quick and Thorough, two reviewers; Owner, who decides.
+Actors: Narrator; Workflow, which starts the reviewers and follows them; Review and General review, two of the four reviewers.
 
-### Scene 1: Together
+### Scene 1: The reviewers start together
 
-**Builder:** I'm done. Here is the change, one copy for each of you.
+**Workflow:** The pull request is open. I start all the reviewers now, on the same commit.
 
-**Quick:** Read it. Two small things, and I've written them down.
+**General review:** I'm done after six minutes, and my findings are on the pull request.
 
-**Owner:** Can I begin to repair them?
+**Review:** I need fifteen. I didn't have to wait for the other one.
 
-**Narrator:** Not yet. Thorough is still reading, and would then be looking at something old.
-
-**Thorough:** Now I'm done too. One thing that has to be put right.
-
-**Narrator:** On the page they stand in their usual order, and not in the order in which they finished.
+**Workflow:** The last one has ended, so the build has ended. Its page has a line for each reviewer.
 
 *Two reviewers, The second reviewer ends first*
 
-### Scene 2: One falls over
+### Scene 2: One review fails
 
-**Narrator:** Quick never gets to the end.
-
-**Thorough:** I didn't notice. I just read on.
-
-**Owner:** So I have one review, and a note that says who is missing and why.
+**Workflow:** The first review failed. The others go on to their end, and the page says which one is missing and why.
 
 *One of two reviews fails*
 
-### Scene 3: The allowance runs out
+### Scene 3: Claude's limit is used up
 
-**Quick:** I've been stopped. Nothing left for today?
+**Workflow:** Claude's limit has stopped two of the reviewers. It resets in an hour. I wait, and then I start each of the two once
+more.
 
-**Thorough:** Me too, in the middle of a sentence.
-
-**Narrator:** In an hour there is more. Both wait, and the page says until when. Then each begins again from the top, once.
+**Narrator:** Meanwhile Temporal's page shows which reviewers wait, and until when.
 
 *Claude's limit stops two reviews, A build with several reviews*
-
-### Scene 4: Never mind
-
-**Owner:** Stop, I don't need this change any more.
-
-**Narrator:** Both reviewers are told to stop. The factory takes on its next work only once both have really gone.
-
-*The build is cancelled during its review*
 
 ## The order of events
 

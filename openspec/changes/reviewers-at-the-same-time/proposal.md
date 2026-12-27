@@ -66,5 +66,3 @@ What a person does:
 
 - Merge this while no flow `build`, `fix`, `review` or `task` is open in Temporal, since one that is open may not be able to go
   on with the new code. The code needs nothing for such a flow.
-- The change `review-changes-in-dialekt` ([loom#848](https://github.com/tunnel49/loom/issues/848)) modifies two of the same
-  requirements. Whichever of the two is built second has to be brought up to date first, or its build stops as outdated.

@@ -1,8 +1,8 @@
 ## MODIFIED Requirements
 
 ### Requirement: A build has its change reviewed
-When the step `implement` has opened a pull request in loom or loom-e2e, the build SHALL start every step whose definition has
-findings as its result at once, on the pushed commit, and SHALL end when all have ended. The run page SHALL link the pull
+When the step `implement` has opened a pull request in loom, loom-e2e or dialekt, the build SHALL start every step whose
+definition has findings as its result at once, on the pushed commit, and SHALL end when all have ended. The run page SHALL link the pull
 request, and each review's run with its number of `block` and `soon` findings. Other repositories' changes SHALL NOT be
 reviewed. No finding, and no review that fails or takes over 30 minutes, SHALL fail the build or stop another review.
 

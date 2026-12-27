@@ -1,9 +1,9 @@
 ## MODIFIED Requirements
 
 ### Requirement: A fixed pull request is reviewed
-When the step `fix` has pushed a commit in loom or loom-e2e, the flow SHALL have that commit reviewed as a build has the commit
-of its step `implement` reviewed: by the same reviewers, all at once, with the same limits and the same lines on the run page. Other
-repositories' fixes SHALL NOT be reviewed. No finding, and no review that fails or takes too long, SHALL make the flow fail
+When the step `fix` has pushed a commit in loom, loom-e2e or dialekt, the flow SHALL have that commit reviewed as a build has
+the commit of its step `implement` reviewed: by the same reviewers, all at once, with the same limits and lines on the run
+page. Other repositories' fixes SHALL NOT be reviewed. No finding, and no review that fails or takes too long, SHALL make the flow fail
 or stop another review.
 
 #### Scenario: A fix is reviewed
