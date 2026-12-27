@@ -1,0 +1,8 @@
+{
+  "name": "tunnel49-loom-sessions",
+  "url": "https://github.com/tunnel49/loom",
+  "description": "Loom sessions: saves each agent session on the issue it worked on (loom#897)",
+  "public": false,
+  "default_permissions": { "issues": "write", "metadata": "read" },
+  "default_events": []
+}
