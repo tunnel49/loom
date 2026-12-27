@@ -14,6 +14,7 @@ A change here starts no run. The next one uses it. Why:
 | `APP_SETUP_CLIENT_ID` | client ID of the App `tunnel49-loom-app-setup` |
 | `FINALIZE_CLIENT_ID` | client ID of the App `tunnel49-loom-finalize` |
 | `MERGE_CLIENT_ID` | client ID of the App `tunnel49-loom-merge` |
+| `SESSIONS_CLIENT_ID` | client ID of the App `tunnel49-loom-sessions` |
 | `INTAKE_CLIENT_ID` | client ID of the App `tunnel49-loom-intake` |
 | `AUDIT_DISPATCH_CLIENT_ID` | client ID of the App `tunnel49-loom-audit-dispatch` |
 | `AUDIT_CLIENT_ID` | client ID of the App `tunnel49-temple-audit` |
