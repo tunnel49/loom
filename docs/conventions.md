@@ -3,12 +3,13 @@
 One set of rules for all work on a Loom repo, whoever makes it: an operator, a Claude
 session working on Loom, or one of Loom's agents (implement, fix, chat). This file is the single
 source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
-`tunnel49/loom/.github/actions/conventions`, so a change here reaches all of them.
+`tunnel49/loom/.github/actions/conventions`, so a change here reaches all of them. The steps `split` and `propose` are told the section "Issues" and find it by that
+heading, so keep the heading.
 
 ## Issues
 
 Work starts from an issue, and every issue has a type: the org's issue types, declared in
-`config/planning.json`. Labels are only for state that automation reads or writes, plus `outdated` for an issue that
+[Tackler](https://github.com/tunnel49/tackler/blob/main/config/github/issues.yaml). Labels are only for state that automation reads or writes, plus `outdated` for an issue that
 no longer matches what was decided and is kept as history, and `idea`, which a Capture issue
 whose kind is Idea also carries, because REST search can't filter on issue fields; what sets
 issues of one type apart is an issue field, such as Capture kind. The Signal and Idea types
@@ -26,7 +27,7 @@ investigations and rules that every repo follows
 | Capture | Captured, not yet work; its **Capture kind** field says which: a Signal (something observed, owed triage) or an Idea (something wanted, owed nothing). Stays in Backlog until refined |
 | Proposal | A design discussion (RFC). Once accepted, it has Stories as sub-issues, and it produces an ADR |
 | Story | The smallest amount of **Value**. It is achieved by doing one or more units of work. Its **Story kind** field says which: a Feature (something that wasn't possible before), a Bug (something that doesn't work as it was meant to) or an Improvement (something that works, made better) |
-| Task | A unit of **work**, individually deployable. Its **Task kind** field says which: a **Change** (the smallest viable change; it changes a Behaviour) or a **Chore** (it changes no Behaviour, such as a version upgrade) |
+| Task | A unit of **work**, individually deployable. Its **Task kind** field says which: a **Change** (the smallest viable change; it changes a Behaviour), a **Refactoring** (it changes the code, or only its tests, and no Behaviour), **Docs** (it changes documentation) or a **Chore** (it is trivial, such as a spelling error or a version) |
 
 - **Work does not begin without a Task.** A Story says what is needed and why; each
   piece of work towards it is a Task. One PR does a Task and closes it. The PR to `main` is the unit that ships, so work
@@ -35,7 +36,7 @@ investigations and rules that every repo follows
   and archived, by the Task's PR. One that the factory builds is on `main` before that, in a `docs` PR of its own, and the
   Task's PR archives it itself. When the PR says under "Not archived" that it didn't (a task isn't ticked, or OpenSpec
   refused), a person archives it in a `docs` PR after the merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
-  A Chore has no spec, since no Behaviour changes.
+  The other kinds have no spec, since they change no Behaviour.
 - **A Story opens with "As a … I want … in order to …":** who gets the Value (a person or an AI agent), what they
   want, and the Value itself.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,

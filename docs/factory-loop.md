@@ -56,7 +56,8 @@ Every agent step runs the same way, as separate GitHub Actions jobs on fresh mac
 | finalize | Checks the patch and the facts against the definition, then pushes. The workflow reads from GitHub that the run has ended |
 
 ### What the agent is told
-The step's instructions, the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
+The step's instructions, for a step that asks for them (`split` and `propose` do) loom's conventions on issues
+([sandbox.md](sandbox.md#the-issue-a-step-works-on)), the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
 change ([ADR 0029](decisions/0029-provisional-the-agent-can-run-its-scenarios/adr.md)):
 
 ```markdown
@@ -244,16 +245,17 @@ comment is a change of `start-task.yaml` and `build.yaml` that is still to be ma
 `tasks`), in the order of its list: an issue in loom of the type Task, with no label, so that nothing starts on it by itself; then
 it makes the issue a sub-issue of the Story, and sets what blocks it (the Tasks before it in the list, and the sub-issues of
 the Story that name a change it comes after). A Task's text begins with what it gives the Story, then says what it assumes (no heading when it assumes nothing), and names its change under
-`## Change`. What a Task assumes is what to check and correct before the Task is worked on: a filed Task starts nothing by itself. Then it writes one comment on the Story: a link to the step's run, a link to each Task, and the questions that a
+`## Change`. What a Task assumes is what to check and correct before the Task is worked on: a filed Task starts nothing by itself. Then it writes one comment on the Story: it begins with the Story's cases (what this Story would have changed), then a link to the step's run, a link to each Task, and the questions that a
 person has to answer, numbered, each with its suggestion; the step asks only what a person has to answer. The agent's words are shown as text, as in the answers of `discuss`. The Story's title, text
-and labels are never changed. When the step hands back no Task and nothing unclear, no comment is written, and the flow
+and labels are never changed. When the step turns the Story down (it tells of no case or not clearly enough, hardly anything would have gone better, or it is a Proposal that holds more than one Story), the flow files no Task and writes one comment, which says that the factory turned the Story down and why, links the step's run and asks nothing; the flow succeeds and says so. The Story stays open and as it is: what happens to it is up to a person. When the step hands back no Task and nothing unclear, and doesn't turn the Story down, no comment is written, and the flow
 succeeds and says that there was nothing to file. It holds the repository's lock, like every flow but `discuss`, keeps a build's rules
 for its step, and doesn't wait for Claude's limit.
 
 - **A Task that comes after a change that nobody knows** (neither the step's list nor a sub-issue of the Story names it): the flow
   files nothing, writes no comment and fails, naming the Task and the change.
 - **When GitHub refuses** a Task or one of its links, the flow tries none of them again, files no further Task, writes no
-  comment and fails with GitHub's message and links to the Tasks it had filed.
+  comment and fails with GitHub's message and links to the Tasks it had filed. When GitHub refuses the comment on a Story that is turned
+  down, the flow fails with GitHub's message, which doesn't say that Tasks were filed.
 - **What to do after a start that broke off:** look at the Tasks that the failure names, and at the Story's sub-issues, and
   finish or close what is half done: a Task without its link as a sub-issue, or without what blocks it. Then start the flow again.
   The step is told every sub-issue that is there, open and closed, so it hands back only what is missing. A Task that was

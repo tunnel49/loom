@@ -2,6 +2,7 @@ package act_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -64,7 +65,13 @@ type step struct {
 	first bool // without parent: the checkout has git, and the commit is its first
 	// prepareFails: the prepare job is to fail, and runStep gives its log and what it left to upload.
 	prepareFails bool
+	// conventions is loom's docs/conventions.md on main; empty: sampleConventions. noConventions: loom has none.
+	conventions   string
+	noConventions bool
 }
+
+// sampleConventions is a docs/conventions.md with a section "Issues" among others.
+const sampleConventions = "# Change conventions\n\nIntroduction.\n\n## Issues\n\nA Story is value.\n\n```\n## not a heading\n```\n\nA Task is work.\n\n## Pull requests\n\nOne PR.\n"
 
 // firstTmpDir is the folder for temporary files before any test changed TMPDIR: runStep makes its machine's folder there, not in the last one.
 var firstTmpDir = os.TempDir()
@@ -309,6 +316,15 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		filepath.Join(bin, "docker"):                                   dockerStandIn,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !s.noConventions {
+		text := cmp.Or(s.conventions, sampleConventions)
+		if err := os.MkdirAll(filepath.Join(loom, "docs"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(loom, "docs", "conventions.md"), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

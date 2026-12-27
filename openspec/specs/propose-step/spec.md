@@ -98,3 +98,13 @@ when it wrote no change.
 - **AND** the agent is told `why: why that is needed, with what went wrong or was missing`
 - **AND** the agent is told `name no issue, pull request, person or address in them`
 - **AND** the agent is told `If you wrote no change, hand back the report alone`
+
+### Requirement: The propose step goes by loom's definitions
+The propose step's agent SHALL be given loom's conventions on issues for what a Story, a Task and a change are. The step's own
+instructions SHALL NOT define them.
+
+#### Scenario: Told loom's definitions of a Task and a change
+- **GIVEN** the issue names the change `count-words`
+- **WHEN** the step `propose` runs for the issue
+- **THEN** the agent is told `What a Story, a Task and a change are, from the conventions of loom`
+- **AND** the agent is told `## Issues`

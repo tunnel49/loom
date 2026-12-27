@@ -81,7 +81,11 @@ turn down the first three and not the last.
 |---|---|---|---|---|
 | What the Story means | turned down in 1 of 2 | not tried | 0 of 1 | 0 of 1 |
 | One concrete example, before and after | 0 of 3 | 2 of 2 | 0 of 2, with a made-up example | 0 of 2 |
-| What happened in each case, and what would have happened instead | 5 of 5 | 2 of 2 | 2 of 2 | 0 of 4 |
+| What happened in each case, and what would have happened instead | 5 of 5, later 0 of 8 | 2 of 2 | 2 of 2 | 0 of 4 |
 
-The last wording is the one in the proposal. One of its lines, on what has been put right already, was reworded for the last run on loom#742 and
+The last wording is the one in the proposal. Tried again in the evening, it accepted loom#742 in all of 8 tries, and we don't know why. So a Story
+that only wishes is turned down, but one like loom#742, with real failures that its work would hardly have prevented, may still be accepted.
+[All tries](https://github.com/tunnel49/loom/issues/902#issuecomment-8128609329).
+
+ One of its lines, on what has been put right already, was reworded for the last run on loom#742 and
 on loom#904. The step's agent also has the repository, which these sessions didn't have. That is tried once this is on `main`.
