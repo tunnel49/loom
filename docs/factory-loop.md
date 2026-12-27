@@ -117,7 +117,7 @@ The first version is the smallest loop that runs: one implement step for one sce
    with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
    what Temporal billed. Nothing else is added, and it comes before any second step.
 
-3. **Every reviewer after it.** In loom and loom-e2e, the build then runs every step whose definition in
+3. **Every reviewer after it.** In loom, loom-e2e and dialekt, the build then runs every step whose definition in
    `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), one after
    the other, each on the commit that finalize pushed and for up to 30 minutes. A new reviewer is a new file there and
    nothing else. There are four: `review`, `review-second-model` (the same question on another model), `review-general`
@@ -144,7 +144,7 @@ is Go code in `build/` alone.
 **The flow `review`** has a commit that already exists reviewed, for the issue it is told, by the same reviewers that a
 build runs, one after the other. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page has
 a line for each reviewer's run with its `block` and `soon` findings. It fails when it is given no commit, for a repository whose
-changes aren't reviewed (only loom and loom-e2e are reviewed), or when a review fails, takes over 30 minutes or can't be
+changes aren't reviewed (only loom, loom-e2e and dialekt are reviewed), or when a review fails, takes over 30 minutes or can't be
 read, after it has run the other reviewers. The review
 sees what the commit changed from its parent. To start it, give the form the flow `review`, the repository, the issue and the
 commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
@@ -193,7 +193,7 @@ repository and the issue (spec [decision-recording](../openspec/specs/decision-r
 **The flow `fix`** has a pull request of the factory's fixed: it runs the step `fix` once, on the repository and issue it is
 told and on the newest commit of the open pull request to `main` that the factory opened for that issue (by
 `tunnel49-loom-finalize[bot]`, from a branch `implement/<issue>-…` of the repository itself), and ends with links to the pull
-request and to the step's run. In loom and loom-e2e it then has the commit the step pushed reviewed, as a build has
+request and to the step's run. In loom, loom-e2e and dialekt it then has the commit the step pushed reviewed, as a build has
 its commit reviewed: by the same reviewers, one after the other, with the same limit and the same lines on the run page; a fix
 in another repository isn't reviewed. A review that finds something, fails or takes too long doesn't make the flow fail, and
 starts no other fix; when the pushed commit can't be read from the step's run, the flow warns and starts no review. It runs

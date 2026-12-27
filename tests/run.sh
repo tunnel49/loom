@@ -803,6 +803,18 @@ test_intake_gives_an_added_issue_backlog() {
   expect_in "$T/out" "loom#4: Status Backlog"
 }
 
+test_intake_adds_an_issue_of_dialekt() {
+  # Scenario "An issue that intake adds" (spec project-intake, loom#848): dialekt is listed by name in
+  # loom's config/planning.json, and has no topic.
+  fresh
+  new_project
+  edit '.repos["tunnel49/dialekt"].issues += [{number: 6, node_id: "I_dialekt_6", title: "A dialekt issue"}]'
+  intake tunnel49
+  expect_rc 0 "the sweep"
+  expect_in "$T/out" "added dialekt#6"
+  expect_status I_dialekt_6 Backlog
+}
+
 test_intake_sweep_gives_backlog_to_issues_added_elsewhere() {
   # Scenario "An issue that something else added" (spec project-intake, #361): planning, and the
   # project's own Auto-add sub-issues, put issues there without a Status.

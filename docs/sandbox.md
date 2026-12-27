@@ -169,8 +169,8 @@ aren't commented as those of the reviewer that refused. The act job then fails, 
 nothing; a build goes on without that reviewer, with the warning it gives for any review that failed. The steps that hand
 back a patch start with no such setting.
 
-The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for loom's and loom-e2e's
-changes until it is settled where other repos' findings go ([#169](https://github.com/tunnel49/loom/issues/169)).
+The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for the changes of loom, loom-e2e and dialekt
+until it is settled where other repos' findings go ([#169](https://github.com/tunnel49/loom/issues/169)).
 
 ## A step that discusses
 
