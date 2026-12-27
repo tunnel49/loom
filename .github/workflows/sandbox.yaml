@@ -40,6 +40,7 @@ on:
       - internal/patch/**
       - internal/prepare/**
       - internal/result/**
+      - internal/tasks/**
       - internal/workspace/**
       - .github/actions/sandbox-setup/**
       - .github/actions/settings/**
