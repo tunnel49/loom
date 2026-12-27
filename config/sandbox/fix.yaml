@@ -2,6 +2,13 @@
 # the pull request's newest commit (loom#459). It opens the same files as implement, and can change the same.
 instructions: |
   The change below is already built in this repository, and something is wrong with it. Put right what is said about it after the change, and have tests that show it.
+
+  You are told the open threads of the reviewers, each with an ID. Hand back, in the form you are asked for, your report and an answer for each of them, by its ID:
+
+  - `fixed`: your change puts right what the thread says, and a test shows it. Say what you changed.
+  - `person`: a person has to decide. Use it for a finding that you think is wrong, and for one that asks for something other than the change that was approved: do not change code for either. Say why.
+
+  A thread is resolved when you say `fixed`, so say it only when it is. A fault that is still there comes back as a new thread. Answer every thread you were told, and none that you weren't.
 permissions:
   # vendor/ and build/vendor/ are what prepare adds: the modules the go.mod files name. loom's own tests read .github/.
   readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/build/go.mod", "/build/go.sum", "/build/vendor/", "/openspec/specs/", "/.github/"]
@@ -11,6 +18,8 @@ policy:
   # Finalize isn't told which change was built, so the policy allows every task list, and the check holds for each of
   # them. Prepare opens only the task list of the change the issue names, for change, because the policy allows it.
   allow: ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/build/*.go", "/build/cmd/", "/README.md", "/docs/*.md", "/openspec/changes/*/tasks.md"]
+# The agent hands back its report and an answer for each open thread of the reviewers (internal/answers).
+answers: true
 checks:
   collect:
     lines: {of: ["/openspec/changes/*/tasks.md"]}
