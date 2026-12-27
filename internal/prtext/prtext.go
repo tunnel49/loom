@@ -113,6 +113,9 @@ func Prepare(t Texts) (Ready, error) {
 	if names(title) {
 		return Ready{}, errors.New("the pull request's title names an issue, a pull request, a person or an address")
 	}
+	if skipCI.MatchString(title) {
+		return Ready{}, errors.New("the pull request's title holds words that keep ci from starting")
+	}
 	return Ready{Prefix + title, what, why}, nil
 }
 
@@ -128,6 +131,8 @@ func Title(s string) string {
 }
 
 var (
+	escaped   = regexp.MustCompile(`\\([[:punct:]])`)
+	skipCI    = regexp.MustCompile(`(?i)\[(skip ci|ci skip|no ci|skip actions|actions skip)\]`)
 	reference = regexp.MustCompile(`(?i)gh-\d|://|www\.|/(issues|pulls?|discussions)/\d`)
 	issueSign = regexp.MustCompile(`#(\d)`)
 	ghSign    = regexp.MustCompile(`(?i)(gh-)(\d)`)
@@ -182,6 +187,10 @@ func oneLine(s string) string {
 // a backslash only counts as Markdown; the latter stands only where a paragraph would begin as something else.
 func Plain(s string) string {
 	s = oneLine(s)
+	// Markdown drops a backslash before punctuation, and GitHub links what is left: GH\-1 would become a reference.
+	s = escaped.ReplaceAllString(s, `\ $1`)
+	// GitHub starts no ci for a commit whose message holds one of these.
+	s = skipCI.ReplaceAllString(s, "[ $1]")
 	s = entity.ReplaceAllString(s, "& $1;")
 	s = issueSign.ReplaceAllString(s, "# $1")
 	s = ghSign.ReplaceAllString(s, "$1 $2")

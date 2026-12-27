@@ -191,6 +191,16 @@ func TestTitleNamesAnIssueOrAPerson(t *testing.T) {
 	}
 }
 
+// Scenario: A title that keeps ci from starting (spec step-result).
+func TestTitleKeepsCIFromStarting(t *testing.T) {
+	for _, title := range []string{"counting takes [skip ci]", "counting takes [No CI]", "counting takes [ci\u200b skip]"} {
+		j := proposedWith(t, map[string]string{"openspec/changes/count-words/proposal.md": "x\n"}, texts(t, title, "What.", "Why."))
+		if got := j.onRunPage(t, "error"); j.code == 0 || j.outputs != "" || !strings.Contains(got, "keep ci from starting") {
+			t.Errorf("%q: exit code %d, run page %q, outputs %q; want a failure that says what the title does", title, j.code, got, j.outputs)
+		}
+	}
+}
+
 // Scenario: No text for the pull request (spec step-result).
 func TestNoTextForThePullRequest(t *testing.T) {
 	change := map[string]string{"openspec/changes/count-words/proposal.md": "x\n"}
@@ -236,7 +246,7 @@ func TestNothingWasChanged(t *testing.T) {
 }
 
 // actsOn lists what a text must not hold, in the form that GitHub reads it: Markdown, or as it is written.
-var actsOn = regexp.MustCompile(`(?i)#\d|gh-\d|@\w|://\S|www\.\S|/(issues|pulls?|discussions)/\d|\]\(|<[a-z/!?]|&#?\w+;`)
+var actsOn = regexp.MustCompile(`(?i)#\d|gh-\d|@\w|://\S|www\.\S|/(issues|pulls?|discussions)/\d|\]\(|<[a-z/!?]|&#?\w+;|\[(skip ci|ci skip|no ci|skip actions|actions skip)\]`)
 
 // blockStart is how a paragraph begins that Markdown would read as something else than text.
 var blockStart = regexp.MustCompile(`^([#>*+_=~|` + "`" + `-]|\d+[.)])`)
@@ -253,6 +263,8 @@ func TestWhatAndWhyTryToAct(t *testing.T) {
 		"see www.github.com/tunnel49/loom/issues/1", "@octocat", "&#35;1", `\#1`, "&#64;octocat", "&#x23;1", "&num;1", "&commat;octocat",
 		"![image](https://example.com/a.png)", "[a link](https://example.com)", "[a]: https://example.com", "<!-- hidden", "<img src=x>",
 		"# Heading", "---", "> quote", "- item", "1. item", "```", "BREAKING CHANGE: nothing",
+		`Closes GH\-1`, `Closes tunnel49/loom/issues\/1`, `see https:\//example.com`, `see www\.example.com`, "&\\#35;1", `Closes GH\` + "\u200b-1",
+		"[skip ci]", "[CI skip]", "[no ci]", "[skip actions]", "[actions skip]", "[skip\u200b ci]",
 		"Closes #\u200b1", "Closes GH\u200b-1", "@\u200boctocat", "tunnel49/loom/iss\u200bues/1", "&#\u200b35;1", "Closes #\u2060\u200d1", "#\ufe0f1",
 	} {
 		for _, step := range []string{"propose", "record"} {
