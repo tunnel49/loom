@@ -1,42 +1,35 @@
 ## Summary
 
-The model proxy is the doorkeeper of our factory. It holds the key to the model, and it only hands that key to someone who can
-prove who they are. But how does it know whose word to trust? In our tests, we tell it. In production we tell it nothing, and it
-falls back on a list of its own. So what we test is not quite what we run. What changes? We always tell it, in both places: where
-the model is, and whose word counts. If we forget one, it doesn't open the door at all, and it says what is missing. So what could
-go wrong? The production side has to be told by hand, in a file that our agents can't touch. If that is forgotten, the whole
-factory stands still, everywhere, until somebody adds it. It would fail loudly, though, and never hand the key to a stranger. If
-you say yes, you also say that you will add those lines before the change goes in.
+We want our tests to run the factory the way it really runs. The model proxy is the part that adds our Claude token to what an
+agent asks the model. Before it sends the token, it checks that the server really is Anthropic's. In a test we tell the proxy
+where the model is, and which certificates to trust. In production we tell it neither, and it uses values of its own. So our
+tests never try the setup that guards the token for real. With this change, the proxy always has to be told both. When one is
+missing, it doesn't start, and says which. So what could go wrong? The production values are two lines in a workflow file,
+which a person has to add. Without them every step of the factory fails, in every repository. If you say yes, those lines go
+in before the change is merged.
 
 ## Script
 
-Setting: a machine that is about to let an agent work, and the door between the agent and the model.
+Setting: a step is about to start its agent.
 
-Actors: Narrator; Job, which prepares the machine; Doorkeeper, the model proxy; Stranger, a server that claims to be the model.
+Actors: Narrator; Act, the job that starts the agent; Proxy, the model proxy.
 
-### Scene 1: Something is missing
+### Scene 1: The settings are missing
 
-**Job:** Here is the key. Please open.
+**Act:** Here is the token. Start, please.
 
-**Doorkeeper:** Where is the model? And whose word do I trust?
+**Proxy:** I have no address for the model, and no certificates to trust. I don't start.
 
-**Job:** You used to know that by yourself.
-
-**Doorkeeper:** I used to guess. Now I stay closed, and I tell you both things that I miss.
-
-**Narrator:** The agent never started, so nothing was lost but a minute.
+**Narrator:** The job fails, and its log names both. Until now the proxy would have used values of its own.
 
 *Several are missing*
 
-### Scene 2: A stranger answers
+### Scene 2: Another server answers
 
-**Job:** Here is the key, here is the address, and here is the list of those you may trust.
+**Narrator:** Another server answers at the model's address. Its certificate has the right name, but it isn't signed by an
+authority that the proxy was told to trust.
 
-**Stranger:** Hello, I am the model. Here is my certificate. It has the right name on it.
-
-**Doorkeeper:** The name is right. But nobody on my list has signed it. You get no request, and no key.
-
-**Narrator:** In a test the list may be another one than in production. The doorkeeper reads both in the same way.
+**Proxy:** I don't send the request, and the token stays with me.
 
 *A server that isn't Anthropic's*
 
