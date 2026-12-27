@@ -32,15 +32,3 @@ patch.
 #### Scenario: A build where the agent can write
 - **WHEN** the agent runs `cargo test` in a Rust workspace that has its `Cargo.lock` and in which the agent may change everything
 - **THEN** the tests run, and the workspace holds the same files as before
-
-### Requirement: Steps in a Rust repository run in the image for Rust
-A step whose target commit has a `Cargo.toml` in its root, and no other language's file there, SHALL run in the image for
-Rust that is recorded on loom's `main`. When none is recorded, the step SHALL fail before an agent starts.
-
-#### Scenario: A step in a Rust repository
-- **WHEN** a step runs on a commit that has a `Cargo.toml` in its root and no `go.mod`
-- **THEN** the act job checks and pulls the image for Rust, and the agent works in it
-
-#### Scenario: No image for Rust yet
-- **WHEN** a step runs on such a commit, and no image for Rust is recorded on loom's `main`
-- **THEN** the job fails without pulling an image, and says that there is no image for Rust

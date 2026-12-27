@@ -54,11 +54,9 @@ both, and your tests pass.
 
 **Porter:** Gets the box for Go. Nothing has changed there, and it is as light as ever.
 
-**Narrator:** And before the box for Rust has been made?
+**Narrator:** And until somebody has put the box for Rust on his list?
 
-**Porter:** Then I have nothing to give you. I say so at once, and you don't start in the wrong one.
-
-*A step in a Rust repository, No image for Rust yet*
+**Porter:** Then you get the plain one, as before. That is why nobody should send you a Rust project until then.
 
 ### Scene 4: The wrong archive
 
@@ -85,7 +83,6 @@ What the Task had already decided is in the proposal, with its reasons. This was
 - A step in a Rust repository waits for a download that is about 440 MB larger. → Only there, and once for each step.
 - ci builds one more image in a job that may take 15 minutes. → The pull request shows whether that is still enough. A person
   raises the limit if not.
-- A Go repository in which someone puts a `Cargo.toml` in the root has two languages, and its steps stop. → That is what the
-  change before this one decided, and the message names both files.
+- Until the line `Cargo.toml` is there, a step in a Rust repository runs without Rust. → No Task in one is started before that.
 - The agent that builds this can't run the image. → The proposal gives it the hashes, the digest and the settings that were
   tried, and ci runs the tests on its pull request.

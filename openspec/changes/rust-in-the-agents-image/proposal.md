@@ -11,8 +11,8 @@ Task: [loom#846](https://github.com/tunnel49/loom/issues/846), part of
 
 ## What Changes
 
-- There is an image for Rust, beside the ones for Go and for repositories without a language. A step in a repository with a
-  `Cargo.toml` in its root runs in it.
+- `images/agent/Containerfile` gets the target `rust`, beside `base` and `go`: an image for Rust. A step in a repository with a
+  `Cargo.toml` in its root runs in it, once a person has published it and named it in `config/sandbox/agent-image`.
 - That image has what every agent's image has, and Rust 1.100.0 with Cargo, `clippy` and `rustfmt`, and a C compiler and C
   library to link with.
 - Cargo builds there without a network. It takes packages of crates.io from the workspace's folder `vendor/`, and puts what
@@ -38,12 +38,11 @@ agent's container. That one had Go in it too, which this one doesn't.
   doesn't).
 - **No `rustup`, and not the official Rust image.** That image has neither `clippy` nor `rustfmt`, and `rustup` would
   download them, or another Rust, outside what is pinned.
-- **Claude Code and the agent's user** come from the same place as in the other images, so there is one version of each.
+- **Claude Code** is copied from the same stage as in `base`, and the user is the same, so there is one version of each.
 - **What this image and the stage for Rust are built on** is
   `docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc`. The
   other images are built on `trixie-scm`, the smaller one of the same family. This one has git like that one, and `gcc`, the
-  C library and `xz` too. Nothing is installed with `apt-get`,
-  which wouldn't be pinned.
+  C library and `xz` too. Nothing is installed with `apt-get`, which wouldn't be pinned.
 - **Cargo's settings are in the image, in `/.cargo/config.toml`,** which Cargo finds from any folder. They replace the
   source `crates-io` with the folder `/workspace/vendor`. They can't be in `/home/agent`, which is empty at each start.
 - **The image's environment** has `CARGO_NET_OFFLINE=true` and `CARGO_TARGET_DIR=/home/agent/target`.
@@ -56,15 +55,15 @@ None.
 
 ### Modified Capabilities
 
-- `agent-sandbox`: adds the requirements "The agent builds and tests Rust itself", "What Cargo builds stays out of the
-  workspace" and "Steps in a Rust repository run in the image for Rust".
+- `agent-sandbox`: adds the requirements "The agent builds and tests Rust itself" and "What Cargo builds stays out of
+  the workspace".
 
 ## Impact
 
-- `images/agent/`, what tells a repository's language, tests in `internal/container`, and `docs/sandbox.md`. The settings of
-  the agent's container stay as they are.
-- `internal/finalize` reads the
-  `FROM` line of the node stage in the Containerfile, so that line stays as it is.
+- `images/agent/`, tests in `internal/container`, and `docs/sandbox.md`. The settings of the agent's container stay as they are.
+- `go` stays the last stage of the Containerfile, and `config/sandbox/agent-image` stays as it is. The code that picks an image
+  reads that file, and has no list of languages to add Rust to.
+- `internal/finalize` reads the `FROM` line of the node stage in the Containerfile, so that line stays as it is.
 - **The tests that build and run the image need a network, Podman and gVisor.** They skip themselves in the sandbox of the
   agent that builds this change, and first run in ci on its pull request. That agent's report says so.
 - For those tests, about Cargo:
@@ -77,9 +76,9 @@ None.
 - The image for Rust is about 440 MB larger, packed, than the one without a language. Only steps in Rust repositories download
   it. ci builds one more image. If its job then takes longer than its 15 minutes, a person raises that limit: the agent can't
   change workflows.
-- **After the merge,** a person adds the image to the workflow that publishes the images, and a pull request of its own puts
-  its digest in `config/sandbox/agent-image`. Until then a step in a Rust repository fails before an agent starts, and says
-  that there is no image for Rust.
+- **After the merge,** a person adds the target to the workflow that publishes the images, as
+  `ghcr.io/tunnel49/loom/agent-rust`, and a pull request of its own puts a line `Cargo.toml` with its digest in
+  `config/sandbox/agent-image`. Until then a step in a Rust repository runs in the base, which has no Rust.
 - Not in this change: getting a repository's packages into `vendor/`, and the files that a step opens in a Rust repository
   ([loom#845](https://github.com/tunnel49/loom/issues/845)). The second container that `docs/sandbox.md` calls `run-tests`,
   which no step uses yet, has another home folder and isn't prepared for Cargo.
