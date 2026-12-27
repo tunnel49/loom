@@ -75,7 +75,7 @@ var trial = step{definition: trialFile, commit: map[string]string{"README.md": r
 // podmanStandIn logs in with the token on standard input, as podman does, unless LOGIN_REFUSAL
 // makes the registry refuse it, and pulls the agent's image only with that login. It runs a command
 // with no container around it: in the workspace bound at /workspace, and with the host's folder for
-// each argument that names a mounted one. The agent's command fails with COMMAND_FAILURE as its
+// each argument that names a mounted one, and with the number of tries that Claude Code gives the agent for its form. The agent's command fails with COMMAND_FAILURE as its
 // output, and the patch's with PATCH_FAILURE, neither ending its last line. It records each call.
 // The model proxy is this test's own program (standInProxy).
 // Given CONTAINER_IMAGE, it hands the runs to the real Podman instead, with that image for the pin,
@@ -94,7 +94,7 @@ fi
 if [ "$cmd" = run ]; then
 	mounts=
 	while case "$1" in *@sha256:*) false ;; esac; do
-		case "$1" in type=bind,src=*) mounts="$mounts ${1#type=bind,src=}" ;; esac
+		case "$1" in type=bind,src=*) mounts="$mounts ${1#type=bind,src=}" ;; MAX_STRUCTURED_OUTPUT_RETRIES=*) export "$1" ;; esac
 		shift
 	done
 	image=$1 failure=$PATCH_FAILURE
@@ -168,7 +168,7 @@ for arg; do
 	[ "$last" != --tools ] || echo "tools: $arg"
 	[ "$last" != --effort ] || echo "effort: $arg"
 	[ "$last" != --settings ] || echo "settings: $arg"
-	[ "$last" != --json-schema ] || { form=1; echo "form: $arg"; }
+	[ "$last" != --json-schema ] || { form=1; echo "form: $arg"; echo "tries: $MAX_STRUCTURED_OUTPUT_RETRIES"; }
 	last=$arg
 done
 [ -z "$form" ] || echo "{\"type\":\"result\",\"subtype\":\"success\"$ANSWER}"
@@ -645,7 +645,7 @@ func handedBack(t *testing.T, j job) string {
 	return handedBackAs(t, j, "patch.sealed")
 }
 
-// handedBackAs is handedBack for a file called name, which only a patch's report may be beside.
+// handedBackAs is handedBack for a file called name, which only a patch's report and texts may be beside.
 func handedBackAs(t *testing.T, j job, name string) string {
 	t.Helper()
 	files, err := os.ReadDir(j.upload)
@@ -653,7 +653,7 @@ func handedBackAs(t *testing.T, j job, name string) string {
 		t.Fatal(err)
 	}
 	if name == "patch.sealed" {
-		files = slices.DeleteFunc(files, func(f os.DirEntry) bool { return f.Name() == "report.sealed" })
+		files = slices.DeleteFunc(files, func(f os.DirEntry) bool { return f.Name() == "report.sealed" || f.Name() == "texts.sealed" })
 	}
 	if len(files) != 1 || files[0].Name() != name {
 		t.Fatalf("the job uploads %v, want %s alone", files, name)

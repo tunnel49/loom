@@ -21,7 +21,7 @@ import (
 // TestProposeSpec runs the spec propose-step, with the change that rewrites its scenarios.
 func TestProposeSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/propose-step/spec.md", func() specrun.Steps { return stepSteps(t) },
-		"run-the-propose-spec")
+		"run-the-propose-spec", "readable-design-pull-requests")
 }
 
 // TestSplitSpec runs the spec split-step, with the change tasks-say-what-they-assume: an agent that is asked for Tasks hands back two
@@ -205,6 +205,9 @@ func stepSteps(t *testing.T) specrun.Steps {
 			t.Setenv("TRY_WRITE", strings.Join(tries, "\n"))
 			if strings.Contains(definition, "result: tasks\n") {
 				handBack = `,"structured_output":{"tasks":[],"unclear":[]}`
+			}
+			if strings.Contains(definition, "pull-request: true\n") {
+				handBack = `,"structured_output":{"report":"Done."}`
 			}
 			t.Setenv("ANSWER", handBack)
 			j = runStep(t, st, map[string]string{

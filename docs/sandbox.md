@@ -253,9 +253,17 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
   change what is under `openspec/changes/` and nothing else, and the step's policy allows the same.
 - **What finalize checks:** the patch must change only files in the folder of one change, directly under
   `openspec/changes/`, so none in `archive/` and no second change.
-- **What it opens:** a pull request titled `docs: propose <the Task's title>`, from the branch `propose/<issue>-<title>`.
-  It refers to the Task with `Refs owner/name#7` in its last paragraph and doesn't close it: the pull request that
-  builds the change does. Its description says that merging it approves the change to be built.
+- **What the agent hands back:** with `pull-request: true` in its definition, Claude Code's `--json-schema` makes it hand back,
+  as `structured_output`, its `report` and, when it changed files, a `pull_request` with a `title`, a `what` and a `why`
+  (spec `step-result`, internal/prtext). The schema holds the title to 1 to 54 characters without `#` and `@`, so that the
+  agent corrects it while it runs, with 20 tries, and the What and the Why to be non-empty. The schema can't know whether files were
+  changed, so finalize checks the rest. The act job uploads the three texts, encrypted, as `texts.sealed` beside the patch
+  and the report, with a key made before the agent starts. An agent that changed nothing hands back its report alone.
+- **What it opens:** a pull request titled `docs: ` and the title that the agent handed back, never cut, from the branch
+  `propose/<issue>-<title>`. Its What is the agent's What, then the link to the design's page if the change has a
+  `design.md`; its Why is the agent's Why, then a paragraph that links the Task and says that merging approves the change
+  to be built. It refers to the Task with `Refs owner/name#7` in its last paragraph and doesn't close it: the pull request
+  that builds the change does.
 - **Merging:** `factory-merge.yaml` never merges it, in any repository. A person approves it.
 - **When the agent writes nothing:** if the Task takes more than one change, or rests on a choice that no decision record
   settles, the agent leaves the files alone and its report, at the end of its output in the act job's log, says how to
@@ -276,8 +284,11 @@ pull request makes the decision. Its definition is `config/sandbox/record.yaml`,
   time can get the same number; the person who approves the second sees it.
 - **What the repository needs:** a `docs/decisions/README.md` with its rules for records. Without it the agent has no rules
   to follow and no folder to write in, and the run fails.
-- **What it opens:** a pull request titled `docs: record <the issue's title>`, from the branch `record/<issue>-<title>`.
-  It closes the issue, and its description says that merging it makes the decision.
+- **What the agent hands back:** the same as for `propose`: its report and, when it wrote a record, the title, What and Why of
+  the pull request.
+- **What it opens:** a pull request titled `docs: ` and the title that the agent handed back, never cut, from the branch
+  `record/<issue>-<title>`. Its What is the agent's What; its Why is the agent's Why, then a paragraph that links the issue
+  and says that merging makes the decision. It closes the issue with `Closes owner/name#9` in its last paragraph.
 - **Merging:** `factory-merge.yaml` never merges it, in any repository. A person approves it.
 - **When the agent writes nothing:** if the issue doesn't settle the choice or settles more than one, the agent leaves
   the files alone and its report, at the end of its output in the act job's log, says what is open. Finalize then fails
@@ -491,7 +502,21 @@ encrypt either. Finalize's first run, which has the key, decrypts it to `agent-r
 which opens the pull request and has GitHub's token but no key, reads it from there and puts it in one comment on the
 pull request, in a code fence the report can't close and cut at 16 KiB. It is a comment because the description
 becomes the commit message on `main`, where a `Closes #1` in the report would count. When GitHub refuses the comment
-the job still succeeds, with a warning on the run page. Any other text from the agent (and the
+the job still succeeds, with a warning on the run page.
+
+The one text of an agent that goes into a description, and so into the commit message, is the title, the What and the Why
+of the steps `propose` and `record` (`texts.sealed`, decrypted by finalize's first run to `pull-request-texts.json` in
+`RUNNER_TEMP`). The first run fails, and nothing is pushed, when one is missing or empty, when the title has more than 54
+characters (60 with `docs: `) or names an issue, a pull request, a person or an address (`#`, `@`, `GH-1` in any case,
+`owner/repo/issues/1`, `://`, `www.`), also with characters that nobody sees between its parts; it says which on the run page,
+with no word of the agent's. A patch that changes nothing is said first. The second run checks again before it pushes. The
+title is made one line, begins in lower case but for a first word such as HTTP or GitHub, and ends without a full stop. The What and the Why become one paragraph each: characters that
+nobody sees are left out, and all white space becomes one space, so that no heading, `---` line or footer is left. What GitHub
+would link or notify is broken with an ordinary space (`# 1`, `@ name`, `GH- 1`, `:// `, `www .`, `/issues/ 1`, `] (`, `< img`,
+`& #35;`), and so are a backslash before punctuation, which Markdown would drop, and the words that keep ci from starting
+(`[ skip ci]`), since a zero-width space can get lost and a backslash counts only as Markdown, while the commit message is read as
+it is written. A backslash stands only before a first character that would make the paragraph a heading, a quote, a list or the
+like. The text is changed by spaces and backslashes alone, so a person can read every word in both. Any other text from the agent (and the
 Activity's result, which a later step may get as context) travels in the encrypted artifacts with a size limit, and
 reaches finalize's steps through `env:`, never through `${{ }}` in a `run:` line.
 
@@ -1069,7 +1094,7 @@ never runs what the agent wrote.
 
 What remains: whatever is in the diff is published when it is pushed, the agent's messages go
 to the model, and what a proxy forwards reaches that proxy's upstream. Finalize writes the PR title, description and commit message from fixed templates and the
-issue's title, with no text from the agent: the description becomes the commit message on `main`, where
+issue's title, with no text from the agent but the title, What and Why of a `propose` or a `record`, made harmless as above: the description becomes the commit message on `main`, where
 a `Closes #N` counts even inside a code block.
 
 ## After the push: the rest of the factory

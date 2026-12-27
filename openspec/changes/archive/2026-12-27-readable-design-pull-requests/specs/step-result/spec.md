@@ -41,7 +41,7 @@ The pull request of the step `record` SHALL close its issue. Its description SHA
 
 ### Requirement: The pull request of a design or a record says what and why
 The title of a pull request that the step `propose` or `record` opens SHALL be `docs: ` and the title that its agent handed back,
-never cut. It SHALL begin in lower case, but for a first word such as HTTP, and end without a full stop. The What and the Why SHALL
+never cut. It SHALL begin in lower case, but for a first word such as HTTP or GitHub, and end without a full stop. The What and the Why SHALL
 each begin with the agent's, as one paragraph. In the Why, a paragraph SHALL follow that links the issue and says what merging does.
 
 #### Scenario: A design's What and Why
@@ -63,7 +63,7 @@ each begin with the agent's, as one paragraph. In the Why, a paragraph SHALL fol
 ### Requirement: No pull request without a title, a What and a Why that fit
 When the agent of the step `propose` or `record` changed files, the step SHALL fail if the title, the What or the Why is missing or
 empty, if the title has more than 60 characters with `docs: `, or if the title would close or mention an issue, a pull request or a
-person. Nothing SHALL be pushed then, no pull request SHALL be opened, and the run page SHALL say what is wrong.
+person, or keep ci from starting. Nothing SHALL be pushed then, no pull request SHALL be opened, and the run page SHALL say what is wrong.
 
 #### Scenario: A title that is too long
 - **WHEN** the agent hands back a title of 55 characters
@@ -72,6 +72,10 @@ person. Nothing SHALL be pushed then, no pull request SHALL be opened, and the r
 #### Scenario: A title that names an issue or a person
 - **WHEN** the agent hands back the title `counting fixes #1`, `counting closes gh-1`, `counting is what @octocat wants`, or one that holds an issue's address
 - **THEN** the step fails, nothing is pushed, and the run page says that the title names an issue, a pull request, a person or an address
+
+#### Scenario: A title that keeps ci from starting
+- **WHEN** the agent hands back the title `counting takes [skip ci]`, or one with another of the words that GitHub takes for that
+- **THEN** the step fails, nothing is pushed, and the run page says that the title keeps ci from starting
 
 #### Scenario: No text for the pull request
 - **WHEN** the agent has changed a file, and hands back no title, What or Why, or one of them empty
@@ -84,17 +88,17 @@ person. Nothing SHALL be pushed then, no pull request SHALL be opened, and the r
 ### Requirement: An agent can correct its title while it runs
 The agent of the step `propose` or `record` SHALL be held, while it still runs, to a title of 1 to 54 characters without `#` and
 `@`, and to a What and a Why that aren't empty. A text that breaks this SHALL be given back to the agent with the reason, and
-SHALL NOT end the step.
+SHALL NOT end the step before the agent has tried 20 times.
 
 #### Scenario: What the agent is held to
 - **WHEN** the step `propose` or `record` starts its agent
-- **THEN** the form that the agent has to hand its texts back in takes a title of 54 characters, and takes none of 55 characters, no empty one and none that holds `#` or `@`
+- **THEN** the form that the agent has to hand its texts back in takes a title of 54 characters, and takes none of 55 characters, no empty one and none that holds `#` or `@`, and the agent has 20 tries
 
 ### Requirement: An agent's What and Why act on nothing
 What an agent wrote in the What and the Why SHALL be text and nothing else, both in the description, which GitHub reads as Markdown,
 and in the commit message, which it reads as it is written. It SHALL close and mention no issue, pull request or person, and add no
-link, image, heading, HTML or footer. A person SHALL still be able to read every word of it in both.
+link, image, heading, HTML or footer, and SHALL NOT keep ci from starting. A person SHALL still be able to read every word of it in both.
 
 #### Scenario: A What and a Why that try to act
-- **WHEN** the agent's What or Why holds `Closes #1`, `Fixes tunnel49/loom#1`, `resolves GH-1`, `tunnel49/loom/issues/1`, an issue's address with `https://` and one with `www.`, `@octocat`, `&#35;1`, `\#1`, `&#64;octocat`, an image link and the beginning of an HTML comment
-- **THEN** every word is still there to read, and outside the template's own text the description holds no reference, mention, address, image or HTML, whether it is read as Markdown or as it is written
+- **WHEN** the agent's What or Why holds `Closes #1`, `Fixes tunnel49/loom#1`, `resolves GH-1`, `tunnel49/loom/issues/1`, an issue's address with `https://` and one with `www.`, `@octocat`, `&#35;1`, `\#1`, `GH\-1`, `&#64;octocat`, `[skip ci]`, an image link and the beginning of an HTML comment
+- **THEN** every word is still there to read, and outside the template's own text the description holds no reference, mention, address, image or HTML, and nothing that keeps ci from starting, whether it is read as Markdown or as it is written
