@@ -70,10 +70,9 @@ None. The scenarios of `split-step` and `propose-step` use sentences that the gl
 - No new decision record. That the conventions are the one place for these rules, and that agents get the same file, is decided
   (ADR 0011). `FACTORY.md` stays the place for what is true of one
   repository, and these definitions are true of all.
-- What the section "Issues" says is not changed here. loom#925 calls a Task the smallest viable change, which changes the behaviour in some
-  way and is individually deployable. The section doesn't have those words: it says that a change has one intent, and is too big when its
-  review would take an afternoon or part of it could ship on its own. The agents get what it says. A person who wants the other words there
-  changes that file alone.
+- What the section "Issues" says is not changed here. [Pull request 926](https://github.com/tunnel49/loom/pull/926) puts the agreed definitions
+  there: a Task is the smallest viable change, which changes the behaviour in some way and is individually deployable, and a Story is the
+  smallest amount of value. That one is merged first.
 
 By hand, once this is on `main`, since it takes the real model: run the step `split` on a Story that has no Tasks yet, since it leaves out
 what a sub-issue covers, and compare its Tasks with the conventions. The step alone files nothing.

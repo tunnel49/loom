@@ -67,8 +67,8 @@ flowchart LR
 - **The text is in the agent's message, not a file to look up.** In another repository the file isn't there, and an agent may not open a file
   that it is only pointed to.
 - **The definition asks for it.** The other steps make neither Tasks nor changes, so they aren't told what they don't need.
-- **The whole section, not only the table.** What makes a change too big stands below the table, and picking out sentences would be a second
-  place to edit.
+- **The whole section, not only the table.** That a Task is one change and one pull request stands below the table, and picking out
+  sentences would be a second place to edit.
 - **The specs of the two steps don't quote the conventions.** Otherwise a change to the text would need a second edit there. The test compares
   with the file.
 
