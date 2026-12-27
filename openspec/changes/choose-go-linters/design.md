@@ -1,52 +1,38 @@
 ## Summary
 
-Our checks tell us whether the tests pass. They say little about how the code is written. An error can be dropped on the
-floor, and a function can grow until nobody can follow it, and all is green. This change picks a small set of linters, which
-are programs that look for exactly such things. Why small? Because with every linter switched on, there are thousands of
-complaints, and nobody listens to thousands of complaints. The ones we pick find only a handful in our code today. Those
-are fixed, or excused with a written reason. So what could go wrong? A linter can be wrong too. Then one line in the code
-excuses it, and that line has to say why. And until the next step starts the linters on every pull request, nothing
-reminds us of them. If you say yes, we agree on the list, and our code starts out clean.
+We want ci to find mistakes in our Go code that the tests don't show, such as an error that is dropped, or a function that has
+grown too long to follow. Programs called linters look for such things. This change chooses which of them we use. Why not all?
+Because together they report thousands of things in our code, nearly all of them a matter of taste. The ones we choose find
+only a few today. Those are fixed, or excused in the code with a written reason. So what could go wrong? A linter can be wrong too.
+Then one line in the code excuses the finding, and says why. The linters don't run on pull requests yet. That is the next
+change. If you say yes, the list is settled, and our code starts out without findings.
 
 ## Script
 
-Setting: the list is in use, and a pull request has just been opened.
+Setting: the linters run on a pull request, once the next change is in.
 
-Actors: Narrator; Builder, who wrote the change; Linter, the program with our list; Owner, who reviews.
+Actors: Narrator; Linter, the program that runs the chosen linters; Author, who wrote the pull request.
 
-### Scene 1: A dropped error
+### Scene 1: A function has grown too complex
 
-**Builder:** The file is written, and the tests pass.
+**Narrator:** The pull request adds one more case to a long function.
 
-**Linter:** You asked for the file to be written. You never asked whether it was. Here is the line.
+**Linter:** This function is now over the limit. I look at all of the code and not only at the changed lines, or I would have
+missed it.
 
-**Builder:** Then I will ask, and say so when it fails.
-
-*An ignored error*
-
-### Scene 2: The function that grew
-
-**Narrator:** An old function gets one more case, as it has many times before.
-
-**Linter:** This is now more than one can keep in mind. It was fine yesterday, and it isn't today.
-
-**Builder:** Can't you look only at the lines I changed?
-
-**Linter:** Then I would have missed it. I look at all of the code, every time. It takes seconds.
+**Author:** Then I split it.
 
 *A function that is too complex*
 
-### Scene 3: A poor excuse
+### Scene 2: A finding is excused
 
-**Builder:** Here the linter is wrong. I have told it to be quiet.
+**Linter:** This comparison misses an error that somebody has wrapped.
 
-**Linter:** You didn't say why.
+**Author:** Nobody wraps this one. I excuse the line.
 
-**Builder:** The reader never wraps this error.
+**Linter:** The excuse gives no reason, so I report it.
 
-**Linter:** Good. Now the next one who comes by knows it too.
-
-**Owner:** And I can disagree, since it is written down.
+**Narrator:** The author writes the reason beside it, and the check passes.
 
 *An exemption that says too little. An exemption with a reason*
 
