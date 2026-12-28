@@ -238,7 +238,10 @@ func GitHubWithHistory(t *testing.T, issue Issue, roles map[string]string, pull 
 			if login == "" {
 				return nil
 			}
-			return map[string]string{"login": login}
+			if name, bot := strings.CutSuffix(login, "[bot]"); bot {
+				return map[string]string{"__typename": "Bot", "login": name}
+			}
+			return map[string]string{"__typename": "User", "login": login}
 		}
 		renames := []any{}
 		if issue.RenamedOn != "" {
