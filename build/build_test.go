@@ -30,20 +30,21 @@ import (
 // fakeGitHub answers the GitHub Actions calls a build makes. What it does depends on how often it was
 // asked, not on the time, which Temporal's test environment skips.
 type fakeGitHub struct {
-	refuse         string // refuses to start a run, with this message
-	loseAnswer     bool   // starts the first run, then answers 502
-	listedAfter    int    // how many times the list of runs lacks the new run
-	endsAfter      int    // how many reads find a run still going
-	neverEnds      bool   // unless it is cancelled
-	conclusion     string // how the run ends; success if empty
-	failedReads    int    // how many reads are answered with 502 first
-	unknownFor     int    // how many reads are answered with 404 first, as for a moment after a run was started
-	failedJob      string // the job that fails when the run fails; finalize if empty
-	jobMessage     string // its message; "the patch changes nothing" if empty
-	noMessage      bool   // the job has only the annotation that GitHub adds to every failed job
-	noJobs         bool   // GitHub refuses to list the run's jobs
-	endedFirst     bool   // refuses to cancel the run, since it has succeeded
-	noArtifact     bool   // implement's run has no artifact
+	app            *appFake // the App that signs in; none when nil
+	refuse         string   // refuses to start a run, with this message
+	loseAnswer     bool     // starts the first run, then answers 502
+	listedAfter    int      // how many times the list of runs lacks the new run
+	endsAfter      int      // how many reads find a run still going
+	neverEnds      bool     // unless it is cancelled
+	conclusion     string   // how the run ends; success if empty
+	failedReads    int      // how many reads are answered with 502 first
+	unknownFor     int      // how many reads are answered with 404 first, as for a moment after a run was started
+	failedJob      string   // the job that fails when the run fails; finalize if empty
+	jobMessage     string   // its message; "the patch changes nothing" if empty
+	noMessage      bool     // the job has only the annotation that GitHub adds to every failed job
+	noJobs         bool     // GitHub refuses to list the run's jobs
+	endedFirst     bool     // refuses to cancel the run, since it has succeeded
+	noArtifact     bool     // implement's run has no artifact
 	review         *fakeReview
 	reviews        map[string]*fakeReview // by step, for a reviewer that isn't named review
 	definitions    string                 // the directory of definitions the Activities read; oneReviewer if empty
@@ -100,6 +101,9 @@ const runs = "/repos/tunnel49/loom/actions/runs/"
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.app != nil && f.app.serve(f, w, r) {
+		return
+	}
 	if r.Header.Get("Authorization") != "Bearer a-token" {
 		answer(w, 401, map[string]any{"message": "Bad credentials"})
 		return
@@ -495,6 +499,12 @@ func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*test
 	a.Definitions = cmp.Or(f.definitions, oneReviewer)
 	a.Grafana = f.grafana.settings()
 	a.Warn, a.Answer = f.warn, f.patience
+	if f.app != nil {
+		a.IDTokenURL, a.IDTokenRequest = server.URL+"/oidc?x=1", requestSecret
+		if !f.app.noClientID {
+			a.SessionsClientID = sessionsClient
+		}
+	}
 	f.wrapSave(a, env)
 	for _, p := range prepare {
 		p(env)

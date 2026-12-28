@@ -198,7 +198,10 @@ Then install it, and put its client ID in `settings.env` on the branch `environm
 Never generate a private key for an App that has none: GitHub doesn't let an App's last key be deleted.
 
 For sessions, open [this filled-in form](https://github.com/organizations/tunnel49/settings/apps/new?name=tunnel49-loom-sessions&url=https%3A%2F%2Fgithub.com%2Ftunnel49%2Floom&description=Loom%20sessions%3A%20saves%20each%20agent%20session%20on%20the%20issue%20it%20worked%20on%20%28loom%23897%29&public=false&webhook_active=false&issues=write)
-and install the App on **All repositories**.
+and install the App on **All repositories**. Its client ID is the setting `SESSIONS_CLIENT_ID`: the build job signs in as the App
+with it, before it saves a session on an issue in another repository than loom. Without it, such a session is refused and
+warned about. Any job of `build.yaml` on `main` can write to issues in all our repositories through the App, so that file never
+runs an agent.
 
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.

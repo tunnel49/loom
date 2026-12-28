@@ -490,9 +490,15 @@ type Activities struct {
 	// Warn is called with the text of a warning for the run page of the flow. Nothing when nil.
 	Warn func(string)
 	// Answer is how long GitHub may take for one answer when a session is saved. A minute when zero.
-	Answer  time.Duration
-	Clock   Clock // the time that waiting is measured by; the real one when empty
-	Grafana Grafana
+	Answer time.Duration
+	// SessionsClientID is the client ID of the App that saves the sessions of issues in other repositories than loom. Those
+	// sessions are saved with the job's own token when empty.
+	SessionsClientID string
+	// IDTokenURL and IDTokenRequest are ACTIONS_ID_TOKEN_REQUEST_URL and ACTIONS_ID_TOKEN_REQUEST_TOKEN of the job. The
+	// second is never printed or kept.
+	IDTokenURL, IDTokenRequest string
+	Clock                      Clock // the time that waiting is measured by; the real one when empty
+	Grafana                    Grafana
 
 	warned   grafanaWarned
 	themes   themeCache

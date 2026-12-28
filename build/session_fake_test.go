@@ -224,3 +224,5 @@ func (f *fakeGitHub) artifactsOf(w http.ResponseWriter, r *http.Request, reposit
 	}
 	answer(w, 201, map[string]any{"name": body.Name})
 }
+
+func sleepFor(d time.Duration) { time.Sleep(d) }
