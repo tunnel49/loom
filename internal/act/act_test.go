@@ -86,13 +86,20 @@ var trial = step{definition: trialFile, commit: map[string]string{"README.md": r
 // output, and the patch's with PATCH_FAILURE, neither ending its last line. It records each call.
 // The model proxy is this test's own program (standInProxy).
 // Given CONTAINER_IMAGE, it hands the runs to the real Podman instead, with that image for the pin,
-// the proxy's credential too, and the pull of any other image.
+// the proxy's credential too, and the pull of any other image. Before the agent's image it adds what a test of
+// the sandbox lets in (find-no-credential): the variables named in LET_IN_ENV, with the values they have in the
+// stand-in's environment, and the folders LET_IN_HOME and LET_IN_OTHER, at /home/agent/let-in and /srv/let-in.
 const podmanStandIn = `#!/bin/sh
 cmd=$1; shift
 if [ -n "$CONTAINER_IMAGE" ] && case "$cmd $1" in run* | secret* | "pull docker.io/"*) ;; *) false ;; esac; then
 	for arg; do
 		shift
-		[ "$arg" != "$IMAGE" ] || arg=$CONTAINER_IMAGE
+		if [ "$arg" = "$IMAGE" ]; then
+			for name in $LET_IN_ENV; do set -- "$@" --env "$name"; done
+			[ -z "$LET_IN_HOME" ] || set -- "$@" --mount "type=bind,src=$LET_IN_HOME,dst=/home/agent/let-in,ro"
+			[ -z "$LET_IN_OTHER" ] || set -- "$@" --mount "type=bind,src=$LET_IN_OTHER,dst=/srv/let-in,ro"
+			arg=$CONTAINER_IMAGE
+		fi
 		set -- "$@" "$arg"
 	done
 	export HOME="$REAL_HOME" XDG_RUNTIME_DIR="$REAL_XDG_RUNTIME_DIR" TMPDIR=

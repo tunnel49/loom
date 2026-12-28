@@ -695,6 +695,13 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   read-only in the container, and passes it to Claude Code with `--settings` (`SessionStart` and `PostToolBatch`, the latter with a `timeout` of 900 seconds). It always tests `/workspace`, wherever the agent's `cd` has gone; the names of what fails, for all folders, come before any output. Only
   `implement` names folders, the root and `build/`; with none named, nothing runs.
 - **Environment:** no secrets. The model credential stays with the model proxy.
+  A test in `internal/act` (`credentials_test.go`) checks it from inside the container, in the containers for real: with the
+  act job's `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `PACKAGES_READ_TOKEN`, `GOOGLE_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
+  `ACTIONS_ID_TOKEN_REQUEST_URL` (made up) in the environment of the process that starts Podman, the agent runs a program that
+  searches every process's environment, its home folder and every other file it can read, and the test fails when it finds
+  one. Two more runs let each of the six into the container, in its environment and in files, and have to find each, so
+  the search is shown to fail when it should. A token that the act job gets later has to be added to the list `sought` in
+  that test.
 
 ### Files: permissions and policy
 
