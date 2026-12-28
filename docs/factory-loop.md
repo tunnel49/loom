@@ -86,8 +86,9 @@ design nor any other change.
   for tasks. It turns `[ ]` into `[x]` for each task it did, and finalize fails the step when its patch does
   anything else to a `tasks.md`. A task that stays unticked wasn't done, or the agent couldn't tell; nothing in the
   factory ticks it later, so the person who archives the change looks at it.
-- **The factory's pull request archives the change it builds,** with `openspec archive`, when every task is ticked and
-  OpenSpec accepts it. Otherwise the change stays where it is, the pull request is opened all the same and says under
+- **The factory's pull request archives the change it builds,** when every task is ticked and
+  it fits its specs: finalize merges it into them and moves it to the archive itself, with no package fetched. It refuses
+  a requirement that the spec lacks or has already, and a modified one that leaves out a scenario. Otherwise the change stays where it is, the pull request is opened all the same and says under
   "Not archived" why, and a person archives the change in a `docs` pull request after it has merged. The step `propose`
   archives nothing.
 - **An issue without `## Change`** is given to the agent as it is, title and text.

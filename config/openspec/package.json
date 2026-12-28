@@ -1,8 +1,0 @@
-{
-  "name": "loom-openspec",
-  "description": "The OpenSpec that finalize archives a built change with. The version is the one ci validates with (deno.json).",
-  "private": true,
-  "dependencies": {
-    "@fission-ai/openspec": "2.3.0"
-  }
-}

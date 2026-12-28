@@ -34,8 +34,8 @@ investigations and rules that every repo follows
   that needs several PRs is several Tasks.
 - **Only a Change needs a spec.** Where the repo uses OpenSpec, it is described as one OpenSpec Change, which is shipped,
   and archived, by the Task's PR. One that the factory builds is on `main` before that, in a `docs` PR of its own, and the
-  Task's PR archives it itself. When the PR says under "Not archived" that it didn't (a task isn't ticked, or OpenSpec
-  refused), a person archives it in a `docs` PR after the merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
+  Task's PR archives it itself. When the PR says under "Not archived" that it didn't (a task isn't ticked, or finalize
+  refused the Change, because it doesn't fit its specs), a person archives it in a `docs` PR after the merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
   The other kinds have no spec, since they change no Behaviour.
 - **A Story opens with "As a … I want … in order to …":** who gets the Value (a person or an AI agent), what they
   want, and the Value itself.
