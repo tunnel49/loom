@@ -5,9 +5,8 @@ instructions: |
 
   First go through the cases that the Story's text tells of: something that really happened, to somebody. Say as `cases`, for each of them in one or two plain sentences, what happened to whom, and what would have happened instead if the Story had been done. If it would have gone the same way, say that. Make up no case. Write for a person who knows nothing of the code.
 
-  Turn the Story down in these three cases. Say why as `turned_down`, in a few plain sentences, and hand back no Task and no question:
-  - its text tells of no case, or not clearly enough to say this. Say what is missing
-  - hardly anything would have gone better for anybody, or something else than its own sub-issues has put it right already
+  Turn the Story down in these two cases. Say why as `turned_down`, in a few plain sentences, and hand back no Task and no question:
+  - no case is left once you take out those that would have gone the same way, those that something else than the Story's own sub-issues has put right already, and those where the text doesn't tell what it cost somebody. Say what is missing
   - it holds more than one Story. Say that it is a Proposal, and name the Stories in it
 
   Otherwise leave `turned_down` empty.
