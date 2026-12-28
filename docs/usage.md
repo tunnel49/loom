@@ -254,8 +254,11 @@ faster. Voices are the model's English ones, by name (`af_heart`, `bm_lewis`, â€
 ## Score the pillars
 
 `go run ./cmd/pillars` reads the pull requests that were merged, or closed without a merge, in the last seven days in
-`loom`, `tackler`, `weave`, `temple`, `loom-e2e` and `dialekt`, and prints five metrics and the scores of the pillars
-Intake, Building and Trust. For an earlier week give the end of it, `go run ./cmd/pillars 2026-12-27T10:00:00Z`: the week is
+`loom`, `tackler`, `weave`, `temple`, `loom-e2e` and `dialekt`, and prints five metrics and the scores of the pillars. The
+pillars are the nine principles of [hyper-agentic engineering](https://hyperagentic.org/#principles), in their order. All nine
+are always shown, but not all have a metric yet: such a pillar has no score, and says so. A pillar's score is the harmonic
+mean of the scores of its measured metrics, and one measured metric is enough. The number beside the score is how many
+measured metrics it rests on; when it is 1, a warning says that the score rests on one metric only. For an earlier week give the end of it, `go run ./cmd/pillars 2026-12-27T10:00:00Z`: the week is
 the seven days before that time. Anything else as the end is refused before GitHub is asked.
 
 It only reads, and needs `GH_TOKEN`, a token that can read the six repositories, and `GITHUB_API_URL`

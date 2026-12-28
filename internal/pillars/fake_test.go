@@ -385,9 +385,30 @@ func (o outcome) metricRow(name string) ([]string, bool) {
 // pillarCell gives the score cell of the pillar.
 func (o outcome) pillarCell(name string) (string, bool) {
 	for _, r := range o.rows() {
-		if len(r) == 2 && r[0] == name {
+		if len(r) == 3 && r[0] == name {
 			return r[1], true
 		}
 	}
 	return "", false
+}
+
+// pillarMeasured gives the cell beside the pillar's score: how many measured metrics it rests on, and the warning if any.
+func (o outcome) pillarMeasured(name string) (string, bool) {
+	for _, r := range o.rows() {
+		if len(r) == 3 && r[0] == name {
+			return r[2], true
+		}
+	}
+	return "", false
+}
+
+// pillarNames gives the pillars of the table of scores, in the order shown.
+func (o outcome) pillarNames() []string {
+	var names []string
+	for _, r := range o.rows() {
+		if len(r) == 3 && r[0] != "Pillar" {
+			names = append(names, r[0])
+		}
+	}
+	return names
 }

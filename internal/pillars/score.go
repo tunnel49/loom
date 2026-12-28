@@ -49,26 +49,46 @@ func (m metric) share() string {
 	return fmt.Sprintf("%d.%d%%", tenths/10, tenths%10)
 }
 
-// pillarOrder is the order of the pillars in the output.
-var pillarOrder = []string{"Intake", "Building", "Trust"}
+// Pillar names: the nine principles of hyper-agentic engineering, https://hyperagentic.org/#principles.
+const (
+	pillarSpan     = "Expand span and batch by improving the machinery"
+	pillarGoals    = "Hand over goals, not tasks"
+	pillarSees     = "The agent sees and acts wherever a human can"
+	pillarMachine  = "Fix the machinery, not the output"
+	pillarQuality  = "Define and enforce the qualities you care about"
+	pillarChecks   = "The agent isn't done until the checks pass"
+	pillarFlow     = "Value flows faster as span and batch grow"
+	pillarHumans   = "Humans spend their time on problems, not on reviewing"
+	pillarNoReader = "No human reads or writes code"
+)
 
-// pillarScore is the text for the pillar's score: the harmonic mean of the scores of its measured metrics, or why it has none.
-func pillarScore(metrics []metric, pillar string) string {
-	var n int
+// pillarOrder is the order of the pillars in the output.
+var pillarOrder = []string{pillarSpan, pillarGoals, pillarSees, pillarMachine, pillarQuality, pillarChecks, pillarFlow, pillarHumans,
+	pillarNoReader}
+
+// pillarScore is the score of the pillar, the harmonic mean of the scores of its measured metrics, or why it has none, and
+// the text for the number of measured metrics beside it.
+func pillarScore(metrics []metric, pillar string) (score, measured string) {
+	var n, all int
 	var inverse float64
 	for _, m := range metrics {
-		if m.Pillar == pillar && m.measured() {
-			n++
-			inverse += 1 / float64(m.score())
+		if m.Pillar == pillar {
+			all++
+			if m.measured() {
+				n++
+				inverse += 1 / float64(m.score())
+			}
 		}
 	}
 	switch {
+	case all == 0:
+		return "none, it has no metric yet", "0"
 	case n == 0:
-		return "none, none of its metrics is measured"
+		return "none, none of its metrics is measured", "0"
 	case n == 1:
-		return "none, only 1 of its metrics is measured"
+		return fmt.Sprintf("%.1f", 1/inverse), "1, the score rests on one metric only"
 	}
-	return fmt.Sprintf("%.1f", float64(n)/inverse)
+	return fmt.Sprintf("%.1f", float64(n)/inverse), fmt.Sprint(n)
 }
 
 // render is what the command prints for the week from start to end.
@@ -84,9 +104,10 @@ func render(start, end time.Time, metrics []metric) string {
 		}
 		fmt.Fprintf(&b, "| %s | %s | %d | %d | %s | %s |\n", m.Pillar, m.Name, m.Good, m.All, share, score)
 	}
-	b.WriteString("\n| Pillar | Score |\n|---|---|\n")
+	b.WriteString("\n| Pillar | Score | Measured metrics |\n|---|---|---|\n")
 	for _, p := range pillarOrder {
-		fmt.Fprintf(&b, "| %s | %s |\n", p, pillarScore(metrics, p))
+		score, measured := pillarScore(metrics, p)
+		fmt.Fprintf(&b, "| %s | %s | %s |\n", p, score, measured)
 	}
 	return b.String()
 }
