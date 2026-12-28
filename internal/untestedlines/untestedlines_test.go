@@ -820,3 +820,58 @@ func TestGoModForms(t *testing.T) {
 		t.Errorf("none: code %d, output:\n%s", code, out.String())
 	}
 }
+
+// Scenario: A line comment that names another file, in the forms that Go takes (spec untested-lines).
+func TestLineCommentOfASiblingInOtherForms(t *testing.T) {
+	for name, b := range map[string]string{
+		"folder":  "package tally\n\n//line sub/a.go:1\nfunc B() {\n\tprintln(2)\n}\n",
+		"midline": "package tally\n\nfunc B() {\n\tprintln(2)\n}\n\nvar _ = 1 /*line a.go:1:1*/ + 1\n",
+		"before":  "package tally\n\n/*line a.go:1*/ func B() {\n\tprintln(2)\n}\n",
+	} {
+		dir := root(t)
+		diff := newFile(t, dir, "internal/tally/a.go", "package tally\n\nfunc A() {\n\tprintln(1)\n}\n")
+		write(t, dir, "internal/tally/b.go", b)
+		p := profile(t, dir, "p.out", "internal/tally/a.go", []int{4}, nil)
+		code, out := exec1(t, dir, diff, nil, p)
+		if code != 2 || !strings.Contains(out, "internal/tally/b.go has a //line comment that names it") {
+			t.Errorf("%s: code %d, output:\n%s", name, code, out)
+		}
+	}
+}
+
+// Scenario: A line comment that names another file, in the file itself (spec untested-lines).
+func TestLineCommentNamingItself(t *testing.T) {
+	dir := root(t)
+	src := "package tally\n\nfunc A() {\n\tprintln(1)\n}\n\n//line a.go:1\nfunc B() {\n\tprintln(2)\n}\n"
+	diff := newFile(t, dir, "internal/tally/a.go", src)
+	p := profile(t, dir, "p.out", "internal/tally/a.go", []int{1, 2, 3, 4}, nil)
+	code, out := exec1(t, dir, diff, nil, p)
+	if code != 2 || !strings.Contains(out, "internal/tally/a.go: a //line comment in it puts its code on other lines") || strings.Contains(out, "Tests run every") {
+		t.Errorf("code %d, output:\n%s", code, out)
+	}
+}
+
+// Case: a loop whose header holds a function literal, with a profile that go test wrote: Go has no block for
+// the post statement, and the line is run when the loop's body is.
+func TestPostStatementAfterFunctionLiteral(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go command")
+	}
+	dir := root(t)
+	a := "package a\n\nfunc f(xs []int, g func(int) bool) bool { return g(len(xs)) }\n\nfunc Loop(xs []int) int {\n\tn := 0\n" +
+		"\tfor i := 0; f(xs, func(x int) bool { return x > i }); i++ {\n\t\tn++\n\t\tbreak\n\t}\n\treturn n\n}\n\n" +
+		"func Idle(xs []int) int {\n\tn := 0\n\tfor i := 0; f(xs, func(x int) bool { return x > i }); i++ {\n\t}\n\treturn n\n}\n"
+	diff := newFile(t, dir, "a.go", a)
+	write(t, dir, "a_test.go", "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tif Loop([]int{1, 2}) != 1 {\n\t\tt.Fatal(1)\n\t}\n}\n")
+	cmd := exec.Command("go", "test", "-coverprofile="+filepath.Join(dir, "cover.out"), ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOFLAGS=", "GOWORK=off", "GOTOOLCHAIN=local")
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("go test does not run here: %v\n%s", err, o)
+	}
+	code, out := exec1(t, dir, diff, nil, filepath.Join(dir, "cover.out"))
+	// Line 7 is run. Line 16 is the loop of Idle, which no test runs: its post statement has no body to go by.
+	if code != 1 || strings.Contains(out, "a.go:7") || !strings.Contains(out, "a.go:16 (not measured)") && !strings.Contains(out, "a.go:16:") {
+		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}

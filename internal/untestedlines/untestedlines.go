@@ -8,12 +8,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/scanner"
+	"go/token"
 	"io"
 	"os"
 	"path"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -148,6 +149,9 @@ func run(args []string) (counted int, found []finding, err error) {
 		} else if other != "" {
 			return 0, nil, fmt.Errorf("cannot tell which blocks of the profile are of %s: %s has a //line comment that names it", f, other)
 		}
+		if movesTo(f, src, path.Base(f), true) {
+			return 0, nil, fmt.Errorf("cannot tell which blocks of the profile are of %s: a //line comment in it puts its code on other lines", f)
+		}
 		code, err := codeLines(f, src, wanted)
 		if err != nil {
 			return 0, nil, fmt.Errorf("cannot read the Go file %s: %v", f, err)
@@ -224,8 +228,10 @@ func modulePath(dir string) (string, error) {
 	return "", fmt.Errorf("the go.mod in %s has no module line", dir)
 }
 
-// lineCommentNaming gives a Go file of the package of f, other than f, that has a //line comment which names f,
-// as the blocks of its code are then in the profile under the name of f. It gives "" when there is none.
+// lineCommentNaming gives a Go file of the package of f, other than f, that has a //line or /*line comment which
+// names f in any form that Go takes, as the blocks of its code are then in the profile under the base name of f
+// (go tool cover keeps only that). It gives "" when there is none. Go's scanner follows the comments, so the
+// position of each token, as adjusted by them, tells.
 func lineCommentNaming(root, f string) (string, error) {
 	dir := path.Dir(f)
 	siblings, _ := filepath.Glob(filepath.Join(root, filepath.FromSlash(dir), "*.go"))
@@ -238,26 +244,27 @@ func lineCommentNaming(root, f string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("cannot read the Go file %s: %v", other, errors.Unwrap(err))
 		}
-		for _, l := range strings.Split(string(data), "\n") {
-			rest, ok := strings.CutPrefix(l, "//line ")
-			if !ok {
-				rest, ok = strings.CutPrefix(l, "/*line ")
-			}
-			if !ok {
-				continue
-			}
-			rest = strings.TrimSuffix(strings.TrimSpace(rest), "*/")
-			for k := 0; k < 2; k++ {
-				if i := strings.LastIndex(rest, ":"); i >= 0 {
-					if _, err := strconv.Atoi(rest[i+1:]); err == nil {
-						rest = rest[:i]
-					}
-				}
-			}
-			if name := path.Clean(filepath.ToSlash(rest)); name == path.Base(f) || name == f {
-				return other, nil
-			}
+		if movesTo(other, data, path.Base(f), false) {
+			return other, nil
 		}
 	}
 	return "", nil
+}
+
+// movesTo says whether a comment in the source moves the code that follows it to a file with the base name,
+// when also to another line if sameFile is true.
+func movesTo(name string, src []byte, base string, sameFile bool) bool {
+	tf := token.NewFileSet().AddFile(name, -1, len(src))
+	var s scanner.Scanner
+	s.Init(tf, src, nil, 0)
+	for {
+		p, tok, _ := s.Scan()
+		if tok == token.EOF {
+			return false
+		}
+		adjusted, own := tf.PositionFor(p, true), tf.PositionFor(p, false)
+		if path.Base(filepath.ToSlash(adjusted.Filename)) == base && (!sameFile || adjusted.Line != own.Line) {
+			return true
+		}
+	}
 }

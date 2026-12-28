@@ -30,6 +30,9 @@ func codeLines(name string, src []byte, wanted map[int]bool) (map[int][]pos, err
 	type span struct{ from, to token.Pos }
 	var headers []span
 	skip := map[ast.Stmt]bool{}
+	// A loop's post statement has no block of its own when a function literal comes before it in the header, so
+	// it runs with the first statement of the body, which every pass goes through before it.
+	through := map[ast.Stmt]token.Pos{}
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.FuncDecl:
@@ -46,6 +49,14 @@ func codeLines(name string, src []byte, wanted map[int]bool) (map[int][]pos, err
 		case *ast.LabeledStmt:
 			// The label is no code; the statement after it is visited by itself.
 			headers = append(headers, span{n.Pos(), n.Colon})
+		case *ast.ForStmt:
+			if n.Post != nil {
+				through[n.Post] = n.Pos()
+				if len(n.Body.List) > 0 {
+					through[n.Post] = n.Body.List[0].Pos()
+				}
+			}
+			stmts = append(stmts, n)
 		case *ast.BlockStmt, *ast.EmptyStmt:
 		case ast.Stmt:
 			if !skip[n] {
@@ -103,7 +114,11 @@ func codeLines(name string, src []byte, wanted map[int]bool) (map[int][]pos, err
 			if !wanted[l] {
 				continue
 			}
-			b := where(inner.Pos())
+			from := inner.Pos()
+			if t, ok := through[inner]; ok {
+				from = t
+			}
+			b := where(from)
 			if !containsPos(result[l], b) {
 				result[l] = append(result[l], b)
 			}
