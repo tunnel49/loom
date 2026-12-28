@@ -31,6 +31,8 @@ type Agent struct {
 	// Sockets are the host sockets the agent may connect to, each mounted into the container on
 	// its own.
 	Sockets []Socket
+	// ReadOnly are host files or folders mounted into the container that the agent can't change.
+	ReadOnly []Mount
 	// Env are environment variables for the agent, each as NAME=value. It can read them, so none
 	// may be a secret.
 	Env []string
@@ -44,6 +46,12 @@ type Agent struct {
 // Socket is a host socket file mounted into the agent's container.
 type Socket struct {
 	// Host is the socket's path on the host; Path is where the agent finds it.
+	Host, Path string
+}
+
+// Mount is a host file or folder mounted into the agent's container.
+type Mount struct {
+	// Host is its path on the host; Path is where the agent finds it.
 	Host, Path string
 }
 
@@ -91,6 +99,9 @@ func (a Agent) Args(command ...string) []string {
 	}
 	for _, s := range a.Sockets {
 		args = append(args, "--mount", "type=bind,src="+s.Host+",dst="+s.Path)
+	}
+	for _, m := range a.ReadOnly {
+		args = append(args, "--mount", "type=bind,src="+m.Host+",dst="+m.Path+",ro")
 	}
 	for _, v := range a.Env {
 		args = append(args, "--env", v)

@@ -60,7 +60,7 @@ sequenceDiagram
 
 ## Choices
 
-- **The tests run after every change, also a half-done one.** Go runs again only the packages that a change touches. After a change,
-  `internal/finalize` takes about 26 seconds in the sandbox, `internal/act` 14, `internal/prepare` 6 and `build/` under 5. The largest
-  build so far changed files in 25 turns, which comes to an estimated 6 minutes of tests. Its agent spent 4 minutes on them
-  itself, and the job, which took 13, has 30.
+- **The tests run after every change, also a half-done one.** Go runs again only the packages that a change touches. But a change
+  to a package that most others use runs nearly all of them again, which mostly took 50 to 105 seconds in the sandbox. The largest
+  build so far changed files in 25 turns, which comes to an estimated 15 minutes of tests. Its agent spent 4 minutes on them
+  itself, and the job, which took 13, has 60.
