@@ -19,6 +19,6 @@
 
 ## 3. Nothing but the case of letters
 
-- [ ] 3.1 The files under `config/sandbox/`, and the texts in `internal/prepare`, `internal/act` and `internal/answers` that an agent is told, are the
+- [x] 3.1 The files under `config/sandbox/`, and the texts in `internal/prepare`, `internal/act` and `internal/answers` that an agent is told, are the
   same as before when the case of letters is ignored. With case, they differ in the places that the proposal lists and in no other
 - [x] 3.2 The tests that quote these words quote the new ones, also where a test checks that an agent is not told them
