@@ -30,18 +30,10 @@ since: there, every workflow is loom's. Otherwise the run SHALL stop before the 
 - **WHEN** a step runs for an issue in loom that `github-actions[bot]` opened, and nobody has changed its text or renamed it since
 - **THEN** the step works on it
 
-#### Scenario: Someone else changes what the factory filed
-- **WHEN** someone without Write in loom has changed the text of an issue in loom that `github-actions[bot]` opened, or renamed it, and nobody has written it since
-- **THEN** the prepare job fails, its log names who wrote it last, and nothing is uploaded
-
 #### Scenario: A stranger's text that a job changed afterwards
-- **WHEN** someone without Write in loom has opened an issue in loom, or changed the text of one that `github-actions[bot]` opened, and `github-actions[bot]` has then changed its text or renamed it
+- **WHEN** someone without Write in loom has written the text of an issue in loom, and `github-actions[bot]` has then changed the text or renamed the issue
 - **THEN** the prepare job fails, its log names who wrote it last, and nothing is uploaded
 
 #### Scenario: A workflow's issue in another repository
 - **WHEN** a step runs for an issue in another repository than loom that `github-actions[bot]` opened, and nobody has changed since
-- **THEN** the prepare job fails, its log names who wrote it last, and nothing is uploaded
-
-#### Scenario: Another App's issue
-- **WHEN** a step runs for an issue in loom that an App other than `github-actions[bot]` opened, and nobody has changed since
 - **THEN** the prepare job fails, its log names who wrote it last, and nothing is uploaded
