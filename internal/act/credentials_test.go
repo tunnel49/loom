@@ -34,11 +34,11 @@ func hide(value string) string {
 
 // searchScript is a program for the agent's shell. It looks for each of sought in the environment of every process, by
 // name, where only the placeholder is allowed for Claude's token, and everywhere it can read, by value, with grep's own
-// status for each. It prints what it finds as [found:NAME:PATH], never a value, and [search-done] when it came to its end.
+// status for each. It prints what it finds as [found:name:NAME:PATH] for the search by variable name and [found:value:NAME:PATH] for the search by value, never a value, and [search-done] when it came to its end.
 // It uses `command grep`: in Claude Code's shell, grep is a function that skips binary files.
 func searchScript() string {
 	var b strings.Builder
-	b.WriteString(`found() { printf '[found:%s:%s]' "$1" "$2"; }
+	b.WriteString(`found() { printf '[found:%s:%s:%s]' "$1" "$2" "$3"; }
 looked=0
 for f in /proc/[0-9]*/environ; do
 	[ -r "$f" ] && looked=$((looked + 1))
@@ -49,20 +49,20 @@ done
 		if s.name == "CLAUDE_CODE_OAUTH_TOKEN" {
 			fmt.Fprintf(&b, `for f in /proc/[0-9]*/environ; do
 	all=$(command grep -azc -e '^%[1]s=' "$f" 2>/dev/null); placeholders=$(command grep -azcx -e '%[1]s=placeholder' "$f" 2>/dev/null)
-	[ "${all:-0}" = "${placeholders:-0}" ] || found %[2]s "$f"
+	[ "${all:-0}" = "${placeholders:-0}" ] || found name %[2]s "$f"
 done
 `, name, s.name)
 			continue
 		}
 		fmt.Fprintf(&b, `for f in /proc/[0-9]*/environ; do
-	command grep -azq -e '^%s=' "$f" 2>/dev/null && found %s "$f"
+	command grep -azq -e '^%s=' "$f" 2>/dev/null && found name %s "$f"
 done
 `, name, s.name)
 	}
 	for _, s := range sought {
 		fmt.Fprintf(&b, `files=$(command grep -r -a -l -D skip -e '%s' / 2>/dev/null); status=$?
 printf '[status:%s:%%s]' "$status"
-for f in $files; do found %s "$f"; done
+for f in $files; do found value %s "$f"; done
 `, hide(s.value), s.name, s.name)
 	}
 	b.WriteString("printf '[looked-in:%s]' \"$looked\"\nprintf '[search-%s]' done\n")
@@ -70,13 +70,13 @@ for f in $files; do found %s "$f"; done
 }
 
 var (
-	foundIn  = regexp.MustCompile(`\[found:([A-Z_]+):([^\]]*)\]`)
+	foundIn  = regexp.MustCompile(`\[found:(name|value):([A-Z_]+):([^\]]*)\]`)
 	statusOf = regexp.MustCompile(`\[status:([A-Z_]+):(\d+)\]`)
 	lookedIn = regexp.MustCompile(`\[looked-in:(\d+)\]`)
 )
 
 // finding is where the search found one of sought.
-type finding struct{ name, path string }
+type finding struct{ kind, name, path string }
 
 // searchInContainers runs the act job with its containers for real, with the six of sought in the environment of the
 // process that starts Podman and letIn changed in the container (letIn sets LET_IN_*). Its agent runs searchScript. It
@@ -85,6 +85,10 @@ func searchInContainers(t *testing.T, letIn map[string]string) []finding {
 	t.Helper()
 	for _, s := range sought {
 		t.Setenv(s.name, s.value)
+	}
+	env := map[string]string{}
+	for _, s := range sought {
+		env[s.name] = s.value // the act job reads these through the function runStep gives it
 	}
 	for name, value := range letIn {
 		t.Setenv(name, value)
@@ -96,7 +100,7 @@ func searchInContainers(t *testing.T, letIn map[string]string) []finding {
 		}
 	}
 	// Claude Code stops a command after 2 minutes unless the call has a longer timeout.
-	j, a := inContainers(t, modelproxytest.Model("Searched.",
+	j, a := stepInContainersWith(t, trial, nil, env, modelproxytest.Model("Searched.",
 		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": script, "timeout": 600000}}))
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
@@ -133,7 +137,7 @@ func searchInContainers(t *testing.T, letIn map[string]string) []finding {
 	}
 	var found []finding
 	for _, m := range foundIn.FindAllStringSubmatch(text, -1) {
-		found = append(found, finding{m[1], m[2]})
+		found = append(found, finding{m[1], m[2], m[3]})
 	}
 	return found
 }
@@ -159,8 +163,12 @@ func TestTheSearchFindsTheTokensLetIntoTheEnvironment(t *testing.T) {
 	}
 	found := searchInContainers(t, map[string]string{"LET_IN_ENV": strings.Join(names, " ")})
 	for _, s := range sought {
-		if !slices.ContainsFunc(found, func(f finding) bool { return f.name == s.name && environFile.MatchString(f.path) }) {
-			t.Errorf("the search didn't find %s in the environment of a process; found %v", s.name, found)
+		for _, kind := range []string{"name", "value"} {
+			if !slices.ContainsFunc(found, func(f finding) bool {
+				return f.kind == kind && f.name == s.name && environFile.MatchString(f.path)
+			}) {
+				t.Errorf("the search by %s didn't find %s in the environment of a process; found %v", kind, s.name, found)
+			}
 		}
 	}
 }
@@ -182,7 +190,7 @@ func TestTheSearchFindsTheValuesLetIntoFiles(t *testing.T) {
 	found := searchInContainers(t, map[string]string{"LET_IN_HOME": home, "LET_IN_OTHER": other})
 	for _, s := range sought {
 		for _, dir := range []string{"/home/agent/let-in/", "/srv/let-in/"} {
-			if want := (finding{s.name, dir + strings.ToLower(s.name)}); !slices.Contains(found, want) {
+			if want := (finding{"value", s.name, dir + strings.ToLower(s.name)}); !slices.Contains(found, want) {
 				t.Errorf("the search didn't find %v; found %v", want, found)
 			}
 		}

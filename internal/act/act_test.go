@@ -765,6 +765,12 @@ func inContainers(t *testing.T, handler http.HandlerFunc) (job, *modelproxytest.
 // stepInContainers is inContainers for s, with more in the environment of the prepare job before it.
 func stepInContainers(t *testing.T, s step, more map[string]string, handler http.HandlerFunc) (job, *modelproxytest.Anthropic) {
 	t.Helper()
+	return stepInContainersWith(t, s, more, nil, handler)
+}
+
+// stepInContainersWith is stepInContainers with change in the environment of the act job, as runStep takes it.
+func stepInContainersWith(t *testing.T, s step, more, change map[string]string, handler http.HandlerFunc) (job, *modelproxytest.Anthropic) {
+	t.Helper()
 	runsc, gid := os.Getenv("LOOM_RUNSC"), os.Getenv("LOOM_WORKSPACE_GID")
 	if runsc == "" || gid == "" {
 		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
@@ -781,7 +787,9 @@ func stepInContainers(t *testing.T, s step, more map[string]string, handler http
 	t.Setenv("REAL_HOME", os.Getenv("HOME"))
 	t.Setenv("REAL_XDG_RUNTIME_DIR", os.Getenv("XDG_RUNTIME_DIR"))
 	a := modelproxytest.New(t, "api.anthropic.com", handler)
-	j := runStep(t, s, more, map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid, "ANTHROPIC_ADDRESS": a.Addr, "ANTHROPIC_CA": a.CA})
+	env := map[string]string{"RUNSC": runsc, "WORKSPACE_GID": gid, "ANTHROPIC_ADDRESS": a.Addr, "ANTHROPIC_CA": a.CA}
+	maps.Copy(env, change)
+	j := runStep(t, s, more, env)
 	// A folder the agent made is its user's, so this one can't remove what is in it.
 	t.Cleanup(func() {
 		cmd := exec.Command(podman, "unshare", "chown", "-R", "0:0", j.workspace)
