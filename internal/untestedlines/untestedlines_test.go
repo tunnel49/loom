@@ -715,7 +715,7 @@ func TestMeasuredByItselfNeedsGoMod(t *testing.T) {
 	}
 }
 
-// Scenario: A line comment that names another file, in a file next to it (spec untested-lines).
+// Scenario: A line comment that puts other code in a changed file's place, in a file next to it (spec untested-lines).
 func TestLineCommentOfASibling(t *testing.T) {
 	for name, comment := range map[string]string{
 		"line":   "//line a.go:1\n",
@@ -822,7 +822,7 @@ func TestGoModForms(t *testing.T) {
 	}
 }
 
-// Scenario: A line comment that names another file, in the forms that Go takes (spec untested-lines).
+// Scenario: A line comment that puts other code in a changed file's place, in the forms that Go takes (spec untested-lines).
 func TestLineCommentOfASiblingInOtherForms(t *testing.T) {
 	for name, b := range map[string]string{
 		"folder":  "package tally\n\n//line sub/a.go:1\nfunc B() {\n\tprintln(2)\n}\n",
@@ -840,7 +840,7 @@ func TestLineCommentOfASiblingInOtherForms(t *testing.T) {
 	}
 }
 
-// Scenario: A line comment that names another file, in the file itself (spec untested-lines).
+// Scenario: A line comment that puts other code in a changed file's place, in the file itself (spec untested-lines).
 func TestLineCommentNamingItself(t *testing.T) {
 	dir := root(t)
 	src := "package tally\n\nfunc A() {\n\tprintln(1)\n}\n\n//line a.go:1\nfunc B() {\n\tprintln(2)\n}\n"
@@ -852,6 +852,7 @@ func TestLineCommentNamingItself(t *testing.T) {
 	}
 }
 
+// Scenario: Tests run every changed line (spec untested-lines).
 // Case: a loop whose header holds a function literal, with a profile that go test wrote: Go has no block for
 // the post statement, and the line is run when the loop's body is.
 func TestPostStatementAfterFunctionLiteral(t *testing.T) {
@@ -877,7 +878,7 @@ func TestPostStatementAfterFunctionLiteral(t *testing.T) {
 	}
 }
 
-// Scenario: A line comment that puts other code in a changed file's place (spec untested-lines): the
+// Scenario: Tests run every changed line (spec untested-lines): the
 // post statement of a loop is looked up at its own place first, with a profile that go test wrote.
 // Case: a loop that ran over nothing, a body that begins with a block or a label, each with and without a
 // function literal in the header, and a loop with a literal that no test runs.
@@ -990,5 +991,21 @@ func TestA(t *testing.T) {
 	// Only the header of LitIdle, which no test runs, and its body.
 	if code != 1 || !strings.Contains(out, "a.go:"+strconv.Itoa(lineOf(t, a, "// litidle"))+":") {
 		t.Errorf("code %d, output:\n%s", code, out)
+	}
+}
+
+// Scenario: A changed line without a test (spec untested-lines).
+// Case: git ends the path with a tab when it holds a space, also after a quoted path.
+func TestPathWithSpaceAndQuotes(t *testing.T) {
+	dir := root(t)
+	write(t, dir, "docs/\u00dcberblick neu.go", "package docs\n\nfunc F() {\n\tprintln(1)\n}\n")
+	readme := "diff --git \"a/docs/\\303\\234berblick neu.md\" \"b/docs/\\303\\234berblick neu.md\"\nnew file mode 100644\n--- /dev/null\n+++ \"b/docs/\\303\\234berblick neu.md\"\t\n@@ -0,0 +1 @@\n+hi\n"
+	if code, out := exec1(t, dir, readme, nil, profile(t, dir, "p.out", "x.go", []int{1}, nil)); code != 0 {
+		t.Fatalf("md: code %d, output:\n%s", code, out)
+	}
+	goDiff := "diff --git \"a/docs/\\303\\234berblick neu.go\" \"b/docs/\\303\\234berblick neu.go\"\nnew file mode 100644\n--- /dev/null\n+++ \"b/docs/\\303\\234berblick neu.go\"\t\n@@ -0,0 +1,5 @@\n+package docs\n+\n+func F() {\n+\tprintln(1)\n+}\n"
+	code, out := exec1(t, dir, goDiff, nil, profile(t, dir, "p.out", "x.go", []int{1}, nil))
+	if code != 1 || !strings.Contains(out, "docs/\u00dcberblick neu.go:4 (not measured)") {
+		t.Fatalf("go: code %d, output:\n%s", code, out)
 	}
 }

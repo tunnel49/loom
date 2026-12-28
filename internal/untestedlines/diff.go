@@ -156,14 +156,17 @@ func count(s string) int {
 
 // newPath reads the path after "+++ ": "b/x", "/dev/null" (gives ""), or either in quotes.
 func newPath(s string) (string, error) {
+	// Git ends the path with a tab when it holds a space, after a quoted path too. A tab inside the quotes
+	// is written as \t, so the first tab is always the one that git added.
+	if i := strings.Index(s, "\t"); i >= 0 {
+		s = s[:i]
+	}
 	if strings.HasPrefix(s, `"`) {
 		u, err := strconv.Unquote(s)
 		if err != nil {
 			return "", fmt.Errorf("cannot read the quoted path %s", s)
 		}
 		s = u
-	} else if i := strings.Index(s, "\t"); i >= 0 {
-		s = s[:i]
 	}
 	if s == "/dev/null" {
 		return "", nil
