@@ -14,13 +14,17 @@ import (
 // config/golangci.yaml. It gives the output and whether the linter failed.
 func lint(t *testing.T, files map[string]string) (string, bool) {
 	t.Helper()
-	bin, err := exec.LookPath("golangci-lint")
-	if err != nil {
-		t.Skip("no golangci-lint")
-	}
 	config, err := filepath.Abs("../../config/golangci.yaml")
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Read here, so that Go's test cache sees the file and runs the test again when it changes.
+	if _, err := os.ReadFile(config); err != nil {
+		t.Fatal(err)
+	}
+	bin, err := exec.LookPath("golangci-lint")
+	if err != nil {
+		t.Skip("no golangci-lint")
 	}
 	dir := t.TempDir()
 	files["go.mod"] = "module example.com/m\n\ngo 1.21\n"
@@ -173,6 +177,12 @@ func TestManyFindings(t *testing.T) {
 	b.WriteString("}\n")
 	out, failed := lint(t, map[string]string{"a.go": b.String()})
 	wantFinding(t, out, failed, "a.go", "errcheck", 60)
+}
+
+// Scenario: Many findings of one kind (spec go-linters).
+func TestTwoFindingsOnOneLine(t *testing.T) {
+	out, failed := lint(t, map[string]string{"a.go": "package a\n\nimport \"io\"\n\nfunc F(err error) bool {\n\treturn err == io.EOF || err == io.ErrUnexpectedEOF\n}\n"})
+	wantFinding(t, out, failed, "a.go:6", "errorlint", 2)
 }
 
 const eofFunc = "package a\n\nimport \"io\"\n\nfunc F(err error) bool {\n\treturn err == io.EOF %s\n}\n"

@@ -39,6 +39,7 @@ linters:
       - path: (_test\.go$|test/[^/]+\.go$)
         linters: [errcheck, gocognit]
 issues:
-  # Every finding is shown. By default the same one is shown three times at most.
+  # Every finding is shown. By default the same one is shown three times at most, and only one of the findings on a line.
   max-issues-per-linter: 0
   max-same-issues: 0
+  uniq-by-line: false
