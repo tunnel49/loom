@@ -1,6 +1,7 @@
 package build_test
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -188,5 +189,52 @@ func TestGitHubDoesntSayWhoFiledTheTask(t *testing.T) {
 		f = &fakeGitHub{noAuthor: true}
 		_, err = runAuthored(t, flow, "loom", f, settings(t, defaultSetting))
 		refused(t, name+" no user", f, err, "doesn't say who filed")
+	}
+}
+
+// Scenario: When nothing is due, nothing is started (spec active-tasks), for a Task that a session filed.
+func TestNothingDueEndsWithSuccessWhoeverFiledTheTask(t *testing.T) {
+	for name, d := range map[string]*fakeDiscussion{
+		"no label": {fakeGitHub: &fakeGitHub{author: "a-user", filed: "2026-12-30T00:00:00Z"}, labels: []string{"bug"}},
+		"closed":   {fakeGitHub: &fakeGitHub{author: "a-user", filed: "2026-12-30T00:00:00Z"}, state: "closed"},
+	} {
+		server := httptest.NewServer(d)
+		t.Cleanup(server.Close)
+		env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
+		a := activities(server)
+		a.Config = settings(t, defaultSetting)
+		a.Register(env)
+		env.ExecuteWorkflow(build.WorkOnTask, build.Change{Repository: "loom", Issue: 41})
+		if err := env.GetWorkflowError(); err != nil {
+			t.Errorf("%s: the flow failed: %v", name, err)
+			continue
+		}
+		var built build.Built
+		if err := env.GetWorkflowResult(&built); err != nil {
+			t.Fatal(err)
+		}
+		if built.Nothing == "" || strings.Contains(built.Nothing, "a-user") {
+			t.Errorf("%s: the flow says %q, want the reason that nothing is due", name, built.Nothing)
+		}
+	}
+}
+
+// Scenario: A Task that a session filed (spec active-tasks), when the repository is written with other letters.
+func TestTheRepositoryIsComparedWithoutRegardToCase(t *testing.T) {
+	for name, flow := range threeFlows {
+		f := &fakeGitHub{author: "a-user", filed: "2026-12-30T10:00:00Z"}
+		// GitHub answers for a repository whatever the case of its name.
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r.URL.Path = strings.Replace(r.URL.Path, "/tunnel49/Loom/", "/tunnel49/loom/", 1)
+			f.ServeHTTP(w, r)
+		}))
+		t.Cleanup(server.Close)
+		env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
+		a := activities(server)
+		a.Config = settings(t, defaultSetting)
+		a.Grafana = f.grafana.settings()
+		a.Register(env)
+		env.ExecuteWorkflow(flow, build.Change{Repository: "Loom", Issue: 41})
+		refused(t, name, f, env.GetWorkflowError(), "`a-user`", "Story")
 	}
 }

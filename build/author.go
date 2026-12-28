@@ -90,7 +90,7 @@ func readTaskAuthors(dir string) (TaskAuthors, error) {
 // CheckAuthor checks who filed the Task c. It gives the text to fail the flow with when the Task is not to be started,
 // and nothing when it is. A Task in another repository is always started.
 func (a *Activities) CheckAuthor(ctx context.Context, c Change) (string, error) {
-	if c.Repository != discussRepository {
+	if !strings.EqualFold(c.Repository, discussRepository) {
 		return "", nil
 	}
 	setting, err := readTaskAuthors(cmp.Or(a.Config, "../config"))
@@ -131,7 +131,7 @@ func (a *Activities) CheckAuthor(ctx context.Context, c Change) (string, error) 
 
 // checkAuthor fails the flow when the Task c in loom isn't one that the factory starts.
 func checkAuthor(ctx workflow.Context, c Change) error {
-	if c.Repository != discussRepository {
+	if !strings.EqualFold(c.Repository, discussRepository) {
 		return nil
 	}
 	var refused string

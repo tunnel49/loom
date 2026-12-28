@@ -35,9 +35,6 @@ const finalizeBot = "tunnel49-loom-finalize[bot]"
 // WorkOnTask finds out which phase of an active Task is due and does it, as the flow propose or the flow build does.
 // When nothing is due it starts no step, and succeeds with the reason. It never sets or removes a label.
 func WorkOnTask(ctx workflow.Context, c Change) (Built, error) {
-	if err := checkAuthor(ctx, c); err != nil {
-		return Built{}, err
-	}
 	var phase Phase
 	reading := labelled(every(ctx, 15*time.Second, 2*time.Minute), "Find which phase of the Task is due")
 	if err := workflow.ExecuteActivity(reading, phaseType, c).Get(ctx, &phase); err != nil {
@@ -50,6 +47,12 @@ func WorkOnTask(ctx workflow.Context, c Change) (Built, error) {
 		}
 		return Built{}, temporal.NewNonRetryableApplicationError(
 			"the flow can't tell which phase is due: "+Reason(err), "PhaseUnread", nil)
+	}
+	if phase.Due != "" {
+		// Only an open, active Task gets here: ask who filed it before a step is started.
+		if err := checkAuthor(ctx, c); err != nil {
+			return Built{}, err
+		}
 	}
 	switch phase.Due {
 	case phasePropose:
