@@ -153,16 +153,18 @@ commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (
 [commit-review](../openspec/specs/commit-review/spec.md)). The same commit can be reviewed again.
 
 **The flow `propose`** writes a Task's change: it runs the step `propose` ([sandbox.md](sandbox.md#a-step-that-proposes))
-once, on the repository and issue it is told, and ends with links to the pull request that the step opened and to the
-step's run. It runs no other step and waits for no person. It keeps a build's rules for its step: it starts it at most once,
-stops its run after 2 hours or when the flow is cancelled, and goes on where it was when the job is lost. When the step
-doesn't succeed, which is how the agent's writing nothing shows (it does so when the Task takes more than one change, or
-rests on a choice that nobody has made), the flow fails and says that no change was written. GitHub says only that the run
-failed: the agent's reason is at the end of the log of the run's job `act`, which the flow links. When the pull request can't
-be read, the flow still succeeds, with the run's link and a warning. The flow doesn't check whether the change is already on
-`main` or in an open pull request: a step can't push to a branch that exists, so a second run opens nothing. To start it, give
-the form the flow `propose`, the repository and the issue (spec
-[change-writing](../openspec/specs/change-writing/spec.md)).
+once, on the repository and issue it is told, and ends with links to the pull request that the step opened and to the step's
+run. The step's agent is told the Task's discussion too and follows what people settled there: what a person wrote last
+counts over the Task's text, and what the factory wrote is a suggestion until a person agrees. It runs no other step and
+waits for no person. It keeps a build's rules for its step: it starts it at most once, stops its run after 2 hours or when
+the flow is cancelled, and goes on where it was when the job is lost. When the step doesn't succeed, which is how the
+agent's writing nothing shows (it does so when the Task takes more than one change, or rests on a choice that nobody has
+made, or a question in the Task's discussion that the work can't go on without is still open), the flow fails and says that
+no change was written. GitHub says only that the run failed: the agent's reason is at the end of the log of the run's job
+`act`, which the flow links. When the pull request can't be read, the flow still succeeds, with the run's link and a
+warning. The flow doesn't check whether the change is already on `main` or in an open pull request: a step can't push to a
+branch that exists, so a second run opens nothing. To start it, give the form the flow `propose`, the repository and the
+issue (spec [change-writing](../openspec/specs/change-writing/spec.md)).
 
 The flow also has the design recorded. When the change has a `design.md`, the job finalize of the step asks
 `tunnel49/starling` to record it (`go run ./cmd/finalize request-recording`, after `open-pull-request`) and leaves what came
@@ -236,8 +238,10 @@ comment that says that the factory couldn't answer and links the run of the flow
 starts a new try. It fails for an issue outside loom. It runs beside the other flows: it holds no lock, waits only for another
 round of the same issue (each issue has a Task Queue of its own), and no other flow waits for it, so its entry in Temporal's
 list, `discuss loom#479`, has no lock beside it. It keeps a build's rules for its step but doesn't wait for Claude's limit. The
-sandbox runs steps side by side, so a round waits there for no other step. To start it, give the form the flow `discuss`, the repository `loom` and the issue; starting it by a new
-comment is a change of `start-task.yaml` and `build.yaml` that is still to be made by hand (spec
+sandbox runs steps side by side, so a round waits there for no other step. A new comment by someone with Write starts it
+(`start-task.yaml`), but not one by `t49-wren`, the account that Claude's sessions write with, nor a change to an older comment.
+After those, or after a round that failed, write another comment, or give the form the flow `discuss`, the repository `loom`
+and the issue (spec
 [issue-discussion](../openspec/specs/issue-discussion/spec.md)).
 
 <a id="the-flow-split"></a>**The flow `split`** makes the Tasks of one of loom's own Stories. It reads the issue: it is open, has the label
@@ -316,6 +320,14 @@ first link counts, and a mention elsewhere doesn't. The issue above one is `GET 
 which answers 404 when there is none; it may be in another repository and have one above it in turn. The Activity reads all of this with the job's
 token, so Temporal bills nothing more. Without Grafana's settings, GitHub isn't asked. When GitHub refuses, or takes longer
 than half a minute, the flow sends everything else, no span for a Theme, and the run page has one warning that says why.
+
+**Title.** Every span that names a change also has the attribute `title`, the title of the change's issue, so that Grafana
+can show what the work was and not only its number; the spans for Themes have it too, those without length included. The
+first request of a flow asks GitHub (`GET /repos/{owner}/{repo}/issues/{number}`), with the job's token, so Temporal bills
+nothing more. The flow keeps what it gave for all its spans, also when another job goes on with it. When the issue is renamed
+while the flow runs, the flow keeps the title it had at its first request, and the new one shows from the next flow on. When
+GitHub doesn't give the title, the spans have none, the flow ends as it would have, and the run page has one warning with
+GitHub's status and text. Without Grafana's settings, GitHub isn't asked.
 
 ### The sessions on the issue
 

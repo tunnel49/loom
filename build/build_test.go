@@ -50,7 +50,7 @@ type fakeGitHub struct {
 	clock          *virtualClock          // what the Activities that wait see as time; a new one if nil
 	onStart        func()                 // called while a run is being started
 	onRead         func()                 // called when a run is read
-	pulls          []map[string]any       // the open pull requests of loom-e2e, newest first
+	pulls          []map[string]any       // the open pull requests of all repositories, newest first
 	pullsRefuse    string                 // refuses to list them, with this message
 	failRuns       map[int]string         // runs, by ID, that end as failure, with the message of their job
 	grafana        *fakeGrafana           // where the flow sends its runs; nowhere if nil
@@ -68,6 +68,10 @@ type fakeGitHub struct {
 	comments       []string               // the bodies of the comments on the issue of the Task in loom, oldest first
 	commentRefuse  string                 // refuses to make a comment, with this message
 	commentFails   int                    // how many times it answers 502 before a comment is made
+	title          string                 // the title of the issue of loom-e2e#41; "Tally counts words too" if empty
+	titleRefuse    string                 // refuses to give it with 403, with this message
+	titleHangs     bool                   // never answers when it is asked for
+	titleAsks      int                    // how often GitHub was asked for it
 	writes         []string               // every request that wasn't a GET to an issue's comments, as "METHOD path"
 	sessionFake
 
@@ -146,7 +150,15 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(w, 422, map[string]any{"message": "unexpected query"})
 			return
 		}
-		answer(w, 200, f.pulls)
+		// Like GitHub, it lists the pull requests that are in the repository, wherever their head is.
+		listed := []map[string]any{}
+		for _, p := range f.pulls {
+			in := p["base"].(map[string]any)["repo"].(map[string]any)["full_name"].(string)
+			if path == "/repos/"+in+"/pulls" {
+				listed = append(listed, p)
+			}
+		}
+		answer(w, 200, listed)
 	case r.Method == "GET" && path == "/repos/tunnel49/loom/actions/workflows/sandbox.yaml/runs":
 		list := f.runs
 		if f.listedAfter != 0 {
@@ -330,6 +342,18 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.comments = append(f.comments, body.Body)
 		answer(w, 201, map[string]any{"id": 1})
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/loom-e2e/issues/") && strings.Count(path, "/") == 5:
+		f.titleAsks++
+		if f.titleRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.titleRefuse})
+			return
+		}
+		if f.titleHangs {
+			io.Copy(io.Discard, r.Body) // else the server doesn't notice that the client has gone
+			<-r.Context().Done()
+			return
+		}
+		answer(w, 200, map[string]any{"number": 41, "title": cmp.Or(f.title, "Tally counts words too")})
 	default:
 		if r.Method != "GET" {
 			f.writes = append(f.writes, r.Method+" "+path)
