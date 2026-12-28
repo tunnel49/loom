@@ -86,7 +86,7 @@ const hookPath = "/opt/loom/testhook"
 // files, and after the tools of each turn, which gives the agent the tests' result. Neither holds the agent back.
 func hookSettings(hook string, folders []string) string {
 	command := func(args ...string) []map[string]any {
-		return []map[string]any{{"hooks": []map[string]any{{"type": "command", "command": strings.Join(append([]string{hook}, args...), " ")}}}}
+		return []map[string]any{{"hooks": []map[string]any{{"type": "command", "command": strings.Join(append([]string{hook}, args...), " "), "timeout": 900}}}}
 	}
 	settings, _ := json.Marshal(map[string]any{"hooks": map[string]any{
 		"SessionStart":  command("session-start"),
@@ -94,6 +94,10 @@ func hookSettings(hook string, folders []string) string {
 	}})
 	return string(settings)
 }
+
+// hookGoCache is a build cache for buildHook to use instead of an empty one. Tests set it, so that they don't each compile
+// the standard library; the program that is built is the same, and is a file of its own.
+var hookGoCache string
 
 // buildHook builds the hook program from loom's checkout, static and readable for every user, in a new folder that it
 // gives. The caller removes the folder.
@@ -108,9 +112,13 @@ func buildHook(loom string, out io.Writer) (string, error) {
 		return dir, err
 	}
 	defer os.RemoveAll(cache)
+	goCache := filepath.Join(cache, "cache")
+	if hookGoCache != "" {
+		goCache = hookGoCache
+	}
 	cmd := exec.Command("go", "build", "-trimpath", "-o", filepath.Join(dir, "testhook"), "./cmd/testhook")
 	cmd.Dir = loom
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOCACHE="+filepath.Join(cache, "cache"), "GOPATH="+filepath.Join(cache, "path"),
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOCACHE="+goCache, "GOPATH="+filepath.Join(cache, "path"),
 		"GOFLAGS=-modcacherw", "GOTOOLCHAIN=local", "GOENV=off", "HOME="+cache)
 	cmd.Stdout, cmd.Stderr = out, out
 	if err := cmd.Run(); err != nil {

@@ -19,7 +19,7 @@ func repo(t *testing.T, files map[string]string) testhook.Hook {
 	t.Helper()
 	root := t.TempDir()
 	write(t, root, files)
-	h := testhook.Hook{Root: root, State: filepath.Join(t.TempDir(), "state"), Timeout: "2m"}
+	h := testhook.Hook{Root: root, State: filepath.Join(t.TempDir(), "state"), Timeout: "5m"}
 	h.SessionStart()
 	return h
 }
@@ -137,7 +137,7 @@ func TestLongOutput(t *testing.T) {
 	if !strings.Contains(got, "left out") {
 		t.Errorf("the agent isn't told that something is left out:\n%.300s", got)
 	}
-	if names, output := strings.Index(got, "TestLong"), strings.Index(got, "Output:"); names < 0 || names > output {
+	if names, output := strings.Index(got, "TestLong"), strings.Index(got, "Output of"); names < 0 || names > output {
 		t.Errorf("the name isn't before the output:\n%.300s", got)
 	}
 }
@@ -160,8 +160,8 @@ func TestTestThatHangs(t *testing.T) {
 	}
 }
 
-func TestTheLimitIsTwoMinutes(t *testing.T) {
-	if testhook.Timeout != "2m" {
+func TestTheLimitIsFiveMinutes(t *testing.T) {
+	if testhook.Timeout != "5m" {
 		t.Errorf("Timeout = %q", testhook.Timeout)
 	}
 }
@@ -174,11 +174,11 @@ func TestFailingTestDoesntHoldTheAgentBack(t *testing.T) {
 	t.Chdir(root)
 	t.Setenv("TMPDIR", t.TempDir())
 	var out bytes.Buffer
-	if code := testhook.Main([]string{"session-start"}, nil, &out); code != 0 {
+	if code := testhook.MainIn(root, []string{"session-start"}, nil, &out); code != 0 {
 		t.Fatalf("exit code %d", code)
 	}
 	write(t, root, map[string]string{"a/a.go": "package a\n\nfunc One() int { return 2 }\n"})
-	if code := testhook.Main([]string{"after-batch", "."}, nil, &out); code != 0 {
+	if code := testhook.MainIn(root, []string{"after-batch", "."}, nil, &out); code != 0 {
 		t.Errorf("exit code %d with a failing test, want 0", code)
 	}
 	var got map[string]json.RawMessage
@@ -207,5 +207,53 @@ func TestFolderWithoutGoMod(t *testing.T) {
 	write(t, h.Root, map[string]string{"docs/y.md": "y\n"})
 	if got := after(t, h, "docs", "."); !strings.Contains(got, "pass in .") || strings.Contains(got, "docs") {
 		t.Errorf("got %q", got)
+	}
+}
+
+// The hook tests the repository in /workspace, wherever the session's folder is: here the hook starts in another folder.
+func TestHookStartedElsewhereTestsTheRoot(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{"go.mod": goMod, "a/a.go": "package a\n\nfunc One() int { return 1 }\n",
+		"a/a_test.go": passing["a/a_test.go"], "sub/x.txt": "x\n"})
+	t.Chdir(filepath.Join(root, "sub"))
+	t.Setenv("TMPDIR", t.TempDir())
+	var out bytes.Buffer
+	testhook.MainIn(root, []string{"session-start"}, nil, &out)
+	write(t, root, map[string]string{"a/a.go": "package a\n\nfunc One() int { return 2 }\n"})
+	testhook.MainIn(root, []string{"after-batch", "."}, nil, &out)
+	if !strings.Contains(out.String(), "TestOne") {
+		t.Errorf("the root's failing test isn't reported: %s", out.String())
+	}
+	if testhook.Workspace != "/workspace" {
+		t.Errorf("Workspace = %q", testhook.Workspace)
+	}
+}
+
+// Scenario: A long output (spec agent-sandbox): the names of every folder come first, and a long output of one doesn't cut the other.
+func TestLongOutputKeepsEveryFoldersNames(t *testing.T) {
+	long := "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tfor i := 0; i < 2000; i++ {\n\t\tt.Log(\"a line of the long output of this test\")\n\t}\n\tt.Error(\"failed\")\n}\n"
+	h := repo(t, map[string]string{"go.mod": goMod, "a/a.go": "package a\n", "b/go.mod": goMod, "b/b.go": "package b\n"})
+	write(t, h.Root, map[string]string{"a/a_test.go": long,
+		"b/b_test.go": "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) { t.Error(\"b broke\") }\n"})
+	got := after(t, h, ".", "b")
+	if n := len([]rune(got)); n > 8000 {
+		t.Errorf("%d characters", n)
+	}
+	for _, want := range []string{"TestA", "TestB", "b broke", "left out"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%.600s", want, got)
+		}
+	}
+	if i := strings.Index(got, "Output of"); i < strings.Index(got, "TestB") {
+		t.Errorf("TestB comes after the output began")
+	}
+}
+
+// Scenario: A test that hangs (spec agent-sandbox): Go 1.27 indents "running tests:" and the names after a panic.
+func TestHangingTestListedWhenIndented(t *testing.T) {
+	out := "panic: test timed out after 5m0s\n\trunning tests:\n\t\tTestHangs (5m0s)\n\ngoroutine 1\nFAIL\texample.com/m/a\t300s\n"
+	got := testhook.FailureForTest("a", "5m", []byte(out))
+	if !strings.Contains(got, "Failing tests: TestHangs") {
+		t.Errorf("the hanging test isn't named:\n%s", got)
 	}
 }

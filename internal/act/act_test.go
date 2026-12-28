@@ -184,7 +184,15 @@ exit ${EXIT:-0}
 func TestMain(m *testing.M) {
 	folder := os.Getenv("PROXY_FOLDER")
 	if folder == "" {
-		os.Exit(m.Run())
+		cache, err := os.MkdirTemp("", "hook-test-cache-")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		act.SetHookGoCache(cache)
+		code := m.Run()
+		os.RemoveAll(cache)
+		os.Exit(code)
 	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM)

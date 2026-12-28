@@ -61,7 +61,7 @@ func TestImplementBreaksATestInBuild(t *testing.T) {
 	s.commit["build/flow_test.go"] = "package build_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/loomed/build\"\n)\n\nfunc TestFlowName(t *testing.T) {\n\tif build.Name != \"flow\" {\n\t\tt.Errorf(\"the name is %q\", build.Name)\n\t}\n}\n"
 	j, a := stepInContainers(t, s, env, modelproxytest.Model("Done.",
 		modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/build/flow.go"}},
-		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "sed -i s/flow/other/ build/flow.go"}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "printf 'package build\\n\\nimport _ \"example.com/thread\"\\n\\nconst Name = \"other\"\\n' > build/flow.go"}},
 		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "echo '// ok' >> README.md"}},
 	))
 	if j.code != 0 {

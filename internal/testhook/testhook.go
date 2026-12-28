@@ -29,7 +29,7 @@ import (
 const Limit = 8000
 
 // Timeout is how long a test may run before Go stops it and names it.
-const Timeout = "2m"
+const Timeout = "5m"
 
 // Hook is a call of the hook.
 type Hook struct {
@@ -42,12 +42,17 @@ type Hook struct {
 }
 
 // Main runs the hook for args and gives its exit code. Standard input, which Claude Code fills, is not needed.
-func Main(args []string, _ io.Reader, out io.Writer) int {
-	root, err := os.Getwd()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "testhook:", err)
-		return 0
-	}
+// It tests the repository in Workspace, wherever the agent's `cd` has taken the session: Claude Code runs a hook in the
+// session's current folder.
+func Main(args []string, in io.Reader, out io.Writer) int {
+	return MainIn(Workspace, args, in, out)
+}
+
+// Workspace is the repository's folder in the agent's container.
+const Workspace = "/workspace"
+
+// MainIn is Main for a repository in root.
+func MainIn(root string, args []string, _ io.Reader, out io.Writer) int {
 	h := Hook{Root: root, State: filepath.Join(os.TempDir(), "loom-testhook-state"), Timeout: Timeout}
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "testhook: session-start or after-batch")
@@ -126,7 +131,7 @@ func (h Hook) snapshot() string {
 // the names of what fails and its output, in at most Limit characters. It is empty when no folder has a go.mod.
 func (h Hook) Result(folders []string) string {
 	var passed []string
-	var failures []string
+	var failures []failed
 	for _, f := range folders {
 		dir := filepath.Join(h.Root, filepath.FromSlash(f))
 		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err != nil {
@@ -145,7 +150,7 @@ func (h Hook) Result(folders []string) string {
 		}
 		return "The Go tests pass in " + strings.Join(passed, ", ") + "."
 	}
-	return limit(strings.Join(failures, "\n\n"))
+	return limit(failures)
 }
 
 func (h Hook) test(dir string) ([]byte, error) {
@@ -160,11 +165,11 @@ func (h Hook) test(dir string) ([]byte, error) {
 var (
 	failedTest = regexp.MustCompile(`^\s*--- FAIL: (\S+)`)
 	failedPkg  = regexp.MustCompile(`^FAIL\s+(\S+)`)
-	running    = regexp.MustCompile(`^\t(\S+) \(`)
+	running    = regexp.MustCompile(`^\s+(\S+) \(`)
 )
 
 // failure is what a folder's failing run tells: the names, then its output.
-func failure(folder, timeout string, out []byte, err error) string {
+func failure(folder, timeout string, out []byte, err error) failed {
 	var names []string
 	add := func(n string) {
 		if !slices.Contains(names, n) {
@@ -180,7 +185,7 @@ func failure(folder, timeout string, out []byte, err error) string {
 		if strings.Contains(line, "test timed out after") {
 			timedOut = true
 		}
-		if line == "running tests:" {
+		if strings.TrimSpace(line) == "running tests:" {
 			inRunning = true
 		} else if m := running.FindStringSubmatch(line); inRunning && m != nil {
 			add(m[1])
@@ -213,17 +218,58 @@ func failure(folder, timeout string, out []byte, err error) string {
 	if len(kept) == 0 {
 		fmt.Fprintf(&b, "go test failed: %v\n", err)
 	}
-	b.WriteString("Output:\n")
-	b.WriteString(strings.Join(kept, "\n"))
-	return b.String()
+	return failed{folder: folder, head: strings.TrimRight(b.String(), "\n"), output: strings.Join(kept, "\n")}
 }
 
-// limit cuts s to Limit characters, with the names at its start, and says that something is left out.
-func limit(s string) string {
-	if utf8.RuneCountInString(s) <= Limit {
-		return s
-	}
+// failed is what a folder's failing run tells: head has the names, output the rest.
+type failed struct{ folder, head, output string }
+
+// limit joins the failures of all folders: the heads, with their names, first, then each folder's output, cut so that
+// the whole is at most Limit characters and every folder has a share. It says when something is left out.
+func limit(fs []failed) string {
 	const note = "\n[The rest of the output is left out.]"
-	r := []rune(s)
-	return strings.TrimRight(string(r[:Limit-utf8.RuneCountInString(note)]), "\n") + note
+	var heads []string
+	for _, f := range fs {
+		heads = append(heads, f.head)
+	}
+	head := strings.Join(heads, "\n\n")
+	total := utf8.RuneCountInString(head)
+	for _, f := range fs {
+		total += utf8.RuneCountInString(f.output) + utf8.RuneCountInString(f.folder) + 20
+	}
+	if total <= Limit {
+		var b strings.Builder
+		b.WriteString(head)
+		for _, f := range fs {
+			fmt.Fprintf(&b, "\n\nOutput of %s:\n%s", f.folder, f.output)
+		}
+		return b.String()
+	}
+	r := []rune(head)
+	if len(r) > Limit-len([]rune(note)) {
+		return strings.TrimRight(string(r[:Limit-len([]rune(note))]), "\n") + note
+	}
+	left := Limit - len(r) - len([]rune(note))
+	var b strings.Builder
+	b.WriteString(head)
+	for i, f := range fs {
+		title := fmt.Sprintf("\n\nOutput of %s:\n", f.folder)
+		share := left/(len(fs)-i) - utf8.RuneCountInString(title)
+		if share < 0 {
+			share = 0
+		}
+		o := []rune(f.output)
+		if len(o) > share {
+			o = o[:share]
+		}
+		left -= utf8.RuneCountInString(title) + len(o)
+		b.WriteString(title)
+		b.WriteString(string(o))
+	}
+	return strings.TrimRight(b.String(), "\n") + note
+}
+
+// FailureForTest is the head of failure for a run that failed with out; for tests.
+func FailureForTest(folder, timeout string, out []byte) string {
+	return failure(folder, timeout, out, fmt.Errorf("exit status 1")).head
 }
