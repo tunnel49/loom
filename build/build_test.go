@@ -72,6 +72,10 @@ type fakeGitHub struct {
 	titleRefuse    string                 // refuses to give it with 403, with this message
 	titleHangs     bool                   // never answers when it is asked for
 	titleAsks      int                    // how often GitHub was asked for it
+	author         string                 // who filed the Tasks in loom; github-actions[bot] if empty
+	filed          string                 // when it was filed, RFC 3339; 2026-12-30T00:00:00Z if empty
+	authorRefuse   string                 // refuses to give the Task with 403, with this message
+	noAuthor       bool                   // GitHub names no user of the Task
 	writes         []string               // every request that wasn't a GET to an issue's comments, as "METHOD path"
 	sessionFake
 
@@ -342,6 +346,18 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.comments = append(f.comments, body.Body)
 		answer(w, 201, map[string]any{"id": 1})
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/loom/issues/") && strings.Count(path, "/") == 5:
+		if f.authorRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.authorRefuse})
+			return
+		}
+		issue := map[string]any{"number": 41, "state": "open", "type": map[string]any{"name": "Task"},
+			"labels": []any{map[string]any{"name": "loom:active"}}, "body": "## Change\n\n`count-words`\n",
+			"created_at": cmp.Or(f.filed, "2026-12-30T00:00:00Z")}
+		if !f.noAuthor {
+			issue["user"] = map[string]any{"login": cmp.Or(f.author, "github-actions[bot]")}
+		}
+		answer(w, 200, issue)
 	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/loom-e2e/issues/") && strings.Count(path, "/") == 5:
 		f.titleAsks++
 		if f.titleRefuse != "" {

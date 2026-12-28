@@ -14,7 +14,12 @@ const proposeLimit = 2 * time.Hour
 // ProposeChange runs the step propose on a Task and gives links to its run and to the pull request it opened. It runs
 // no other step. It fails when the step doesn't succeed, which is how the agent's writing nothing shows.
 func ProposeChange(ctx workflow.Context, c Change) (Built, error) {
-	return traced(proposeChange, "propose")(ctx, c)
+	return traced(func(ctx workflow.Context, c Change) (Built, error) {
+		if err := checkAuthor(ctx, c); err != nil {
+			return Built{}, err
+		}
+		return proposeChange(ctx, c)
+	}, "propose")(ctx, c)
 }
 
 func proposeChange(ctx workflow.Context, c Change) (Built, error) {

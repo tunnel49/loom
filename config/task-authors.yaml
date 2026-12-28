@@ -1,0 +1,5 @@
+# Whose Tasks in loom the factory starts, beside those it made from a Story itself (docs/decisions/0040-only-tasks-from-a-story-start).
+# GitHub logins. Empty: nobody's.
+authors: []
+# A Task filed before this time starts whoever filed it.
+since: 2026-12-29T00:00:00Z
