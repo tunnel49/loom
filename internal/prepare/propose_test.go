@@ -27,7 +27,7 @@ func TestTaskWhoseChangeIsntThereYet(t *testing.T) {
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	want := "The Task to write the OpenSpec change count-words for, tunnel49/loom-e2e#7:\n\n# Count words\n\n" + naming("count-words").Body + "\n"
+	want := "The Task to write the OpenSpec Change count-words for, tunnel49/loom-e2e#7:\n\n# Count words\n\n" + naming("count-words").Body + "\n"
 	if got := opened("issue.md.sealed"); got != want {
 		t.Errorf("handed on %q, want %q", got, want)
 	}

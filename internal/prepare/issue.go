@@ -71,7 +71,7 @@ func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues 
 		if !definition.ChangeName.MatchString(change) || change == "archive" {
 			return "", "", "", "", fmt.Errorf("prepare: %s#%d has %q under ## Change, which is no change's name, so the step %s has no change to write", repo, number, change, definition.Propose)
 		}
-		return i.Title, fmt.Sprintf("The Task to write the OpenSpec change %s for, %s#%d:\n\n# %s\n\n%s\n", change, repo, number, i.Title, i.Body) + said, "", readTo, nil
+		return i.Title, fmt.Sprintf("The Task to write the OpenSpec Change %s for, %s#%d:\n\n# %s\n\n%s\n", change, repo, number, i.Title, i.Body) + said, "", readTo, nil
 	}
 	// The steps record and discuss need the issue's own text: the decision is settled there, and the discussion is on it, not
 	// on a change it may name, which the commit may not have yet.
@@ -83,7 +83,7 @@ func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues 
 		if err != nil {
 			return "", "", "", "", fmt.Errorf("prepare: %s#%d names the change %s, which the commit lacks: %w", repo, number, change, err)
 		}
-		return i.Title, fmt.Sprintf("The OpenSpec change to build, %s, for %s#%d:\n%s", change, repo, number, told) + taskOf(repo, number, i, discussion) + said, change, readTo, nil
+		return i.Title, fmt.Sprintf("The OpenSpec Change to build, %s, for %s#%d:\n%s", change, repo, number, told) + taskOf(repo, number, i, discussion) + said, change, readTo, nil
 	}
 	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body) + said, "", readTo, nil
 }
@@ -94,7 +94,7 @@ func taskOf(repo string, number int, i issue, discussion bool) string {
 	if !discussion {
 		return ""
 	}
-	return fmt.Sprintf("\nThe Task's issue, %s#%d, which the change above was written for:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body)
+	return fmt.Sprintf("\nThe Task's issue, %s#%d, which the Change above was written for:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body)
 }
 
 // issueQuery asks for an issue's text and who wrote it at once, so that nobody can change the text in

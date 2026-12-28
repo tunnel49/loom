@@ -21,14 +21,14 @@ import (
 // TestProposeSpec runs the spec propose-step, with the change that rewrites its scenarios.
 func TestProposeSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/propose-step/spec.md", func() specrun.Steps { return stepSteps(t) },
-		"run-the-propose-spec", "readable-design-pull-requests", "steps-use-the-conventions-definitions")
+		"run-the-propose-spec", "readable-design-pull-requests", "steps-use-the-conventions-definitions", "agents-are-told-our-terms")
 }
 
 // TestSplitSpec runs the spec split-step, with the changes turn-down-a-story, only-cases-that-count and steps-use-the-conventions-definitions: an
 // agent that is asked for Tasks hands back a list of one case, an empty turned_down and two empty lists, and the issue has no sub-issues.
 func TestSplitSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/split-step/spec.md", func() specrun.Steps { return stepSteps(t) },
-		"turn-down-a-story", "only-cases-that-count", "steps-use-the-conventions-definitions")
+		"turn-down-a-story", "only-cases-that-count", "steps-use-the-conventions-definitions", "agents-are-told-our-terms")
 }
 
 // TestReviewSpec runs the spec review-step, with the change that rewrites its scenarios.

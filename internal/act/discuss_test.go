@@ -98,7 +98,7 @@ func TestWhatTheDiscussAgentIsAsked(t *testing.T) {
 // Scenario: The prompt of a step that hands back an answer (spec agent-sandbox), with loom's own prompt file.
 func TestTheAnswerPromptIsLooms(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "config", "sandbox", "prompt-answer.md"))
-	if err != nil || !strings.HasPrefix(string(data), "You carry out one step of a software factory: answering what people wrote on a GitHub issue.") {
+	if err != nil || !strings.HasPrefix(string(data), "You carry out one Step of a software factory: answering what people wrote on a GitHub issue.") {
 		t.Errorf("prompt-answer.md = %q, %v", data, err)
 	}
 }

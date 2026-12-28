@@ -75,7 +75,7 @@ func TestTheSplitAgentIsToldTheSubIssues(t *testing.T) {
 // Scenario: The prompt of a step that hands back Tasks (spec agent-sandbox), with loom's own prompt file.
 func TestTheTasksPromptIsLooms(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "config", "sandbox", "prompt-tasks.md"))
-	if err != nil || !strings.HasPrefix(string(data), "You carry out one step of a software factory: splitting a Story into Tasks.") {
+	if err != nil || !strings.HasPrefix(string(data), "You carry out one Step of a software factory: splitting a Story into Tasks.") {
 		t.Errorf("prompt-tasks.md = %q, %v", data, err)
 	}
 }

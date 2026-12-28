@@ -168,7 +168,7 @@ func TestATaskWhoseChangeIsThere(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			j, kms := discussOn(t, "tunnel49/loom-e2e", merge(commit, commitFiles), naming("count-words"))
 			got := string(open(t, kms, j, "issue.md.sealed"))
-			if j.code != 0 || !strings.Contains(got, "# Count words") || strings.Contains(got, "proposal.md") || strings.Contains(got, "OpenSpec change to build") {
+			if j.code != 0 || !strings.Contains(got, "# Count words") || strings.Contains(got, "proposal.md") || strings.Contains(got, "OpenSpec Change to build") {
 				t.Errorf("exit code %d, told %q; want the issue's title and text, and no change", j.code, got)
 			}
 			if _, ok := j.upload["change.md.sealed"]; ok {
@@ -204,7 +204,7 @@ func TestOtherStepsStillGetTheirChange(t *testing.T) {
 	issue := naming("count-words")
 	issue.Comments = []githubtest.Text{say("wren", "Hm.", 1)}
 	j, kms := onDiscussion(t, asking, countWords, issue, map[string]string{"STEP": "review-with-history"})
-	if got := string(open(t, kms, j, "issue.md.sealed")); j.code != 0 || !strings.HasPrefix(got, "The OpenSpec change to build, count-words") {
+	if got := string(open(t, kms, j, "issue.md.sealed")); j.code != 0 || !strings.HasPrefix(got, "The OpenSpec Change to build, count-words") {
 		t.Errorf("exit code %d, told %q", j.code, got)
 	}
 	j, _ = onDiscussion(t, asking, commitFiles, issue, map[string]string{"STEP": "review-with-history"})

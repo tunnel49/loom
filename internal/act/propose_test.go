@@ -91,13 +91,13 @@ func TestProposeAgentIsToldWhatToHandBack(t *testing.T) {
 	t.Setenv("ANSWER", `,"structured_output":{"report":"Done."}`)
 	j := runStep(t, propose(t), onProposal(t), nil)
 	told, _, _ := strings.Cut(j.log[strings.Index(j.log, "told: "):], "<end>\n")
-	want := `Hand back, in the form you are asked for, your report and the title, What and Why of the pull request. They are for someone who has read neither the Task nor the change:
+	want := `Hand back, in the form you are asked for, your report and the title, What and Why of the pull request. They are for someone who has read neither the Task nor the Change:
 
-- title: what will be true once the change is built, so that it makes sense when read alone
-- what: what will be different once the change is built, in two or three sentences
+- title: what will be true once the Change is built, so that it makes sense when read alone
+- what: what will be different once the Change is built, in two or three sentences
 - why: why that is needed, with what went wrong or was missing, in two or three sentences
 
-Write these three in plain text, and name no issue, pull request, person or address in them. If you wrote no change, hand back the report alone.
+Write these three in plain text, and name no issue, pull request, person or address in them. If you wrote no Change, hand back the report alone.
 `
 	if j.code != 0 || !strings.Contains(told, want) {
 		t.Errorf("exit code %d; want an agent told, word for word:\n%s\nit was told:\n%s", j.code, want, told)
