@@ -21,22 +21,27 @@ when nobody asked for it, or when GitHub refused.
   internal/count/count.go
   ```
 - **AND** there are `9` more pull requests like `loom#100`
+- **AND** the pull request `loom#200` was merged at `2026-12-26T09:00:00Z`
+- **AND** `tunnel49-loom-finalize[bot]` opened the pull request `loom#200` from the branch `propose/9-count-pages`
+- **AND** there are `4` more pull requests like `loom#200`
 - **WHEN** the pillars are scored and sent at `2026-12-27T10:00:00Z`
 - **THEN** Grafana gets `5` good cases of `5` and the score `5` for the metric `The factory writes the code`
 - **AND** Grafana gets `5` good cases of `15` and the score `2` for the metric `The factory's code holds as it was written`
-- **AND** Grafana gets the score `2.9` for the pillar `Building`
-- **AND** Grafana gets `0` good cases of `5` and the score `1` for the metric `Work leads back to a Story`
+- **AND** Grafana gets `5` good cases of `5` and the score `5` for the metric `Designs hold as the factory wrote them`
+- **AND** Grafana gets the score `2.9` for the pillar `The agent isn't done until the checks pass`
+- **AND** Grafana gets `0` good cases of `10` and the score `1` for the metric `Work leads back to a Story`
 - **AND** the metric `The factory's code holds as it was written` has `5` good cases of `15`, the share `33.3%` and the score `2`
-- **AND** the pillar `Building` has the score `2.9`
+- **AND** the pillar `The agent isn't done until the checks pass` has the score `2.9`
 
 #### Scenario: What isn't measured has no score in Grafana
 - **GIVEN** the pull request `loom#1` was merged at `2026-12-26T09:00:00Z`
 - **AND** there are `4` more pull requests like `loom#1`
 - **WHEN** the pillars are scored and sent at `2026-12-27T10:00:00Z`
 - **THEN** Grafana gets `5` good cases of `5` and the score `5` for the metric `Nobody had to approve it`
-- **AND** Grafana gets no score for the pillar `Trust`
+- **AND** Grafana gets the score `5.0` for the pillar `Humans spend their time on problems, not on reviewing`
 - **AND** Grafana gets `0` good cases of `0` and no score for the metric `Designs hold as the factory wrote them`
-- **AND** Grafana gets no score for the pillar `Intake`
+- **AND** Grafana gets no score for the pillar `The agent isn't done until the checks pass`
+- **AND** Grafana gets no score for the pillar `Hand over goals, not tasks`
 
 #### Scenario: Nobody asked to send
 - **GIVEN** the pull request `loom#1` was merged at `2026-12-26T09:00:00Z`
