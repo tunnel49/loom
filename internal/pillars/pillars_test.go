@@ -11,10 +11,11 @@ import (
 	"github.com/tunnel49/loom/internal/specrun"
 )
 
-// TestSpec runs the spec pillar-scores, with the change score-the-pillars-from-pull-requests that adds it.
+// TestSpec runs the spec pillar-scores, with the change score-the-pillars-from-pull-requests that adds it and the change
+// the-pillars-are-the-nine-principles.
 func TestSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/pillar-scores/spec.md", func() specrun.Steps { return steps(t) },
-		"score-the-pillars-from-pull-requests")
+		"score-the-pillars-from-pull-requests", "the-pillars-are-the-nine-principles")
 }
 
 // steps are the definitions of the sentences about the pillars (openspec/specs/glossary.md).
@@ -167,6 +168,35 @@ func steps(t *testing.T) specrun.Steps {
 			}
 			return nil
 		},
+		"the pillars are shown in this order:": func(s specrun.Step) error {
+			if err := succeeded(); err != nil {
+				return err
+			}
+			want := strings.Split(strings.TrimSuffix(s.Block, "\n"), "\n")
+			if got := out.pillarNames(); !slices.Equal(got, want) {
+				return fmt.Errorf("the pillars are %q, want %q:\n%s", got, want, out.stdout)
+			}
+			return nil
+		},
+		"the score of the pillar {} rests on {} measured metrics": func(s specrun.Step) error {
+			if err := succeeded(); err != nil {
+				return err
+			}
+			if got, ok := out.pillarMeasured(s.Args[0]); !ok || got != s.Args[1] {
+				return fmt.Errorf("beside the pillar %q stands %q, want %q:\n%s", s.Args[0], got, s.Args[1], out.stdout)
+			}
+			return nil
+		},
+		"the score of the pillar {} rests on one metric only": func(s specrun.Step) error {
+			if err := succeeded(); err != nil {
+				return err
+			}
+			const want = "1, the score rests on one metric only"
+			if got, ok := out.pillarMeasured(s.Args[0]); !ok || got != want {
+				return fmt.Errorf("beside the pillar %q stands %q, want %q:\n%s", s.Args[0], got, want, out.stdout)
+			}
+			return nil
+		},
 		"the scoring fails, gives no score and says {}": func(s specrun.Step) error {
 			if out.code != 1 || out.stdout != "" || !strings.Contains(out.stderr, s.Args[0]) {
 				return fmt.Errorf("exit code %d, output %q, error %q; want 1, none, and %q", out.code, out.stdout, out.stderr, s.Args[0])
@@ -300,37 +330,42 @@ func TestScores(t *testing.T) {
 // Scenario: Two measured metrics and one (spec pillar-scores), with the counts of the proposal's example.
 func TestPrintedAsTheProposalShowsIt(t *testing.T) {
 	metrics := []metric{
-		{"Intake", leadsToStory, 329, 375}, {"Intake", designsHold, 4, 10},
-		{"Building", writesCode, 63, 204}, {"Building", codeHolds, 28, 70}, {"Trust", noApproval, 0, 375},
+		{pillarQuality, leadsToStory, 329, 375}, {pillarChecks, designsHold, 4, 10}, {pillarChecks, codeHolds, 28, 70},
+		{pillarHumans, noApproval, 0, 375}, {pillarNoReader, writesCode, 63, 204},
 	}
 	got := render(mustTime("2026-12-20T10:00:00Z"), mustTime(weekEnd), metrics)
 	want := `The pillars from 2026-12-20 10:00 to 2026-12-27 10:00 UTC
 
 | Pillar | Metric | Good cases | All cases | Share | Score |
 |---|---|---|---|---|---|
-| Intake | Work leads back to a Story | 329 | 375 | 87.7% | 4 |
-| Intake | Designs hold as the factory wrote them | 4 | 10 | 40.0% | 2 |
-| Building | The factory writes the code | 63 | 204 | 30.9% | 2 |
-| Building | The factory's code holds as it was written | 28 | 70 | 40.0% | 2 |
-| Trust | Nobody had to approve it | 0 | 375 | 0.0% | 1 |
+| Define and enforce the qualities you care about | Work leads back to a Story | 329 | 375 | 87.7% | 4 |
+| The agent isn't done until the checks pass | Designs hold as the factory wrote them | 4 | 10 | 40.0% | 2 |
+| The agent isn't done until the checks pass | The factory's code holds as it was written | 28 | 70 | 40.0% | 2 |
+| Humans spend their time on problems, not on reviewing | Nobody had to approve it | 0 | 375 | 0.0% | 1 |
+| No human reads or writes code | The factory writes the code | 63 | 204 | 30.9% | 2 |
 
-| Pillar | Score |
-|---|---|
-| Intake | 2.7 |
-| Building | 2.0 |
-| Trust | none, only 1 of its metrics is measured |
+| Pillar | Score | Measured metrics |
+|---|---|---|
+| Expand span and batch by improving the machinery | none, it has no metric yet | 0 |
+| Hand over goals, not tasks | none, it has no metric yet | 0 |
+| The agent sees and acts wherever a human can | none, it has no metric yet | 0 |
+| Fix the machinery, not the output | none, it has no metric yet | 0 |
+| Define and enforce the qualities you care about | 4.0 | 1, the score rests on one metric only |
+| The agent isn't done until the checks pass | 2.0 | 2 |
+| Value flows faster as span and batch grow | none, it has no metric yet | 0 |
+| Humans spend their time on problems, not on reviewing | 1.0 | 1, the score rests on one metric only |
+| No human reads or writes code | 2.0 | 1, the score rests on one metric only |
 `
 	if got != want {
 		t.Errorf("printed:\n%s\nwant:\n%s", got, want)
 	}
-	metrics[0].All, metrics[0].Good = 4, 3
-	metrics[1].All, metrics[1].Good = 0, 0
+	metrics[1].All, metrics[1].Good = 4, 3
+	metrics[2].All, metrics[2].Good = 0, 0
 	got = render(mustTime("2026-12-20T10:00:00Z"), mustTime(weekEnd), metrics)
 	for _, line := range []string{
-		"| Intake | Work leads back to a Story | 3 | 4 | – | not measured, fewer than 5 cases |",
-		"| Intake | Designs hold as the factory wrote them | 0 | 0 | – | not measured, fewer than 5 cases |",
-		"| Intake | none, none of its metrics is measured |",
-		"| Building | 2.0 |",
+		"| The agent isn't done until the checks pass | Designs hold as the factory wrote them | 3 | 4 | – | not measured, fewer than 5 cases |",
+		"| The agent isn't done until the checks pass | none, none of its metrics is measured | 0 |",
+		"| No human reads or writes code | 2.0 | 1, the score rests on one metric only |",
 	} {
 		if !strings.Contains(got, line+"\n") {
 			t.Errorf("the output lacks %q:\n%s", line, got)

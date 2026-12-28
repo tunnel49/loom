@@ -59,7 +59,8 @@ func count(getenv func(string) string, start, end time.Time) ([]metric, error) {
 	m := map[string]*metric{}
 	var metrics []metric // in the order of the output
 	for _, d := range [][2]string{
-		{"Intake", leadsToStory}, {"Intake", designsHold}, {"Building", writesCode}, {"Building", codeHolds}, {"Trust", noApproval},
+		{pillarQuality, leadsToStory}, {pillarChecks, designsHold}, {pillarChecks, codeHolds}, {pillarHumans, noApproval},
+		{pillarNoReader, writesCode},
 	} {
 		metrics = append(metrics, metric{Pillar: d[0], Name: d[1]})
 	}
