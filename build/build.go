@@ -1,6 +1,6 @@
 // Package build is the Temporal workflow that builds one change: it runs the step `implement` in the
 // sandbox (.github/workflows/sandbox.yaml) on the change's issue, then every step whose definition has findings as its
-// result (the reviewers) on the commit that came of it, one after the other, and follows each to its end.
+// result (the reviewers) on the commit that came of it, all at once, and follows each to its end.
 package build
 
 import (
@@ -42,6 +42,8 @@ type Step struct {
 	Commit string
 	Pull   int    `json:",omitempty"` // the pull request the step works on, if there is one
 	Link   string `json:",omitempty"` // where that pull request is
+
+	counted bool // a review: the span of its run waits in Grafana's list for the findings to be counted
 }
 
 // The names by which Temporal shows what a build does. They are in plain words, since they are what someone reads
@@ -176,7 +178,7 @@ func buildChange(ctx workflow.Context, c Change) (Built, error) {
 	return built.reviewed(ctx, c, pr)
 }
 
-// reviewed has the commit that a step pushed to the pull request pr reviewed, by each reviewer one after the other, and
+// reviewed has the commit that a step pushed to the pull request pr reviewed, by every reviewer at once, and
 // gives the build with what each found. Nothing but being cancelled makes it fail.
 func (built Built) reviewed(ctx workflow.Context, c Change, pr PullRequest) (Built, error) {
 	names, err := reviewers(ctx)
@@ -187,15 +189,115 @@ func (built Built) reviewed(ctx workflow.Context, c Change, pr PullRequest) (Bui
 		built.NoReview = "the change isn't reviewed: " + noReviewers
 		return built, nil
 	}
-	for _, name := range names {
-		r, err := review(ctx, Step{Name: name, Change: c, Commit: pr.Commit, Pull: pr.Number, Link: pr.url()},
-			fmt.Sprintf("[Pull request %d](%s) is open. ", pr.Number, pr.url()))
-		if err != nil {
-			return Built{}, err
-		}
-		built.Reviews = append(built.Reviews, r)
+	reviews, err := reviewAll(ctx, names, func(name string) Step {
+		return Step{Name: name, Change: c, Commit: pr.Commit, Pull: pr.Number, Link: pr.url()}
+	}, fmt.Sprintf("[Pull request %d](%s) is open. ", pr.Number, pr.url()))
+	if err != nil {
+		return Built{}, err
 	}
+	built.Reviews = reviews
 	return built, nil
+}
+
+// reviewAll starts every reviewer at once and ends when the last has ended, with the reviews in the order of the names.
+// Only a flow that is cancelled gives an error, once every review has ended.
+func reviewAll(ctx workflow.Context, names []string, step func(string) Step, sofar string) ([]Review, error) {
+	ctx = workflow.WithValue(ctx, boardKey{}, &board{sofar: sofar, lines: map[string]string{}})
+	reviews := make([]Review, len(names))
+	errs := make([]error, len(names))
+	ended := 0
+	for i, name := range names {
+		workflow.Go(ctx, func(ctx workflow.Context) {
+			defer func() { ended++ }()
+			s := step(name)
+			s.counted = true
+			reviews[i], errs[i] = review(ctx, s, sofar)
+		})
+	}
+	_ = workflow.Await(ctx, func() bool { return ended == len(names) })
+	// A cancelled flow stops the wait above, so the reviews are waited for in a context that isn't.
+	if ended < len(names) {
+		uncancelled, done := workflow.NewDisconnectedContext(ctx)
+		defer done()
+		_ = workflow.Await(uncancelled, func() bool { return ended == len(names) })
+	}
+	if err := failure(errs); err != nil {
+		return nil, err
+	}
+	return reviews, nil
+}
+
+// failure is the error of the reviews that Temporal gets. Temporal closes a flow as cancelled if the error holds a
+// cancellation anywhere, so one that holds a real failure leaves the cancellations out: only those errors are joined.
+// If every error only says that the flow was cancelled, it is the first.
+func failure(errs []error) error {
+	var real []error
+	var first error
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		if first == nil {
+			first = err
+		}
+		if !temporal.IsCanceledError(err) {
+			real = append(real, err)
+		}
+	}
+	if len(real) == 0 {
+		return first
+	}
+	return errors.Join(real...)
+}
+
+// board is what Temporal's page says of the reviews that run side by side: a line for each that isn't done.
+type board struct {
+	sofar string
+	lines map[string]string
+}
+
+type boardKey struct{}
+
+// show sets the line of a reviewer, or removes it when text is empty, and has the page say all of them in the order of
+// their names.
+func (b *board) show(ctx workflow.Context, name, text string) {
+	if text == "" {
+		delete(b.lines, name)
+	} else {
+		b.lines[name] = text
+	}
+	names := make([]string, 0, len(b.lines))
+	for n := range b.lines {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	out := b.sofar
+	for i, n := range names {
+		if i > 0 {
+			out += " "
+		}
+		out += b.lines[n]
+	}
+	if len(names) > 0 {
+		workflow.SetCurrentDetails(ctx, out)
+	}
+}
+
+// say has Temporal's page say what step s does: after sofar, or as one line of the board when s is a reviewer that runs
+// beside others.
+func say(ctx workflow.Context, s Step, sofar, text string) {
+	if b, _ := ctx.Value(boardKey{}).(*board); b != nil && s.counted {
+		b.show(ctx, s.Name, text)
+		return
+	}
+	workflow.SetCurrentDetails(ctx, sofar+text)
+}
+
+// unsay removes the line of a reviewer that is done.
+func unsay(ctx workflow.Context, s Step) {
+	if b, _ := ctx.Value(boardKey{}).(*board); b != nil && s.counted {
+		b.show(ctx, s.Name, "")
+	}
 }
 
 // noReviewers is what a build says when no definition has findings as its result.
@@ -216,6 +318,7 @@ func reviewers(ctx workflow.Context) ([]string, error) {
 // reviewer runs all the same; only a build that is cancelled gives an error.
 func review(ctx workflow.Context, s Step, sofar string) (Review, error) {
 	defer trackerOf(ctx).flush(ctx)
+	defer unsay(ctx, s)
 	r := Review{Name: s.Name}
 	done, err := runStepWaiting(ctx, s, reviewLimit, sofar)
 	if err != nil {
@@ -226,6 +329,7 @@ func review(ctx workflow.Context, s Step, sofar string) (Review, error) {
 		return r, nil
 	}
 	r.Run = done.URL
+	defer trackerOf(ctx).settle(done.ID) // whatever the count comes to, the span goes out
 	if r.Findings, err = findings(ctx, done.ID); err != nil {
 		if ctx.Err() != nil {
 			return r, err
@@ -277,14 +381,14 @@ func reviewCommit(ctx workflow.Context, c Change) (Built, error) {
 	}
 	var built Built
 	var failed []string
-	for _, name := range names {
-		r, err := review(ctx, Step{Name: name, Change: c, Commit: c.Commit}, "")
-		if err != nil {
-			return Built{}, err
-		}
+	reviews, err := reviewAll(ctx, names, func(name string) Step { return Step{Name: name, Change: c, Commit: c.Commit} }, "")
+	if err != nil {
+		return Built{}, err
+	}
+	for _, r := range reviews {
 		built.Reviews = append(built.Reviews, r)
 		if r.Missing != "" {
-			failed = append(failed, name+": "+r.Missing)
+			failed = append(failed, r.Name+": "+r.Missing)
 		}
 		if built.Run == "" {
 			built.Run = r.Run
@@ -353,8 +457,8 @@ func runStepWaiting(ctx workflow.Context, s Step, limit time.Duration, sofar str
 	}
 	if wait := reset.Add(limitMargin).Sub(now); wait > 0 {
 		trackerOf(ctx).flush(ctx) // Grafana mostly doesn't find what reaches it hours late
-		workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sClaude's limit is used up: the step %s waits until %s UTC to run again.",
-			sofar, s.Name, reset.Add(limitMargin).UTC().Format("2006-01-02 15:04")))
+		say(ctx, s, sofar, fmt.Sprintf("Claude's limit is used up: the step %s waits until %s UTC to run again.",
+			s.Name, reset.Add(limitMargin).UTC().Format("2006-01-02 15:04")))
 		summary := fmt.Sprintf("%s waits for Claude's limit until %s UTC", s.title(), reset.Add(limitMargin).UTC().Format("2006-01-02 15:04"))
 		if err := workflow.NewTimerWithOptions(ctx, wait, workflow.TimerOptions{Summary: summary}).Get(ctx, nil); err != nil {
 			return run{}, err
@@ -380,11 +484,11 @@ func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r
 	// A step doesn't outlive its build: these go on when the build is cancelled.
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
-	workflow.SetCurrentDetails(ctx, sofar+"Starting the step "+s.Name+".")
+	say(ctx, s, sofar, "Starting the step "+s.Name+".")
 	if id, err = start(uncancelled, s); err != nil {
 		return run{}, err
 	}
-	workflow.SetCurrentDetails(ctx, fmt.Sprintf("%sThe step %s runs: [its run](%s).", sofar, s.Name, runURL(id)))
+	say(ctx, s, sofar, fmt.Sprintf("The step %s runs: [its run](%s).", s.Name, runURL(id)))
 	if r, err = follow(ctx, s, id, limit); err != nil {
 		var app *temporal.ApplicationError
 		if errors.As(err, &app) && app.Type() == stepFailed {

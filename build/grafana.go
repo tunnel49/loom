@@ -63,7 +63,8 @@ type Span struct {
 	Theme    *string `json:",omitempty"` // of a span of service serviceTheme: the Theme's title; nil for work in no Theme
 	At       int64   `json:",omitempty"` // of such a span: the step's start in milliseconds since 1970
 
-	run int64 // the GitHub run of a step's span
+	run  int64 // the GitHub run of a step's span
+	held bool  // a review's span that waits for its findings to be counted, and isn't sent before
 }
 
 // digest gives the first n bytes of the hash of parts as hexadecimal digits. The same parts always give the same ID, so
@@ -85,6 +86,7 @@ type tracker struct {
 	n       int     // steps that have no run, so far
 	stopped bool    // Grafana can't be used: no more is sent
 	title   *string // of the issue, as the first request found it; nil before that
+	sending bool    // a request is on its way: the next waits for it, so that they don't race for the title
 }
 
 type trackerKey struct{}
@@ -107,6 +109,7 @@ func traced(flow Flow, name string) Flow {
 		if err != nil {
 			span.Failed, span.Reason = true, Reason(err)
 		}
+		t.settle(0)
 		t.spans = append(t.spans, span)
 		t.flush(ctx)
 		return built, err
@@ -119,7 +122,7 @@ func (t *tracker) step(s Step, id int64, began, ended time.Time, err error) {
 		return
 	}
 	span := &Span{Service: serviceStep, Name: s.Name, Trace: traceOf(t.change), Parent: t.id,
-		Start: began, End: ended, Change: t.change.String(), run: id}
+		Start: began, End: ended, Change: t.change.String(), run: id, held: s.counted && id != 0 && err == nil}
 	if id != 0 {
 		span.ID, span.Link = digest(8, "step ", id), runURL(id)
 	} else {
@@ -155,34 +158,64 @@ func (t *tracker) found(run int64, c Count) {
 	for _, s := range t.spans {
 		if s.run == run && s.Service == serviceStep {
 			s.Findings = &c
+			s.held = false
 		}
 	}
 }
 
-// flush sends the spans that are new since the last request. It goes on when the flow is cancelled, and it never fails:
-// when Grafana can't be used, the Activity says so on the run page, and nothing more is sent.
+// settle lets the spans of a review's run go out, with the findings they have. A run of 0 settles all.
+func (t *tracker) settle(run int64) {
+	if t == nil {
+		return
+	}
+	for _, s := range t.spans {
+		if run == 0 || s.run == run {
+			s.held = false
+		}
+	}
+}
+
+// flush sends the spans that are new since the last request, except those of reviews whose findings aren't counted yet.
+// Flows that run reviews side by side call it at any time: each span goes out once, and a request waits for the one before
+// it. It goes on when the flow is cancelled, and it never fails: when Grafana can't be used, the Activity says so on the
+// run page, and nothing more is sent.
 func (t *tracker) flush(ctx workflow.Context) {
-	if t == nil || t.stopped || len(t.spans) == 0 {
+	if t == nil {
 		return
 	}
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
+	_ = workflow.Await(uncancelled, func() bool { return !t.sending })
+	if t.stopped {
+		return
+	}
+	var sending []Span
+	var kept []*Span
+	for _, s := range t.spans {
+		if s.held {
+			kept = append(kept, s)
+			continue
+		}
+		c := *s
+		c.Title = t.title
+		sending = append(sending, c)
+	}
+	if len(sending) == 0 {
+		return
+	}
+	t.spans = kept // what comes meanwhile is added to these
+	t.sending = true
+	defer func() { t.sending = false }()
 	once := workflow.WithActivityOptions(uncancelled, workflow.ActivityOptions{
 		StartToCloseTimeout: 2 * time.Minute, // the Activity gives up after one
 		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 1},
 	})
-	sending := make([]Span, len(t.spans))
-	for i, s := range t.spans {
-		sending[i] = *s
-		sending[i].Title = t.title
-	}
 	var sent Sent
 	err := workflow.ExecuteActivity(labelled(once, "Send "+t.change.String()+" to Grafana"), grafanaType, sending).Get(uncancelled, &sent)
 	if err != nil || !sent.OK {
 		t.stopped = true
 	}
 	t.title = sent.Title // kept in the flow, so that another job that goes on with it has the same
-	t.spans = nil
 }
 
 // grafanaWarned makes the warning appear once.

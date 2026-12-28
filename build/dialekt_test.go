@@ -21,13 +21,13 @@ func TestTwoReviewersInDialekt(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got.Reviews, want) || got.PullRequest != "https://github.com/tunnel49/dialekt/pull/8" {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
 	}
-	if len(f.starts) != 3 || f.together {
-		t.Fatalf("started %v, want the step and both reviews, one after the other", f.starts)
+	if len(f.starts) != 3 || !f.together {
+		t.Fatalf("started %v, want the step and both reviews, together", f.starts)
 	}
-	for i, name := range []string{"review", "review-two"} {
+	for _, name := range []string{"review", "review-two"} {
 		s := map[string]string{"step": name, "repository": "dialekt", "issue": "41", "commit": "c0ff33"}
-		if !maps.Equal(f.starts[i+1], s) {
-			t.Errorf("started %v, want %v", f.starts[i+1], s)
+		if got := f.startsOf(name); len(got) != 1 || !maps.Equal(got[0], s) {
+			t.Errorf("started %v, want %v", got, s)
 		}
 	}
 }
@@ -44,13 +44,13 @@ func TestAFixInDialektIsReviewed(t *testing.T) {
 		{Name: "review", Run: runURL(102), Findings: build.Count{Block: 1}},
 		{Name: "review-two", Run: runURL(103), Findings: build.Count{Soon: 3}},
 	}}
-	if err != nil || !reflect.DeepEqual(got, want) || len(f.starts) != 3 || f.together {
+	if err != nil || !reflect.DeepEqual(got, want) || len(f.starts) != 3 || !f.together {
 		t.Fatalf("got %+v, %v after %v; want %+v", got, err, f.starts, want)
 	}
-	for i, name := range []string{"review", "review-two"} {
+	for _, name := range []string{"review", "review-two"} {
 		s := map[string]string{"step": name, "repository": "dialekt", "issue": "7", "commit": "beef42"}
-		if !maps.Equal(f.starts[i+1], s) {
-			t.Errorf("started %v, want %v", f.starts[i+1], s)
+		if got := f.startsOf(name); len(got) != 1 || !maps.Equal(got[0], s) {
+			t.Errorf("started %v, want %v", got, s)
 		}
 	}
 }
