@@ -337,13 +337,13 @@ func TestNothingFromTheChangeClosesOrLinks(t *testing.T) {
 // Scenario: Another version than ci's (spec step-result): the version that finalize runs is the one that ci validates
 // with, and the one that config/openspec pins. It needs no container.
 func TestOpenSpecVersionIsCis(t *testing.T) {
-	ci, err := os.ReadFile("../../.github/workflows/ci.yaml")
+	ci, err := os.ReadFile("../../config/openspec/deno.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`OPENSPEC_VERSION: "([^"]+)"`).FindSubmatch(ci)
+	m := regexp.MustCompile(`"npm:@fission-ai/openspec@([^"]+)"`).FindSubmatch(ci)
 	if m == nil {
-		t.Fatal("ci.yaml names no OPENSPEC_VERSION")
+		t.Fatal("config/openspec/deno.json names no version of OpenSpec")
 	}
 	pinned := func(file string) string {
 		data, err := os.ReadFile("../../config/openspec/" + file)
@@ -368,7 +368,7 @@ func TestOpenSpecVersionIsCis(t *testing.T) {
 		"config/openspec/package-lock.json pins": pinned("package-lock.json"),
 	} {
 		if got != string(m[1]) {
-			t.Errorf("OpenSpec %s is %s, but ci validates with %s (OPENSPEC_VERSION in .github/workflows/ci.yaml)", what, got, m[1])
+			t.Errorf("OpenSpec %s is %s, but ci validates with %s (config/openspec/deno.json)", what, got, m[1])
 		}
 	}
 }
