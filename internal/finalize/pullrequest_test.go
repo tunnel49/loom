@@ -381,10 +381,9 @@ func TestProposalWithDesignLinksItsPage(t *testing.T) {
 			t.Fatalf("exit code %d:\n%s", j.code, j.log)
 		}
 		p := g.opened[0]
-		const paragraph = "\n\nListen to the design: " + designPage + " (the page comes a few minutes after this pull request).\n\n## Why\n"
-		what, _, _ := strings.Cut(p.Body, "## Why")
-		if strings.Count(p.Body, "tunnel49.github.io/starling") != 1 || !strings.HasPrefix(p.Body, "## What\n") || !strings.HasSuffix(what+"## Why\n", paragraph) {
-			t.Errorf("the description lacks the link as the last paragraph under What:\n%s", p.Body)
+		const first = "Listen to the design: " + designPage + " (the page comes a few minutes after this pull request).\n\n## What\n"
+		if strings.Count(p.Body, "tunnel49.github.io/starling") != 1 || !strings.HasPrefix(p.Body, first) {
+			t.Errorf("the description lacks the link as its first line, above What:\n%s", p.Body)
 		}
 		checkConventions(t, p)
 	}

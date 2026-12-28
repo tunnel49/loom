@@ -356,13 +356,13 @@ The pull request of the step `record` SHALL close its issue. Its description SHA
 - **THEN** it passes, and the title is `docs: ` and those 54 characters
 
 ### Requirement: A proposal links the page of its design
-The description of a pull request that the step `propose` opens SHALL have one link to the page of its design, written
-out as an address, and SHALL say that the page comes a few minutes later. A pull request whose change has no `design.md`,
-and one of any other step, SHALL have no such link.
+The description of a pull request that the step `propose` opens SHALL begin with a link to the page of its design, written out
+as an address, and SHALL say there that the page comes a few minutes later. It SHALL have that link once. A pull request whose
+change has no `design.md`, and one of any other step, SHALL have no such link.
 
 #### Scenario: A proposal with a design
 - **WHEN** the step `propose` opens a pull request for issue 7 in loom-e2e, with a change that has a `design.md`
-- **THEN** its description has `https://tunnel49.github.io/starling/loom-e2e-7.html` once, under `## What`, and says that the page comes a few minutes later
+- **THEN** its description has `https://tunnel49.github.io/starling/loom-e2e-7.html` once, in its first line, which says that the page comes a few minutes later, and `## What` comes after it
 - **AND** loom's check `pr-title` passes on it
 
 #### Scenario: A proposal without a design
@@ -375,13 +375,13 @@ and one of any other step, SHALL have no such link.
 
 ### Requirement: A proposal's design is recorded on request
 When the step `propose` has opened a pull request whose change has a `design.md`, the finalize job SHALL ask
-`tunnel49/starling` once to record it, with the repository, the issue, the pull request, the commit it pushed and the
-change's name. The run SHALL hand on whether it asked, and GitHub's message when that failed. A request that fails SHALL
+`tunnel49/starling` once to record it, with the repository, the issue, the pull request and its title, the commit it pushed
+and the change's name. The run SHALL hand on whether it asked, and GitHub's message when that failed. A request that fails SHALL
 leave the pull request and the job's result as they are.
 
 #### Scenario: A proposal with a design
-- **WHEN** the step `propose` has opened pull request 690 for issue 652 in `tunnel49/loom`, with the change `publish-the-recording` and its `design.md`
-- **THEN** GitHub gets one `repository_dispatch` for `tunnel49/starling`, of the type `record-a-design`, with `loom`, 652, 690, the pushed commit's full SHA and `publish-the-recording`
+- **WHEN** the step `propose` has opened pull request 690 for issue 652 in `tunnel49/loom`, titled `docs: designs can be heard on a site`, with the change `publish-the-recording` and its `design.md`
+- **THEN** GitHub gets one `repository_dispatch` for `tunnel49/starling`, of the type `record-a-design`, with `loom`, 652, 690, that title, the pushed commit's full SHA and `publish-the-recording`
 - **AND** the run's artifact `pull-request` says that a recording was asked for
 
 #### Scenario: A proposal without a design
@@ -610,7 +610,7 @@ each begin with the agent's, as one paragraph. In the Why, a paragraph SHALL fol
 
 #### Scenario: A design's What and Why
 - **WHEN** the step `propose` ran on issue 7 of loom-e2e, and its agent handed back a What, a Why and a change that has a `design.md`
-- **THEN** the description has under `## What` the agent's What and then the link to the design's page, and under `## Why` the agent's Why and then the paragraph that links issue 7 and says that merging approves the change
+- **THEN** the description begins with the link to the design's page, has under `## What` the agent's What, and under `## Why` the agent's Why and then the paragraph that links issue 7 and says that merging approves the change
 
 #### Scenario: A record's What and Why
 - **WHEN** the step `record` ran on issue 9 of loom-e2e, and its agent handed back a What and a Why

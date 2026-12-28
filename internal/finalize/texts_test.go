@@ -62,7 +62,7 @@ func TestDesignsWhatAndWhy(t *testing.T) {
 	if j := g.open(t, c, map[string]string{"STEP": "propose"}); j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	want := "## What\n" + defaultTexts.What + "\n\nListen to the design: " + designPage + " (the page comes a few minutes after this pull request).\n\n" +
+	want := "Listen to the design: " + designPage + " (the page comes a few minutes after this pull request).\n\n## What\n" + defaultTexts.What + "\n\n" +
 		"## Why\n" + defaultTexts.Why + "\n\n[tunnel49/loom-e2e#7](" + g.url + "/tunnel49/loom-e2e/issues/7) is the Task. " +
 		"Merging this pull request approves the change to be built. The Task stays open until the pull request that builds the change is merged.\n\n## How\n"
 	if body := g.opened[0].Body; !strings.HasPrefix(body, want) || !strings.HasSuffix(body, "\n\nRefs tunnel49/loom-e2e#7\n") {

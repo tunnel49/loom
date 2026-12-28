@@ -84,7 +84,7 @@ func requestRecording(getenv func(string) string) (*Recording, error) {
 	err = github.Call(getenv, http.MethodPost, "/repos/tunnel49/starling/dispatches", map[string]any{
 		"event_type": recordingEvent,
 		"client_payload": map[string]any{
-			"repository": name, "issue": issue, "pull_request": pr.Number, "commit": pr.Commit, "change": change,
+			"repository": name, "issue": issue, "pull_request": pr.Number, "title": pr.Title, "commit": pr.Commit, "change": change,
 		},
 	}, &struct{}{})
 	if err != nil {
