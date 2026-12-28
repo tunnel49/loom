@@ -130,13 +130,14 @@ The review step's agent SHALL run at the effort `high`, whichever version of Cla
 - **THEN** Claude Code is started with the level `high`
 
 ### Requirement: Two more reviewers look at the same commit
-The step `review-second-model` SHALL be asked what the step `review` is asked, on `claude-fable-5-2`. The step `review-general` SHALL
-be asked for any problem that matters, on `claude-opus-5-6`, and SHALL be told facts about the live setup. Both SHALL hand back
-findings, at the effort `high`, and get the files that `review` gets. The step `review` SHALL NOT be told those facts.
+Beside `review`, the steps `review-general` and `review-with-history` SHALL review a commit. The question of `review` SHALL NOT
+be asked on a second model. The step `review-general` SHALL be asked for any problem that matters, on `claude-opus-5-6`, and
+SHALL be told facts about the live setup. It SHALL hand back findings, at the effort `high`, and get the files that `review`
+gets. The step `review` SHALL NOT be told those facts.
 
 #### Scenario: The same question on another model
-- **WHEN** the definitions of `review` and `review-second-model` on loom's `main` are compared
-- **THEN** they differ in the model alone
+- **WHEN** a build reads from the definitions on loom's `main` which steps review
+- **THEN** it finds `review`, `review-general` and `review-with-history`, and not `review-second-model`
 
 #### Scenario: The general review
 - **WHEN** the definitions of `review` and `review-general` on loom's `main` are compared
