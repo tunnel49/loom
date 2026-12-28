@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -28,6 +29,10 @@ const (
 	// sessionAnswer is how long GitHub may take for one answer. It is shorter than the Activity's heartbeat allows, or
 	// Temporal would take a GitHub that is silent for a lost job.
 	sessionAnswer = time.Minute
+	// newTokenGrace is how long after the App's token is made that a 401 may still be GitHub not knowing it yet, and
+	// newToken is the wait between two tries in that time.
+	newTokenGrace = 5 * time.Second
+	newToken      = time.Second
 )
 
 // Session is what the Activity that saves a session is asked: the step, and its run in GitHub. It holds no session.
@@ -80,7 +85,7 @@ func (a *Activities) saveSession(ctx context.Context, s Session) (string, error)
 	deadline := a.Clock.now().Add(sessionBudget)
 	var log []byte
 	var found bool
-	err := a.patiently(ctx, deadline, true, func() error {
+	err := a.patiently(ctx, deadline, true, nil, func() error {
 		var err error
 		log, found, err = a.actLog(ctx, s.Run)
 		return err
@@ -100,6 +105,26 @@ func (a *Activities) saveSession(ctx context.Context, s Session) (string, error)
 	}
 	parts := cut(text)
 	c := s.Step.Change
+	// The App's token lasts an hour, so it is made now, after the session is read, and by this try alone.
+	artifacts := a.GitHub
+	var madeAt *time.Time // when the App's token was made; nil for the job's own
+	if c.Repository != "loom" && a.SessionsClientID != "" {
+		var token string
+		err := a.patiently(ctx, deadline, false, nil, func() error {
+			var err error
+			token, err = a.signIn(ctx, c.Repository)
+			return err
+		})
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if err != nil {
+			return "the sign-in as the App failed: " + messageOf(err), nil
+		}
+		artifacts.Token = token
+		now := a.Clock.now()
+		madeAt = &now
+	}
 	path := fmt.Sprintf("/repos/tunnel49/%s/issues/%d/artifacts", c.Repository, c.Issue)
 	// The issue's artifacts hold the whole text of each, so they are listed only when an earlier try may have saved one.
 	mayHave := activity.GetInfo(ctx).Attempt > 1
@@ -109,9 +134,9 @@ func (a *Activities) saveSession(ctx context.Context, s Session) (string, error)
 		if len(parts) > 1 {
 			name += fmt.Sprintf(" part %d of %d", i+1, len(parts))
 		}
-		err := a.patiently(ctx, deadline, false, func() error {
+		err := a.patiently(ctx, deadline, false, madeAt, func() error {
 			if mayHave {
-				names, err := a.artifactNames(ctx, path)
+				names, err := a.artifactNames(ctx, artifacts, path)
 				if err != nil {
 					return err
 				}
@@ -123,7 +148,7 @@ func (a *Activities) saveSession(ctx context.Context, s Session) (string, error)
 			}
 			one, cancel := a.oneAnswer(ctx)
 			defer cancel()
-			err := a.GitHub.call(one, "POST", path, map[string]string{"name": name, "type": "generic", "body": part}, nil)
+			err := artifacts.call(one, "POST", path, map[string]string{"name": name, "type": "generic", "body": part}, nil)
 			var answer *badAnswer
 			if err != nil && !(errors.As(err, &answer) && (answer.status == 429 || answer.status/100 == 4)) {
 				mayHave = true // the artifact may be saved, and only the answer lost
@@ -146,8 +171,10 @@ func (a *Activities) oneAnswer(ctx context.Context) (context.Context, context.Ca
 }
 
 // patiently calls try until it succeeds, fails for good, or the deadline is near. 429, 5xx and no answer are tried again
-// after GitHub's delay, and 404 too when missing is true. It gives the last error when it gives up.
-func (a *Activities) patiently(ctx context.Context, deadline time.Time, missing bool, try func() error) error {
+// after GitHub's delay, and 404 too when missing is true. When made isn't nil, it is when the App's token was made, and a
+// 401 is tried again every second until a few seconds after that, since GitHub may not know a new token yet. It gives the
+// last error when it gives up.
+func (a *Activities) patiently(ctx context.Context, deadline time.Time, missing bool, made *time.Time, try func() error) error {
 	for {
 		activity.RecordHeartbeat(ctx)
 		err := try()
@@ -157,10 +184,12 @@ func (a *Activities) patiently(ctx context.Context, deadline time.Time, missing 
 		var answer *badAnswer
 		delay := sessionRetry
 		if errors.As(err, &answer) {
-			if answer.status != 429 && answer.status/100 != 5 && !(missing && answer.status == 404) {
+			if answer.status == 401 && made != nil && a.Clock.now().Add(newToken).Before(made.Add(newTokenGrace)) {
+				delay = newToken
+			} else if answer.status != 429 && answer.status/100 != 5 && !(missing && answer.status == 404) {
 				return err
 			}
-			if answer.retryAfter > 0 {
+			if answer.retryAfter > 0 && answer.status != 401 {
 				delay = answer.retryAfter
 			}
 		}
@@ -206,8 +235,65 @@ func (a *Activities) actLog(ctx context.Context, run int64) ([]byte, bool, error
 	return nil, false, nil
 }
 
+// signIn signs the job in as the App for one repository, with three calls that begin with a new identity token, and gives
+// the App's token. No error has a token in it.
+func (a *Activities) signIn(ctx context.Context, repository string) (string, error) {
+	id := a.SessionsClientID
+	asked := func(method, address, token string, body any, answer any) error {
+		activity.RecordHeartbeat(ctx)
+		one, cancel := a.oneAnswer(ctx)
+		defer cancel()
+		var data []byte
+		var err error
+		if body != nil {
+			data, err = json.Marshal(body)
+		}
+		if err == nil {
+			data, err = fetch(one, method, address, token, data)
+		}
+		var failed *url.Error
+		if errors.As(err, &failed) {
+			err = failed.Err // the address isn't part of it
+		}
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(data, answer); err != nil {
+			return errors.New("GitHub's answer isn't what it should be")
+		}
+		return nil
+	}
+	var identity struct {
+		Value string `json:"value"`
+	}
+	if err := asked("GET", a.IDTokenURL+"&audience=https%3A%2F%2Fgithub.com%2Flogin%2Foauth", a.IDTokenRequest, nil, &identity); err != nil {
+		return "", err
+	}
+	if identity.Value == "" {
+		return "", errors.New("GitHub gave no identity token")
+	}
+	var installation struct {
+		ID int64 `json:"id"`
+	}
+	query := "?client_id=" + url.QueryEscape(id)
+	if err := asked("GET", a.GitHub.URL+"/repos/tunnel49/"+repository+"/installation"+query, identity.Value, nil, &installation); err != nil {
+		return "", err
+	}
+	var token struct {
+		Token string `json:"token"`
+	}
+	body := map[string]any{"repositories": []string{repository}, "permissions": map[string]string{"issues": "write"}}
+	if err := asked("POST", a.GitHub.URL+fmt.Sprintf("/app/installations/%d/access_tokens", installation.ID)+query, identity.Value, body, &token); err != nil {
+		return "", err
+	}
+	if token.Token == "" {
+		return "", errors.New("GitHub gave no token")
+	}
+	return token.Token, nil
+}
+
 // artifactNames gives the names of all artifacts of an issue, from the pages of its list.
-func (a *Activities) artifactNames(ctx context.Context, path string) (map[string]bool, error) {
+func (a *Activities) artifactNames(ctx context.Context, g GitHub, path string) (map[string]bool, error) {
 	names := map[string]bool{}
 	one, cancel := a.oneAnswer(ctx)
 	defer cancel()
@@ -215,7 +301,7 @@ func (a *Activities) artifactNames(ctx context.Context, path string) (map[string
 		var list []struct {
 			Name string `json:"name"`
 		}
-		if err := a.GitHub.call(one, "GET", fmt.Sprintf("%s?per_page=100&page=%d", path, page), nil, &list); err != nil {
+		if err := g.call(one, "GET", fmt.Sprintf("%s?per_page=100&page=%d", path, page), nil, &list); err != nil {
 			return nil, err
 		}
 		for _, e := range list {

@@ -134,11 +134,14 @@ func TestTheSessionsOfABuildWithReviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	names, text := f.saved("loom", 41)
+	slices.Sort(names) // the reviews are saved as they end, in either order
 	if want := []string{"implement run 101", "review run 102", "review-two run 103"}; !slices.Equal(names, want) {
 		t.Errorf("the artifacts are %q, want %q", names, want)
 	}
-	if want := `{"type":"assistant","run":101}{"type":"assistant","run":102}{"type":"assistant","run":103}`; text != want {
-		t.Errorf("the texts are %q, want %q", text, want)
+	for _, id := range []int{101, 102, 103} {
+		if want := fmt.Sprintf(`{"type":"assistant","run":%d}`, id); strings.Count(text, want) != 1 {
+			t.Errorf("the texts are %q, want %q once", text, want)
+		}
 	}
 }
 

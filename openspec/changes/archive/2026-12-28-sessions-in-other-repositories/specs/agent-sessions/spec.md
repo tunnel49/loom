@@ -41,3 +41,16 @@ or the App's token in them.
 #### Scenario: Nobody can read the tokens
 - **WHEN** a session in loom-e2e is saved, or GitHub refuses the sign-in or the artifact
 - **THEN** neither the identity token nor the App's token is in the job's log, on the run page or in what Temporal keeps of the Flow
+
+### Requirement: GitHub may not know a new token at once
+When GitHub answers 401 to the App's token in the first 5 seconds after the token was made, the Flow SHALL try again. A 401 after
+that SHALL be final, and so SHALL any 401 to the job's own token: the session isn't saved, and its warning has GitHub's own
+message.
+
+#### Scenario: A new token that GitHub doesn't know yet
+- **WHEN** a session is saved on an issue in dialekt, and GitHub answers 401 to the App's token three times and then accepts it, within 5 seconds
+- **THEN** the issue has the session once, and the run page has no warning
+
+#### Scenario: A new token that GitHub keeps refusing
+- **WHEN** GitHub still answers 401 with "Bad credentials" 5 seconds after the App's token was made
+- **THEN** the session isn't saved, the build ends as it would have, and its run page has one warning, which says "Bad credentials"

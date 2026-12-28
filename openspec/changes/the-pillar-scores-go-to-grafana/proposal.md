@@ -7,7 +7,8 @@ the scores each time they are worked out.
 The way a metric is counted will change now and then, and its score then jumps although the week was no better or worse. So what is
 sent has to say how each metric was counted.
 
-Task: [loom#894](https://github.com/tunnel49/loom/issues/894), part of [weave#85](https://github.com/tunnel49/weave/issues/85).
+Task: [loom#894](https://github.com/tunnel49/loom/issues/894), part of [weave#85](https://github.com/tunnel49/weave/issues/85). It is built after the
+change `the-pillars-are-the-nine-principles`, whose pillars its scenarios name.
 
 ## What Changes
 
@@ -30,7 +31,8 @@ as now, the same for all.
 | `pillar_metric_score` | its score, 1 to 5 | `pillar`, `metric`, `counting` |
 | `pillar_score` | the pillar's score as printed, with one decimal | `pillar` |
 
-- `pillar` and `metric` are the names as printed, such as `Trust` and `Nobody had to approve it`.
+- `pillar` and `metric` are the names as printed, such as `Humans spend their time on problems, not on reviewing`
+  and `Nobody had to approve it`.
 - `counting` is the mark of the way the metric is counted: a whole number, sent as text. It stands beside the metric in the code, and is
   `1` for each of the five now. It goes up by one whenever a change makes the same week give other numbers for that metric. Changing it
   there is the only edit needed, so no test repeats the marks that the five metrics have.
@@ -49,7 +51,7 @@ authentication with the user and the key. A slash at the end of the setting make
       "timeUnixNano": "1798365600000000000",
       "asDouble": 329,
       "attributes": [
-        {"key": "pillar", "value": {"stringValue": "Intake"}},
+        {"key": "pillar", "value": {"stringValue": "Define and enforce the qualities you care about"}},
         {"key": "metric", "value": {"stringValue": "Work leads back to a Story"}},
         {"key": "counting", "value": {"stringValue": "1"}}
       ]

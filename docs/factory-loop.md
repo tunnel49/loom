@@ -120,13 +120,13 @@ The first version is the smallest loop that runs: one implement step for one sce
    what Temporal billed. Nothing else is added, and it comes before any second step.
 
 3. **Every reviewer after it.** In loom, loom-e2e and dialekt, the build then runs every step whose definition in
-   `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), one after
-   the other, each on the commit that finalize pushed and for up to 30 minutes. A new reviewer is a new file there and
-   nothing else. There are three: `review`, `review-general`
+   `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), all at
+   once, each on the commit that finalize pushed and for up to 30 minutes, and ends when the last has ended. A new
+   reviewer is a new file there and nothing else. There are three: `review`, `review-general`
    (any problem that matters, with facts about the live setup) and `review-with-history` (the question of `review`, and the
    Task's discussion too; [sandbox.md](sandbox.md#a-step-that-reviews)). The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
    build's page links the pull request and has a line for each reviewer, with its run and its `block` and `soon`
-   findings. A review that fails or takes too long gets a warning that names it, and the others run all the same.
+   findings, in the order of the reviewers' names. While they run, Temporal's page names each one that isn't done. A review that fails or takes too long gets a warning that names it, and the others run all the same.
    The reviews stop nothing, and don't wait for the pull request's ci. Other repos' changes aren't reviewed yet, since
    the findings are public.
 
@@ -135,7 +135,7 @@ error says "Claude's limit is used up until 2026-12-24T07:00:00Z." (without the 
 that reads this in the error of `implement` or of a review, with a reset at most 5 hours away, waits until a minute after
 it (Temporal's page says for what and until when) and runs that step again, from the beginning and on the same inputs:
 `implement` on the newest commit of `main`, a review on the same commit. It does so once for each step; a second stop, a reset
-further off or none given make the step fail as any failure does. The flow `review` waits likewise; `propose` and `fix` don't.
+further off or none given make the step fail as any failure does. A review that waits for it holds up no other: the rest go on meanwhile. The flow `review` waits likewise; `propose` and `fix` don't.
 While a build waits, the next one for the repository waits too. A flow may last 48 hours in Temporal, but its job ends after 6:
 a build that still waits then stays open, and the next job goes on with it (spec
 [change-build](../openspec/specs/change-build/spec.md)).
@@ -144,7 +144,7 @@ Every step runs in a flow like this one. The form takes the flow's name, `build`
 is Go code in `build/` alone.
 
 **The flow `review`** has a commit that already exists reviewed, for the issue it is told, by the same reviewers that a
-build runs, one after the other. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page has
+build runs, all at once. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page has
 a line for each reviewer's run with its `block` and `soon` findings. It fails when it is given no commit, for a repository whose
 changes aren't reviewed (only loom, loom-e2e and dialekt are reviewed), or when a review fails, takes over 30 minutes or can't be
 read, after it has run the other reviewers. The review
@@ -233,7 +233,7 @@ repository and the issue (spec [decision-recording](../openspec/specs/decision-r
 told and on the newest commit of the open pull request to `main` that the factory opened for that issue (by
 `tunnel49-loom-finalize[bot]`, from a branch `implement/<issue>-…` of the repository itself), and ends with links to the pull
 request and to the step's run. In loom, loom-e2e and dialekt it then has the commit the step pushed reviewed, as a build has
-its commit reviewed: by the same reviewers, one after the other, with the same limit and the same lines on the run page; a fix
+its commit reviewed: by the same reviewers, all at once, with the same limit and the same lines on the run page; a fix
 in another repository isn't reviewed. A review that finds something, fails or takes too long doesn't make the flow fail, and
 starts no other fix; when the pushed commit can't be read from the step's run, the flow warns and starts no review. It runs
 no other step but the reviewers. It fails, and says why, when the issue has no such open pull request,
@@ -395,6 +395,17 @@ A run that ended before its agent started has no session: nothing is saved and n
 be saved, the run page of the flow has one warning that names the step and the issue, links the step's run and has GitHub's
 own message, and the flow ends as it would have. That also holds for an issue in a repository that the job's token can't
 write to, and for a run that couldn't be stopped, whose session isn't saved since it hasn't ended.
+
+An issue in loom is saved with the job's own token (`GH_TOKEN`). For an issue in another repository the job has no right to
+write to, so, when it has a `SESSIONS_CLIENT_ID` (setting, see [setup](setup.md#an-app-that-trusts-a-workflow)), the Activity
+signs in as the App `tunnel49-loom-sessions` after it has read the session: the job's identity token, the App's installation
+in that repository, and a token for that repository with `issues: write` alone. It makes a new one each time, since the token
+lasts an hour and a build takes longer, and it doesn't sign in when the log has no session. Only the calls for the issue's
+artifacts use that token; reading the run and its log use `GH_TOKEN`. The sign-in is tried again as saving is, within the same 10
+minutes, beginning each time with a new identity token. A 401 to the App's token in the first 5 seconds after it was made is tried again, since GitHub may not know it yet. When GitHub refuses it, or still fails after the 10 minutes, the session
+isn't saved and the warning says that the sign-in failed, with GitHub's message. Without a `SESSIONS_CLIENT_ID`, GitHub is asked
+with `GH_TOKEN` and refuses an issue elsewhere, which is the warning above. No token is printed or kept by Temporal (spec
+[agent-sessions](../openspec/specs/agent-sessions/spec.md)).
 
 ## Decisions behind it
 

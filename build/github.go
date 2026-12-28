@@ -146,12 +146,17 @@ func (g GitHub) send(ctx context.Context, method, path string, body any) ([]byte
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, g.URL+path, bytes.NewReader(data))
+	return fetch(ctx, method, g.URL+path, g.Token, data)
+}
+
+// fetch asks an address with a bearer token and gives the body of a 2xx answer, or a badAnswer.
+func fetch(ctx context.Context, method, address, token string, data []byte) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("Authorization", "Bearer "+g.Token)
+	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err

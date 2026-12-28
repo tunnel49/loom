@@ -182,7 +182,9 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 	(&Activities{GitHub: GitHub{URL: getenv("GITHUB_API_URL"),
 		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")},
 		Definitions: getenv("DEFINITIONS"), Job: jobRun(getenv),
-		Warn: func(text string) { annotate(out, "warning", text) },
+		SessionsClientID: getenv("SESSIONS_CLIENT_ID"), IDTokenURL: getenv("ACTIONS_ID_TOKEN_REQUEST_URL"),
+		IDTokenRequest: getenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
+		Warn:           func(text string) { annotate(out, "warning", text) },
 		Grafana: Grafana{URL: getenv("GRAFANA_OTLP_URL"), User: getenv("GRAFANA_OTLP_USER"), Key: getenv("GRAFANA_KEY"),
 			Warn: func(text string) { annotate(out, "warning", text) }}}).Register(w)
 	if err := w.Start(); err != nil {
@@ -237,7 +239,7 @@ func begin(ctx context.Context, temporal client.Client, asked work) (client.Work
 	change := asked.Change
 	run, err := temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID: asked.name(), TaskQueue: queueOf(asked),
-		WorkflowExecutionTimeout:                 48 * time.Hour, // implement and each of three reviews may run twice, with 5 hours' wait for Claude's limit between: 27 hours
+		WorkflowExecutionTimeout:                 48 * time.Hour, // implement and, at the same time, three reviews may each run twice, with 5 hours' wait for Claude's limit between: 9 hours for implement and 6 for the reviews, 15 hours
 		WorkflowExecutionErrorWhenAlreadyStarted: true,
 		WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
 		Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit},

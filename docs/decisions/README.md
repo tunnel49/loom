@@ -37,6 +37,7 @@ any other, but nobody has checked that it is the best one.
 - **Running a container in the sandbox:** gVisor with DirectFS off. [0015](0015-gvisor-directfs-off/adr.md)
 - **Adding a guard to the sandbox, or acting on a security review of it:** a narrow list of what is allowed, and never a list of what is forbidden. [0027](0027-allow-lists-not-block-lists/adr.md)
 - **Limiting what a Step may change inside a file, or what its result must show:** a rule in CEL in the Step's definition. [0033](0033-checks-are-rules-in-cel/adr.md)
+- **Writing Go code, or a check of its tests:** a test runs every changed line, and nothing exempts one. [0041](0041-every-changed-line-is-run-by-a-test/adr.md)
 - **Publishing or pulling a container image:** GitHub's registry for now, and Google's later. [0028](0028-images-in-githubs-registry/adr.md)
 
 ## What agents are told, and how we choose

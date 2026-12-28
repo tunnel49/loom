@@ -208,9 +208,10 @@ func TestAFixIsReviewed(t *testing.T) {
 	}
 	second := reviewOf("beef42")
 	second["step"] = "review-two"
-	if len(f.starts) != 3 || !maps.Equal(f.starts[0], fixStarted) || !maps.Equal(f.starts[1], reviewOf("beef42")) ||
-		!maps.Equal(f.starts[2], second) || f.together {
-		t.Errorf("started %v (together: %v), want the fix and then both reviews of beef42, one after the other", f.starts, f.together)
+	if len(f.starts) != 3 || !maps.Equal(f.starts[0], fixStarted) || len(f.startsOf("review")) != 1 ||
+		!maps.Equal(f.startsOf("review")[0], reviewOf("beef42")) || len(f.startsOf("review-two")) != 1 ||
+		!maps.Equal(f.startsOf("review-two")[0], second) || !f.together {
+		t.Errorf("started %v (together: %v), want the fix and then both reviews of beef42, together", f.starts, f.together)
 	}
 }
 
