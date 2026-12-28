@@ -30,6 +30,9 @@ type Change struct {
 	Repository string
 	Issue      int
 	Commit     string `json:",omitempty"`
+	// AskedBy is the login of the person who asked for the flow, empty when nobody is known. It goes into the flow when it starts
+	// and stays with it, and it doesn't make it another flow.
+	AskedBy string `json:",omitempty"`
 }
 
 func (c Change) String() string { return fmt.Sprintf("%s#%d", c.Repository, c.Issue) }
@@ -108,6 +111,7 @@ type Built struct {
 	NoRecording string   `json:",omitempty"` // why a design that was to be recorded isn't, with the link to its run if there is one
 	NoComment   string   `json:",omitempty"` // why the Task's issue has no comment with the page, when it should have one
 	Comment     string   `json:",omitempty"` // the comment that a round of the discussion wrote
+	Started     string   `json:",omitempty"` // the run of build.yaml that a round started for the flow task, instead of a step
 	Quiet       bool     `json:",omitempty"` // a round's step ran and found nothing that needed an answer
 	Tasks       []string `json:",omitempty"` // the Tasks that the flow split filed
 	// NothingToFile: the flow split's step ran and handed back no Task and nothing unclear.
@@ -470,6 +474,12 @@ func runStepWaiting(ctx workflow.Context, s Step, limit time.Duration, sofar str
 // runStep runs a step and gives its run once it has succeeded. Temporal's page says so meanwhile, after sofar.
 func runStep(ctx workflow.Context, s Step, limit time.Duration, sofar string) (r run, err error) {
 	var id int64
+	// The run is known once it was started, also when it failed: the flow may need to read what it handed on, or link it.
+	defer func() {
+		if err != nil && id != 0 {
+			r = run{ID: id, URL: runURL(id)}
+		}
+	}()
 	var ended time.Time
 	unended := false
 	began := workflow.Now(ctx)
@@ -652,6 +662,9 @@ func (a *Activities) Register(r registry) {
 	named(a.StepAnswer, answerType)
 	named(a.WriteAnswer, writeType)
 	named(a.SayFailed, failedType)
+	named(a.NoDesignReason, noReasonType)
+	named(a.SayNoDesign, noDesignType)
+	named(a.StartTask, startTaskType)
 	named(a.FindStory, storyType)
 	named(a.StepTasks, tasksType)
 	named(a.StorySubIssues, knownType)

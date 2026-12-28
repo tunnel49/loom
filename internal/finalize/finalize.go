@@ -202,7 +202,40 @@ func checkPatch(d definition.Definition, getenv func(string) string, patch []byt
 	case len(r.Outside) > 0:
 		return "", fmt.Errorf("the patch is rejected: the policy of step %s doesn't allow a change to:\n%s", getenv("STEP"), list(r.Outside))
 	}
+	if err := handOnReason(getenv); err != nil {
+		return "", err
+	}
 	return "", errors.New("the patch changes nothing: the agent's report, at the end of its output in the act job's log, may say why")
+}
+
+// NoChangeFile is what the job leaves in UPLOAD_DIR when the step propose changes nothing and its agent left a report: the
+// reason, for the flow that ran the step. It isn't encrypted: the text is meant for a public comment.
+const NoChangeFile = "no-change.json"
+
+// handOnReason leaves the agent's report in UPLOAD_DIR as NoChangeFile, word for word, if the step is propose and
+// there is one. A file from an earlier use of the folder is removed.
+func handOnReason(getenv func(string) string) error {
+	dir := getenv("UPLOAD_DIR")
+	if dir == "" || getenv("STEP") != definition.Propose {
+		return nil
+	}
+	path := filepath.Join(dir, NoChangeFile)
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	report, err := os.ReadFile(filepath.Join(getenv("RUNNER_TEMP"), ReportFile))
+	if errors.Is(err, os.ErrNotExist) || strings.TrimSpace(string(report)) == "" {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	data, err := json.Marshal(struct {
+		Reason string `json:"reason"`
+	}{string(report)})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o644)
 }
 
 // runChecks evaluates the rules of the step's checks over the lines of the changed files, after the policy has

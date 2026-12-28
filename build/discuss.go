@@ -41,6 +41,9 @@ const (
 type Due struct {
 	Why     string // set when no round is due
 	Comment int64  // the ID of the newest comment that nobody has answered
+	// Task: the comment answers a reason for no design, and a design is due, so the flow task starts instead of a round.
+	Task    bool   `json:",omitempty"`
+	AskedBy string `json:",omitempty"` // who wrote the comment, when Task is set
 }
 
 // Reply is the reply to one thing that somebody asked, in the step's answer.
@@ -131,6 +134,17 @@ func round(ctx workflow.Context, c Change, tried *attempt) (Built, error) {
 	if err := workflow.ExecuteActivity(eyes, eyesType, c, due.Comment).Get(ctx, nil); err != nil {
 		return fail(err, "👀 can't be set on the comment: ", "NoEyes")
 	}
+	if due.Task {
+		var id int64
+		once := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+			StartToCloseTimeout: 30 * time.Second,
+			RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 1},
+		})
+		if err := workflow.ExecuteActivity(labelled(once, "Start the flow task for "+c.String()), startTaskType, c, due.AskedBy).Get(ctx, &id); err != nil {
+			return fail(err, "the design can't be started: ", "NoDesignStart")
+		}
+		return Built{Started: runURL(id)}, nil
+	}
 	step, err := runStep(ctx, Step{Name: discussing, Change: c}, discussLimit, "")
 	if err != nil {
 		return fail(err, "no answer was written: ", "NoAnswer")
@@ -203,6 +217,11 @@ func commentID(address string) (int64, bool) {
 	}
 	id, err := strconv.ParseInt(m[1], 10, 64)
 	return id, err == nil
+}
+
+// isNoDesign says whether the comment is the factory's reason for writing no design, on the same terms as an answer.
+func (m comment) isNoDesign() bool {
+	return m.writer().rest() == "github-actions[bot]" && strings.HasPrefix(m.Body, noDesignMark)
 }
 
 func (m comment) isAnswer() bool {
@@ -296,16 +315,21 @@ func (a *Activities) FindDiscussion(ctx context.Context, c Change) (Due, error) 
 	if err != nil {
 		return Due{}, err
 	}
-	var covered int64 // the newest answer covers the comments up to the one it names
+	var covered int64  // the newest answer covers the comments up to the one it names
+	var noDesign int64 // the reason for no design, when it is newer than the newest answer
 	for _, m := range all {
-		if m.isAnswer() {
-			covered = 0
+		switch {
+		case m.isAnswer():
+			covered, noDesign = 0, 0
 			if named := readToMark.FindStringSubmatch(m.Body); named != nil {
 				covered, _ = commentID(named[1])
 			}
+		case m.isNoDesign():
+			noDesign, _ = commentID(m.URL)
 		}
 	}
 	var newest int64
+	var newestBy string
 	roles := map[string]bool{} // whether each writer has Write
 	for _, m := range all {
 		id, ok := commentID(m.URL)
@@ -328,12 +352,25 @@ func (a *Activities) FindDiscussion(ctx context.Context, c Change) (Due, error) 
 			can = writes(answer.RoleName)
 			roles[w.Login] = can
 		}
-		if can {
-			newest = max(newest, id)
+		if can && id > newest {
+			newest, newestBy = id, w.Login
 		}
 	}
 	if newest == 0 {
 		return Due{Why: "everything on the issue is answered"}, nil
+	}
+	if noDesign != 0 && newest > noDesign {
+		// An answer to the reason for no design starts the design again, when a design is what the Task is due.
+		phase, err := a.FindPhase(ctx, c)
+		var app *temporal.ApplicationError
+		switch {
+		case errors.As(err, &app) && app.NonRetryable():
+			// The Task names no change, so no design is due.
+		case err != nil:
+			return Due{}, err
+		case phase.Due == phasePropose:
+			return Due{Comment: newest, Task: true, AskedBy: newestBy}, nil
+		}
 	}
 	return Due{Comment: newest}, nil
 }

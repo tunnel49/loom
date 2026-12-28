@@ -33,7 +33,12 @@ func proposeChange(ctx workflow.Context, c Change) (Built, error) {
 		if errors.As(err, &app) && app.Type() == "StepFailed" {
 			text += "; the log of its job `act` has the agent's reason"
 		}
-		return Built{}, temporal.NewNonRetryableApplicationError(text, "NoChange", nil)
+		// Only when the comment can't be written is something added to what the run page says.
+		more, err := sayNoDesign(ctx, c, step)
+		if err != nil {
+			return Built{}, err
+		}
+		return Built{}, temporal.NewNonRetryableApplicationError(text+more, "NoChange", nil)
 	}
 	built := Built{Run: step.URL}
 	var a *Activities

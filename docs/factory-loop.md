@@ -160,11 +160,46 @@ waits for no person. It keeps a build's rules for its step: it starts it at most
 the flow is cancelled, and goes on where it was when the job is lost. When the step doesn't succeed, which is how the
 agent's writing nothing shows (it does so when the Task takes more than one change, or rests on a choice that nobody has
 made, or a question in the Task's discussion that the work can't go on without is still open), the flow fails and says that
-no change was written. GitHub says only that the run failed: the agent's reason is at the end of the log of the run's job
-`act`, which the flow links. When the pull request can't be read, the flow still succeeds, with the run's link and a
+no change was written, and for an issue in loom it also says why on the issue (below). The run page says only that the run
+failed, and where the agent's reason is: at the end of the log of the run's job `act`, which the flow links. When the pull request can't be read, the flow still succeeds, with the run's link and a
 warning. The flow doesn't check whether the change is already on `main` or in an open pull request: a step can't push to a
 branch that exists, so a second run opens nothing. To start it, give the form the flow `propose`, the repository and the
 issue (spec [change-writing](../openspec/specs/change-writing/spec.md)).
+
+**What the issue gets when there is no design.** For one of loom's issues, a flow `propose` that ends without a design (also
+inside the flow `task`) comments there, so that nobody has to look in a log. The comment begins with
+`<!-- loom:no-design try: <the ID of the flow's run in Temporal>`, mentions whoever asked, and gives the agent's reason in its
+own words and a link to the step's run. The step `propose` hands the reason out of the sandbox: when its patch changes nothing
+and its agent left a report, the finalize job puts it in `no-change.json` for the artifact `no-change`, which isn't encrypted
+since the flow's job has no key and the text is meant for a public comment. When there is no reason (the step failed, was
+stopped, or its patch was rejected) the comment says that the step failed and that there is none, and links the step's run, or
+the run of the flow's own job when the step couldn't be started. The agent's text is made harmless as in an answer: it notifies
+nobody, links and closes nothing, and shows no image or markup. Cancelling the flow writes no comment. When GitHub refuses the
+comment, the run page says what it says without the comment, and also GitHub's message. For an issue in another repository there
+is no comment: the job's token writes to loom's issues only.
+
+- **Who is mentioned** is `GITHUB_TRIGGERING_ACTOR`, the person who started the run of the flow's job or ran it again. When that
+  is an App (a name that ends in `[bot]`), it is the person in `ASKED_BY`, which `build.yaml` has from the input `asked-by` of the
+  workflow that started it (`start-task.yaml` sets it to who labelled, commented or merged; the flow `discuss` sets it to who wrote the answer).
+  When neither is a person, nobody is mentioned and the comment begins with "The factory". Who asked goes into the flow when it
+  starts and stays with it: a job that finishes a flow which another job left mentions the one who asked for that flow. It doesn't
+  make a flow another one.
+- **One comment for one try:** the first line names the flow's run, so a flow that writes it again (GitHub's reply was lost, or
+  another job goes on) finds the comment and writes no second one. A flow started again for the issue is another try and
+  writes another comment. The mark counts only in a comment that `github-actions[bot]` was the last to write, like an answer's.
+- **The discussion below it.** A step that is given the issue's discussion is told this comment as the factory's, in other words
+  than an answer ("The factory wrote no design for this Task, and said why"); it is no answer and starts no round of `discuss`.
+- **An answer below it starts the design again.** When the newest comment of the factory's that is an answer or a reason for no
+  design is such a reason, a design is what the Task is due, and someone with Write comments below it, the flow `discuss` sets 👀 on
+  that comment and starts `build.yaml` with the flow `task`, the repository, the issue and `asked-by` set to the one who wrote
+  it, once and without trying again. It writes no comment and runs no step, and succeeds with a link to where the flow was
+  started; when GitHub refuses to start it, the issue gets the comment that the factory couldn't answer, and the flow fails with
+  GitHub's message. Nobody has to copy the answer into the Task or set the label again. When a design is there by now (the change is
+  on `main`, or a pull request of the factory is open), a round runs as for any other comment. The flow `task` waits for the
+  repository's lock, so `discuss` doesn't wait for it to end. Two answers in a row can start the flow twice: the second finds the
+  open pull request and starts nothing.
+
+Specs [change-writing](../openspec/specs/change-writing/spec.md) and [issue-discussion](../openspec/specs/issue-discussion/spec.md).
 
 The flow also has the design recorded. When the change has a `design.md`, the job finalize of the step asks
 `tunnel49/starling` to record it, with the pull request's title among what it hands over (`go run ./cmd/finalize request-recording`, after `open-pull-request`) and leaves what came

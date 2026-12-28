@@ -37,12 +37,17 @@ type fakeComment struct {
 // open and has the label loom:active, unless a test says otherwise. The comments are the same for every issue.
 type fakeDiscussion struct {
 	*fakeGitHub
-	state    string            // of the issue; open if empty
-	labels   []string          // loom:active if nil
-	typeName string            // Task if empty; "none" for none
-	isPull   bool              // the issue is a pull request
-	roles    map[string]string // by login, as REST knows it; none for one that isn't there
-	comments []*fakeComment
+	state      string              // of the issue; open if empty
+	labels     []string            // loom:active if nil
+	typeName   string              // Task if empty; "none" for none
+	isPull     bool                // the issue is a pull request
+	body       string              // the issue's text, as the flow task reads it
+	changes    []string            // the folders in openspec/changes on main; none for a folder that isn't there
+	archive    []string            // the folders in openspec/changes/archive on main
+	taskRefuse string              // refuses to start build.yaml, with this message
+	taskStarts []map[string]string // the inputs of each start of build.yaml
+	roles      map[string]string   // by login, as REST knows it; none for one that isn't there
+	comments   []*fakeComment
 
 	// the step's runs
 	firstRun   int            // the ID of the first; 101 if 0
@@ -238,6 +243,42 @@ func (d *fakeDiscussion) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return run, run != nil
 	}
 	switch {
+	case r.Method == "POST" && path == repo+"actions/workflows/build.yaml/dispatches":
+		var dispatch struct {
+			Ref    string
+			Inputs map[string]string
+		}
+		_ = json.Unmarshal(body, &dispatch)
+		d.requests = append(d.requests, "dispatch build")
+		if d.taskRefuse != "" {
+			answer(w, 403, map[string]any{"message": d.taskRefuse})
+		} else {
+			d.taskStarts = append(d.taskStarts, dispatch.Inputs)
+			d.events = append(d.events, "start task")
+			answer(w, 200, map[string]any{"workflow_run_id": 900 + len(d.taskStarts)})
+		}
+		d.mu.Unlock()
+		return
+	case r.Method == "GET" && (path == repo+"contents/openspec/changes" || path == repo+"contents/openspec/changes/archive"):
+		names := d.changes
+		if strings.HasSuffix(path, "archive") {
+			names = d.archive
+		}
+		if names == nil {
+			answer(w, 404, map[string]any{"message": "Not Found"})
+		} else {
+			list := []any{}
+			for _, n := range names {
+				list = append(list, map[string]any{"name": n, "type": "dir"})
+			}
+			answer(w, 200, list)
+		}
+		d.mu.Unlock()
+		return
+	case r.Method == "GET" && strings.HasSuffix(path, "/dependencies/blocked_by"):
+		answer(w, 200, []any{})
+		d.mu.Unlock()
+		return
 	case r.Method == "POST" && strings.HasSuffix(path, "/dispatches") && strings.Contains(string(body), `"step":"discuss"`):
 		var dispatch struct {
 			Ref    string
@@ -340,7 +381,7 @@ func (d *fakeDiscussion) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			for _, l := range names {
 				labels = append(labels, map[string]any{"name": l})
 			}
-			issue := map[string]any{"state": cmp.Or(d.state, "open"), "labels": labels}
+			issue := map[string]any{"state": cmp.Or(d.state, "open"), "labels": labels, "body": d.body}
 			// GitHub names who filed the issue and when; a build beside the discussion needs it.
 			author, filed := "github-actions[bot]", "2026-12-30T00:00:00Z"
 			if d.fakeGitHub != nil {

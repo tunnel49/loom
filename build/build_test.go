@@ -45,6 +45,8 @@ type fakeGitHub struct {
 	noJobs         bool     // GitHub refuses to list the run's jobs
 	endedFirst     bool     // refuses to cancel the run, since it has succeeded
 	noArtifact     bool     // implement's run has no artifact
+	noChange       string   // the no-change.json of the step propose's artifact no-change; none if empty
+	noChangeRefuse string   // refuses to give that artifact with 403, with this message
 	review         *fakeReview
 	reviews        map[string]*fakeReview // by step, for a reviewer that isn't named review
 	definitions    string                 // the directory of definitions the Activities read; oneReviewer if empty
@@ -324,6 +326,22 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				map[string]any{"annotation_level": "failure", "message": cmp.Or(f.failRuns[job/10], f.jobMessage, "the patch changes nothing")})
 		}
 		answer(w, 200, notes)
+	case r.Method == "GET" && f.knows(path, "artifacts") && r.URL.Query().Get("name") == "no-change":
+		if f.noChangeRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.noChangeRefuse})
+			return
+		}
+		list := []any{}
+		if f.noChange != "" {
+			id, _, _ := runPath(path, runs)
+			list = append(list, map[string]any{"id": id + 1000}) // the artifact's ID is the run's and 1000
+		}
+		answer(w, 200, map[string]any{"artifacts": list})
+	case r.Method == "GET" && len(f.runs) > 0 && path == fmt.Sprintf("/repos/tunnel49/loom/actions/artifacts/%d/zip", f.runs[0]["id"].(int)+1000):
+		z := zip.NewWriter(w)
+		file, _ := z.Create("no-change.json")
+		_, _ = file.Write([]byte(f.noChange))
+		_ = z.Close()
 	case r.Method == "GET" && f.knows(path, "artifacts"):
 		// The artifact's ID is the run's.
 		id, _, _ := runPath(path, runs)
