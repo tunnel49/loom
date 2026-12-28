@@ -29,6 +29,10 @@ const (
 	// sessionAnswer is how long GitHub may take for one answer. It is shorter than the Activity's heartbeat allows, or
 	// Temporal would take a GitHub that is silent for a lost job.
 	sessionAnswer = time.Minute
+	// newTokenGrace is how long after the App's token is made that a 401 may still be GitHub not knowing it yet, and
+	// newToken is the wait between two tries in that time.
+	newTokenGrace = 5 * time.Second
+	newToken      = time.Second
 )
 
 // Session is what the Activity that saves a session is asked: the step, and its run in GitHub. It holds no session.
@@ -81,7 +85,7 @@ func (a *Activities) saveSession(ctx context.Context, s Session) (string, error)
 	deadline := a.Clock.now().Add(sessionBudget)
 	var log []byte
 	var found bool
-	err := a.patiently(ctx, deadline, true, func() error {
+	err := a.patiently(ctx, deadline, true, nil, func() error {
 		var err error
 		log, found, err = a.actLog(ctx, s.Run)
 		return err
@@ -103,9 +107,10 @@ func (a *Activities) saveSession(ctx context.Context, s Session) (string, error)
 	c := s.Step.Change
 	// The App's token lasts an hour, so it is made now, after the session is read, and by this try alone.
 	artifacts := a.GitHub
+	var madeAt *time.Time // when the App's token was made; nil for the job's own
 	if c.Repository != "loom" && a.SessionsClientID != "" {
 		var token string
-		err := a.patiently(ctx, deadline, false, func() error {
+		err := a.patiently(ctx, deadline, false, nil, func() error {
 			var err error
 			token, err = a.signIn(ctx, c.Repository)
 			return err
@@ -117,6 +122,8 @@ func (a *Activities) saveSession(ctx context.Context, s Session) (string, error)
 			return "the sign-in as the App failed: " + messageOf(err), nil
 		}
 		artifacts.Token = token
+		now := a.Clock.now()
+		madeAt = &now
 	}
 	path := fmt.Sprintf("/repos/tunnel49/%s/issues/%d/artifacts", c.Repository, c.Issue)
 	// The issue's artifacts hold the whole text of each, so they are listed only when an earlier try may have saved one.
@@ -127,7 +134,7 @@ func (a *Activities) saveSession(ctx context.Context, s Session) (string, error)
 		if len(parts) > 1 {
 			name += fmt.Sprintf(" part %d of %d", i+1, len(parts))
 		}
-		err := a.patiently(ctx, deadline, false, func() error {
+		err := a.patiently(ctx, deadline, false, madeAt, func() error {
 			if mayHave {
 				names, err := a.artifactNames(ctx, artifacts, path)
 				if err != nil {
@@ -164,8 +171,10 @@ func (a *Activities) oneAnswer(ctx context.Context) (context.Context, context.Ca
 }
 
 // patiently calls try until it succeeds, fails for good, or the deadline is near. 429, 5xx and no answer are tried again
-// after GitHub's delay, and 404 too when missing is true. It gives the last error when it gives up.
-func (a *Activities) patiently(ctx context.Context, deadline time.Time, missing bool, try func() error) error {
+// after GitHub's delay, and 404 too when missing is true. When made isn't nil, it is when the App's token was made, and a
+// 401 is tried again every second until a few seconds after that, since GitHub may not know a new token yet. It gives the
+// last error when it gives up.
+func (a *Activities) patiently(ctx context.Context, deadline time.Time, missing bool, made *time.Time, try func() error) error {
 	for {
 		activity.RecordHeartbeat(ctx)
 		err := try()
@@ -175,10 +184,12 @@ func (a *Activities) patiently(ctx context.Context, deadline time.Time, missing 
 		var answer *badAnswer
 		delay := sessionRetry
 		if errors.As(err, &answer) {
-			if answer.status != 429 && answer.status/100 != 5 && !(missing && answer.status == 404) {
+			if answer.status == 401 && made != nil && a.Clock.now().Add(newToken).Before(made.Add(newTokenGrace)) {
+				delay = newToken
+			} else if answer.status != 429 && answer.status/100 != 5 && !(missing && answer.status == 404) {
 				return err
 			}
-			if answer.retryAfter > 0 {
+			if answer.retryAfter > 0 && answer.status != 401 {
 				delay = answer.retryAfter
 			}
 		}
@@ -232,7 +243,11 @@ func (a *Activities) signIn(ctx context.Context, repository string) (string, err
 		activity.RecordHeartbeat(ctx)
 		one, cancel := a.oneAnswer(ctx)
 		defer cancel()
-		data, err := json.Marshal(body)
+		var data []byte
+		var err error
+		if body != nil {
+			data, err = json.Marshal(body)
+		}
 		if err == nil {
 			data, err = fetch(one, method, address, token, data)
 		}

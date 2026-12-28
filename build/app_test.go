@@ -244,3 +244,51 @@ func TestNobodyCanReadTheTokens(t *testing.T) {
 	noWarning(t, g)
 	noSecrets(t, g, err)
 }
+
+// Scenario: A sign-in that fails is a warning (spec agent-sessions): a token that GitHub has just made may get a 401 for a
+// few seconds, so it is tried again.
+func TestANewTokenThatIsNotKnownYet(t *testing.T) {
+	f := &fakeGitHub{clock: new(virtualClock), app: &appFake{stale: 3}, logs: map[int]string{101: logOf(threeLines...)}}
+	if _, err := runIn(t, "loom-e2e", f); err != nil {
+		t.Fatal(err)
+	}
+	hasSession(t, f, "loom-e2e", 41, []string{"implement run 101"}, session)
+	noWarning(t, f)
+	if f.app.staleSeen != 3 || len(f.app.tokens) != 1 {
+		t.Errorf("%d refusals, %d tokens", f.app.staleSeen, len(f.app.tokens))
+	}
+}
+
+// A 401 that lasts is final after a few seconds, and the warning has GitHub's message.
+func TestANewTokenThatIsRefusedForGood(t *testing.T) {
+	f := &fakeGitHub{clock: new(virtualClock), app: &appFake{always401: true}, logs: map[int]string{101: logOf(threeLines...)}}
+	if _, err := runIn(t, "loom-e2e", f); err != nil {
+		t.Fatal(err)
+	}
+	warnedWith(t, f, "implement", "loom-e2e#41", "Bad credentials")
+	if n := f.app.staleSeen; n < 2 || n > 6 {
+		t.Errorf("%d tries, want a few within 5 seconds", n)
+	}
+}
+
+// A 401 to the job's own token is final at once.
+func TestAnOwnTokenThatIsRefusedIsFinal(t *testing.T) {
+	f := &fakeGitHub{clock: new(virtualClock), app: &appFake{noClientID: true, always401: true}, logs: map[int]string{101: logOf(threeLines...)}}
+	if _, err := runIn(t, "loom-e2e", f); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.app.used); n != 1 {
+		t.Errorf("%d requests with the job's token, want 1", n)
+	}
+}
+
+// The request for the identity token has no body.
+func TestTheIdentityRequestHasNoBody(t *testing.T) {
+	f := &fakeGitHub{app: &appFake{}, logs: map[int]string{101: logOf(threeLines...)}}
+	if _, err := runIn(t, "loom-e2e", f); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.app.bodies) != 1 || f.app.bodies[0] != 0 {
+		t.Errorf("body lengths %v, want one of 0", f.app.bodies)
+	}
+}

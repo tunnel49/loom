@@ -3,6 +3,7 @@ package build_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -25,6 +26,10 @@ type appFake struct {
 	scopes     []map[string]any            // the body of each request for the App's token
 	repos      []string                    // the repositories that the App was asked for
 	used       []string                    // the token of each request for artifacts of another repository
+	stale      int                         // the first requests for artifacts with the App's token get 401, as if it were too new
+	staleSeen  int                         // how many did
+	always401  bool                        // every request for artifacts gets 401
+	bodies     []int                       // the length of the body of each request for the identity token
 	at         []time.Time                 // when each call came, by f.clock
 }
 
@@ -44,6 +49,11 @@ func (p *appFake) serve(f *fakeGitHub, w http.ResponseWriter, r *http.Request) b
 		p.used = append(p.used, token)
 		if !slices.Contains(p.tokens, token) {
 			answer(w, 403, map[string]any{"message": "Resource not accessible by integration"})
+			return true
+		}
+		if p.always401 || p.stale > p.staleSeen {
+			p.staleSeen++
+			answer(w, 401, map[string]any{"message": "Bad credentials"})
 			return true
 		}
 		return f.serveSessions(w, r)
@@ -70,6 +80,8 @@ func (p *appFake) serve(f *fakeGitHub, w http.ResponseWriter, r *http.Request) b
 	}
 	switch stage {
 	case "identity":
+		body, _ := io.ReadAll(r.Body)
+		p.bodies = append(p.bodies, len(body))
 		q := r.URL.Query()
 		if token != requestSecret || q.Get("x") != "1" || q.Get("audience") != "https://github.com/login/oauth" || r.Method != "GET" {
 			answer(w, 401, map[string]any{"message": "bad identity request"})
