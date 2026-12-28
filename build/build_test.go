@@ -91,12 +91,30 @@ type fakeGitHub struct {
 type fakeRun struct {
 	inputs     map[string]string
 	neverEnds  bool
+	own        bool // neverEnds comes from the run's own fakeReview, not from the fake's setting, which a test may clear later
 	conclusion string
 	endsAfter  int
 }
 
 // runOf gives the state of the run with an ID, for the runs the fake knows.
 func (f *fakeGitHub) runOf(id int) *fakeRun { return f.state[id] }
+
+// waitsForOther says whether a run of one of two reviewers must go on, since the other hasn't been started yet: the
+// reviewers are started some moments apart, and a run that ended before the other began would not show that they ran together.
+func (f *fakeGitHub) waitsForOther(st *fakeRun) bool {
+	other := map[string]string{"review": "review-two", "review-two": "review"}[st.inputs["step"]]
+	if _, err := os.Stat(filepath.Join(f.definitions, other+".yaml")); err != nil { // the other isn't a reviewer here
+		return false
+	}
+	rv := f.reviews[other]
+	if other == "review" {
+		rv = f.review
+	}
+	if rv != nil && rv.refuse != "" { // it will not start
+		return false
+	}
+	return len(f.startsOf(other)) == 0
+}
 
 // runPath gives the ID in a path that starts with prefix, and the rest of the path after it.
 func runPath(path, prefix string) (int, string, bool) {
@@ -162,16 +180,25 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		id := 100 + len(f.starts)
 		// Reviewers that start together may be started in either order. The run of review-two that comes first leaves
 		// the number before its own to review, so that the tests can name each run.
+		free := func(id int) int { // the number a run has not got yet, and that is not left for review
+			for f.state[id] != nil || (id == f.reserved && id != 0) {
+				id++
+			}
+			return id
+		}
 		switch {
 		case body.Inputs["step"] == "review" && f.reserved != 0:
 			id, f.reserved = f.reserved, 0
 		case body.Inputs["step"] == "review-two" && len(f.startsOf("review")) == 0:
-			f.reserved, id = id, id+1
+			id = free(id)
+			f.reserved, id = id, free(id+1)
+		default:
+			id = free(id)
 		}
 		if f.state == nil {
 			f.state = map[int]*fakeRun{}
 		}
-		f.state[id] = &fakeRun{inputs: body.Inputs, neverEnds: f.neverEnds, conclusion: f.conclusion, endsAfter: f.endsAfter}
+		f.state[id] = &fakeRun{inputs: body.Inputs, neverEnds: f.neverEnds, own: rv != nil && rv.neverEnds, conclusion: f.conclusion, endsAfter: f.endsAfter}
 		if rv != nil && rv.endsAfter > 0 {
 			f.state[id].endsAfter = rv.endsAfter
 		}
@@ -234,7 +261,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if f.endsAfter > 0 {
 				f.endsAfter--
 			}
-		} else if !st.neverEnds && run["status"] != "completed" {
+		} else if !(st.neverEnds && (st.own || f.neverEnds)) && !f.waitsForOther(st) && run["status"] != "completed" {
 			run["status"], run["conclusion"] = "completed", "success"
 			f.ended = append(f.ended, id)
 			if st.conclusion != "" {
@@ -312,6 +339,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		st := f.runOf(id)
 		f.cancels++
 		st.neverEnds, st.endsAfter, st.conclusion = false, 1, "cancelled" // it takes a moment
+		f.neverEnds = false
 		if f.endedFirst {
 			st.conclusion = "" // as a run that nobody stopped
 			answer(w, 409, map[string]any{"message": "Cannot cancel a workflow run that is completed."})
