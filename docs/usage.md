@@ -226,6 +226,39 @@ intake also adds). Most also plan a second time and expect no changes.
 - What the fake can't show: GitHub's own permission checks and validation beyond what it
   copies (see the top of `tests/fake-gh/gh`). A real run still has the last word.
 
+## Name the changed lines that no test runs
+
+`cmd/untested-lines` reads the profiles of `go test -coverprofile` and the diff of a pull request, and
+names each changed line of Go code that no test runs, handling of errors included. It fails when there is
+one. It runs neither the tests nor git. Spec: [untested-lines](../openspec/specs/untested-lines/spec.md).
+
+Measure a module with `-coverpkg=./...`, so that a package that only others test counts, and run the
+command for each module. The diff is the one of the whole repository, between `main` and the commit that
+the tests ran on:
+
+```sh
+go test -coverpkg=./... -coverprofile=root.out ./...
+(cd build && go test -coverpkg=./... -coverprofile=../build.out ./...)
+git diff origin/main...HEAD > change.diff
+go run ./cmd/untested-lines -diff change.diff -measured-by-itself build root.out   # the root
+go run ./cmd/untested-lines -diff change.diff -module build -measured-by-itself . build.out   # build/
+```
+
+Flags: `-root` (the repository's root, default `.`), `-module` (the module's folder, default `.`),
+`-measured-by-itself` (the folder of another module that has its own run, any number) and `-diff`. Every
+other argument is a profile; give several when several jobs test the module.
+
+- **What counts:** each changed line that holds code of a statement in a function. Comments, blank lines,
+  lines that only open or close a block, signatures, declarations outside functions, `case` lines and
+  `_test.go` files don't. A `main` that only calls `Main` of another package, alone or in `os.Exit`, doesn't.
+- **No exemptions:** no list, setting or comment leaves code out. Write a test that runs the line. If none
+  can, change the code so that the line goes, for example by moving what is there into a package that is tested.
+- **`(not measured)`:** no profile has the line. Look for a build tag, the folder's name, a `go.mod` of its
+  own or a `//line` comment.
+- **What it doesn't see:** that a test runs a line doesn't mean that it checks anything there.
+- **Where tests skip:** a test that needs gVisor, Podman or Temporal's server skips itself where that is
+  missing, and its lines then show as untested.
+
 ## Hear a change's design
 
 `go run ./cmd/design-page` turns the summary and script of a change's `design.md` into one web page that

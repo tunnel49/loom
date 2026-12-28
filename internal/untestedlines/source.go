@@ -1,0 +1,170 @@
+package untestedlines
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/scanner"
+	"go/token"
+	"sort"
+)
+
+// pos is where a statement begins.
+type pos struct{ Line, Col int }
+
+// codeLines parses a Go file and returns, for each of the wanted lines that holds code of a statement, where
+// the statements that the line belongs to begin. A line that holds no code is not in the result.
+func codeLines(name string, src []byte, wanted map[int]bool) (map[int][]pos, error) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, name, src, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	where := func(p token.Pos) pos {
+		q := fset.PositionFor(p, false)
+		return pos{q.Line, q.Column}
+	}
+	var stmts []ast.Stmt
+	type span struct{ from, to token.Pos }
+	var headers []span
+	skip := map[ast.Stmt]bool{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncDecl:
+			if onlyCallsMain(f, n) {
+				return false
+			}
+		case *ast.CaseClause:
+			headers = append(headers, span{n.Case, n.Colon})
+		case *ast.CommClause:
+			headers = append(headers, span{n.Case, n.Colon})
+			if n.Comm != nil {
+				skip[n.Comm] = true
+			}
+		case *ast.BlockStmt, *ast.EmptyStmt:
+		case ast.Stmt:
+			if !skip[n] {
+				stmts = append(stmts, n)
+			}
+		}
+		return true
+	})
+
+	tf := token.NewFileSet().AddFile(name, -1, len(src))
+	var s scanner.Scanner
+	s.Init(tf, src, nil, 0)
+	// Positions in tf and in fset are the same offsets of the same file.
+	base := fset.File(f.Pos())
+	result := map[int][]pos{}
+	for {
+		p, tok, lit := s.Scan()
+		if tok == token.EOF {
+			break
+		}
+		switch tok {
+		case token.LBRACE, token.RBRACE, token.LPAREN, token.RPAREN, token.LBRACK, token.RBRACK,
+			token.COMMA, token.SEMICOLON, token.ELSE:
+			continue
+		}
+		first := tf.PositionFor(p, false).Line
+		last := first
+		if tok == token.STRING {
+			for _, c := range lit {
+				if c == '\n' {
+					last++
+				}
+			}
+		}
+		tp := base.Pos(tf.Offset(p))
+		var inner ast.Stmt
+		for _, st := range stmts {
+			if st.Pos() <= tp && tp < st.End() {
+				inner = st
+			}
+		}
+		if inner == nil {
+			continue
+		}
+		inHeader := false
+		for _, h := range headers {
+			if h.from <= tp && tp <= h.to && inner.Pos() < h.from {
+				inHeader = true
+			}
+		}
+		if inHeader {
+			continue
+		}
+		for l := first; l <= last; l++ {
+			if !wanted[l] {
+				continue
+			}
+			b := where(inner.Pos())
+			if !containsPos(result[l], b) {
+				result[l] = append(result[l], b)
+			}
+		}
+	}
+	for _, ps := range result {
+		sort.Slice(ps, func(i, j int) bool {
+			return ps[i].Line < ps[j].Line || ps[i].Line == ps[j].Line && ps[i].Col < ps[j].Col
+		})
+	}
+	return result, nil
+}
+
+func containsPos(ps []pos, p pos) bool {
+	for _, q := range ps {
+		if q == p {
+			return true
+		}
+	}
+	return false
+}
+
+// onlyCallsMain says whether fn is the function main of a package main, and all it does is call a function
+// Main of another package, by itself or within os.Exit, with no function written among the arguments.
+func onlyCallsMain(f *ast.File, fn *ast.FuncDecl) bool {
+	if f.Name.Name != "main" || fn.Name.Name != "main" || fn.Recv != nil || fn.Body == nil || len(fn.Body.List) != 1 {
+		return false
+	}
+	es, ok := fn.Body.List[0].(*ast.ExprStmt)
+	if !ok {
+		return false
+	}
+	call, ok := es.X.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	if isQualified(call.Fun, "os", "Exit") {
+		if len(call.Args) != 1 {
+			return false
+		}
+		call, ok = call.Args[0].(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+	}
+	if sel, ok := call.Fun.(*ast.SelectorExpr); !ok || sel.Sel.Name != "Main" {
+		return false
+	} else if _, ok := sel.X.(*ast.Ident); !ok {
+		return false
+	}
+	written := false
+	for _, a := range call.Args {
+		ast.Inspect(a, func(n ast.Node) bool {
+			if _, ok := n.(*ast.FuncLit); ok {
+				written = true
+			}
+			return !written
+		})
+	}
+	return !written
+}
+
+func isQualified(e ast.Expr, pkg, name string) bool {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != name {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == pkg
+}
