@@ -230,3 +230,23 @@ func TestAReviewThatHasEndedIsInGrafanaWhileTheOtherRuns(t *testing.T) {
 		t.Errorf("review has %q and %q, want 1 and 2", r.Block, r.Soon)
 	}
 }
+
+// Scenario: The build is cancelled during its review (spec change-build): when stopping the second review fails, the
+// build's error says so, however the reviews are named.
+func TestACancelFailureOfTheSecondReviewIsNotLost(t *testing.T) {
+	f := &fakeGitHub{definitions: two(t), review: &fakeReview{neverEnds: true}, cancelRefused: "review-two",
+		reviews: map[string]*fakeReview{"review-two": {neverEnds: true}}}
+	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
+		reads := map[int]int{}
+		f.onReadRun = func(id int) {
+			reads[id]++
+			if reads[102] >= 2 && reads[103] >= 2 && f.cancels == 0 {
+				env.CancelWorkflow()
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
+	})
+	if err == nil || !strings.Contains(err.Error(), "stopping it failed") {
+		t.Fatalf("got %v, want the failure to stop review-two", err)
+	}
+}

@@ -81,6 +81,8 @@ type fakeGitHub struct {
 	starts  []map[string]string
 	cancels int
 
+	cancelRefused string // the step whose run GitHub refuses to cancel, with 403
+
 	together bool // a run was started while another was going
 	state    map[int]*fakeRun
 	ended    []int // the runs that ended, in that order
@@ -356,6 +358,10 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "POST" && f.knows(path, "cancel"):
 		id, _, _ := runPath(path, runs)
 		st := f.runOf(id)
+		if f.cancelRefused != "" && st.inputs["step"] == f.cancelRefused {
+			answer(w, 403, map[string]any{"message": "no cancelling"})
+			return
+		}
 		f.cancels++
 		st.neverEnds, st.endsAfter, st.conclusion = false, 1, "cancelled" // it takes a moment
 		f.neverEnds = false

@@ -216,10 +216,8 @@ func reviewAll(ctx workflow.Context, names []string, step func(string) Step, sof
 		defer done()
 		_ = workflow.Await(uncancelled, func() bool { return ended == len(names) })
 	}
-	for _, err := range errs {
-		if err != nil {
-			return nil, err
-		}
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
 	}
 	return reviews, nil
 }
