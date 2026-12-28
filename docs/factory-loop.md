@@ -223,6 +223,14 @@ anything else, such as a merged change that a person wrote or a blocking issue t
 repository's Task, give the form the flow `task`, the repository and the issue (spec
 [active-tasks](../openspec/specs/active-tasks/spec.md)).
 
+**Which Tasks start.** For a Task in loom, the flows `task`, `propose` and `build` start a step only when the flow `split` filed the
+Task (GitHub names `github-actions[bot]` as its author, `user.login`), when its author is on the list `authors` in
+[`config/task-authors.yaml`](../config/task-authors.yaml) (empty; logins compared without regard to case), or when it was filed
+before `since` in that file (2026-12-29T00:00:00Z). Who edited it later or started the flow doesn't matter. Otherwise they start nothing and
+fail, name the author and say that the work needs a Story. The file is read from the commit of loom that the flow runs from; a file
+that is missing or wrong fails the flow before any step. A Task in another repository isn't checked. For other work: say in a Story who it
+helps and start the flow `split` for it.
+
 **The flow `discuss`** runs one round of the discussion on one of loom's own Tasks, and answers what people wrote there. It
 reads the issue: it is open, has the label `loom:active` and is a Task (otherwise it starts no step, writes nothing, and
 succeeds with the reason), and someone with Write in loom was the last to write a comment that no answer covers. An answer is
