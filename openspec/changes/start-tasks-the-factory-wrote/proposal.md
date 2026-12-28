@@ -17,29 +17,33 @@ Task: [loom#1007](https://github.com/tunnel49/loom/issues/1007), part of [loom#4
 
 ## What Changes
 
-- Every Step works on an issue in loom that `github-actions[bot]` was the last to write, by opening it, changing its text or renaming it.
-- When someone without Write in loom changes the text or the title after that, the Step stops before its agent starts, and the log names them, as
-  today.
+- Every Step works on an issue in loom that `github-actions[bot]` opened and whose text and title nobody has changed since.
+- Once anybody has changed the text or the title, the rule of today holds: the last one to write the issue needs Write in loom, or the Step stops
+  before its agent starts and the log names them. That also goes for an issue with a stranger's text that a job changed afterwards.
 
 ## Why that name is enough in loom
 
-`github-actions[bot]` is what a workflow writes as when it uses its job's own token. In loom every workflow is loom's, so there the name means that
-the factory wrote the issue. A Step that is given an issue's sub-issues already goes by this (`factoryWrote` in `internal/prepare/subissues.go`).
-In another repository the workflows aren't loom's, and the name says nothing.
+`github-actions[bot]` is what a workflow writes as when it uses its job's own token. In loom every workflow is loom's, so an issue that this name
+opened, and that nobody has changed, holds only what the factory wrote. In another repository the workflows aren't loom's, and the name says nothing.
+
+That the name was the last to change an issue isn't enough. A job that renames an issue leaves its text as it was, and that can be a stranger's. So
+the exception isn't the one for sub-issues (`factoryWrote` in `internal/prepare/subissues.go`), which asks only who wrote last.
 
 The text of a Task that the factory files comes from an agent that was given a Story last written by someone with Write, and what the factory or
 someone with Write wrote below it. A person still approves every design and every build.
 
 ## Limits to hold to
 
-- Only the last one to write the issue counts, as today, and who that is is found as today.
+- The exception takes all three: `github-actions[bot]` opened the issue, its text was never edited, and it was never renamed. An edit or a new title by
+  anybody ends it, `github-actions[bot]` included.
+- For every other issue only the last one to write it counts, as today, and who that is is found as today.
 - The issue has to be in the repository of the run, `GITHUB_REPOSITORY`, which is loom. `REPOSITORY` names the issue's.
 - GitHub's GraphQL API, which `internal/prepare/issue.go` asks, gives this user the login `github-actions`, without `[bot]`, and the `__typename`
   `Bot`. An account with the login `github-actions` that isn't a `Bot` isn't the factory.
 - The stand-in for GitHub in `internal/prepare/githubtest` has to answer for the issue as GitHub does. Today it gives an issue's writers no
   `__typename`, and would give the login with `[bot]` in it.
-- What is refused today for any other writer is still refused, with the message it has today. That goes for every other App, and for
-  `github-actions[bot]` in another repository.
+- What is refused today for any other writer is still refused, with the message it has today. That goes for every other App, for
+  `github-actions[bot]` in another repository, and for `github-actions[bot]` as the last to change an issue in loom that isn't covered above.
 - Who may start a Step, which Tasks a Flow starts, and which comments and sub-issues an agent is given stay as they are.
 - A test runs every line of Go that changes.
 
@@ -51,7 +55,7 @@ None.
 
 ### Modified Capabilities
 
-- `agent-sandbox`: modifies "Only an issue from someone with Write in loom reaches the agent". Its text gets the exception, and it gets four
+- `agent-sandbox`: modifies "Only an issue from someone with Write in loom reaches the agent". Its text gets the exception, and it gets five
   scenarios. The five that it has stay as they are.
 
 ## Impact
