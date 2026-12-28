@@ -257,8 +257,8 @@ func TestACancelFailureOfTheSecondReviewIsNotLost(t *testing.T) {
 // Scenario: The job is run again (spec change-build): when the job is lost while two reviews run, neither is started a
 // second time, and the build gives both reviews.
 func TestTheJobIsRunAgainWhileTwoReviewsRun(t *testing.T) {
-	f := &fakeGitHub{definitions: two(t), review: &fakeReview{counts: `{"block":1,"soon":2}`, endsAfter: 5},
-		reviews: map[string]*fakeReview{"review-two": {counts: `{"block":0,"soon":4}`, endsAfter: 5}}}
+	f := &fakeGitHub{definitions: two(t), review: &fakeReview{counts: `{"block":1,"soon":2}`, endsAfter: 1},
+		reviews: map[string]*fakeReview{"review-two": {counts: `{"block":0,"soon":4}`, endsAfter: 1}}}
 	temporal, github := servers(t, f)
 	ctx, lost := contextWith(t)
 	f.onRead = func() {
@@ -267,7 +267,7 @@ func TestTheJobIsRunAgainWhileTwoReviewsRun(t *testing.T) {
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
-	job(ctx, temporal, github, "41")
+	jobWith(ctx, build.Flows, "", "", f.definitions, temporal, github, "41")
 	if len(f.startsOf("review")) != 1 || len(f.startsOf("review-two")) != 1 {
 		t.Fatalf("started %v, want both reviews running when the job is lost", f.starts)
 	}
