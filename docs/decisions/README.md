@@ -10,6 +10,7 @@ any other, but nobody has checked that it is the best one.
 
 ## Who may do what
 - **Letting someone start an agent, or trusting an issue's text:** Admin or Maintain on the repo; for the sandbox's Steps, Write in loom is enough. [0007](0007-operators-role/adr.md)
+- **Filing a Task, or changing which Tasks the factory starts:** in loom, only those it made from a Story, or that somebody on a list filed. [0040](0040-only-tasks-from-a-story-start/adr.md)
 - **Making a repo, or opening one to outsiders:** repos are public, and only collaborators open issues and pull requests. Actions logs are public too. [0002](0002-public-repos-collaborator-only/adr.md)
 - **Adding a workflow that changes settings or holds a strong credential:** started by hand in loom, approved per run, with a GitHub App of its own. [0006](0006-privileged-operator-flows/adr.md)
 - **Asking for approval of such a run:** a read-only Plan shows what will change first, and Apply stops if the result differs. [0012](0012-plan-before-approval/adr.md)
