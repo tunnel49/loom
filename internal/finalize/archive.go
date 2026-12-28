@@ -2,7 +2,6 @@ package finalize
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -14,10 +13,6 @@ import (
 
 	"github.com/tunnel49/loom/internal/definition"
 )
-
-// OpenSpecVersion is the version of OpenSpec that finalize archives a built change with. It is pinned in
-// config/openspec, and is the one that loom's ci validates with (config/openspec/deno.json).
-const OpenSpecVersion = "2.3.0"
 
 // NotArchivedFile is where the first run leaves why the built change isn't archived, in RUNNER_TEMP, for the second
 // run that opens the pull request. It holds no link and no closing keyword (defang).
@@ -35,14 +30,80 @@ var reference = regexp.MustCompile(`#(\d)`)
 // notArchivedLimit is the most bytes of the reason that the pull request holds.
 const notArchivedLimit = 4 << 10
 
-// runOpenSpec archives the change in the folder openspec of work, a folder of its own, and gives what OpenSpec said.
-// loom is the checkout of loom's main. It is a variable so that a test needs no container.
-var runOpenSpec = containerOpenSpec
+// today gives the day in UTC that an archived change's folder is named by. It is a variable for the tests.
+var today = func() string { return time.Now().UTC().Format("2006-01-02") }
+
+// refusal is why a change can't be merged and archived, as opposed to an error of the job's.
+type refusal struct{ error }
+
+// mergeAndArchive merges the change into the specs in the folder openspec of work and moves it to the archive. It
+// changes nothing when it refuses the change.
+func mergeAndArchive(work, name, day string) error {
+	changes := filepath.Join(work, "openspec", "changes")
+	target := filepath.Join(changes, "archive", day+"-"+name)
+	if _, err := os.Lstat(target); err == nil {
+		return refusal{fmt.Errorf("the archive has the folder %s-%s already.", day, name)}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	entries, err := os.ReadDir(filepath.Join(changes, name, "specs"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	merged := map[string]string{}
+	for _, e := range entries {
+		if !e.IsDir() || !changeName.MatchString(e.Name()) {
+			return refusal{fmt.Errorf("%s under specs isn't the folder of a spec.", e.Name())}
+		}
+		partPath := filepath.Join(changes, name, "specs", e.Name(), "spec.md")
+		part, err := readRegular(partPath)
+		if errors.Is(err, os.ErrNotExist) {
+			return refusal{fmt.Errorf("the spec %s: the change's part has no spec.md.", e.Name())}
+		} else if err != nil {
+			return err
+		}
+		specPath := filepath.Join(work, "openspec", "specs", e.Name(), "spec.md")
+		spec, err := readRegular(specPath)
+		exists := err == nil
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		text, err := mergePart(e.Name(), string(spec), exists, string(part))
+		if err != nil {
+			return refusal{err}
+		}
+		merged[specPath] = text
+	}
+	for path, text := range merged {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	return os.Rename(filepath.Join(changes, name), target)
+}
+
+// readRegular reads a file that isn't a link, since a link in the checkout could lead out of it.
+func readRegular(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, refusal{fmt.Errorf("%s isn't a regular file.", filepath.Base(filepath.Dir(path)))}
+	}
+	return os.ReadFile(path)
+}
 
 // archiveBuilt archives the change that the step built, if there is one, in the index of the checkout. It gives
 // why it isn't archived, when it isn't: empty when it is, or when there is nothing to archive. Only an error that
 // has nothing to do with the change fails the job.
-func archiveBuilt(loom string, getenv func(string) string) (notArchived string, err error) {
+func archiveBuilt(getenv func(string) string) (notArchived string, err error) {
 	name, err := changeBuilt(getenv)
 	if err != nil || name == "" || getenv("STEP") == definition.Propose || getenv("STEP") == definition.Record {
 		return "", err
@@ -86,13 +147,12 @@ func archiveBuilt(loom string, getenv func(string) string) (notArchived string, 
 	if _, err := gitOut(checkout, files, "checkout-index", "-z", "--stdin", "--prefix="+work+string(filepath.Separator)); err != nil {
 		return "", err
 	}
-	said, err := runOpenSpec(loom, work, name)
-	if err != nil {
-		msg := strings.TrimSpace(said)
-		if msg != "" {
-			msg += "\n"
+	if err := mergeAndArchive(work, name, today()); err != nil {
+		var refused refusal
+		if errors.As(err, &refused) {
+			return fmt.Sprintf("The change %s isn't archived: %v", name, err), nil
 		}
-		return fmt.Sprintf("The change %s isn't archived. OpenSpec's own message:\n%s%v", name, msg, err), nil
+		return "", err
 	}
 	if _, err := gitOut(checkout, nil, "--work-tree="+work, "add", "--all", "--", "openspec"); err != nil {
 		return "", err
@@ -178,80 +238,6 @@ func gitOut(dir string, stdin []byte, args ...string) ([]byte, error) {
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
-	}
-	return out, nil
-}
-
-// openSpecLimit is the longest that installing and running OpenSpec may take together, image pull included. The job
-// has ten minutes, and a registry that stalls must not cost the pull request. It is a variable for the tests.
-var openSpecLimit = 3 * time.Minute
-
-// limited runs cmd, made with ctx, and gives its output; its error says when it was the limit that ended it.
-func limited(ctx context.Context, cmd *exec.Cmd) (string, error) {
-	cmd.WaitDelay = time.Second
-	out, err := cmd.CombinedOutput()
-	if err != nil && ctx.Err() != nil {
-		err = fmt.Errorf("stopped after the limit of %s: %w", openSpecLimit, err)
-	}
-	return string(out), err
-}
-
-var nodeImage = regexp.MustCompile(`(?m)^FROM (docker\.io/library/node:\S+@sha256:[0-9a-f]{64})\b`)
-
-// containerOpenSpec runs `openspec archive <change> -y` on the folder openspec of work, in a container with no
-// network, none of the job's environment and only that folder to write to. OpenSpec is installed on the host
-// from config/openspec in loom, which pins it by integrity hash, with no install scripts.
-func containerOpenSpec(loom, work, change string) (string, error) {
-	containerfile, err := os.ReadFile(filepath.Join(loom, "images", "agent", "Containerfile"))
-	if err != nil {
-		return "", err
-	}
-	m := nodeImage.FindSubmatch(containerfile)
-	if m == nil {
-		return "", errors.New("images/agent/Containerfile names no node image by its digest")
-	}
-	install, err := os.MkdirTemp("", "openspec-")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(install)
-	for _, f := range []string{"package.json", "package-lock.json"} {
-		data, err := os.ReadFile(filepath.Join(loom, "config", "openspec", f))
-		if err != nil {
-			return "", err
-		}
-		if err := os.WriteFile(filepath.Join(install, f), data, 0o644); err != nil {
-			return "", err
-		}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), openSpecLimit)
-	defer cancel()
-	npm := exec.CommandContext(ctx, "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
-	npm.Dir = install
-	npm.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + install}
-	if out, err := limited(ctx, npm); err != nil {
-		return out, fmt.Errorf("npm ci: %w", err)
-	}
-	engine := "podman"
-	if _, err := exec.LookPath(engine); err != nil {
-		engine = "docker"
-	}
-	args := []string{"run", "--rm", "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-		"--read-only", "--tmpfs", "/tmp", "--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())}
-	if engine == "podman" {
-		args = append(args, "--userns", "keep-id")
-	}
-	args = append(args,
-		"--env", "OPENSPEC_TELEMETRY=0", "--env", "HOME=/tmp", "--env", "NO_COLOR=1",
-		"--workdir", "/work",
-		"--volume", filepath.Join(install, "node_modules")+":/opt/openspec/node_modules:ro",
-		"--volume", filepath.Join(work, "openspec")+":/work/openspec",
-		string(m[1]), "/opt/openspec/node_modules/.bin/openspec", "archive", change, "-y")
-	cmd := exec.CommandContext(ctx, engine, args...)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"), "XDG_RUNTIME_DIR=" + os.Getenv("XDG_RUNTIME_DIR")}
-	out, err := limited(ctx, cmd)
-	if err != nil {
-		return out, fmt.Errorf("%s run: %w", engine, err)
 	}
 	return out, nil
 }

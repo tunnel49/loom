@@ -382,6 +382,13 @@ func (d *fakeDiscussion) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				labels = append(labels, map[string]any{"name": l})
 			}
 			issue := map[string]any{"state": cmp.Or(d.state, "open"), "labels": labels, "body": d.body}
+			// GitHub names who filed the issue and when; a build beside the discussion needs it.
+			author, filed := "github-actions[bot]", "2026-12-30T00:00:00Z"
+			if d.fakeGitHub != nil {
+				author, filed = cmp.Or(d.author, author), cmp.Or(d.filed, filed)
+			}
+			issue["user"] = map[string]any{"login": author}
+			issue["created_at"] = filed
 			if name := cmp.Or(d.typeName, "Task"); name != "none" {
 				issue["type"] = map[string]any{"name": name}
 			}

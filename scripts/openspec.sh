@@ -6,8 +6,9 @@
 # Deno is pinned here with its checksum. OpenSpec and every package below it are pinned by hash in
 # config/openspec/deno.lock, and an unlisted one fails the run. No install script runs. OpenSpec can read
 # the current folder and nothing else: no writing, network, other programs or environment.
-# To take a newer version, change config/openspec/deno.json and run, in that folder, `deno install
-# --frozen=false --entrypoint npm:@fission-ai/openspec@<version>/openspec`. It skips releases younger than 7 days.
+# To take a newer version, change config/openspec/deno.json and run, in that folder, `DENO_NO_PACKAGE_JSON=1 deno
+# install --frozen=false --entrypoint npm:@fission-ai/openspec@<version>/openspec`. It skips releases younger than
+# 7 days, and refuses one published with weaker proof of its origin than before (.npmrc).
 set -euo pipefail
 
 DENO_VERSION=2.9.9

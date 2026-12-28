@@ -1,0 +1,275 @@
+// Package testhook is the hook of Claude Code that runs a step's Go tests by themselves (spec agent-sandbox, "The agent
+// gets the tests' result after a change"). It uses the standard library only: the act job builds it on its own.
+//
+// It is called as `testhook session-start` before the agent's first turn, which notes what the files are like, and as
+// `testhook after-batch <folder>...` after the tools of each turn: if the files differ from the last note, it runs
+// the tests in the folders and tells the agent the result. It never holds the agent back: its exit code is 0.
+package testhook
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"unicode/utf8"
+)
+
+// Limit is the most characters of the result that the agent gets; Claude Code shows it a preview of more than 10,000.
+const Limit = 8000
+
+// Timeout is how long a test may run before Go stops it and names it.
+const Timeout = "5m"
+
+// Hook is a call of the hook.
+type Hook struct {
+	// Root is the folder of the repository, the agent's workspace.
+	Root string
+	// State is the file where the last note of the files is kept.
+	State string
+	// Timeout is the time limit given to go test.
+	Timeout string
+}
+
+// Main runs the hook for args and gives its exit code. Standard input, which Claude Code fills, is not needed.
+// It tests the repository in Workspace, wherever the agent's `cd` has taken the session: Claude Code runs a hook in the
+// session's current folder.
+func Main(args []string, in io.Reader, out io.Writer) int {
+	return MainIn(Workspace, args, in, out)
+}
+
+// Workspace is the repository's folder in the agent's container.
+const Workspace = "/workspace"
+
+// MainIn is Main for a repository in root.
+func MainIn(root string, args []string, _ io.Reader, out io.Writer) int {
+	h := Hook{Root: root, State: filepath.Join(os.TempDir(), "loom-testhook-state"), Timeout: Timeout}
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "testhook: session-start or after-batch")
+		return 0
+	}
+	switch args[0] {
+	case "session-start":
+		h.SessionStart()
+	case "after-batch":
+		h.AfterBatch(args[1:], out)
+	}
+	return 0
+}
+
+// SessionStart notes what the files are like, unless it did already: Claude Code starts a session again after a
+// compaction, and what changed until then is still to be tested.
+func (h Hook) SessionStart() {
+	if _, err := os.Stat(h.State); err == nil {
+		return
+	}
+	h.note()
+}
+
+// AfterBatch writes what Claude Code is to give the agent, if a file changed since the last note: the result of the tests
+// in folders, which are relative to the root.
+func (h Hook) AfterBatch(folders []string, out io.Writer) {
+	old, err := os.ReadFile(h.State)
+	now := h.snapshot()
+	if err != nil {
+		// No note to compare with: the first turn can't be told from the others.
+		h.save(now)
+		return
+	}
+	if string(old) == now {
+		return
+	}
+	text := h.Result(folders)
+	h.note() // what the tests themselves left is not the agent's change
+	if text == "" {
+		return
+	}
+	json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]string{
+		"hookEventName": "PostToolBatch", "additionalContext": text}})
+}
+
+func (h Hook) note() { h.save(h.snapshot()) }
+
+func (h Hook) save(s string) { os.WriteFile(h.State, []byte(s), 0o600) }
+
+// snapshot is a digest of the repository's files: their names, sizes and times of change. A file that is added or deleted
+// changes it too.
+func (h Hook) snapshot() string {
+	sum := sha256.New()
+	filepath.WalkDir(h.Root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() && d.Name() == ".git" {
+			return fs.SkipDir
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(h.Root, path)
+		fmt.Fprintf(sum, "%s\x00%d\x00%d\x00%v\n", rel, info.Size(), info.ModTime().UnixNano(), info.Mode())
+		return nil
+	})
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
+// Result runs the tests in folders that hold a go.mod, and gives what the agent is told: a line when all pass, otherwise
+// the names of what fails and its output, in at most Limit characters. It is empty when no folder has a go.mod.
+func (h Hook) Result(folders []string) string {
+	var passed []string
+	var failures []failed
+	for _, f := range folders {
+		dir := filepath.Join(h.Root, filepath.FromSlash(f))
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err != nil {
+			continue
+		}
+		out, err := h.test(dir)
+		if err == nil {
+			passed = append(passed, f)
+			continue
+		}
+		failures = append(failures, failure(f, h.Timeout, out, err))
+	}
+	if len(failures) == 0 {
+		if len(passed) == 0 {
+			return ""
+		}
+		return "The Go tests pass in " + strings.Join(passed, ", ") + "."
+	}
+	return limit(failures)
+}
+
+func (h Hook) test(dir string) ([]byte, error) {
+	cmd := exec.CommandContext(context.Background(), "go", "test", "-timeout", h.Timeout, "./...")
+	cmd.Dir = dir
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err := cmd.Run()
+	return out.Bytes(), err
+}
+
+var (
+	failedTest = regexp.MustCompile(`^\s*--- FAIL: (\S+)`)
+	failedPkg  = regexp.MustCompile(`^FAIL\s+(\S+)`)
+	running    = regexp.MustCompile(`^\s+(\S+) \(`)
+)
+
+// failure is what a folder's failing run tells: the names, then its output.
+func failure(folder, timeout string, out []byte, err error) failed {
+	var names []string
+	add := func(n string) {
+		if !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	var kept []string
+	var timedOut, inRunning bool
+	for _, line := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+		if m := failedTest.FindStringSubmatch(line); m != nil {
+			add(m[1])
+		}
+		if strings.Contains(line, "test timed out after") {
+			timedOut = true
+		}
+		if strings.TrimSpace(line) == "running tests:" {
+			inRunning = true
+		} else if m := running.FindStringSubmatch(line); inRunning && m != nil {
+			add(m[1])
+		} else {
+			inRunning = false
+		}
+		if strings.HasPrefix(line, "ok  \t") || strings.HasPrefix(line, "?   \t") {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	var pkgs []string
+	for _, line := range kept {
+		if m := failedPkg.FindStringSubmatch(line); m != nil && !slices.Contains(pkgs, m[1]) {
+			pkgs = append(pkgs, m[1])
+		}
+	}
+	sort.Strings(pkgs)
+	var b strings.Builder
+	fmt.Fprintf(&b, "The Go tests in %s fail.\n", folder)
+	if len(names) > 0 {
+		fmt.Fprintf(&b, "Failing tests: %s\n", strings.Join(names, ", "))
+	}
+	if len(pkgs) > 0 {
+		fmt.Fprintf(&b, "Failing packages: %s\n", strings.Join(pkgs, ", "))
+	}
+	if timedOut {
+		fmt.Fprintf(&b, "A test ran out of time and was stopped (the limit is %s).\n", timeout)
+	}
+	if len(kept) == 0 {
+		fmt.Fprintf(&b, "go test failed: %v\n", err)
+	}
+	return failed{folder: folder, head: strings.TrimRight(b.String(), "\n"), output: strings.Join(kept, "\n")}
+}
+
+// failed is what a folder's failing run tells: head has the names, output the rest.
+type failed struct{ folder, head, output string }
+
+// limit joins the failures of all folders: the heads, with their names, first, then each folder's output, cut so that
+// the whole is at most Limit characters and every folder has a share. It says when something is left out.
+func limit(fs []failed) string {
+	const note = "\n[The rest of the output is left out.]"
+	var heads []string
+	for _, f := range fs {
+		heads = append(heads, f.head)
+	}
+	head := strings.Join(heads, "\n\n")
+	total := utf8.RuneCountInString(head)
+	for _, f := range fs {
+		total += utf8.RuneCountInString(f.output) + utf8.RuneCountInString(f.folder) + 20
+	}
+	if total <= Limit {
+		var b strings.Builder
+		b.WriteString(head)
+		for _, f := range fs {
+			fmt.Fprintf(&b, "\n\nOutput of %s:\n%s", f.folder, f.output)
+		}
+		return b.String()
+	}
+	r := []rune(head)
+	if len(r) > Limit-len([]rune(note)) {
+		return strings.TrimRight(string(r[:Limit-len([]rune(note))]), "\n") + note
+	}
+	left := Limit - len(r) - len([]rune(note))
+	var b strings.Builder
+	b.WriteString(head)
+	for i, f := range fs {
+		title := fmt.Sprintf("\n\nOutput of %s:\n", f.folder)
+		share := left/(len(fs)-i) - utf8.RuneCountInString(title)
+		if share < 0 {
+			share = 0
+		}
+		o := []rune(f.output)
+		if len(o) > share {
+			o = o[:share]
+		}
+		left -= utf8.RuneCountInString(title) + len(o)
+		b.WriteString(title)
+		b.WriteString(string(o))
+	}
+	return strings.TrimRight(b.String(), "\n") + note
+}
+
+// FailureForTest is the head of failure for a run that failed with out; for tests.
+func FailureForTest(folder, timeout string, out []byte) string {
+	return failure(folder, timeout, out, fmt.Errorf("exit status 1")).head
+}

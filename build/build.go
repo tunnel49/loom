@@ -149,7 +149,12 @@ var reviewed = []string{"loom", "loom-e2e", "dialekt"}
 // BuildChange builds one change, has it reviewed and gives what came of it. Once there is a pull request, nothing
 // but being cancelled makes it fail.
 func BuildChange(ctx workflow.Context, c Change) (Built, error) {
-	return traced(buildChange, building)(ctx, c)
+	return traced(func(ctx workflow.Context, c Change) (Built, error) {
+		if err := checkAuthor(ctx, c); err != nil {
+			return Built{}, err
+		}
+		return buildChange(ctx, c)
+	}, building)(ctx, c)
 }
 
 func buildChange(ctx workflow.Context, c Change) (Built, error) {
@@ -488,6 +493,8 @@ type Activities struct {
 	// Definitions is the directory of the steps' definitions on loom's main: config/sandbox, which the job has beside
 	// build/. ../config/sandbox when empty.
 	Definitions string
+	// Config is the directory config of loom's main, which the job has beside build/. ../config when empty.
+	Config string
 	// Job is the address of the run of the job that runs the Activities, which a comment can link. Empty when it isn't known.
 	Job string
 	// Warn is called with the text of a warning for the run page of the flow. Nothing when nil.
@@ -558,6 +565,7 @@ func (a *Activities) Register(r registry) {
 	named(a.ReviewCount, countType)
 	named(a.Reviewers, reviewersType)
 	named(a.FindPhase, phaseType)
+	named(a.CheckAuthor, authorType)
 	named(a.AskedRecording, askedType)
 	named(a.Recorded, recordedType)
 	named(a.CommentPage, commentType)

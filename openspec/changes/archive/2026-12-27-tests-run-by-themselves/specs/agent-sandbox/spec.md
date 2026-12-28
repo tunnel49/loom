@@ -28,7 +28,7 @@ result SHALL NOT keep the agent from going on or from ending.
 
 #### Scenario: A test that hangs
 - **WHEN** the agent adds a test that never ends
-- **THEN** the test is stopped after 2 minutes, and the model's next request holds its name and that it ran out of time
+- **THEN** the test is stopped after 5 minutes, and the model's next request holds its name and that it ran out of time
 
 #### Scenario: The agent ends while a test fails
 - **WHEN** a test fails after the agent's last change, and the agent ends
