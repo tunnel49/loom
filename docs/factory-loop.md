@@ -352,6 +352,17 @@ be saved, the run page of the flow has one warning that names the step and the i
 own message, and the flow ends as it would have. That also holds for an issue in a repository that the job's token can't
 write to, and for a run that couldn't be stopped, whose session isn't saved since it hasn't ended.
 
+An issue in loom is saved with the job's own token (`GH_TOKEN`). For an issue in another repository the job has no right to
+write to, so, when it has a `SESSIONS_CLIENT_ID` (setting, see [setup](setup.md#an-app-that-trusts-a-workflow)), the Activity
+signs in as the App `tunnel49-loom-sessions` after it has read the session: the job's identity token, the App's installation
+in that repository, and a token for that repository with `issues: write` alone. It makes a new one each time, since the token
+lasts an hour and a build takes longer, and it doesn't sign in when the log has no session. Only the calls for the issue's
+artifacts use that token; reading the run and its log use `GH_TOKEN`. The sign-in is tried again as saving is, within the same 10
+minutes, beginning each time with a new identity token. When GitHub refuses it, or still fails after the 10 minutes, the session
+isn't saved and the warning says that the sign-in failed, with GitHub's message. Without a `SESSIONS_CLIENT_ID`, GitHub is asked
+with `GH_TOKEN` and refuses an issue elsewhere, which is the warning above. No token is printed or kept by Temporal (spec
+[agent-sessions](../openspec/specs/agent-sessions/spec.md)).
+
 ## Decisions behind it
 
 | Decision | Where |
