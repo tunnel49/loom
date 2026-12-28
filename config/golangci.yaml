@@ -1,0 +1,44 @@
+# The linters for loom's Go code, run by golangci-lint 2.16.0. Beside each choice against golangci-lint's own is its reason.
+version: "2"
+run:
+  # Findings name files from the folder that the linter runs in, not from this one.
+  relative-path-mode: wd
+linters:
+  default: standard
+  enable:
+    # A function gets hard to follow, for a person and for an agent, before it breaks a test.
+    - gocognit
+    # A comparison with == or a type assertion misses an error that somebody wrapped on the way.
+    - errorlint
+    # Tests use the package from outside, as its callers do.
+    - testpackage
+    # An exemption says which linter it silences, and why.
+    - nolintlint
+  settings:
+    errorlint:
+      # Whether an error is wrapped (%w) or only told (%v) is a choice about what callers may rely on.
+      errorf: false
+    gocognit:
+      # golangci-lint's own limit. gocognit counts nesting, so a long list of simple steps stays under it.
+      min-complexity: 30
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    staticcheck:
+      # staticcheck's own choice, without its suggestions on style (QF), which change nothing that matters.
+      checks: ["all", "-QF*", "-ST1000", "-ST1003", "-ST1016", "-ST1020", "-ST1021", "-ST1022"]
+    testpackage:
+      # The one file that opens a package's inside to its tests. golangci-lint would allow internal_test.go too.
+      skip-regexp: (^|/)export_test\.go$
+  exclusions:
+    presets:
+      # The unchecked error of a Close, a print or a removal: there is nothing to do about it.
+      - std-error-handling
+    rules:
+      # Tests hold fake servers: long lists of answers, and writes whose failure shows as a failed test.
+      - path: (_test\.go$|test/[^/]+\.go$)
+        linters: [errcheck, gocognit]
+issues:
+  # Every finding is shown. By default the same one is shown three times at most.
+  max-issues-per-linter: 0
+  max-same-issues: 0
