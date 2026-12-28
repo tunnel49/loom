@@ -120,7 +120,10 @@ func send(getenv func(string) string, end time.Time, metrics []metric) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.SetBasicAuth(user, key)
-	resp, err := (&http.Client{Timeout: grafanaTimeout}).Do(req)
+	resp, err := (&http.Client{
+		Timeout:       grafanaTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}).Do(req)
 	if err != nil {
 		return hide(fmt.Errorf("Grafana couldn't be reached: %w", err))
 	}

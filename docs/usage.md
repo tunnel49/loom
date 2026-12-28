@@ -279,7 +279,8 @@ at once with the exit code 2, before GitHub is asked: only the week that ends no
 after newer ones. The settings are not needed without `--send`.
 
 When Grafana refuses the numbers, takes only some of them, or can't be reached, the scores are printed all the same, the reason
-is on standard error, and the exit code is 1. The request is sent once; run the command again. Neither the key nor the user and key
+is on standard error, and the exit code is 1. The built command gives 2 for a wrong call and 1 for a refusal by GitHub or
+Grafana; `go run` prints `exit status 2` and exits 1 itself, so `go run ./cmd/pillars --send` ends with 1 on any failure. The request is sent once; run the command again. Neither the key nor the user and key
 as HTTP Basic encodes them are printed: `***` takes their place.
 
 The gauges, each with the end of the week as its time:

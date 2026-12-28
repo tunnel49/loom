@@ -27,11 +27,12 @@ type grafanaRequest struct {
 }
 
 type grafanaStub struct {
-	status  int
-	body    string
-	down    bool
-	missing []string // settings that the environment lacks
-	prefix  string   // added to the address, such as a slash
+	status   int
+	body     string
+	down     bool
+	missing  []string // settings that the environment lacks
+	prefix   string   // added to the address, such as a slash
+	redirect bool     // answers every request but one for /target with a redirect to it
 
 	mu   sync.Mutex
 	got  []grafanaRequest
@@ -55,6 +56,9 @@ func (g *grafanaStub) env(t *testing.T) map[string]string {
 			g.mu.Lock()
 			g.got = append(g.got, grafanaRequest{r.Method, r.URL.Path, r.Header.Get("Content-Type"), user, key, ok, string(b)})
 			g.mu.Unlock()
+			if g.redirect && r.URL.Path != "/target" {
+				rw.Header().Set("Location", "/target")
+			}
 			rw.WriteHeader(g.status)
 			io.WriteString(rw, g.body)
 		}))

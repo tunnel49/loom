@@ -46,7 +46,7 @@ func TestRequestAsTheProposalShowsIt(t *testing.T) {
 		t.Errorf("gauges %q, want %q", names, want)
 	}
 	// Good cases: 329, 4, 28, 0, 63 in the order of the output, each at the end of the week.
-	if !strings.Contains(string(got), `"timeUnixNano":"`+nanos(weekEnd)+`","asDouble":329,"attributes":[{"key":"pillar","value":{"stringValue":"Define and enforce the qualities you care about"}},{"key":"metric","value":{"stringValue":"Work leads back to a Story"}},{"key":"counting","value":{"stringValue":"1"}}]`) {
+	if !strings.Contains(string(got), `"timeUnixNano":"`+nanos(weekEnd)+`","asDouble":329,"attributes":[{"key":"pillar","value":{"stringValue":"Define and enforce the qualities you care about"}},{"key":"metric","value":{"stringValue":"Work leads back to a Story"}},{"key":"counting","value":{"stringValue":"`+fmt.Sprint(metricDefs[0].Counting)+`"}}]`) {
 		t.Errorf("the first data point is not as the proposal shows it: %s", got)
 	}
 	order := func(gauge string) (values []float64) {
@@ -200,5 +200,20 @@ func TestNotSentWithoutAsking(t *testing.T) {
 	w.run(t, weekEnd, weekEnd)
 	if n := len(w.grafana.requests()); n != 0 {
 		t.Errorf("Grafana got %d requests", n)
+	}
+}
+
+// Scenario: Grafana refuses the key (spec pillar-scores), for a redirect: it is a refusal, and is not followed.
+func TestGrafanaRedirectIsRefusal(t *testing.T) {
+	w := newWorld()
+	w.add("loom#1", true, "2026-12-26T09:00:00Z")
+	w.grafana.status, w.grafana.redirect = 302, true
+	o := w.run(t, weekEnd, "--send")
+	plain := w.run(t, weekEnd, weekEnd)
+	if o.code != 1 || o.stdout != plain.stdout || !strings.Contains(o.stderr, "302") {
+		t.Errorf("exit code %d, error %q; want 1 and the status 302", o.code, o.stderr)
+	}
+	if n := len(w.grafana.requests()); n != 1 {
+		t.Errorf("%d requests, want 1", n)
 	}
 }
