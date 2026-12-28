@@ -102,8 +102,8 @@ By hand:
   diff has to be the one between `main` and the commit that the tests ran on. Both jobs that test the root have to measure with
   `-coverpkg=./...` and hand on their profiles. A pull request can change the command too, so ci should start the one from `main`.
 - Before that, somebody runs the command on a pull request that was merged with untested lines, and compares.
-- The rule that lines are never exempted, and that only a whole package can be left out one day, binds later changes and has no record in
-  `docs/decisions/` yet. A person adds it with this proposal.
+- The rule that lines are never exempted, and that only a whole package can be left out one day, binds later changes. Its record,
+  0041 in `docs/decisions/`, comes with this proposal.
 
 Not in this change: a list of packages that are left out. It would be for an adapter, a package that only carries messages and decides
 nothing, and loom has none yet. The first one brings the list, in a place that the factory's agent can't write to, which `config/` isn't.
