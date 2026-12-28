@@ -39,6 +39,9 @@ on:
       commit:
         description: The commit there that the flow works on, by its full SHA (only review takes one)
         required: false
+      asked-by:
+        description: Who asked for it, by their login on GitHub. A workflow fills this in; leave it empty otherwise
+        required: false
 
 permissions: {}
 
@@ -69,6 +72,7 @@ jobs:
       REPOSITORY: ${{ inputs.repository }}
       ISSUE: ${{ inputs.issue }}
       COMMIT: ${{ inputs.commit }}
+      ASKED_BY: ${{ inputs.asked-by }}
     steps:
       - uses: actions/checkout@v6
         with:
