@@ -231,8 +231,9 @@ until it is settled where other repos' findings go ([#169](https://github.com/tu
 - **What it says of the result:** `result: tasks`, the fourth kind beside a patch, findings and an answer.
 - **Its cases first:** the agent first goes through the cases that the Story's text tells of, things that really happened to
   somebody, and says as `cases` what happened to whom and what would have happened instead if the Story had been done. It makes up no case.
-- **When it turns a Story down:** when the text tells of no case or not clearly enough, when hardly anything would have gone better
-  for anybody or something else than the Story's own sub-issues has put it right already, and when it holds more than one Story
+- **When it turns a Story down:** when no case is left once it takes out those that would have gone the same way, those that something
+  else than the Story's own sub-issues has put right already, and those where the text doesn't tell what it cost somebody (it says what is
+  missing), and when it holds more than one Story
   (then it says that it is a Proposal, and names the Stories). It says why as `turned_down` and hands back no Task and no question.
   Otherwise `turned_down` is empty.
 - **What it asks and what it assumes:** where the Story leaves something open, also a choice that nobody has made yet, the
