@@ -30,8 +30,9 @@ mean ours, so that a reader, person or agent, can tell a Change from any change.
 stay in lower case. Write a term as it stands in this list.
 
 ### With a capital
-- **Theme**, **Capture** (a **Signal** or an **Idea**), **Proposal**, **Story**, **Bug** and **Task**: the types of our
-  issues. [conventions.md](conventions.md#issues) says what each of them is.
+- **Theme**, **Capture** (a **Signal** or an **Idea**), **Proposal**, **Story** and **Task**: the types of our issues.
+  [conventions.md](conventions.md#issues) says what each of them is.
+- **Bug**: a kind of Story, for something that doesn't work as it was meant to.
 - **Change**, **Refactoring**, **Docs** and **Chore**: the kinds of a Task. A Change is the smallest viable change: it changes
   a Behaviour. A Refactoring changes the code, or only its tests, and no Behaviour. Docs changes documentation. A Chore is
   trivial, such as a spelling error or a version.
