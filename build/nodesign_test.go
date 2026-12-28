@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -176,8 +177,9 @@ func TestCancelledWhileTheStepRunsTheIssueHasNoComment(t *testing.T) {
 	if !temporal.IsCanceledError(err) {
 		t.Errorf("got %v, want cancelled", err)
 	}
-	if bodies := bodiesOf(d.answers()); len(bodies) != 0 || d.asks() != 0 {
-		t.Errorf("the issue got %q after %d requests to GitHub about it", bodies, d.asks())
+	// The one request is the look at who filed the Task, before the step.
+	if bodies := bodiesOf(d.answers()); len(bodies) != 0 || !slices.Equal(d.requests, []string{"issue"}) {
+		t.Errorf("the issue got %q after the requests %q to GitHub about it, want only the look at who filed it", bodies, d.requests)
 	}
 }
 
