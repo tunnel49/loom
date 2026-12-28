@@ -139,7 +139,7 @@ func TestLongFakeServerInTest(t *testing.T) {
 		"test folder": "servertest/server.go",
 	} {
 		t.Run(name, func(t *testing.T) {
-			pkg := "package a\n\n"
+			pkg := "package a_test\n\n"
 			if strings.HasPrefix(file, "servertest") {
 				pkg = "package servertest\n\n"
 			}
