@@ -5,11 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
+	"strings"
 )
 
 const (
@@ -18,8 +19,8 @@ const (
 	settingsFile  = "config/design-page.yaml"
 )
 
-// Main runs the command from a checkout of loom: args are the design, the pull request's address and the
-// page to write. It returns the exit code and writes its messages to stderr.
+// Main runs the command from a checkout of loom: args are the design, the pull request's address, the
+// page to write and, if wanted, the pull request's title. It returns the exit code and writes its messages to stderr.
 func Main(args []string, getenv func(string) string, stderr io.Writer) int {
 	if err := Run(args, getenv, settingsFile); err != nil {
 		fmt.Fprintln(stderr, "design-page:", err)
@@ -31,10 +32,18 @@ func Main(args []string, getenv func(string) string, stderr io.Writer) int {
 // Run makes the page. The programs are looked up on getenv("PATH"). It writes the page only when the whole
 // recording is made.
 func Run(args []string, getenv func(string) string, settingsPath string) error {
-	if len(args) != 3 {
-		return errors.New("usage: design-page <design.md> <the pull request's address> <the page to write>")
+	if len(args) != 3 && len(args) != 4 {
+		return errors.New("usage: design-page <design.md> <the pull request's address> <the page to write> [<the pull request's title>]")
 	}
 	designPath, pr, pagePath := args[0], args[1], args[2]
+	title := ""
+	if len(args) == 4 {
+		title = args[3]
+	}
+	name, err := nameOf(pr, title)
+	if err != nil {
+		return err
+	}
 	model := getenv("KOKORO_MODEL")
 	if model == "" {
 		return errors.New("KOKORO_MODEL is not set: it is the folder of the model kokoro-multi-lang-v1_0")
@@ -46,10 +55,6 @@ func Run(args []string, getenv func(string) string, settingsPath string) error {
 	ffmpeg, err := lookPath(mp3Program, getenv("PATH"))
 	if err != nil {
 		return err
-	}
-	u, err := url.Parse(pr)
-	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return fmt.Errorf("the pull request's address %q is not an https address", pr)
 	}
 	sdata, err := os.ReadFile(settingsPath)
 	if err != nil {
@@ -117,7 +122,7 @@ func Run(args []string, getenv func(string) string, settingsPath string) error {
 	if err != nil || len(sound) == 0 {
 		return fmt.Errorf("ffmpeg made no MP3\n%s", bytes.TrimSpace(msg))
 	}
-	page, err := renderPage(sound, pr, paragraphs)
+	page, err := renderPage(sound, pr, name, paragraphs)
 	if err != nil {
 		return err
 	}
@@ -137,6 +142,22 @@ func Run(args []string, getenv func(string) string, settingsPath string) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), pagePath)
+}
+
+// pullAddress is the address of a pull request on GitHub: https://github.com/<owner>/<repository>/pull/<number>.
+var pullAddress = regexp.MustCompile(`^https://github\.com/[A-Za-z0-9_.-]+/([A-Za-z0-9_.-]+)/pull/([0-9]+)$`)
+
+// nameOf gives the words of the link to the pull request at address, which are also the page's title: the pull
+// request's title and number, or its repository and number when title is empty. It refuses another address.
+func nameOf(address, title string) (string, error) {
+	m := pullAddress.FindStringSubmatch(address)
+	if m == nil {
+		return "", fmt.Errorf("the address %q isn't a pull request's on GitHub (https://github.com/<owner>/<repository>/pull/<number>)", address)
+	}
+	if strings.TrimSpace(title) == "" {
+		return m[1] + "#" + m[2], nil
+	}
+	return strings.TrimSpace(title) + " (#" + m[2] + ")", nil
 }
 
 func lookPath(name, path string) (string, error) {

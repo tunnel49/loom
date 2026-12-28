@@ -34,6 +34,7 @@ type env struct {
 	log      string
 	settings string
 	page     string
+	args     []string // after the page to write: the title, if one is given
 }
 
 // wavFixture is a valid WAV of soundSamples samples.
@@ -96,7 +97,7 @@ func (e *env) run(design string, extra ...string) error {
 		}
 		return ""
 	}
-	return designpage.Run([]string{dp, prURL, e.page}, getenv, sp)
+	return designpage.Run(append([]string{dp, prURL, e.page}, e.args...), getenv, sp)
 }
 
 func (e *env) calls() []call {
@@ -479,7 +480,7 @@ func TestAPageForAPullRequest(t *testing.T) {
 	if regexp.MustCompile(`(?i)https?:|//[a-z]`).MatchString(rest) {
 		t.Errorf("the page leads somewhere else: %q", regexp.MustCompile(`(?i)https?:|//[a-z]`).FindString(rest))
 	}
-	order := []string{"First summary paragraph.", "Scene 1: The reviewer finds a fault", "The build has ended.", "Reviewer</span> No.", "Scene 2: It is fixed"}
+	order := []string{"<button", `type="range"`, `<a href="` + prURL + `">loom#632</a>`, "First summary paragraph.", "Scene 1: The reviewer finds a fault", "The build has ended.", "Reviewer</span> No.", "Scene 2: It is fixed"}
 	pos := 0
 	for _, o := range order {
 		i := strings.Index(page[pos:], o)
@@ -631,4 +632,87 @@ func speechOnly(t *testing.T, e *env) string {
 		t.Fatal(err)
 	}
 	return d
+}
+
+const plainDesign = "## Summary\nS.\n\n## Script\n### Scene 1: A\n**B:** c.\n"
+
+// named runs the command with the given arguments after the page to write, and gives the page.
+func named(t *testing.T, args ...string) string {
+	t.Helper()
+	e := newEnv(t, defaultSettings)
+	e.args = args
+	if err := e.run(plainDesign); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(e.page)
+	return string(b)
+}
+
+// Scenario: A page that names its pull request (spec design-page).
+func TestAPageThatNamesItsPullRequest(t *testing.T) {
+	page := named(t, "docs: designs can be heard")
+	const name = "docs: designs can be heard (#632)"
+	for _, want := range []string{"<title>" + name + "</title>", `<a href="` + prURL + `">` + name + `</a>`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %s", want)
+		}
+	}
+}
+
+// Scenario: A page without a title (spec design-page).
+func TestAPageWithoutATitle(t *testing.T) {
+	for name, args := range map[string][]string{"left out": nil, "empty": {""}} {
+		t.Run(name, func(t *testing.T) {
+			page := named(t, args...)
+			for _, want := range []string{"<title>loom#632</title>", `<a href="` + prURL + `">loom#632</a>`} {
+				if !strings.Contains(page, want) {
+					t.Errorf("page lacks %s", want)
+				}
+			}
+		})
+	}
+}
+
+// Scenario: A title that holds HTML (spec design-page).
+func TestATitleThatHoldsHTML(t *testing.T) {
+	const title = "</title><script>alert(1)</script>"
+	page := named(t, title)
+	plain := named(t, "docs: another")
+	if !strings.Contains(page, "&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt; (#632)") {
+		t.Errorf("the title isn't shown as text")
+	}
+	if strings.Contains(page, title) {
+		t.Error("the title is in the page unescaped")
+	}
+	strip := regexp.MustCompile(`data:audio/mpeg;base64,[A-Za-z0-9+/=]*`)
+	for _, tag := range []string{"<script", "</title", "<title"} {
+		if a, b := strings.Count(strip.ReplaceAllString(page, ""), tag), strings.Count(strip.ReplaceAllString(plain, ""), tag); a != b {
+			t.Errorf("%s: %d times, %d for another title", tag, a, b)
+		}
+	}
+}
+
+// Scenario: An address that isn't a pull request's (spec design-page).
+func TestAnAddressThatIsNoPullRequests(t *testing.T) {
+	for _, address := range []string{
+		"https://github.com/tunnel49/loom/issues/632", "https://example.com/tunnel49/loom/pull/632",
+		"https://github.com.evil.example/tunnel49/loom/pull/632", "https://github.com/tunnel49/loom/pull/632/files",
+	} {
+		e := newEnv(t, defaultSettings)
+		dp, sp := filepath.Join(e.dir, "design.md"), filepath.Join(e.dir, "settings.yaml")
+		os.WriteFile(dp, []byte(plainDesign), 0o644)
+		os.WriteFile(sp, []byte(defaultSettings), 0o644)
+		err := designpage.Run([]string{dp, address, e.page, "A title"}, func(k string) string {
+			if k == "KOKORO_MODEL" {
+				return "/m"
+			}
+			return filepath.Join(e.dir, "bin")
+		}, sp)
+		if err == nil || !strings.Contains(err.Error(), "isn't a pull request's") {
+			t.Errorf("%s: error %v, want one that says it isn't a pull request's", address, err)
+		}
+		if _, statErr := os.Stat(e.page); statErr == nil || len(e.calls()) != 0 {
+			t.Errorf("%s: a page was made or a program started", address)
+		}
+	}
 }

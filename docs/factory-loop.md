@@ -167,7 +167,7 @@ branch that exists, so a second run opens nothing. To start it, give the form th
 issue (spec [change-writing](../openspec/specs/change-writing/spec.md)).
 
 The flow also has the design recorded. When the change has a `design.md`, the job finalize of the step asks
-`tunnel49/starling` to record it (`go run ./cmd/finalize request-recording`, after `open-pull-request`) and leaves what came
+`tunnel49/starling` to record it, with the pull request's title among what it hands over (`go run ./cmd/finalize request-recording`, after `open-pull-request`) and leaves what came
 of the request in `recording.json` in the artifact `pull-request`; no file means that nothing was asked for. The flow then waits
 up to 30 minutes, with one Activity that looks again by itself, for the run of `tunnel49/starling` titled
 `<repository>#<issue>` that was created after the step's run, and links the page
@@ -176,8 +176,8 @@ was refused, the run failed, none showed up or it hadn't ended), the flow still 
 job finalize signs in for `starling` and runs the command in two steps of `.github/workflows/finalize.yaml`.
 
 The link to the page is also where people look. The description of the pull request of a proposal whose change has a
-`design.md` ends its `## What` with the paragraph "Listen to the design: <address> (the page comes a few minutes after this
-pull request)." (`internal/finalize`; spec [step-result](../openspec/specs/step-result/spec.md)). For a Task in loom, once the
+`design.md` begins with the line "Listen to the design: <address> (the page comes a few minutes after this
+pull request).", above `## What` (`internal/finalize`; spec [step-result](../openspec/specs/step-result/spec.md)). For a Task in loom, once the
 design is recorded the flow adds one comment with the address and the pull request to the Task's issue, unless its own comment
 (marked by an HTML comment) is there; the issue's text isn't changed. A Task in another repository gets no comment, since the
 flow's token writes issues in loom only, and a refused comment is a warning on the flow's run page.

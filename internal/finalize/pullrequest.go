@@ -27,6 +27,7 @@ type HandedOn struct {
 	Commit     string      `json:"commit"`     // the full ID of the commit it pushed
 	Step       string      `json:"step"`
 	Issue      json.Number `json:"issue"`
+	Title      string      `json:"title,omitempty"` // the pull request's, as opened
 }
 
 // HandedOnFile is the only file of the run's artifact pull-request.
@@ -86,7 +87,11 @@ func openPullRequest(getenv func(string) string) (address string, warnings []err
 	if err != nil {
 		return "", nil, fmt.Errorf("finalize: opening the pull request in %s: %w\nThe branch %s was pushed: delete it before you run the step again", repo, err, branch)
 	}
-	handOn, err := json.Marshal(HandedOn{repo, opened.Number, commit, getenv("STEP"), json.Number(getenv("ISSUE"))})
+	handedTitle := "" // only a proposal's, for the request to record its design
+	if getenv("STEP") == definition.Propose {
+		handedTitle = title
+	}
+	handOn, err := json.Marshal(HandedOn{repo, opened.Number, commit, getenv("STEP"), json.Number(getenv("ISSUE")), handedTitle})
 	if err != nil {
 		return "", nil, err
 	}
@@ -143,7 +148,7 @@ func pushFix(getenv func(string) string, repo, title, bot string, botID int) (ad
 	if err != nil {
 		return "", nil, fmt.Errorf("finalize: pushing to %s in %s, which may have moved since the step began: %w", fixed.Head.Ref, repo, err)
 	}
-	handOn, err := json.Marshal(HandedOn{repo, fixed.Number, commit, getenv("STEP"), json.Number(getenv("ISSUE"))})
+	handOn, err := json.Marshal(HandedOn{repo, fixed.Number, commit, getenv("STEP"), json.Number(getenv("ISSUE")), ""})
 	if err != nil {
 		return "", nil, err
 	}
@@ -217,9 +222,9 @@ func description(getenv func(string) string, ready *prtext.Ready) string {
 	server, repo, issue := getenv("GITHUB_SERVER_URL"), getenv("REPOSITORY"), getenv("ISSUE")
 	run := fmt.Sprintf("%s/%s/actions/runs/%s", server, getenv("GITHUB_REPOSITORY"), getenv("GITHUB_RUN_ID"))
 	if getenv("STEP") == definition.Propose {
-		return fmt.Sprintf(`## What
+		return fmt.Sprintf(`%s## What
 %s
-%s
+
 ## Why
 %s
 
@@ -232,7 +237,7 @@ An agent wrote the change, in the step %s of [this run](%s). Its report, if it l
 The agent can't run OpenSpec's validation. This repository's ci runs it on the pull request.
 
 Refs %s#%s
-`, ready.What, listen(getenv), ready.Why, repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
+`, listen(getenv), ready.What, ready.Why, repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
 	}
 	if getenv("STEP") == definition.Record {
 		return fmt.Sprintf(`## What
@@ -278,7 +283,7 @@ func pageOf(repository string, issue string) string {
 	return fmt.Sprintf("https://tunnel49.github.io/starling/%s-%s.html", repository, issue)
 }
 
-// listen is the paragraph, with its blank line before it, that links the page of the design of a proposal whose
+// listen is the first paragraph, with its blank line after it, that links the page of the design of a proposal whose
 // patch has a design.md. It is empty when there is none, or when it can't be told.
 func listen(getenv func(string) string) string {
 	has, err := stagedDesign(getenv("COMMIT_DIR"))
@@ -286,5 +291,5 @@ func listen(getenv func(string) string) string {
 		return ""
 	}
 	_, name, _ := strings.Cut(getenv("REPOSITORY"), "/")
-	return fmt.Sprintf("\nListen to the design: %s (the page comes a few minutes after this pull request).\n", pageOf(name, getenv("ISSUE")))
+	return fmt.Sprintf("Listen to the design: %s (the page comes a few minutes after this pull request).\n\n", pageOf(name, getenv("ISSUE")))
 }
