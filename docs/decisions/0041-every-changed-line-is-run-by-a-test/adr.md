@@ -1,7 +1,8 @@
 # Every changed line of code is run by a test, with no exemptions
 
 **Decided:** a pull request that changes a line of Go code that no test runs isn't merged. No comment, setting or list
-exempts a line. Only a whole package may be left out one day, in a place that the factory's agent can't write to.
+exempts a line. Only a whole adapter, a package that just carries messages, may be left out one day, after the serious review
+that [weave#76](https://github.com/tunnel49/weave/issues/76) describes.
 
 **For your change**
 - Write a test that runs each line you change, the handling of errors included. Where none can, change the code so that the line goes.
@@ -13,7 +14,7 @@ exempts a line. Only a whole package may be left out one day, in a place that th
 - A comment that exempts a line: an agent would use it instead of writing the test.
 - A list of the lines for a person to read: it adds to reviews and stops nothing.
 
-**Look again when** an adapter that only carries messages can't be tested, or when tests are written that run lines and check nothing.
+**Look again when** the first adapter is there, or when tests are written that run lines and check nothing.
 
 **Evidence:** 2026-12-28, ten merged pull requests in loom had 116 new lines that no test ran, and in two of them a fault sat
 there. 107 only needed a test, 8 could go from the code, and one was a `main` that isn't counted.
