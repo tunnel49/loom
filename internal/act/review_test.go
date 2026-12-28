@@ -122,21 +122,26 @@ func sandboxStep(t *testing.T, name string) string {
 }
 
 // Scenario: The same question on another model (spec review-step).
-func TestSecondModelDiffersInModelAlone(t *testing.T) {
-	a, err := definition.Parse([]byte(sandboxStep(t, "review")))
+func TestSecondModelIsNotAReviewer(t *testing.T) {
+	dir := filepath.Join("..", "..", "config", "sandbox")
+	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := definition.Parse([]byte(sandboxStep(t, "review-second-model")))
-	if err != nil {
-		t.Fatal(err)
+	var got []string
+	for _, f := range files {
+		name := strings.TrimSuffix(filepath.Base(f), ".yaml")
+		d, err := definition.Parse([]byte(sandboxStep(t, name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Result == definition.Findings {
+			got = append(got, name)
+		}
 	}
-	if b.Model != "claude-fable-5-2" {
-		t.Errorf("model = %q, want claude-fable-5-2", b.Model)
-	}
-	b.Model = a.Model
-	if !reflect.DeepEqual(a, b) {
-		t.Errorf("the definitions differ beside the model:\n%+v\n%+v", a, b)
+	slices.Sort(got)
+	if want := []string{"review", "review-general", "review-with-history"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("reviewers = %v, want %v", got, want)
 	}
 }
 

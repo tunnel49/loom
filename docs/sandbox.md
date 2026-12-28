@@ -171,10 +171,9 @@ the repo and the commit.
   `step`, whether the reviewer was given the Task's discussion (`discussion`), and the
   number of `block`, `soon` and `note`. The run page says too whether it was.
 
-Four reviewers look at the same commit, each a file in `config/sandbox/` (loom#612):
+Three reviewers look at the same commit, each a file in `config/sandbox/` (loom#612):
 
 - `review` is asked the question above, on Opus 5.6.
-- `review-second-model` is asked the same, word for word, on `claude-fable-5-2`.
 - `review-general` is asked for any problem that matters (bugs, wrong logic, security, broken error handling), on Opus 5.6,
   and is told a few facts about the live setup that no file shows. `review` is not told them.
 
@@ -182,7 +181,9 @@ Four reviewers look at the same commit, each a file in `config/sandbox/` (loom#6
   told the Task's discussion (`discussion: true`), which the agent that wrote the change never saw, and a commit that goes
   against something settled there that the change doesn't mention is a finding (loom#487). `review` is not given it.
 
-All four have the effort `high`, hand back findings and read the same files.
+All three have the effort `high`, hand back findings and read the same files.
+
+A fault that shows only after its pull request was merged is noted in the list "Faults that all reviewers missed" in [the count on loom#169](https://github.com/tunnel49/loom/issues/169#issuecomment-8054118723), and the question of `review` on a second model comes back, by a revert, once that list shows a clear pattern that a second model is likely to catch: several faults of one kind, not a single case.
 
 A review stays on the model its definition names. Claude Code is started with the setting `switchModelsOnFlag` as `false`
 (`--settings`), so that when the API refuses a request for safety, it doesn't go on with another model and the findings
