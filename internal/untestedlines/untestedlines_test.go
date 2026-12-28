@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -873,5 +874,121 @@ func TestPostStatementAfterFunctionLiteral(t *testing.T) {
 	// Line 7 is run. Line 16 is the loop of Idle, which no test runs: its post statement has no body to go by.
 	if code != 1 || strings.Contains(out, "a.go:7") || !strings.Contains(out, "a.go:16 (not measured)") && !strings.Contains(out, "a.go:16:") {
 		t.Fatalf("code %d, output:\n%s", code, out)
+	}
+}
+
+// Scenario: A line comment that puts other code in a changed file's place (spec untested-lines): the
+// post statement of a loop is looked up at its own place first, with a profile that go test wrote.
+// Case: a loop that ran over nothing, a body that begins with a block or a label, each with and without a
+// function literal in the header, and a loop with a literal that no test runs.
+func TestPostStatementPlace(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go command")
+	}
+	dir := root(t)
+	a := `package a
+
+func f(xs []int, g func(int) bool) bool { return g(len(xs)) }
+
+func Plain(xs []int) int {
+	n := 0
+	for i := 0; i < len(xs); i++ { // plain
+		n++
+	}
+	return n
+}
+
+func BlockBody(xs []int) int {
+	n := 0
+	for i := 0; i < len(xs); i++ { // blockbody
+		{
+			n++
+		}
+	}
+	return n
+}
+
+func LabelBody(xs []int) int {
+	n := 0
+	for i := 0; i < len(xs); i++ { // labelbody
+	L:
+		n++
+		if n < 0 {
+			goto L
+		}
+	}
+	return n
+}
+
+func LitBlock(xs []int) int {
+	n := 0
+	for i := 0; f(xs, func(x int) bool { return x > i }); i++ { // litblock
+		{
+			n++
+			break
+		}
+	}
+	return n
+}
+
+func LitLabel(xs []int) int {
+	n := 0
+	for i := 0; f(xs, func(x int) bool { return x > i }); i++ { // litlabel
+	L:
+		n++
+		if n < 0 {
+			goto L
+		}
+		break
+	}
+	return n
+}
+
+func LitEmpty(xs []int) int {
+	n := 0
+	for i := 0; f(xs, func(x int) bool { return x > i }); i++ { // litempty
+		{
+		}
+	}
+	return n
+}
+
+func LitIdle(xs []int) int {
+	n := 0
+	for i := 0; f(xs, func(x int) bool { return x > i }); i++ { // litidle
+		n++
+	}
+	return n
+}
+`
+	diff := newFile(t, dir, "a.go", a)
+	write(t, dir, "a_test.go", `package a
+
+import "testing"
+
+func TestA(t *testing.T) {
+	Plain(nil)
+	BlockBody([]int{1})
+	LabelBody([]int{1})
+	LitBlock([]int{1, 2})
+	LitLabel([]int{1, 2})
+	LitEmpty(nil)
+}
+`)
+	cmd := exec.Command("go", "test", "-coverprofile="+filepath.Join(dir, "cover.out"), ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOFLAGS=", "GOWORK=off", "GOTOOLCHAIN=local")
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("go test does not run here: %v\n%s", err, o)
+	}
+	code, out := exec1(t, dir, diff, nil, filepath.Join(dir, "cover.out"))
+	for _, name := range []string{"plain", "blockbody", "labelbody", "litblock", "litlabel", "litempty"} {
+		if strings.Contains(out, "// "+name) {
+			t.Errorf("the header of %s is named:\n%s", name, out)
+		}
+	}
+	// Only the header of LitIdle, which no test runs, and its body.
+	if code != 1 || !strings.Contains(out, "a.go:"+strconv.Itoa(lineOf(t, a, "// litidle"))+":") {
+		t.Errorf("code %d, output:\n%s", code, out)
 	}
 }

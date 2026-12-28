@@ -12,7 +12,7 @@ import (
 )
 
 // pos is where a statement begins.
-type pos struct{ Line, Col int }
+type pos struct{ Line, Col, AltLine, AltCol int }
 
 // codeLines parses a Go file and returns, for each of the wanted lines that holds code of a statement, where
 // the statements that the line belongs to begin. A line that holds no code is not in the result.
@@ -24,14 +24,14 @@ func codeLines(name string, src []byte, wanted map[int]bool) (map[int][]pos, err
 	}
 	where := func(p token.Pos) pos {
 		q := fset.PositionFor(p, false)
-		return pos{q.Line, q.Column}
+		return pos{Line: q.Line, Col: q.Column}
 	}
 	var stmts []ast.Stmt
 	type span struct{ from, to token.Pos }
 	var headers []span
 	skip := map[ast.Stmt]bool{}
-	// A loop's post statement has no block of its own when a function literal comes before it in the header, so
-	// it runs with the first statement of the body, which every pass goes through before it.
+	// A loop's post statement has no block of its own when a function literal comes before it in the header. Then
+	// it is looked up at the first code of the body instead, which every pass goes through before it.
 	through := map[ast.Stmt]token.Pos{}
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -52,8 +52,8 @@ func codeLines(name string, src []byte, wanted map[int]bool) (map[int][]pos, err
 		case *ast.ForStmt:
 			if n.Post != nil {
 				through[n.Post] = n.Pos()
-				if len(n.Body.List) > 0 {
-					through[n.Post] = n.Body.List[0].Pos()
+				if p, ok := firstCode(n.Body.List); ok {
+					through[n.Post] = p
 				}
 			}
 			stmts = append(stmts, n)
@@ -114,11 +114,11 @@ func codeLines(name string, src []byte, wanted map[int]bool) (map[int][]pos, err
 			if !wanted[l] {
 				continue
 			}
-			from := inner.Pos()
+			b := where(inner.Pos())
 			if t, ok := through[inner]; ok {
-				from = t
+				a := where(t)
+				b.AltLine, b.AltCol = a.Line, a.Col
 			}
-			b := where(from)
 			if !containsPos(result[l], b) {
 				result[l] = append(result[l], b)
 			}
@@ -130,6 +130,28 @@ func codeLines(name string, src []byte, wanted map[int]bool) (map[int][]pos, err
 		})
 	}
 	return result, nil
+}
+
+// firstCode gives the beginning of the first statement in the list that Go's cover has a block for: it goes into
+// a block and past a label. It says false when there is none.
+func firstCode(list []ast.Stmt) (token.Pos, bool) {
+	for _, st := range list {
+		switch st := st.(type) {
+		case *ast.EmptyStmt:
+		case *ast.BlockStmt:
+			if p, ok := firstCode(st.List); ok {
+				return p, true
+			}
+		case *ast.LabeledStmt:
+			if p, ok := firstCode([]ast.Stmt{st.Stmt}); ok {
+				return p, true
+			}
+		default:
+			return st.Pos(), true
+		}
+		// A block or label with no code of its own: the next statement is the first.
+	}
+	return token.NoPos, false
 }
 
 func containsPos(ps []pos, p pos) bool {

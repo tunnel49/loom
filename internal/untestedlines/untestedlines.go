@@ -167,6 +167,9 @@ func run(args []string) (counted int, found []finding, err error) {
 			ran, unmeasured := true, false
 			for _, p := range code[l] {
 				m, r := at(blocks, p.Line, p.Col)
+				if !m && p.AltLine != 0 {
+					m, r = at(blocks, p.AltLine, p.AltCol)
+				}
 				if !r {
 					ran = false
 				}
