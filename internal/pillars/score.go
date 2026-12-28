@@ -1,5 +1,5 @@
 // Package pillars scores the project's pillars from the pull requests of one week: it reads them from GitHub, counts five
-// metrics and turns the counts into scores. It only reads.
+// metrics and turns the counts into scores. It reads GitHub, and when asked sends the scores to Grafana.
 package pillars
 
 import (
@@ -20,10 +20,21 @@ const (
 	noApproval   = "Nobody had to approve it"
 )
 
-// metric is the count of one metric: its good cases out of all of them.
+// metricDefs are the metrics in the order of the output, each with its pillar and the mark of the way it is counted. Counting
+// goes up by one whenever a change makes the same week give other numbers for that metric.
+var metricDefs = []metric{
+	{Pillar: pillarQuality, Name: leadsToStory, Counting: 1},
+	{Pillar: pillarChecks, Name: designsHold, Counting: 1},
+	{Pillar: pillarChecks, Name: codeHolds, Counting: 1},
+	{Pillar: pillarHumans, Name: noApproval, Counting: 1},
+	{Pillar: pillarNoReader, Name: writesCode, Counting: 1},
+}
+
+// metric is the count of one metric: its good cases out of all of them, and the mark of the way it was counted.
 type metric struct {
 	Pillar, Name string
 	Good, All    int
+	Counting     int
 }
 
 func (m metric) measured() bool { return m.All >= minCases }

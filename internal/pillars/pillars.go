@@ -10,14 +10,26 @@ import (
 	"github.com/tunnel49/loom/internal/github"
 )
 
-// Main scores the pillars for the week that ends at args[0], an RFC 3339 time, or now when there is no argument, and prints
-// the metrics and scores to stdout. The exit code is 0 for scores, 1 when GitHub refused or couldn't be reached, and then
-// stdout stays empty, and 2 when the arguments or the environment are wrong, before GitHub is asked.
+// Main scores the pillars for the week that ends at the argument that is an RFC 3339 time, or now when there is none, and
+// prints the metrics and scores to stdout. With the argument --send it then sends them to Grafana, and only for the week that
+// ends now. The exit code is 0 for scores, 1 when GitHub refused or couldn't be reached, and then stdout stays empty, or when
+// Grafana didn't take the scores, and then they are printed all the same, and 2 when the arguments or the environment are
+// wrong, before GitHub or Grafana is asked.
 func Main(args []string, getenv func(string) string, now func() time.Time, stdout, stderr io.Writer) int {
 	end := now()
+	var sending bool
+	var rest []string
+	for _, a := range args {
+		if a == "--send" {
+			sending = true
+		} else {
+			rest = append(rest, a)
+		}
+	}
+	args = rest
 	switch {
 	case len(args) > 1:
-		fmt.Fprintln(stderr, "pillars: at most one argument, the end of the week, such as 2026-12-27T10:00:00Z")
+		fmt.Fprintln(stderr, "pillars: at most one argument, the end of the week, such as 2026-12-27T10:00:00Z, and --send")
 		return 2
 	case len(args) == 1:
 		var err error
@@ -27,6 +39,22 @@ func Main(args []string, getenv func(string) string, now func() time.Time, stdou
 		}
 	}
 	end = end.UTC()
+	if sending {
+		if len(args) == 1 {
+			fmt.Fprintln(stderr, "pillars: only the week that ends now can be sent, so --send takes no end of the week")
+			return 2
+		}
+		var missing []string
+		for _, name := range grafanaSettings {
+			if getenv(name) == "" {
+				missing = append(missing, name)
+			}
+		}
+		if len(missing) > 0 {
+			fmt.Fprintln(stderr, "pillars: to send, these settings are needed:", strings.Join(missing, ", "))
+			return 2
+		}
+	}
 	if getenv("GH_TOKEN") == "" || getenv("GITHUB_API_URL") == "" {
 		fmt.Fprintln(stderr, "pillars: GH_TOKEN and GITHUB_API_URL are needed")
 		return 2
@@ -43,6 +71,12 @@ func Main(args []string, getenv func(string) string, now func() time.Time, stdou
 		return 1
 	}
 	fmt.Fprint(stdout, render(start, end, metrics))
+	if sending {
+		if err := send(getenv, end, metrics); err != nil {
+			fmt.Fprintln(stderr, "pillars: the scores were not sent:", err)
+			return 1
+		}
+	}
 	return 0
 }
 
@@ -58,11 +92,8 @@ func count(getenv func(string) string, start, end time.Time) ([]metric, error) {
 	}
 	m := map[string]*metric{}
 	var metrics []metric // in the order of the output
-	for _, d := range [][2]string{
-		{pillarQuality, leadsToStory}, {pillarChecks, designsHold}, {pillarChecks, codeHolds}, {pillarHumans, noApproval},
-		{pillarNoReader, writesCode},
-	} {
-		metrics = append(metrics, metric{Pillar: d[0], Name: d[1]})
+	for _, d := range metricDefs {
+		metrics = append(metrics, metric{Pillar: d.Pillar, Name: d.Name, Counting: d.Counting})
 	}
 	for i := range metrics {
 		m[metrics[i].Name] = &metrics[i]
