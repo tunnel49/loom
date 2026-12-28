@@ -58,6 +58,7 @@ type Span struct {
 	Reason   string `json:",omitempty"` // why it failed
 	Link     string `json:",omitempty"`
 	Change   string
+	Title    *string `json:",omitempty"` // the title of the change's issue: nil before GitHub was asked, empty when it gave none
 	Findings *Count  `json:",omitempty"` // of a review
 	Theme    *string `json:",omitempty"` // of a span of service serviceTheme: the Theme's title; nil for work in no Theme
 	At       int64   `json:",omitempty"` // of such a span: the step's start in milliseconds since 1970
@@ -81,8 +82,9 @@ type tracker struct {
 	flow    string
 	id      string
 	spans   []*Span
-	n       int  // steps that have no run, so far
-	stopped bool // Grafana can't be used: no more is sent
+	n       int     // steps that have no run, so far
+	stopped bool    // Grafana can't be used: no more is sent
+	title   *string // of the issue, as the first request found it; nil before that
 }
 
 type trackerKey struct{}
@@ -172,12 +174,14 @@ func (t *tracker) flush(ctx workflow.Context) {
 	sending := make([]Span, len(t.spans))
 	for i, s := range t.spans {
 		sending[i] = *s
+		sending[i].Title = t.title
 	}
-	var sent bool
+	var sent Sent
 	err := workflow.ExecuteActivity(labelled(once, "Send "+t.change.String()+" to Grafana"), grafanaType, sending).Get(uncancelled, &sent)
-	if err != nil || !sent {
+	if err != nil || !sent.OK {
 		t.stopped = true
 	}
+	t.title = sent.Title // kept in the flow, so that another job that goes on with it has the same
 	t.spans = nil
 }
 
@@ -202,9 +206,15 @@ func (g Grafana) redact(text string) string {
 	return text
 }
 
+// Sent is what became of a request.
+type Sent struct {
+	OK    bool    // Grafana has the spans
+	Title *string `json:",omitempty"` // the title they had, for the flow's next request
+}
+
 // SendToGrafana sends spans in one request and says whether Grafana has them. It never fails: without all the settings
 // it sends nothing, and when Grafana refuses the request or can't be reached for a minute, it says so as a warning.
-func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (bool, error) {
+func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (Sent, error) {
 	g := a.Grafana
 	var missing []string
 	for _, s := range []struct{ name, value string }{
@@ -214,16 +224,17 @@ func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (bool, err
 		}
 	}
 	if len(missing) == 3 {
-		return false, nil
+		return Sent{}, nil
 	}
 	if len(missing) > 0 {
 		a.warn("Grafana gets no runs: the setting " + strings.Join(missing, " and ") + " is missing")
-		return false, nil
+		return Sent{}, nil
 	}
+	spans, title := a.withTitle(ctx, spans)
 	body, err := json.Marshal(otlp(a.withThemes(ctx, spans)))
 	if err != nil {
 		a.warn("Grafana gets no runs: " + err.Error())
-		return false, nil
+		return Sent{}, nil
 	}
 	deadline := a.Clock.now().Add(grafanaLimit)
 	var last string
@@ -234,7 +245,7 @@ func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (bool, err
 		case err != nil:
 			last = "it can't be reached: " + err.Error()
 		case status/100 == 2:
-			return true, nil
+			return Sent{OK: true, Title: title}, nil
 		default:
 			last = fmt.Sprintf("it answered %d: %s", status, text)
 			retry = status >= 500 || status == http.StatusTooManyRequests || status == http.StatusRequestTimeout
@@ -244,7 +255,7 @@ func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (bool, err
 		}
 	}
 	a.warn("Grafana didn't take the runs: " + last)
-	return false, nil
+	return Sent{}, nil
 }
 
 // post sends the request once and gives the status and the start of the answer.
@@ -331,6 +342,9 @@ func otlp(spans []Span) otlpRequest {
 			o := otlpSpan{Trace: s.Trace, ID: s.ID, Parent: s.Parent, Name: s.Name, Kind: 1,
 				Start: strconv.FormatInt(s.Start.UnixNano(), 10), End: strconv.FormatInt(s.End.UnixNano(), 10),
 				Attributes: []otlpAttribute{text("change", s.Change)}}
+			if s.Title != nil && *s.Title != "" {
+				o.Attributes = append(o.Attributes, text("title", *s.Title))
+			}
 			if s.Link != "" {
 				o.Attributes = append(o.Attributes, text("link", s.Link))
 			}
