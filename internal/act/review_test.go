@@ -139,9 +139,13 @@ func TestSecondModelIsNotAReviewer(t *testing.T) {
 			got = append(got, name)
 		}
 	}
-	slices.Sort(got)
-	if want := []string{"review", "review-general", "review-with-history"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("reviewers = %v, want %v", got, want)
+	for _, want := range []string{"review", "review-general", "review-with-history"} {
+		if !slices.Contains(got, want) {
+			t.Errorf("reviewers = %v, lack %s", got, want)
+		}
+	}
+	if slices.Contains(got, "review-second-model") {
+		t.Errorf("reviewers = %v, review-second-model is among them", got)
 	}
 }
 
