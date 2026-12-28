@@ -12,3 +12,6 @@ const LockType = lockType
 
 // OpenFlow gives the flow that is open in a repository, if one is.
 var OpenFlow = openFlow
+
+// AskedBy gives who asked for a flow, from the job's environment.
+var AskedBy = askedBy

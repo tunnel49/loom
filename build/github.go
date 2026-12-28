@@ -43,6 +43,16 @@ func (g GitHub) start(ctx context.Context, inputs map[string]string) (int64, err
 	return answer.ID, err
 }
 
+// startBuild starts a run of build.yaml and gives its ID.
+func (g GitHub) startBuild(ctx context.Context, inputs map[string]string) (int64, error) {
+	var answer struct {
+		ID int64 `json:"workflow_run_id"`
+	}
+	err := g.call(ctx, "POST", g.actions()+"workflows/build.yaml/dispatches",
+		map[string]any{"ref": g.Ref, "inputs": inputs, "return_run_details": true}, &answer)
+	return answer.ID, err
+}
+
 func (g GitHub) read(ctx context.Context, id int64) (run, error) {
 	var r run
 	err := g.call(ctx, "GET", g.actions()+fmt.Sprintf("runs/%d", id), nil, &r)
@@ -82,7 +92,7 @@ func (g GitHub) artifact(ctx context.Context, id int64, name, file string) ([]by
 		return nil, err
 	}
 	if len(answer.Artifacts) == 0 {
-		return nil, fmt.Errorf("run %d has no artifact %s", id, name)
+		return nil, &noArtifact{id, name}
 	}
 	// GitHub sends on to where the file is, and Go leaves the token out there.
 	packed, err := g.send(ctx, "GET", g.actions()+fmt.Sprintf("artifacts/%d/zip", answer.Artifacts[0].ID), nil)
@@ -100,6 +110,14 @@ func (g GitHub) artifact(ctx context.Context, id int64, name, file string) ([]by
 	defer f.Close()
 	return io.ReadAll(f)
 }
+
+// noArtifact is the error when a run has no artifact of the name.
+type noArtifact struct {
+	run  int64
+	name string
+}
+
+func (e *noArtifact) Error() string { return fmt.Sprintf("run %d has no artifact %s", e.run, e.name) }
 
 // badAnswer is an answer other than 2xx, with GitHub's own message.
 type badAnswer struct {

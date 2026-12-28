@@ -9,9 +9,9 @@ from it, and what happens when a round fails.
 
 ### Requirement: A round answers what isn't answered yet
 When someone with Write in loom was the last to write a comment that no answer covers, the flow `discuss` SHALL run the step
-`discuss` once on its issue, and SHALL write what that hands back as one comment there. An answer is a comment that
-`github-actions[bot]` was the last to write and that begins with `<!-- loom:answer`. The newest one covers the comments up to
-the one it names. When all are covered, the flow SHALL start no step, write nothing, and succeed and say so.
+`discuss` once on its issue and SHALL write what that hands back as one comment there, unless it goes on with the design. An
+answer is a comment that `github-actions[bot]` was the last to write and that begins with `<!-- loom:answer`. The newest one
+covers the comments up to the one it names. When all are covered, the flow SHALL start no step, write nothing, and say so.
 
 #### Scenario: A question gets an answer
 - **WHEN** the flow `discuss` is started for the active Task 479 in loom, whose one comment is by someone with Write in loom and mentions nobody, and the step hands back an answer
@@ -166,3 +166,25 @@ cancelled. It SHALL NOT wait for Claude's limit to reset.
 #### Scenario: Claude's limit is used up
 - **WHEN** the step fails with "Claude's limit is used up until 2026-12-24T07:00:00Z." in the error of its job `act`, at 05:00 UTC that day
 - **THEN** the flow fails at once with that error, the issue gets the comment that says that the factory couldn't answer, and no second run is started
+
+### Requirement: An answer to why there is no design starts the design again
+When the newest comment of the factory's that is an answer or a reason for no design is such a reason, and a design is what the
+Task is due, a comment after it that would make a round due SHALL start the flow `task` for the issue instead, named as asked
+for by whoever wrote that comment. The flow `discuss` SHALL then set 👀 on it, run no step, write no comment, and succeed with a
+link to where the flow was started.
+
+#### Scenario: The person decides
+- **WHEN** issue 522 in loom has a reason for no design, `alice`, who has Write in loom, answers "Yes, split it like that" below it, and the flow `discuss` is started
+- **THEN** the flow `task` is started once, for loom's issue 522 and as asked for by `alice`, her comment has 👀, no run of the step `discuss` is started, and the flow succeeds with that link
+
+#### Scenario: There is a design by now
+- **WHEN** someone with Write comments below the reason, and the Task's Change is on `main` or in an open pull request of the factory
+- **THEN** a run of the step `discuss` is started, as for any other comment, and no flow `task`
+
+#### Scenario: Nobody has answered
+- **WHEN** the reason is the newest comment, and the flow `discuss` is started for an issue where all before it is answered
+- **THEN** nothing is started, and the flow succeeds and says that everything is answered
+
+#### Scenario: GitHub refuses to start the design
+- **WHEN** GitHub refuses to start the flow `task` with "Resource not accessible by integration"
+- **THEN** the issue gets the comment that says that the factory couldn't answer, and the flow fails with that message

@@ -67,6 +67,12 @@ func (w work) name() string {
 	return w.Flow + " " + w.Change.String()
 }
 
+// sameAs says whether the flows are the same, for the same issue and commit. Who asked for them doesn't make them differ.
+func (w work) sameAs(o work) bool {
+	w.Change.AskedBy, o.Change.AskedBy = "", ""
+	return w == o
+}
+
 func (w work) String() string {
 	if w.Flow == building {
 		return w.Change.String()
@@ -94,6 +100,9 @@ func (b Built) show(out io.Writer, what string) {
 	}
 	text := what + ": " + b.Run
 	switch {
+	case b.Started != "":
+		annotate(out, "notice", "The flow task was started, since the answer decides what was missing for the design: "+b.Started)
+		return
 	case b.Quiet:
 		annotate(out, "notice", "The step found nothing that needed an answer: "+b.Run)
 		return
@@ -147,6 +156,7 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 		return Built{}, fmt.Errorf("there is no flow %q; the flows are: %s", asked.Flow,
 			strings.Join(slices.Sorted(maps.Keys(flows)), ", "))
 	}
+	asked.Change.AskedBy = askedBy(getenv)
 	var err error
 	if asked.Change.Issue, err = strconv.Atoi(getenv("ISSUE")); err != nil {
 		return Built{}, fmt.Errorf("the issue is not a number: %w", err)
@@ -204,14 +214,14 @@ func finish(ctx context.Context, temporal client.Client, asked work, out io.Writ
 		}
 		first, built, err := await(ctx, temporal, open)
 		switch {
-		case first == asked && refusedLock(err):
+		case first.sameAs(asked) && refusedLock(err):
 			// Another flow holds the lock: the next round finishes it. When it has just ended, or is ending, wait a moment.
 			select {
 			case <-time.After(500 * time.Millisecond):
 			case <-ctx.Done():
 				return Built{}, ctx.Err()
 			}
-		case first == asked || ctx.Err() != nil:
+		case first.sameAs(asked) || ctx.Err() != nil:
 			return built, err
 		case err != nil:
 			annotate(out, "warning", fmt.Sprintf("%s, which an earlier job left, failed: %s", first, Reason(err)))

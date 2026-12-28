@@ -34,9 +34,18 @@ func factoryAnswer(getenv func(string) string, t text) bool {
 	return getenv("REPOSITORY") == getenv("GITHUB_REPOSITORY") && t.writer == "github-actions[bot]" && strings.HasPrefix(t.body, answerMark)
 }
 
+// noDesignMark is what the factory's comment begins with when its flow wrote no design for a Task. It counts like answerMark,
+// but it isn't an answer.
+const noDesignMark = "<!-- loom:no-design"
+
+// factoryNoDesign says whether the comment is the factory's reason for no design, on the same terms as factoryAnswer.
+func factoryNoDesign(getenv func(string) string, t text) bool {
+	return getenv("REPOSITORY") == getenv("GITHUB_REPOSITORY") && t.writer == "github-actions[bot]" && strings.HasPrefix(t.body, noDesignMark)
+}
+
 // readDiscussion gives what the agent is told of the comments on issue number, the oldest first, each with who wrote it,
-// its address, when it was last written, and word for word: those that someone with Write in GITHUB_REPOSITORY was the last to write, and the
-// factory's own answers, which it is told as the factory's. Of the others out names the writer, and not the text.
+// its address, when it was last written, and word for word: those that someone with Write in GITHUB_REPOSITORY was the last to write, the
+// factory's own answers, and its reason for writing no design, which it is told as the factory's. Of the others out names the writer, and not the text.
 // readTo is the address of the newest comment told, empty when there is none. The issue's own text is told by the
 // caller; taskAt is when it was last written, which is told here, so that the agent sees which is newer.
 func readDiscussion(getenv func(string) string, out io.Writer, number int, taskAt string) (told, readTo string, err error) {
@@ -76,6 +85,11 @@ func readDiscussion(getenv func(string) string, out io.Writer, number int, taskA
 		if factoryAnswer(getenv, t) {
 			told += fmt.Sprintf("\n[%s] The factory wrote this answer (%s):\n\n%s\n", t.at, w.URL, w.Body)
 			readTo = w.URL
+			continue
+		}
+		if factoryNoDesign(getenv, t) {
+			// It names no comment that was read, so readTo stays.
+			told += fmt.Sprintf("\n[%s] The factory wrote no design for this Task, and said why (%s):\n\n%s\n", t.at, w.URL, w.Body)
 			continue
 		}
 		role, known := roles[t.writer]

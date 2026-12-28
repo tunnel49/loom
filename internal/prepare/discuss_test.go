@@ -53,6 +53,42 @@ func TestTheFactorysOwnAnswer(t *testing.T) {
 	}
 }
 
+// noDesignText is the factory's reason for no design, with the mark.
+const noDesignText = "<!-- loom:no-design try: 0197f3c2-5b1e-7c40-9d3a-2f6b8e1a7c55 -->\n@mona The factory wrote no design TEXT-N."
+
+// Scenario: The factory's reason for no design (spec agent-sandbox).
+func TestTheFactorysReasonForNoDesign(t *testing.T) {
+	issue := githubtest.Issue{Title: "Count words", Author: "ada", Comments: []githubtest.Text{
+		say("github-actions[bot]", noDesignText, 1), say("ada", "Yes, split it.", 2)}}
+	j, kms := discussOn(t, "tunnel49/loom", commitFiles, issue)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	got := string(open(t, kms, j, "issue.md.sealed"))
+	order := []string{"The factory wrote no design for this Task, and said why (" + loomUrl(0) + "):\n\n" + noDesignText + "\n",
+		"ada wrote this comment (" + loomUrl(1) + "):\n\nYes, split it."}
+	at := 0
+	for _, part := range order {
+		i := strings.Index(got[at:], part)
+		if i < 0 {
+			t.Fatalf("%q is missing or out of order in:\n%s", part, got)
+		}
+		at += i
+	}
+	if strings.Contains(got, "wrote this answer") || strings.Contains(got, "github-actions[bot] wrote") {
+		t.Errorf("the reason is told as an answer, or as written by the App:\n%s", got)
+	}
+	if got := string(open(t, kms, j, "read-to.md.sealed")); got != loomUrl(1) {
+		t.Errorf("read-to = %q, want the person's comment", got)
+	}
+	// Alone, it names no comment that was read.
+	issue.Comments = issue.Comments[:1]
+	j, kms = discussOn(t, "tunnel49/loom", commitFiles, issue)
+	if got := open(t, kms, j, "read-to.md.sealed"); len(got) != 0 {
+		t.Errorf("read-to = %q, want none", got)
+	}
+}
+
 // Scenario: Someone changes the factory's answer (spec agent-sandbox), for each of the two.
 func TestSomeoneChangesTheFactorysAnswer(t *testing.T) {
 	for editor, wantTold := range map[string]bool{"wren": true, "eve": false} {
@@ -81,16 +117,19 @@ func TestSomeoneChangesTheFactorysAnswer(t *testing.T) {
 	}
 }
 
-// Scenario: What only looks like the factory's answer (spec agent-sandbox), for each of the three.
+// Scenario: What only looks like the factory's answer (spec agent-sandbox), for each mark.
 func TestWhatOnlyLooksLikeTheFactorysAnswer(t *testing.T) {
 	for name, c := range map[string]struct {
 		repository, author, body, log string
 	}{
-		"no mark":               {"tunnel49/loom", "github-actions[bot]", "No mark TEXT-A.", "github-actions[bot], who lacks Write"},
-		"no Write":              {"tunnel49/loom", "eve", factoryText, "eve, who lacks Write"},
-		"another repository":    {"tunnel49/loom-e2e", "github-actions[bot]", factoryText, "github-actions[bot], who lacks Write"},
-		"a user of that name":   {"tunnel49/loom", "github-actions", factoryText, "github-actions"},
-		"the mark not at start": {"tunnel49/loom", "github-actions[bot]", "Text.\n" + factoryText, "github-actions[bot], who lacks Write"},
+		"no mark":                 {"tunnel49/loom", "github-actions[bot]", "No mark TEXT-A.", "github-actions[bot], who lacks Write"},
+		"no Write":                {"tunnel49/loom", "eve", factoryText, "eve, who lacks Write"},
+		"another repository":      {"tunnel49/loom-e2e", "github-actions[bot]", factoryText, "github-actions[bot], who lacks Write"},
+		"a user of that name":     {"tunnel49/loom", "github-actions", factoryText, "github-actions"},
+		"the mark not at start":   {"tunnel49/loom", "github-actions[bot]", "Text.\n" + factoryText, "github-actions[bot], who lacks Write"},
+		"no-design, no Write":     {"tunnel49/loom", "eve", noDesignText, "eve, who lacks Write"},
+		"no-design, elsewhere":    {"tunnel49/loom-e2e", "github-actions[bot]", noDesignText, "github-actions[bot], who lacks Write"},
+		"no-design, not at start": {"tunnel49/loom", "github-actions[bot]", "Text.\n" + noDesignText, "github-actions[bot], who lacks Write"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			issue := githubtest.Issue{Title: "Count words", Author: "ada", Comments: []githubtest.Text{say(c.author, c.body, 1)}}

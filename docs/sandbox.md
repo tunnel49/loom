@@ -105,7 +105,9 @@ then also told what people with Write in loom wrote on the issue, oldest first a
 after the change or the issue (all comments, 100 at a time; a comment that someone without Write in loom, or an App, was the
 last to write is left out, and the prepare job's log names whose it was, not what it said). The one exception is an answer
 of the factory: on loom's own issues, a comment that `github-actions[bot]` (the name of a workflow's own token) was the last
-to write and that begins with `<!-- loom:answer`. The agent is told it as the factory's. The mark alone proves nothing, since
+to write and that begins with `<!-- loom:answer`, or the factory's reason for writing no design (`<!-- loom:no-design`,
+which the flow `propose` writes, see [factory-loop.md](factory-loop.md)). The agent is told an answer as the factory's, and the
+reason as "The factory wrote no design for this Task, and said why", which is no answer and names no comment that was read. The mark alone proves nothing, since
 anyone can copy it, and `github-actions[bot]` is any workflow's name in any repository, so it counts only in loom, where every
 workflow is loom's. A comment of the factory that anyone edits is told as that person's, or left out. The step then needs an
 issue. Only the Task's own issue is read, not the one above it, nor any pull request.
@@ -423,12 +425,12 @@ can't make a path look like another. A patch that changes nothing is rejected to
 `100755`), never from the sandbox. Any check that fails rejects the whole patch and stops the step before the push; nothing is
 filtered out to push the rest.
 
-**Every artifact is encrypted, but for the one that names the pull request, the one that counts findings, the one with a checked answer and the one with checked Tasks.** Artifacts exist so later stages can read them; encryption exists
+**Every artifact is encrypted, but for the one that names the pull request, the one that counts findings, the one with a checked answer, the one with checked Tasks and the one with the reason why `propose` wrote nothing.** Artifacts exist so later stages can read them; encryption exists
 only to keep secrets from leaking to third parties, since in a public repository anyone signed in
 to GitHub can download a run's artifacts. Every artifact is treated the same: the workspace, the patch,
 the facts, and the output of a step that read anything non-public are all encrypted before upload. The
 artifact `pull-request` isn't: it says only what is public on the pull request. Nor is `review`, which holds no
-finding's text, nor `answer`, which holds the checked answer, meant for a public comment, and that comment's address, nor `tasks`, which holds the Story's cases, why it is turned down if it is, the checked Tasks and what is unclear, meant for public issues. Envelope encryption with
+finding's text, nor `answer`, which holds the checked answer, meant for a public comment, and that comment's address, nor `tasks`, which holds the Story's cases, why it is turned down if it is, the checked Tasks and what is unclear, meant for public issues, nor `no-change`, which holds the agent's report when the step `propose` changes nothing, meant for a public comment. Envelope encryption with
 AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
 key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). Each
 job fetches its own run's artifacts, so a file from another run would take a broken pipeline; files
@@ -531,6 +533,12 @@ which opens the pull request and has GitHub's token but no key, reads it from th
 pull request, in a code fence the report can't close and cut at 16 KiB. It is a comment because the description
 becomes the commit message on `main`, where a `Closes #1` in the report would count. When GitHub refuses the comment
 the job still succeeds, with a warning on the run page.
+
+The step `propose` also hands its report on when its patch changes nothing: the finalize job, which fails then as before, leaves it
+word for word in `UPLOAD_DIR` as `no-change.json`, `{"reason": "…"}`, for the artifact `no-change` (spec step-result). It isn't
+encrypted, since the flow's job has no key and the text is meant for the comment that the flow writes on the issue. It leaves
+nothing when the job fails for another reason, when there is no report, or for another step. `finalize.yaml` uploads it, after
+the step `check`, only when that step failed.
 
 The one text of an agent that goes into a description, and so into the commit message, is the title, the What and the Why
 of the steps `propose` and `record` (`texts.sealed`, decrypted by finalize's first run to `pull-request-texts.json` in
