@@ -245,8 +245,7 @@ func TestNobodyCanReadTheTokens(t *testing.T) {
 	noSecrets(t, g, err)
 }
 
-// Scenario: A sign-in that fails is a warning (spec agent-sessions): a token that GitHub has just made may get a 401 for a
-// few seconds, so it is tried again.
+// Scenario: A new token that GitHub doesn't know yet (spec agent-sessions).
 func TestANewTokenThatIsNotKnownYet(t *testing.T) {
 	f := &fakeGitHub{clock: new(virtualClock), app: &appFake{stale: 3}, logs: map[int]string{101: logOf(threeLines...)}}
 	if _, err := runIn(t, "loom-e2e", f); err != nil {
@@ -259,7 +258,7 @@ func TestANewTokenThatIsNotKnownYet(t *testing.T) {
 	}
 }
 
-// A 401 that lasts is final after a few seconds, and the warning has GitHub's message.
+// Scenario: A new token that GitHub keeps refusing (spec agent-sessions).
 func TestANewTokenThatIsRefusedForGood(t *testing.T) {
 	f := &fakeGitHub{clock: new(virtualClock), app: &appFake{always401: true}, logs: map[int]string{101: logOf(threeLines...)}}
 	if _, err := runIn(t, "loom-e2e", f); err != nil {
