@@ -216,10 +216,33 @@ func reviewAll(ctx workflow.Context, names []string, step func(string) Step, sof
 		defer done()
 		_ = workflow.Await(uncancelled, func() bool { return ended == len(names) })
 	}
-	if err := errors.Join(errs...); err != nil {
+	if err := failure(errs); err != nil {
 		return nil, err
 	}
 	return reviews, nil
+}
+
+// failure is the error of the reviews that Temporal gets. Temporal closes a flow as cancelled if the error holds a
+// cancellation anywhere, so one that holds a real failure leaves the cancellations out: only those errors are joined.
+// If every error only says that the flow was cancelled, it is the first.
+func failure(errs []error) error {
+	var real []error
+	var first error
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		if first == nil {
+			first = err
+		}
+		if !temporal.IsCanceledError(err) {
+			real = append(real, err)
+		}
+	}
+	if len(real) == 0 {
+		return first
+	}
+	return errors.Join(real...)
 }
 
 // board is what Temporal's page says of the reviews that run side by side: a line for each that isn't done.

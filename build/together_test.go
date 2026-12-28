@@ -249,4 +249,7 @@ func TestACancelFailureOfTheSecondReviewIsNotLost(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "stopping it failed") {
 		t.Fatalf("got %v, want the failure to stop review-two", err)
 	}
+	if temporal.IsCanceledError(err) {
+		t.Errorf("the error %v is a cancellation, so Temporal would close the flow as plainly cancelled", err)
+	}
 }
