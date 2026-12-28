@@ -83,6 +83,25 @@ allow no other change.
   openspec/changes/count-words/proposal.md
   ```
 
+### Requirement: The propose step follows the Task's discussion
+The propose step's agent SHALL be given its Task's discussion and asked to follow what people settled there, the latest word
+of a person before the Task's text, and to take what the factory or the account of Claude's sessions wrote as a suggestion until a person agrees. It SHALL be
+asked to write what was settled into the change, to report where the discussion and the text differ, and to write nothing
+when a question that the work can't go on without is still open.
+
+#### Scenario: Told to follow the discussion
+- **GIVEN** the issue names the change `count-words`
+- **WHEN** the step `propose` runs for the issue
+- **THEN** the agent is told `The Task's discussion`
+- **AND** the agent is told `what a person wrote last counts`
+- **AND** the agent is told `What the factory wrote is a suggestion until a person agrees`
+- **AND** the agent is told `the account that Claude's sessions write with`
+
+#### Scenario: Told to leave open questions to a person
+- **GIVEN** the issue names the change `count-words`
+- **WHEN** the step `propose` runs for the issue
+- **THEN** the agent is told `a question that the work can't go on without is still open in the discussion`
+
 ### Requirement: The propose step's agent says what changes and why
 The propose step's agent SHALL be asked, beside its report, for the title, the What and the Why of its pull request, written for
 someone who has read neither the Task nor the change. The title and the What SHALL say what will be so once the change is built, and
@@ -98,3 +117,13 @@ when it wrote no change.
 - **AND** the agent is told `why: why that is needed, with what went wrong or was missing`
 - **AND** the agent is told `name no issue, pull request, person or address in them`
 - **AND** the agent is told `If you wrote no change, hand back the report alone`
+
+### Requirement: The propose step goes by loom's definitions
+The propose step's agent SHALL be given loom's conventions on issues for what a Story, a Task and a change are. The step's own
+instructions SHALL NOT define them.
+
+#### Scenario: Told loom's definitions of a Task and a change
+- **GIVEN** the issue names the change `count-words`
+- **WHEN** the step `propose` runs for the issue
+- **THEN** the agent is told `What a Story, a Task and a change are, from the conventions of loom`
+- **AND** the agent is told `## Issues`

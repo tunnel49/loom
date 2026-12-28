@@ -46,6 +46,9 @@ type Definition struct {
 	// SubIssues asks for the issue's sub-issues, open and closed: the agent is told each with its number, state, title and
 	// text, after the issue (spec agent-sandbox).
 	SubIssues bool `yaml:"sub-issues"`
+	// IssueConventions asks for loom's conventions on issues: the agent is told the section "Issues" of docs/conventions.md
+	// on loom's main, right after the step's instructions (spec agent-sandbox).
+	IssueConventions bool `yaml:"issue-conventions"`
 	// Answers asks the agent, besides its changes and its report, for an answer to each open thread of the reviewers on
 	// the pull request it works on (spec fix-step, internal/answers).
 	Answers bool `yaml:"answers"`

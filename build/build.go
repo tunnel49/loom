@@ -109,6 +109,8 @@ type Built struct {
 	Tasks       []string `json:",omitempty"` // the Tasks that the flow split filed
 	// NothingToFile: the flow split's step ran and handed back no Task and nothing unclear.
 	NothingToFile bool `json:",omitempty"`
+	// TurnedDown: the flow split's step turned the Story down, and the flow wrote the reason in Comment.
+	TurnedDown bool `json:",omitempty"`
 }
 
 // Review is what came of one reviewer: its run and what it found, or why it has no result.

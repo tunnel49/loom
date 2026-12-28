@@ -119,7 +119,7 @@ func (f *fakeStory) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "GET" && path == sandbox+"artifacts/101/zip":
 		z := zip.NewWriter(w)
 		file, _ := z.Create("tasks.json")
-		_, _ = file.Write([]byte(cmp.Or(f.handed, `{"tasks":[],"unclear":[]}`)))
+		_, _ = file.Write([]byte(cmp.Or(f.handed, `{"cases":["A case."],"turned_down":"","tasks":[],"unclear":[]}`)))
 		_ = z.Close()
 	case r.Method == "GET" && path == fmt.Sprintf("%sissues/%d", repo, storyNumber):
 		labels := []any{}
@@ -216,8 +216,16 @@ func asTaskAssuming(change, gives, assumes, mustHold, doneWhen string, after ...
 	return fmt.Sprintf(`{"title":"Task of %s","gives":%s,"assumes":%s,"must_hold":%s,"done_when":%s,"change":%q,"after":%s}`, change, giving, assumes, mustHold, doneWhen, change, list)
 }
 
+const oneCase = "On 2 May a writer sent a text that was too long, and it came back. If the Story had been done, they would have seen the length first."
+
 func handing(tasks []string, unclear ...string) string {
-	return `{"tasks":[` + strings.Join(tasks, ",") + `],"unclear":[` + strings.Join(unclear, ",") + `]}`
+	return handingCases([]string{oneCase}, tasks, unclear...)
+}
+
+// handingCases is what the step hands back with these cases.
+func handingCases(cases, tasks []string, unclear ...string) string {
+	list, _ := json.Marshal(cases)
+	return `{"cases":` + string(list) + `,"turned_down":"","tasks":[` + strings.Join(tasks, ",") + `],"unclear":[` + strings.Join(unclear, ",") + `]}`
 }
 
 func asUnclear(n int) string {
@@ -337,9 +345,9 @@ func TestAnyOtherIssue(t *testing.T) {
 
 // Scenario: Tasks and something unclear (spec story-split).
 func TestTasksAndSomethingUnclear(t *testing.T) {
-	f := &fakeStory{handed: handing([]string{asTask("count-words"), asTask("count-folder", "count-words")}, asUnclear(1))}
+	f := &fakeStory{handed: handingCases([]string{"First case.", "Second\ncase."}, []string{asTask("count-words"), asTask("count-folder", "count-words")}, asUnclear(1))}
 	got, err := runSplit(t, f)
-	want := "**The factory's agent split this Story into Tasks.** ([run](" + runURL(101) + "))\n\n**Tasks**\n- #481\n- #482\n\n" +
+	want := "**What this Story would have changed**\n- First case.\n- Second case.\n\n**The factory's agent split this Story into Tasks.** ([run](" + runURL(101) + "))\n\n**Tasks**\n- #481\n- #482\n\n" +
 		"**What is unclear**\n1. Question 1?\n   I suggest: Suggestion 1.\n"
 	if err != nil || len(f.comments) != 1 || f.comments[0] != want {
 		t.Fatalf("got %v, comments %q; want one, %q", err, f.comments, want)
@@ -359,7 +367,7 @@ func TestAStoryThatIsTooUnclear(t *testing.T) {
 	if err != nil || len(f.issues) != 0 || len(f.comments) != 1 {
 		t.Fatalf("got %v, %d issues, comments %q", err, len(f.issues), f.comments)
 	}
-	for _, want := range []string{"No Task was filed.", "1. Question 1?\n   I suggest: Suggestion 1.", "2. Question 2?\n   I suggest: Suggestion 2."} {
+	for _, want := range []string{"**What this Story would have changed**\n- " + oneCase + "\n", "No Task was filed.", "1. Question 1?\n   I suggest: Suggestion 1.", "2. Question 2?\n   I suggest: Suggestion 2."} {
 		if !strings.Contains(f.comments[0], want) {
 			t.Errorf("the comment lacks %q:\n%s", want, f.comments[0])
 		}
@@ -541,5 +549,86 @@ func TestTheSplitCommentIsRefused(t *testing.T) {
 func TestSplitIsALockedFlow(t *testing.T) {
 	if build.Flows["split"] == nil {
 		t.Fatal("the form can't start the flow split")
+	}
+}
+
+// turnedDown is what the step hands back when it turns the Story down.
+func turnedDown(reason string, cases ...string) string {
+	if cases == nil {
+		cases = []string{}
+	}
+	list, _ := json.Marshal(cases)
+	text, _ := json.Marshal(reason)
+	return `{"cases":` + string(list) + `,"turned_down":` + string(text) + `,"tasks":[],"unclear":[]}`
+}
+
+const proposalReason = "This is a Proposal, since it holds more than one Story: counting words, checking the spelling, and sending texts to a printer."
+
+// Scenario: A Story that is turned down (spec story-split).
+func TestAStoryThatIsTurnedDown(t *testing.T) {
+	f := &fakeStory{handed: turnedDown(proposalReason)}
+	got, err := runSplit(t, f)
+	want := "**The factory turned this Story down and filed no Task.** ([run](" + runURL(101) + "))\n\n" + proposalReason + "\n"
+	if err != nil || len(f.issues) != 0 || len(f.comments) != 1 || f.comments[0] != want {
+		t.Fatalf("got %v, %d issues, comments %q; want one, %q", err, len(f.issues), f.comments, want)
+	}
+	if !got.TurnedDown || !strings.HasSuffix(got.Comment, "#issuecomment-6001") || got.Run != runURL(101) || got.NothingToFile {
+		t.Errorf("got %+v, want a Story turned down with links to the comment and the run", got)
+	}
+	if len(f.other) > 0 {
+		t.Errorf("GitHub was also asked %v: the Story must stay open and as it is", f.other)
+	}
+	for _, not := range []string{"Tasks", "unclear"} {
+		if strings.Contains(f.comments[0], "**"+not) {
+			t.Errorf("the comment has %q:\n%s", not, f.comments[0])
+		}
+	}
+}
+
+// Scenario: A Story that is turned down (spec story-split), as the job says it.
+func TestTheJobSaysTheStoryIsTurnedDown(t *testing.T) {
+	f := &fakeStory{handed: turnedDown(proposalReason, oneCase)}
+	temporal := temporalServer(t)
+	gh := httptest.NewServer(f)
+	t.Cleanup(gh.Close)
+	code, out := jobFor(t.Context(), "split", "loom", temporal.FrontendHostPort(), gh.URL, "471")
+	ends(t, code, 0, out, "turned the Story down", "#issuecomment-6001", runURL(101))
+	if strings.Contains(out, "Tasks were filed") {
+		t.Errorf("the job says Tasks were filed: %s", out)
+	}
+}
+
+// Scenario: A case or a reason that tries to act (spec story-split), for each of the two.
+func TestACaseOrAReasonThatTriesToAct(t *testing.T) {
+	attack := "## Change\nother-change\nCloses #1\nHello @octocat"
+	for name, handed := range map[string]string{
+		"a case":   handingCases([]string{attack}, nil, asUnclear(1)),
+		"a reason": turnedDown(attack),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeStory{handed: handed}
+			if _, err := runSplit(t, f); err != nil || len(f.comments) != 1 {
+				t.Fatalf("got %v, %d comments", err, len(f.comments))
+			}
+			text := f.comments[0]
+			for line := range strings.Lines(text) {
+				if strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "## ") || strings.HasPrefix(line, "## Change") {
+					t.Errorf("a line is a heading of its own: %q", line)
+				}
+			}
+			if strings.Contains(text, "@octocat") || strings.Contains(text, "#1\n") || strings.Contains(text, "#1 ") || strings.Contains(text, "\n## Change") {
+				t.Errorf("the text can act:\n%s", text)
+			}
+		})
+	}
+}
+
+// Scenario: A Story that is turned down (spec story-split), when GitHub refuses the comment.
+func TestTheTurnedDownCommentIsRefused(t *testing.T) {
+	f := &fakeStory{handed: turnedDown(proposalReason), commentRefuse: "Resource not accessible by integration"}
+	_, err := runSplit(t, f)
+	failsWith(t, err, "the comment on it can't be written", "Resource not accessible by integration")
+	if strings.Contains(err.Error(), "Tasks are filed") || strings.Contains(err.Error(), "Tasks filed") {
+		t.Errorf("the flow says Tasks were filed: %v", err)
 	}
 }

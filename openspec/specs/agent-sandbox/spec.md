@@ -494,12 +494,20 @@ its digest with build provenance that names that repository, branch and workflow
 ### Requirement: A step can be given its Task's discussion
 A step's definition SHALL be able to ask for the discussion. The step's agent SHALL then get, after the change if
 it is told one, the issue's title and text and every comment on it, word for word, the oldest first and each with who wrote
-it and its address. A step whose definition doesn't ask SHALL get no comment. A step that asks and works on no issue SHALL
+it, when it was last written, and its address. It SHALL be told when the title and text were last written. A step whose definition doesn't ask SHALL get no comment. A step that asks and works on no issue SHALL
 stop before the agent starts.
 
 #### Scenario: A Task with a discussion
-- **WHEN** a step other than `discuss` that asks for the discussion runs for an issue that names a change and has two comments by people with Write in loom
+- **WHEN** a step other than `propose` and `discuss` that asks for the discussion runs for an issue that names a change and has two comments by people with Write in loom
 - **THEN** the model gets the step's instructions, after them the change's proposal, specs and task list, and last the issue's title and text and the two comments with who wrote them and their addresses, the oldest first
+
+#### Scenario: A Task whose change is to be written
+- **WHEN** the step `propose` runs for one of loom's issues that names a change and has a comment by someone with Write in loom, an answer of the factory and another comment by that person, whether or not the commit has that change
+- **THEN** the model gets the step's instructions, after them the issue's title and text, and last all three comments with who wrote them, the oldest first, and none of the change's files
+
+#### Scenario: What was written last
+- **WHEN** a step that asks for the discussion runs for one of loom's issues with a comment that was changed later and an answer of the factory, and the issue's text or title was changed after both
+- **THEN** the model gets the time of the comment's last change, the time of the answer, and the time when the title and text were last written
 
 #### Scenario: An issue that names no change
 - **WHEN** a step that asks for the discussion runs for an issue without `## Change` that has a comment by someone with Write in loom
@@ -657,3 +665,29 @@ result SHALL NOT keep the agent from going on or from ending.
 #### Scenario: A definition that names no folders
 - **WHEN** a step runs whose definition names no such folders
 - **THEN** no tests run by themselves
+
+### Requirement: A step can be given loom's conventions on issues
+A step's definition SHALL be able to ask for loom's conventions on issues. Its agent SHALL then get, right after the step's
+instructions, the section "Issues" of `docs/conventions.md` on loom's `main`, whole and word for word, and no other section
+of it, whichever repository the step works on. When there is no such section, the step SHALL fail before the agent starts. A
+step whose definition doesn't ask SHALL get none of it.
+
+#### Scenario: One of loom's own issues
+- **WHEN** a step that asks for the conventions runs for an issue in loom, on a commit whose `docs/conventions.md` differs from the one on loom's `main`
+- **THEN** the model gets the step's instructions, after them the section "Issues" as loom's `main` has it, then the text of `FACTORY.md` if the step opens it, and last the issue, and its message holds neither the commit's wording nor any other section of the file
+
+#### Scenario: A repository without the conventions
+- **WHEN** a step that asks for the conventions runs for an issue in another repository than loom, which has no `docs/conventions.md`
+- **THEN** the model gets the section "Issues" as loom's `main` has it, word for word
+
+#### Scenario: The conventions change
+- **WHEN** the text of the section "Issues" has changed on loom's `main` since a step's last run, and no other file there has
+- **THEN** the model gets the new text in the step's next run, and not the old one
+
+#### Scenario: A step that doesn't ask for the conventions
+- **WHEN** a step whose definition doesn't ask for the conventions runs for an issue
+- **THEN** the model's message holds nothing of `docs/conventions.md`
+
+#### Scenario: No conventions to give
+- **WHEN** a step that asks for the conventions runs, and loom's `main` has no `docs/conventions.md`, or one without a section "Issues"
+- **THEN** the run fails before the agent starts, its log says what is missing, and no result is handed back

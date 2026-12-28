@@ -111,6 +111,28 @@ func TestNobodyHasWrittenAnything(t *testing.T) {
 	}
 }
 
+// Scenario: What was written last (spec agent-sandbox), with the text and with the title changed after the comments.
+func TestWhatWasWrittenLast(t *testing.T) {
+	edited := say("wren", "Not with -w.", 1)
+	edited.Editor, edited.EditedAt = "ada", "2026-12-03T05:00:00Z"
+	for name, issue := range map[string]githubtest.Issue{
+		"text":  {Title: "Count words", Author: "ada", EditedOn: "2026-12-04", Editor: "ada"},
+		"title": {Title: "Count words", Author: "ada", RenamedOn: "2026-12-04", Renamer: "ada"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			issue.InLoom = true
+			issue.Comments = []githubtest.Text{edited, say("github-actions[bot]", factoryText, 2)}
+			j, kms := discussOn(t, "tunnel49/loom", commitFiles, issue)
+			got := string(open(t, kms, j, "issue.md.sealed"))
+			for _, want := range []string{"were last written 2026-12-04T12:00:00Z.", "[2026-12-03T05:00:00Z] ada wrote this comment", "[2026-12-03T02:00:00Z] The factory wrote this answer"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("exit code %d, %q is missing in:\n%s", j.code, want, got)
+				}
+			}
+		})
+	}
+}
+
 // Scenario: Someone without Write (spec agent-sandbox).
 func TestACommentFromSomeoneWithoutWrite(t *testing.T) {
 	edited := say("wren", "Edited TEXT-D.", 4)

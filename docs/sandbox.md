@@ -12,8 +12,11 @@ for an issue it becomes a pull request: `.github/workflows/sandbox.yaml` runs th
 workspace, then the act job, which sets up gVisor on its machine, builds the agent's view of that workspace,
 runs Claude Code on the step's instructions in the agent's container, makes the patch of its changes
 in another one and uploads it encrypted, and last the finalize job, which checks that patch and lists
-the files it changes on the run page. Started by hand, a step works on any public repo of the
-organization and on [an issue there](#the-issue-a-step-works-on). When their code changes they run for
+the files it changes on the run page. A step is started only by a flow in
+Temporal ([factory-loop.md](factory-loop.md)), for any public repo of the organization and
+[an issue there](#the-issue-a-step-works-on). Google Cloud refuses a run that a person or a session starts, or a flow's
+run that is run again
+([tackler#388](https://github.com/tunnel49/tackler/issues/388)). When their code changes the jobs run for
 `trial`, a step that opens a few files and asks for a small change. The first real step is `implement`,
 whose agent builds the change an issue names, in a Go repository: it can change `cmd/`, `internal/`,
 `tests/`, `tofu/`, `config/`, `images/`, `apps/`, the Go files directly in `build/` and anything under
@@ -98,7 +101,7 @@ pattern matches files.
 A step is started for a repo and, if it needs one, an issue there. prepare reads the issue's title and
 text and hands them on beside the definition, and the agent is told them after the step's
 instructions. An issue's comments are left out, unless the step's definition says `discussion: true`: the agent is
-then also told what people with Write in loom wrote on the issue, oldest first and each with its writer and its address,
+then also told what people with Write in loom wrote on the issue, oldest first and each with its writer, its address and when it was last written,
 after the change or the issue (all comments, 100 at a time; a comment that someone without Write in loom, or an App, was the
 last to write is left out, and the prepare job's log names whose it was, not what it said). The one exception is an answer
 of the factory: on loom's own issues, a comment that `github-actions[bot]` (the name of a workflow's own token) was the last
@@ -106,6 +109,15 @@ to write and that begins with `<!-- loom:answer`. The agent is told it as the fa
 anyone can copy it, and `github-actions[bot]` is any workflow's name in any repository, so it counts only in loom, where every
 workflow is loom's. A comment of the factory that anyone edits is told as that person's, or left out. The step then needs an
 issue. Only the Task's own issue is read, not the one above it, nor any pull request.
+
+With `issue-conventions: true` the agent is told loom's conventions on issues: the section "Issues" of `docs/conventions.md`, from its
+heading `## Issues` to before the next heading of that level, whole and word for word, and no other section. It comes right
+after the step's instructions, before the repository's `FACTORY.md` and the issue, with a line that says that it holds for
+this work whichever repository it is in. It always comes from loom's `main`, like the definition and the prompt, never from the
+commit that the step works on, so it is the same in a repository without conventions. When loom's `main` has no
+`docs/conventions.md`, or none with that section, the act job fails before the agent starts, its log says what is missing, and
+nothing is handed back. A step that doesn't ask is told nothing of the file. The steps `split` and `propose` ask, and define
+no Story, Task or change of their own.
 
 With `sub-issues: true` the agent is told, after the issue (and its discussion), each of the issue's sub-issues, open and
 closed (100 at most, which GitHub allows), with its repository and number, its state (open, closed as completed, as not planned or as a duplicate), its
@@ -119,7 +131,7 @@ An issue that names an OpenSpec change under `## Change` stands for that change 
 [the step that proposes](#a-step-that-proposes)): the agent is told the
 change's proposal, specs and task list from the step's commit, in place of the issue's title and text
 ([factory-loop.md](factory-loop.md#what-the-agent-is-told)). The steps `propose` and `discuss` are told the issue's title and text,
-whatever stands under `## Change`. The change is in `openspec/changes/<change>/`. Every
+whatever stands under `## Change` (`propose` is also told the discussion, after them). The change is in `openspec/changes/<change>/`. Every
 step but `implement`, `propose` and `discuss` also finds it in the archive of the commit, `openspec/changes/archive/<date>-<change>/`
 (the latest, when it was archived more than once), so that a review of the commit that archives its change still has it;
 one beside the archive comes first. `implement` doesn't, so that nothing is built twice. The run stops there when the
@@ -143,8 +155,8 @@ among them, so an issue one of them files can be worked on as it is.
 ## A step that reviews
 
 `review` answers one question about one commit: when this change first runs for real, what will fail? A trial on 62 of
-our merged pull requests chose the question and the model, Opus 5.6. It is started by hand with the issue, the
-repo and the commit.
+our merged pull requests chose the question and the model, Opus 5.6. The flow starts it with the issue,
+the repo and the commit.
 
 - **What it says of the result:** `result: findings` in its definition. Without it, a step's result is a patch.
 - **What the agent sees:** the whole commit, and `change.diff` in the root, which prepare makes: what the pull request
@@ -217,14 +229,22 @@ until it is settled where other repos' findings go ([#169](https://github.com/tu
 `story-split`.
 
 - **What it says of the result:** `result: tasks`, the fourth kind beside a patch, findings and an answer.
+- **Its cases first:** the agent first goes through the cases that the Story's text tells of, things that really happened to
+  somebody, and says as `cases` what happened to whom and what would have happened instead if the Story had been done. It makes up no case.
+- **When it turns a Story down:** when the text tells of no case or not clearly enough, when hardly anything would have gone better
+  for anybody or something else than the Story's own sub-issues has put it right already, and when it holds more than one Story
+  (then it says that it is a Proposal, and names the Stories). It says why as `turned_down` and hands back no Task and no question.
+  Otherwise `turned_down` is empty.
 - **What it asks and what it assumes:** where the Story leaves something open, also a choice that nobody has made yet, the
   agent settles it as it suggests and builds the Task on that, saying so under `assumes`. It asks, and leaves out every Task
-  that depends on the answer, in three cases only: the Story doesn't say what is gained or by whom, the work would go against
-  a decision that is made, or it belongs in another repository.
-- **What the agent is told:** the Story's title and text, and its sub-issues (`sub-issues: true`, see
+  that depends on the answer, in two cases only: the work would go against a decision that is made, or it belongs in another
+  repository.
+- **What the agent is told:** loom's conventions on issues (`issue-conventions: true`), the Story's title and text, and its sub-issues (`sub-issues: true`, see
   [the issue a step works on](#the-issue-a-step-works-on)), so that it hands back only what they don't cover.
 - **What the agent sees and can change:** the whole repository, to read. Nothing is writable. The model is Opus 5.6.
-- **What it hands back:** an object with two lists, `tasks` and `unclear`, both required and each possibly empty. A Task has
+- **What it hands back:** an object with `cases` (a list of texts), `turned_down` (a text) and the lists `tasks` and `unclear`, all required and
+  each list possibly empty. `cases` may be empty only when the Story is turned down; `turned_down` is empty unless it is, and then `tasks` and
+  `unclear` are empty. A text of white space alone counts as empty. A Task has
   a `title`, what it `gives` the Story, what it `assumes` (each thing it takes as settled that the Story leaves open, with why;
   the list may be empty), what `must_hold`, when it is `done_when`, its `change` (the name of its OpenSpec change)
   and the changes it comes `after`, which may be none. `unclear` holds the questions that a person has to answer, each with a `suggestion`. No text in them is
@@ -233,12 +253,13 @@ until it is settled where other repos' findings go ([#169](https://github.com/tu
   a refusal, and hands on no report.
 - **Its prompt:** `config/sandbox/prompt-tasks.md`, beside `prompt.md`, `prompt-findings.md` and `prompt-answer.md`.
 - **What the jobs do:** the act job uploads `tasks.sealed`. Finalize checks the form (a change that OpenSpec wouldn't take as a
-  name, two Tasks for one change, a Task after itself or after a later one, a Task without `assumes` or with an empty text in it, a question without a suggestion are wrong), shows
-  the Tasks and what is unclear on the run page, or says that there is nothing to file, and fails when the form is wrong. It
+  name, two Tasks for one change, a Task after itself or after a later one, a Task without `assumes` or with an empty text in it, a question without a suggestion,
+  neither a case nor a reason for turning the Story down, an empty case, a reason together with a Task or a question, a missing `cases` or `turned_down` are wrong), shows
+  the cases, the Tasks and what is unclear on the run page, or why the Story is turned down, or says that there is nothing to file, and fails when the form is wrong. It
   never signs in as the App: every sign-in in `finalize.yaml` asks for `patch` or `findings`, so with Tasks the job has no
   token that can write. It leaves `tasks.json` in `UPLOAD_DIR`.
 - **The artifact `tasks`:** `finalize.yaml` uploads `UPLOAD_DIR` as the artifact `tasks` when the check's output `result` is
-  `tasks`. It isn't encrypted: it holds only the checked Tasks and what is unclear, which are meant for public issues.
+  `tasks`. It isn't encrypted: it holds only the Story's cases, why it is turned down if it is, the checked Tasks and what is unclear, which are meant for public issues.
 - **Started by:** the flow `split` ([factory-loop.md](factory-loop.md#the-flow-split)), which files the Tasks.
 
 ## A step that proposes
@@ -248,7 +269,14 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
 
 - **What the agent is told:** the Task's title and text, and the name of its change, whether or not the commit has that
   change yet. It never gets the change's files in their place. The prepare job stops when the issue has no `## Change`
-  with a change's name.
+  with a change's name. The definition says `discussion: true`, so the agent is also told the Task's discussion, after
+  the text, as [above](#the-issue-a-step-works-on) (what it was when the step started; a later comment doesn't reach the
+  change). It is asked to write into the change what people settled there, since the agent that builds the change gets
+  the change alone. Where the discussion and the Task's text differ, what a person wrote last counts, and the agent
+  reports the difference. What the factory wrote is a suggestion until a person agrees, and so is what `t49-wren` wrote,
+  the account that Claude's sessions write with. The agent also writes nothing,
+  and reports what a person has to decide, when a question that the work can't go on without is still open in the
+  discussion.
 - **What the agent sees and can change:** the whole repository, decision records and archived changes included. It can
   change what is under `openspec/changes/` and nothing else, and the step's policy allows the same.
 - **What finalize checks:** the patch must change only files in the folder of one change, directly under
@@ -400,7 +428,7 @@ only to keep secrets from leaking to third parties, since in a public repository
 to GitHub can download a run's artifacts. Every artifact is treated the same: the workspace, the patch,
 the facts, and the output of a step that read anything non-public are all encrypted before upload. The
 artifact `pull-request` isn't: it says only what is public on the pull request. Nor is `review`, which holds no
-finding's text, nor `answer`, which holds the checked answer, meant for a public comment, and that comment's address, nor `tasks`, which holds the checked Tasks and what is unclear, meant for public issues. Envelope encryption with
+finding's text, nor `answer`, which holds the checked answer, meant for a public comment, and that comment's address, nor `tasks`, which holds the Story's cases, why it is turned down if it is, the checked Tasks and what is unclear, meant for public issues. Envelope encryption with
 AES-256-GCM (a fresh data key and nonce per file), the data key wrapped by a symmetric Cloud KMS
 key declared in Tackler and reached through Workload Identity Federation (no key in GitHub). Each
 job fetches its own run's artifacts, so a file from another run would take a broken pipeline; files
@@ -461,7 +489,7 @@ It signs in as the App `tunnel49-loom-merge`, whose bypass covers the approval a
 ([weave#38](https://github.com/tunnel49/weave/issues/38)). GitHub's own rules still stop a merge with a red
 required check. The App isn't finalize's, since that job handles the agent's patch.
 It trusts the identity token of a job in one workflow file, `finalize.yaml`, in a run of `sandbox.yaml` on
-`main` that was started by hand. The act job is in `sandbox.yaml` itself, which is what keeps it from
+`main` that was started for a step and not by a push. The act job is in `sandbox.yaml` itself, which is what keeps it from
 being the App
 ([setup.md](setup.md#the-app-of-finalize)).
 

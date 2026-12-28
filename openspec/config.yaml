@@ -26,18 +26,16 @@ rules:
       to main (docs/conventions.md)
     - For a Change that the factory builds, the agent gets the proposal, the specs and the tasks, and neither
       the design nor the issue. Write every limit it must hold to into one of them
-    - A change is one Task, and docs/conventions.md says what that is. Work that is more is proposed as several
+    - A Change is one Task, and docs/conventions.md says what that is. Work that is more is proposed as several
     - Solve a problem we have, and say in the Why where it has shown. One that we only expect waits until
       the ones we have are solved
   specs:
     - Every requirement has at least one scenario, written as WHEN/THEN that a test can check
     - >-
-      Two kinds of specs get scenarios that run as tests: one whose scenarios are steps already, such as
-      propose-step, and a new one for code in internal/. There, write each step on one line, as GIVEN, WHEN,
-      THEN or AND, with its values in backticks, in the sentences of openspec/specs/glossary.md. Reword a
-      scenario before you make up a sentence. The proposal lists each new sentence with its meaning: a person
-      decides on it, and it gets its place in the glossary and its code before the change is built. Other
-      specs stay in prose until they are rewritten
+      A spec whose scenarios are steps already, such as propose-step, keeps them so. There, write each step on
+      one line, as GIVEN, WHEN, THEN or AND, with its values in backticks, in the sentences of
+      openspec/specs/glossary.md, and reword a scenario before you make up a sentence. Other specs stay in
+      prose until there is a language to write them in (#284)
     - A requirement's own text, without its scenarios, has at most 500 characters. OpenSpec refuses a longer
       one, and the factory's agent can't run that check
     - A new spec's delta begins with "## Purpose" and a sentence of at least 50 characters on what the spec is about.
