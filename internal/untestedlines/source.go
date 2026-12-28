@@ -5,7 +5,10 @@ import (
 	"go/parser"
 	"go/scanner"
 	"go/token"
+	"regexp"
 	"sort"
+	"strconv"
+	"strings"
 )
 
 // pos is where a statement begins.
@@ -40,6 +43,9 @@ func codeLines(name string, src []byte, wanted map[int]bool) (map[int][]pos, err
 			if n.Comm != nil {
 				skip[n.Comm] = true
 			}
+		case *ast.LabeledStmt:
+			// The label is no code; the statement after it is visited by itself.
+			headers = append(headers, span{n.Pos(), n.Colon})
 		case *ast.BlockStmt, *ast.EmptyStmt:
 		case ast.Stmt:
 			if !skip[n] {
@@ -134,7 +140,7 @@ func onlyCallsMain(f *ast.File, fn *ast.FuncDecl) bool {
 	if !ok {
 		return false
 	}
-	if isQualified(call.Fun, "os", "Exit") {
+	if isQualified(call.Fun, "os", "Exit") && imports(f, "os") {
 		if len(call.Args) != 1 {
 			return false
 		}
@@ -145,7 +151,7 @@ func onlyCallsMain(f *ast.File, fn *ast.FuncDecl) bool {
 	}
 	if sel, ok := call.Fun.(*ast.SelectorExpr); !ok || sel.Sel.Name != "Main" {
 		return false
-	} else if _, ok := sel.X.(*ast.Ident); !ok {
+	} else if id, ok := sel.X.(*ast.Ident); !ok || !imports(f, id.Name) {
 		return false
 	}
 	written := false
@@ -168,3 +174,25 @@ func isQualified(e ast.Expr, pkg, name string) bool {
 	id, ok := sel.X.(*ast.Ident)
 	return ok && id.Name == pkg
 }
+
+// imports says whether the file imports a package under the name.
+func imports(f *ast.File, name string) bool {
+	for _, imp := range f.Imports {
+		local := ""
+		if imp.Name != nil {
+			local = imp.Name.Name
+		} else if p, err := strconv.Unquote(imp.Path.Value); err == nil {
+			parts := strings.Split(p, "/")
+			local = parts[len(parts)-1]
+			if len(parts) > 1 && majorVersion.MatchString(local) {
+				local = parts[len(parts)-2]
+			}
+		}
+		if local == name {
+			return true
+		}
+	}
+	return false
+}
+
+var majorVersion = regexp.MustCompile(`^v\d+$`)

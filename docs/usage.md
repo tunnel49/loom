@@ -239,13 +239,16 @@ the tests ran on:
 ```sh
 go test -coverpkg=./... -coverprofile=root.out ./...
 (cd build && go test -coverpkg=./... -coverprofile=../build.out ./...)
-git diff origin/main...HEAD > change.diff
+git diff --text origin/main...HEAD > change.diff
 go run ./cmd/untested-lines -diff change.diff -measured-by-itself build root.out   # the root
 go run ./cmd/untested-lines -diff change.diff -module build -measured-by-itself . build.out   # build/
 ```
 
+Make the diff with `--text`: a Go file that `.gitattributes` marks `-diff` or `binary` is otherwise written
+as `Binary files … differ`, without its lines, and the command then fails and names the file.
+
 Flags: `-root` (the repository's root, default `.`), `-module` (the module's folder, default `.`),
-`-measured-by-itself` (the folder of another module that has its own run, any number) and `-diff`. Every
+`-measured-by-itself` (the folder of another module that has its own run, with a `go.mod` of its own and not the measured module's folder; any number) and `-diff`. Every
 other argument is a profile; give several when several jobs test the module.
 
 - **What counts:** each changed line that holds code of a statement in a function. Comments, blank lines,

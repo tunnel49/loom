@@ -570,3 +570,253 @@ func TestBadArguments(t *testing.T) {
 		t.Errorf("parse: code %d, output:\n%s", code, out)
 	}
 }
+
+// Scenario: A diff that can't be read, for a Go file that git writes as binary (spec untested-lines).
+func TestBinaryGoFile(t *testing.T) {
+	dir := root(t)
+	p := profile(t, dir, "p.out", "a.go", []int{1}, nil)
+	bin := func(l string) string { return "diff --git a/x.go b/x.go\nindex 1..2 100644\n" + l + "\n" }
+	for name, l := range map[string]string{
+		"go":     "Binary files a/x.go and b/x.go differ",
+		"quoted": `Binary files "a/x.go" and "b/x.go" differ`,
+	} {
+		code, out := exec1(t, dir, bin(l), nil, p)
+		if code != 2 || !strings.Contains(out, "x.go") || !strings.Contains(out, "git diff --text") || strings.Contains(out, "Tests run every") {
+			t.Errorf("%s: code %d, output:\n%s", name, code, out)
+		}
+	}
+	for name, l := range map[string]string{
+		"not a binary line": "Binary files nonsense",
+		"bad quote":         `Binary files "a/x.go and "b/x\q.go" differ`,
+		"no b/":             "Binary files a/x.go and c/x.go differ",
+	} {
+		code, out := exec1(t, dir, bin(l), nil, p)
+		if code != 2 || !strings.Contains(out, "cannot read the diff") {
+			t.Errorf("%s: code %d, output:\n%s", name, code, out)
+		}
+	}
+	for name, l := range map[string]string{
+		"image":   "Binary files a/x.png and b/x.png differ",
+		"test":    "Binary files a/x_test.go and b/x_test.go differ",
+		"deleted": "Binary files a/x.go and /dev/null differ",
+	} {
+		code, out := exec1(t, dir, bin(l), nil, p)
+		if code != 0 || out != "Tests run every changed line that counts: 0.\n" {
+			t.Errorf("%s: code %d, output:\n%s", name, code, out)
+		}
+	}
+}
+
+// Scenario: A diff that can't be read, for a header that is wrong or cut off (spec untested-lines).
+func TestDiffHeader(t *testing.T) {
+	dir := root(t)
+	p := profile(t, dir, "p.out", "a.go", []int{1}, nil)
+	head := "diff --git a/a.go b/a.go\n"
+	bad := map[string]string{
+		"cut after +++":      head + "--- a/a.go\n+++ b/a.go\n",
+		"cut after ---":      head + "--- a/a.go\n",
+		"+++ then next file": head + "--- a/a.go\n+++ b/a.go\n" + head + "new mode 100755\n",
+		"arbitrary text":     head + "this is not a header\n",
+		"bad +++ path":       head + "--- a/a.go\n+++ \"b/\\q\"\n@@ -0,0 +1,0 @@\n",
+		"no b/":              head + "--- a/a.go\n+++ c/a.go\n@@ -0,0 +1,0 @@\n",
+	}
+	for name, diff := range bad {
+		code, out := exec1(t, dir, diff, nil, p)
+		if code != 2 || !strings.Contains(out, "cannot read the diff") || strings.Contains(out, "Tests run every") {
+			t.Errorf("%s: code %d, output:\n%s", name, code, out)
+		}
+	}
+	good := map[string]string{
+		"mode":      head + "old mode 100644\nnew mode 100755\n",
+		"rename":    head + "similarity index 100%\nrename from a.go\nrename to b.go\n",
+		"copy":      head + "dissimilarity index 10%\ncopy from a.go\ncopy to b.go\n",
+		"empty new": head + "new file mode 100644\nindex 0000000..e69de29\n",
+		"deleted":   head + "deleted file mode 100644\nindex e69de29..0000000\n",
+		"two":       head + "new mode 100755\n" + "diff --git a/b.go b/b.go\nold mode 100644\n",
+	}
+	for name, diff := range good {
+		code, out := exec1(t, dir, diff, nil, p)
+		if code != 0 || out != "Tests run every changed line that counts: 0.\n" {
+			t.Errorf("%s: code %d, output:\n%s", name, code, out)
+		}
+	}
+}
+
+// Scenario: A diff that can't be read, for a hunk that doesn't fit its header (spec untested-lines).
+func TestDiffHunkCounts(t *testing.T) {
+	dir := root(t)
+	p := profile(t, dir, "p.out", "a.go", []int{1}, nil)
+	head := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n"
+	for name, hunk := range map[string]string{
+		"adds too many":    "@@ -1,1 +1,0 @@\n+a\n",
+		"removes too many": "@@ -1,0 +1,1 @@\n-a\n",
+		"context too many": "@@ -1,0 +1,1 @@\n a\n",
+		"foreign line":     "@@ -1,1 +1,1 @@\n?a\n",
+		"line after":       "@@ -1,0 +1,1 @@\n+a\nstray\n",
+	} {
+		code, out := exec1(t, dir, head+hunk, nil, p)
+		if code != 2 || !strings.Contains(out, "cannot read the diff") {
+			t.Errorf("%s: code %d, output:\n%s", name, code, out)
+		}
+	}
+}
+
+const labelSrc = `package a
+
+func F(n int) int {
+	i := 0
+retry:
+	i++
+	if i < n {
+		goto retry
+	}
+	return i
+}
+`
+
+// Scenario: Lines that a profile doesn't measure, for a label (spec untested-lines).
+func TestLabelIsNoCode(t *testing.T) {
+	dir := root(t)
+	diff := newFile(t, dir, "a.go", labelSrc)
+	// A profile has no block over a label.
+	p := profile(t, dir, "p.out", "a.go", []int{4, 6, 7, 8, 10}, nil)
+	code, out := exec1(t, dir, diff, nil, p)
+	if code != 0 || out != "Tests run every changed line that counts: 5.\n" {
+		t.Errorf("code %d, output:\n%s", code, out)
+	}
+	// A label in the body of a statement is not the statement's own code either.
+	src := "package a\n\nfunc F(n int) {\n\tif n > 0 {\n\tL:\n\t\tfor {\n\t\t\tbreak L\n\t\t}\n\t}\n}\n"
+	diff = newFile(t, dir, "b.go", src)
+	p = profile(t, dir, "q.out", "b.go", []int{6, 7}, []int{4})
+	code, out = exec1(t, dir, diff, nil, p)
+	if code != 1 || !strings.Contains(out, "b.go:4: if n > 0 {") || strings.Contains(out, "b.go:5") {
+		t.Errorf("code %d, output:\n%s", code, out)
+	}
+}
+
+// Scenario: Nothing in the repository leaves code out, for -measured-by-itself (spec untested-lines).
+func TestMeasuredByItselfNeedsGoMod(t *testing.T) {
+	dir := root(t)
+	src := "package tally\n\nfunc F() {\n\tprintln(1)\n}\n"
+	diff := newFile(t, dir, "internal/tally/tally.go", src)
+	p := profile(t, dir, "p.out", "x.go", []int{1}, nil)
+	for name, folder := range map[string]string{"package folder": "internal/tally", "missing": "nowhere", "own folder": "."} {
+		code, out := exec1(t, dir, diff, []string{"-measured-by-itself", folder}, p)
+		if code != 2 || !strings.Contains(out, "-measured-by-itself") || strings.Contains(out, "Tests run every") {
+			t.Errorf("%s: code %d, output:\n%s", name, code, out)
+		}
+	}
+	// A folder of the measured module's own, named from the inner module's run, fails too.
+	write(t, dir, "build/go.mod", "module example.com/m/build\n")
+	code, out := exec1(t, dir, diff, []string{"-module", "build", "-measured-by-itself", "build"}, p)
+	if code != 2 || !strings.Contains(out, "the folder of the measured module") {
+		t.Errorf("same: code %d, output:\n%s", code, out)
+	}
+}
+
+// Scenario: A line comment that names another file, in a file next to it (spec untested-lines).
+func TestLineCommentOfASibling(t *testing.T) {
+	for name, comment := range map[string]string{
+		"line":   "//line a.go:1\n",
+		"column": "//line a.go:1:5\n",
+		"path":   "//line internal/tally/a.go:1\n",
+		"block":  "/*line a.go:1*/\n",
+	} {
+		dir := root(t)
+		diff := newFile(t, dir, "internal/tally/a.go", "package tally\n\nfunc A() {\n\tprintln(1)\n}\n")
+		write(t, dir, "internal/tally/b.go", "package tally\n\n"+comment+"func B() {\n\tprintln(2)\n}\n")
+		p := profile(t, dir, "p.out", "internal/tally/a.go", []int{4}, nil)
+		code, out := exec1(t, dir, diff, nil, p)
+		if code != 2 || !strings.Contains(out, "internal/tally/b.go has a //line comment that names it") || strings.Contains(out, "Tests run every") {
+			t.Errorf("%s: code %d, output:\n%s", name, code, out)
+		}
+	}
+	dir := root(t)
+	diff := newFile(t, dir, "internal/tally/a.go", "package tally\n\nfunc A() {\n\tprintln(1)\n}\n")
+	p := profile(t, dir, "p.out", "internal/tally/a.go", []int{4}, nil)
+	// Other names, a test file and a note that is no comment are no fault.
+	write(t, dir, "internal/tally/b.go", "package tally\n\n//line c.go:1\n//line\nfunc B() {\n\tprintln(\"//line a.go:1\")\n}\n")
+	write(t, dir, "internal/tally/c_test.go", "package tally\n\n//line a.go:1\n")
+	write(t, dir, "internal/tally/d.go", "package tally\n\n//line sub/a.go:1:x\n")
+	if code, out := exec1(t, dir, diff, nil, p); code != 0 {
+		t.Errorf("fine: code %d, output:\n%s", code, out)
+	}
+	// A file that can't be read can't be told.
+	if err := os.Symlink(filepath.Join(dir, "missing.go"), filepath.Join(dir, "internal/tally/e.go")); err != nil {
+		t.Skip("no symlinks")
+	}
+	code, out := exec1(t, dir, diff, nil, p)
+	if code != 2 || !strings.Contains(out, "cannot read the Go file internal/tally/e.go") {
+		t.Errorf("unreadable: code %d, output:\n%s", code, out)
+	}
+}
+
+// Scenario: A main that does more (spec untested-lines).
+func TestMainNotOfAnImportedPackage(t *testing.T) {
+	const imp = "package main\n\nimport (\n\t\"os\"\n\n\ttally \"example.com/m/tally\"\n)\n\n"
+	cases := map[string]struct {
+		src  string
+		line int // the line that counts, or 0 when none does
+	}{
+		"not imported":     {"package main\n\nfunc main() {\n\ttally.Main()\n}\n", 4},
+		"a variable":       {"package main\n\nfunc main() {\n\ttally := T{}\n\ttally.Main()\n}\n", 4},
+		"os not imported":  {"package main\n\nimport \"example.com/m/tally\"\n\nfunc main() {\n\tos.Exit(tally.Main())\n}\n", 6},
+		"exit two args":    {imp + "func main() {\n\tos.Exit(tally.Main(), 1)\n}\n", 10},
+		"exit no call":     {imp + "func main() {\n\tos.Exit(1)\n}\n", 10},
+		"not a call":       {imp + "func main() {\n\t<-tally.C\n}\n", 10},
+		"not a statement":  {imp + "func main() {\n\tx := 1\n}\n", 10},
+		"not a selector":   {imp + "func main() {\n\tx[0]()\n}\n", 10},
+		"deep selector":    {imp + "func main() {\n\ttally.A.Main()\n}\n", 10},
+		"other name":       {imp + "func main() {\n\ttally.Check()\n}\n", 10},
+		"a method":         {"package main\n\nfunc (T) main() {\n\ttally.Main()\n}\n", 4},
+		"named import":     {imp + "func main() {\n\tos.Exit(tally.Main(os.Args))\n}\n", 0},
+		"versioned import": {"package main\n\nimport \"example.com/m/tally/v2\"\n\nfunc main() {\n\ttally.Main()\n}\n", 0},
+	}
+	for name, c := range cases {
+		dir := root(t)
+		diff := newFile(t, dir, "cmd/tally/main.go", c.src)
+		p := profile(t, dir, "p.out", "x.go", []int{1}, nil)
+		code, out := exec1(t, dir, diff, nil, p)
+		if c.line == 0 && (code != 0 || out != "Tests run every changed line that counts: 0.\n") {
+			t.Errorf("%s: code %d, output:\n%s", name, code, out)
+		}
+		if c.line != 0 && (code != 1 || !strings.Contains(out, fmt.Sprintf("cmd/tally/main.go:%d", c.line))) {
+			t.Errorf("%s: code %d, output:\n%s", name, code, out)
+		}
+	}
+}
+
+// Scenario: Only the code of a function counts, for a select and a raw string (spec untested-lines).
+func TestSelectAndRawString(t *testing.T) {
+	dir := root(t)
+	src := "package a\n\nfunc F(c chan int) string {\n\tselect {\n\tcase <-c:\n\t\tprintln(1)\n\tcase c <- 1:\n\t}\n\treturn `a\nb\nc`\n}\n"
+	diff := newFile(t, dir, "a.go", src)
+	p := profile(t, dir, "p.out", "a.go", []int{4, 6, 9}, nil)
+	code, out := exec1(t, dir, diff, nil, p)
+	if code != 0 || out != "Tests run every changed line that counts: 5.\n" {
+		t.Errorf("code %d, output:\n%s", code, out)
+	}
+	p = profile(t, dir, "q.out", "a.go", []int{4, 6}, []int{9})
+	code, out = exec1(t, dir, diff, nil, p)
+	if code != 1 || !strings.Contains(out, "a.go:10: b") || !strings.Contains(out, "a.go:11: c`") {
+		t.Errorf("code %d, output:\n%s", code, out)
+	}
+}
+
+// Case: a go.mod that names the module in quotes, or not at all (spec untested-lines).
+func TestGoModForms(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "go.mod", "// c\nmodule \"example.com/m\" // here\n")
+	write(t, dir, "d.diff", "")
+	write(t, dir, "p.out", "mode: set\n")
+	var out bytes.Buffer
+	args := []string{"-root", dir, "-diff", filepath.Join(dir, "d.diff"), filepath.Join(dir, "p.out")}
+	if code := Main(args, &out); code != 0 {
+		t.Errorf("quoted: code %d, output:\n%s", code, out.String())
+	}
+	write(t, dir, "go.mod", "go 1.21\n")
+	out.Reset()
+	if code := Main(args, &out); code != 2 || !strings.Contains(out.String(), "has no module line") {
+		t.Errorf("none: code %d, output:\n%s", code, out.String())
+	}
+}

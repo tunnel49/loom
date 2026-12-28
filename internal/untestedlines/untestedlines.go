@@ -13,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -97,7 +98,14 @@ func run(args []string) (counted int, found []finding, err error) {
 	}
 	folders := []string{modDir}
 	for _, o := range others {
-		folders = append(folders, clean(o))
+		o = clean(o)
+		if o == modDir {
+			return 0, nil, fmt.Errorf("-measured-by-itself %s is the folder of the measured module", o)
+		}
+		if _, err := os.Stat(filepath.Join(*root, filepath.FromSlash(o), "go.mod")); err != nil {
+			return 0, nil, fmt.Errorf("-measured-by-itself %s is not a folder with a go.mod", o)
+		}
+		folders = append(folders, o)
 	}
 
 	prof := profiles{}
@@ -134,6 +142,11 @@ func run(args []string) (counted int, found []finding, err error) {
 				return 0, nil, fmt.Errorf("the diff does not fit %s: line %d is not the line that the diff adds", f, a.Number)
 			}
 			wanted[a.Number] = true
+		}
+		if other, err := lineCommentNaming(*root, f); err != nil {
+			return 0, nil, err
+		} else if other != "" {
+			return 0, nil, fmt.Errorf("cannot tell which blocks of the profile are of %s: %s has a //line comment that names it", f, other)
 		}
 		code, err := codeLines(f, src, wanted)
 		if err != nil {
@@ -209,4 +222,42 @@ func modulePath(dir string) (string, error) {
 		}
 	}
 	return "", fmt.Errorf("the go.mod in %s has no module line", dir)
+}
+
+// lineCommentNaming gives a Go file of the package of f, other than f, that has a //line comment which names f,
+// as the blocks of its code are then in the profile under the name of f. It gives "" when there is none.
+func lineCommentNaming(root, f string) (string, error) {
+	dir := path.Dir(f)
+	siblings, _ := filepath.Glob(filepath.Join(root, filepath.FromSlash(dir), "*.go"))
+	for _, s := range siblings {
+		other := path.Join(dir, filepath.Base(s))
+		if strings.HasSuffix(s, "_test.go") || other == f {
+			continue
+		}
+		data, err := os.ReadFile(s)
+		if err != nil {
+			return "", fmt.Errorf("cannot read the Go file %s: %v", other, errors.Unwrap(err))
+		}
+		for _, l := range strings.Split(string(data), "\n") {
+			rest, ok := strings.CutPrefix(l, "//line ")
+			if !ok {
+				rest, ok = strings.CutPrefix(l, "/*line ")
+			}
+			if !ok {
+				continue
+			}
+			rest = strings.TrimSuffix(strings.TrimSpace(rest), "*/")
+			for k := 0; k < 2; k++ {
+				if i := strings.LastIndex(rest, ":"); i >= 0 {
+					if _, err := strconv.Atoi(rest[i+1:]); err == nil {
+						rest = rest[:i]
+					}
+				}
+			}
+			if name := path.Clean(filepath.ToSlash(rest)); name == path.Base(f) || name == f {
+				return other, nil
+			}
+		}
+	}
+	return "", nil
 }
