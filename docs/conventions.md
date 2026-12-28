@@ -13,7 +13,8 @@ Work starts from an issue, and every issue has a type: the org's issue types, de
 no longer matches what was decided and is kept as history, and `idea`, which a Capture issue
 whose kind is Idea also carries, because REST search can't filter on issue fields; what sets
 issues of one type apart is an issue field, such as Capture kind. The Signal and Idea types
-were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)).
+were folded into Capture ([#252](https://github.com/tunnel49/loom/issues/252)), and Bug into Story
+([#911](https://github.com/tunnel49/loom/issues/911)).
 
 **An issue lives in the repo its pull request will land in.** One that concerns several repos, or
 none yet, lives in [weave](https://github.com/tunnel49/weave/issues): Themes, Ideas,
@@ -25,23 +26,22 @@ investigations and rules that every repo follows
 | Theme | A grouping of issues by reference: a current focus or a long-lived area |
 | Capture | Captured, not yet work; its **Capture kind** field says which: a Signal (something observed, owed triage) or an Idea (something wanted, owed nothing). Stays in Backlog until refined |
 | Proposal | A design discussion (RFC). Once accepted, it has Stories as sub-issues, and it produces an ADR |
-| Story | The smallest amount of **Value**. It is achieved by doing one or more units of work |
-| Bug | Something is wrong; same role as a Story |
-| Task | A unit of **work**, individually deployable. Its kind says which: a **Change** (the smallest viable change; it changes a Behaviour), a **Refactoring** (it changes the code, or only its tests, and no Behaviour), **Docs** (it changes documentation) or a **Chore** (it is trivial, such as a spelling error or a version) |
+| Story | The smallest amount of **Value**. It is achieved by doing one or more units of work. Its **Story kind** field says which: a Feature (something that wasn't possible before), a Bug (something that doesn't work as it was meant to) or an Improvement (something that works, made better) |
+| Task | A unit of **work**, individually deployable. Its **Task kind** field says which: a **Change** (the smallest viable change; it changes a Behaviour), a **Refactoring** (it changes the code, or only its tests, and no Behaviour), **Docs** (it changes documentation) or a **Chore** (it is trivial, such as a spelling error or a version) |
 
-- **Work does not begin without a Task.** A Story or Bug says what is needed and why; each
+- **Work does not begin without a Task.** A Story says what is needed and why; each
   piece of work towards it is a Task. One PR does a Task and closes it. The PR to `main` is the unit that ships, so work
   that needs several PRs is several Tasks.
 - **Only a Change needs a spec.** Where the repo uses OpenSpec, it is described as one OpenSpec Change, which is shipped,
   and archived, by the Task's PR. One that the factory builds is on `main` before that, in a `docs` PR of its own, and the
-  Task's PR archives it itself. When the PR says under "Not archived" that it didn't (a task isn't ticked, or OpenSpec
-  refused), a person archives it in a `docs` PR after the merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
+  Task's PR archives it itself. When the PR says under "Not archived" that it didn't (a task isn't ticked, or finalize
+  refused the Change, because it doesn't fit its specs), a person archives it in a `docs` PR after the merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
   The other kinds have no spec, since they change no Behaviour.
 - **A Story opens with "As a … I want … in order to …":** who gets the Value (a person or an AI agent), what they
   want, and the Value itself.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,
   findings).
-- **A Task is only ever a sub-issue** of the Story or Bug it serves, in any repo, so the parent's
+- **A Task is only ever a sub-issue** of the Story it serves, in any repo, so the parent's
   progress shows the work. A Proposal generally has Stories, not Tasks. Exception: a Chore with nothing above
   it, such as a Renovate or Dependabot update, may be a Task on its own. A `chore` PR still needs
   no issue at all.
@@ -59,7 +59,6 @@ flowchart TB
   subgraph planned["Planned issues"]
     Proposal
     Story
-    Bug
     Task["Task<br/>a unit of work"]
   end
 
@@ -70,20 +69,18 @@ flowchart TB
 
   Signal -. refined into .-> Proposal
   Signal -.-> Story
-  Signal -.-> Bug
   Idea -. becomes .-> Proposal
   Idea -.-> Story
   Proposal -- accepted --> Story
   Proposal -.-> ADR
   Story --> Task
-  Bug --> Task
   Task == "one PR" ==> PR
   Task ==> Art
   Maint ==> PR
 ```
 
-**Themes are not a level in this picture.** A Task has one Story or Bug above it, as a sub-issue. A Theme
-links Stories and Bugs by reference, many to many: it holds several of them, and each can be in several
+**Themes are not a level in this picture.** A Task has one Story above it, as a sub-issue. A Theme
+links Stories by reference, many to many: it holds several of them, and each can be in several
 Themes or in none. It doesn't list their Tasks.
 
 A Capture issue is not yet work: it waits in Backlog and turns into planned issues. Of kind Signal
@@ -153,6 +150,9 @@ outcome holds in use, with a comment saying how that was seen.
   ```
 - **Retitle when the work moves.** If the scope changes while the PR is open, update the title
   to match before it merges.
+- **What a person has to try before the merge is a review thread on the PR**, one for each thing, started before
+  the PR is marked ready: what to open, what to do and what should happen. The person who tried it resolves the
+  thread, and an open thread holds the merge.
 
 The `pr-title` check enforces the title, the headings, the footers and the linked issue on every PR, and the `loom-main`
 ruleset requires it. Linking an issue under Development fires no PR event, so re-run the check
@@ -223,15 +223,16 @@ run, so never put an input that holds a secret or a one-time code in it.
 
 ## Merging
 
-- **Squash merge only**, enforced by the `loom-main` ruleset (allowed merge method: squash;
-  linear history). `main` reads as one commit per PR: the PR title plus ` (#PR)`.
+- **Squash merge only**, enforced by the organization's rulesets, with a linear history. `main` reads
+  as one commit per PR: the PR title plus ` (#PR)`.
 - **The commit message is set automatically**, as a Conventional Commit: the PR title (plus
   ` (#PR)`) is the header, the description the body and footers. The repo's default is "Pull
   request title and description", for squash and merge commits alike, so a merge in the GitHub
   UI is filled in with nothing to type; GitHub adds its own `Co-authored-by:` trailers below.
   The merge agent sends the same text through the merge API and adds a `Closes #N` footer for
   each linked issue the description doesn't name, such as one linked under Development.
-- Only `main` is limited to squash, by its ruleset. Branches inside a flow may be merged any
-  way; their merge commits get the same title-and-description default. `repo-setup` sets all of this on every
-  repo.
-- Nothing merges without the operator's approval (ADR 0005).
+- Only `main` is limited to squash. Branches inside a flow may be merged any
+  way; their merge commits get the same title-and-description default, which Tackler sets.
+- loom merges through GitHub's merge queue, so take `main` into a branch only to solve a conflict.
+- Nothing merges without the operator's approval ([0005](decisions/0005-merge-approved-prs/adr.md)), except the
+  factory's own pull requests in a listed repository ([0026](decisions/0026-an-app-merges-in-factory-repos/adr.md)).

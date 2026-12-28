@@ -86,8 +86,9 @@ design nor any other change.
   for tasks. It turns `[ ]` into `[x]` for each task it did, and finalize fails the step when its patch does
   anything else to a `tasks.md`. A task that stays unticked wasn't done, or the agent couldn't tell; nothing in the
   factory ticks it later, so the person who archives the change looks at it.
-- **The factory's pull request archives the change it builds,** with `openspec archive`, when every task is ticked and
-  OpenSpec accepts it. Otherwise the change stays where it is, the pull request is opened all the same and says under
+- **The factory's pull request archives the change it builds,** when every task is ticked and
+  it fits its specs: finalize merges it into them and moves it to the archive itself, with no package fetched. It refuses
+  a requirement that the spec lacks or has already, and a modified one that leaves out a scenario. Otherwise the change stays where it is, the pull request is opened all the same and says under
   "Not archived" why, and a person archives the change in a `docs` pull request after it has merged. The step `propose`
   archives nothing.
 - **An issue without `## Change`** is given to the agent as it is, title and text.
@@ -120,8 +121,8 @@ The first version is the smallest loop that runs: one implement step for one sce
 
 3. **Every reviewer after it.** In loom, loom-e2e and dialekt, the build then runs every step whose definition in
    `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), all at
-   once, each on the commit that finalize pushed and for up to 30 minutes, and ends when the last has ended. A new reviewer is a new file there and
-   nothing else. There are four: `review`, `review-second-model` (the same question on another model), `review-general`
+   once, each on the commit that finalize pushed and for up to 30 minutes, and ends when the last has ended. A new
+   reviewer is a new file there and nothing else. There are three: `review`, `review-general`
    (any problem that matters, with facts about the live setup) and `review-with-history` (the question of `review`, and the
    Task's discussion too; [sandbox.md](sandbox.md#a-step-that-reviews)). The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
    build's page links the pull request and has a line for each reviewer, with its run and its `block` and `soon`
@@ -222,6 +223,14 @@ anything else, such as a merged change that a person wrote or a blocking issue t
 repository's Task, give the form the flow `task`, the repository and the issue (spec
 [active-tasks](../openspec/specs/active-tasks/spec.md)).
 
+**Which Tasks start.** For a Task in loom, the flows `task`, `propose` and `build` start a step only when the flow `split` filed the
+Task (GitHub names `github-actions[bot]` as its author, `user.login`), when its author is on the list `authors` in
+[`config/task-authors.yaml`](../config/task-authors.yaml) (empty; logins compared without regard to case), or when it was filed
+before `since` in that file (2026-12-29T00:00:00Z). Who edited it later or started the flow doesn't matter. Otherwise they start nothing and
+fail, name the author and say that the work needs a Story. The file is read from the commit of loom that the flow runs from; a file
+that is missing or wrong fails the flow before any step. A Task in another repository isn't checked. For other work: say in a Story who it
+helps and start the flow `split` for it.
+
 **The flow `discuss`** runs one round of the discussion on one of loom's own Tasks, and answers what people wrote there. It
 reads the issue: it is open, has the label `loom:active` and is a Task (otherwise it starts no step, writes nothing, and
 succeeds with the reason), and someone with Write in loom was the last to write a comment that no answer covers. An answer is
@@ -251,7 +260,7 @@ it makes the issue a sub-issue of the Story, and sets what blocks it (the Tasks 
 the Story that name a change it comes after). A Task's text begins with what it gives the Story, then says what it assumes (no heading when it assumes nothing), and names its change under
 `## Change`. What a Task assumes is what to check and correct before the Task is worked on: a filed Task starts nothing by itself. Then it writes one comment on the Story: it begins with the Story's cases (what this Story would have changed), then a link to the step's run, a link to each Task, and the questions that a
 person has to answer, numbered, each with its suggestion; the step asks only what a person has to answer. The agent's words are shown as text, as in the answers of `discuss`. The Story's title, text
-and labels are never changed. When the step turns the Story down (it tells of no case or not clearly enough, hardly anything would have gone better, or it is a Proposal that holds more than one Story), the flow files no Task and writes one comment, which says that the factory turned the Story down and why, links the step's run and asks nothing; the flow succeeds and says so. The Story stays open and as it is: what happens to it is up to a person. When the step hands back no Task and nothing unclear, and doesn't turn the Story down, no comment is written, and the flow
+and labels are never changed. When the step turns the Story down (no case is left that would have gone differently, isn't put right already and whose cost the text tells, or it is a Proposal that holds more than one Story), the flow files no Task and writes one comment, which says that the factory turned the Story down and why, links the step's run and asks nothing; the flow succeeds and says so. The Story stays open and as it is: what happens to it is up to a person. When the step hands back no Task and nothing unclear, and doesn't turn the Story down, no comment is written, and the flow
 succeeds and says that there was nothing to file. It holds the repository's lock, like every flow but `discuss`, keeps a build's rules
 for its step, and doesn't wait for Claude's limit.
 

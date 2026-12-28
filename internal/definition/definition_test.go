@@ -316,7 +316,11 @@ func TestFixAndImplementDefinitions(t *testing.T) {
 	if !fix.Answers {
 		t.Error("fix doesn't ask for answers to the threads")
 	}
-	fix.Instructions, implement.Instructions, fix.Answers = "", "", false
+	// Only implement's agent gets the tests' result by itself (spec implement-step).
+	if len(fix.TestFolders) != 0 || len(implement.TestFolders) == 0 {
+		t.Errorf("fix's test folders are %q and implement's %q, want none and some", fix.TestFolders, implement.TestFolders)
+	}
+	fix.Instructions, implement.Instructions, fix.Answers, implement.TestFolders = "", "", false, nil
 	if !reflect.DeepEqual(fix, implement) {
 		t.Errorf("fix is %+v, implement is %+v; want the same openings, policy and the rest", fix, implement)
 	}
@@ -378,5 +382,24 @@ func TestPullRequestTexts(t *testing.T) {
 		if _, err := definition.Parse([]byte("pull-request: true\n" + text)); err == nil {
 			t.Errorf("a definition with pull-request and %s is accepted", name)
 		}
+	}
+}
+
+// Case (spec agent-sandbox, "The agent gets the tests' result after a change"): a definition names the folders whose tests run.
+func TestTestFolders(t *testing.T) {
+	d, err := definition.Parse([]byte("test-folders: [\"/\", \"/build/\"]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(d.TestDirs(), " "); got != ". build" {
+		t.Errorf("TestDirs = %q", got)
+	}
+	for _, bad := range []string{"build", "/../x/", "/a b/", "/*/", "/.git/", "//", "/a;b/"} {
+		if _, err := definition.Parse([]byte("test-folders: [\"" + bad + "\"]\n")); err == nil {
+			t.Errorf("%q is accepted", bad)
+		}
+	}
+	if d, err := definition.Parse([]byte("instructions: x\n")); err != nil || len(d.TestDirs()) != 0 {
+		t.Errorf("a definition without folders has %v, %v", d.TestDirs(), err)
 	}
 }

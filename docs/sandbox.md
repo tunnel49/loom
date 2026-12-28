@@ -171,10 +171,9 @@ the repo and the commit.
   `step`, whether the reviewer was given the Task's discussion (`discussion`), and the
   number of `block`, `soon` and `note`. The run page says too whether it was.
 
-Four reviewers look at the same commit, each a file in `config/sandbox/` (loom#612):
+Three reviewers look at the same commit, each a file in `config/sandbox/` (loom#612):
 
 - `review` is asked the question above, on Opus 5.6.
-- `review-second-model` is asked the same, word for word, on `claude-fable-5-2`.
 - `review-general` is asked for any problem that matters (bugs, wrong logic, security, broken error handling), on Opus 5.6,
   and is told a few facts about the live setup that no file shows. `review` is not told them.
 
@@ -182,7 +181,9 @@ Four reviewers look at the same commit, each a file in `config/sandbox/` (loom#6
   told the Task's discussion (`discussion: true`), which the agent that wrote the change never saw, and a commit that goes
   against something settled there that the change doesn't mention is a finding (loom#487). `review` is not given it.
 
-All four have the effort `high`, hand back findings and read the same files.
+All three have the effort `high`, hand back findings and read the same files.
+
+A fault that shows only after its pull request was merged is noted in the list "Faults that all reviewers missed" in [the count on loom#169](https://github.com/tunnel49/loom/issues/169#issuecomment-8054118723), and the question of `review` on a second model comes back, by a revert, once that list shows a clear pattern that a second model is likely to catch: several faults of one kind, not a single case.
 
 A review stays on the model its definition names. Claude Code is started with the setting `switchModelsOnFlag` as `false`
 (`--settings`), so that when the API refuses a request for safety, it doesn't go on with another model and the findings
@@ -231,8 +232,9 @@ until it is settled where other repos' findings go ([#169](https://github.com/tu
 - **What it says of the result:** `result: tasks`, the fourth kind beside a patch, findings and an answer.
 - **Its cases first:** the agent first goes through the cases that the Story's text tells of, things that really happened to
   somebody, and says as `cases` what happened to whom and what would have happened instead if the Story had been done. It makes up no case.
-- **When it turns a Story down:** when the text tells of no case or not clearly enough, when hardly anything would have gone better
-  for anybody or something else than the Story's own sub-issues has put it right already, and when it holds more than one Story
+- **When it turns a Story down:** when no case is left once it takes out those that would have gone the same way, those that something
+  else than the Story's own sub-issues has put right already, and those where the text doesn't tell what it cost somebody (it says what is
+  missing), and when it holds more than one Story
   (then it says that it is a Proposal, and names the Stories). It says why as `turned_down` and hands back no Task and no question.
   Otherwise `turned_down` is empty.
 - **What it asks and what it assumes:** where the Story leaves something open, also a choice that nobody has made yet, the
@@ -504,13 +506,13 @@ there and the Why only links the issue and says that it asks for it.
 **How the pull request archives its change.** When the issue names an OpenSpec change and the step isn't `propose`,
 prepare hands the change's name on as `change.md.sealed`, which the act job passes on unchanged. Finalize's first run, once
 the patch has passed, archives the change in the commit it pushes, if the change is still beside the archive and every
-task in its `tasks.md` is ticked. No agent takes part, and the files that the patch may change stay as they are. It
-installs OpenSpec with `npm ci --ignore-scripts` from `config/openspec/` (the version that ci validates with, pinned with
-integrity hashes, `OpenSpecVersion` in `internal/finalize`), on an export of the index's `openspec/` folder, and runs
-`openspec archive <change> -y` from the image of `images/agent/Containerfile`'s node stage, with Podman or Docker, with no
-network, none of the job's environment and only that folder to write to; it all may take three minutes; `OPENSPEC_TELEMETRY` is `0`. When a task isn't
-ticked, when OpenSpec exits with an error or when it can't be run, the change stays and the commit holds the patch's changes
-alone. The reason, with each unticked task or the message of the failed command, is cut at 4 KiB, has its `#<number>`, `@`
+task in its `tasks.md` is ticked. No agent takes part, and the files that the patch may change stay as they are. Finalize
+merges the change into the specs with Go code of its own (`internal/finalize`), on an export of the index's `openspec/`
+folder, and moves it to `openspec/changes/archive/<day in UTC>-<change>/`. It fetches and runs no package, and needs no npm,
+Podman or Docker. It refuses a change that modifies, removes or renames a requirement that its spec lacks, adds or
+renames to a name that the spec has, leaves out a scenario of a requirement it modifies, has a part that can't be read as
+a change or a new spec without a Purpose, takes a spec's last requirement away, or whose folder in the archive is taken. When a task isn't ticked or the change
+is refused, the change stays and the commit holds the patch's changes alone. The reason, with each unticked task or the reason for the refusal, is cut at 4 KiB, has its `#<number>`, `@`
 and `://` broken so that it links and closes nothing, goes on the run page, and goes in `not-archived.md` in `RUNNER_TEMP`
 for the second run, which puts it under "Not archived" in the pull request's description, in a code fence.
 
@@ -683,6 +685,15 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   as the last `rate_limit_event` line of its output gives them, also when it failed. When there is none, the log says so.
   A command that passes its time limit is stopped (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`); otherwise
   Claude Code moves it to the background and waits for it, up to 10 minutes, before it exits.
+- **The tests run by themselves:** a definition can name folders in `test-folders`, as `["/", "/build/"]`. After each turn in
+  which the agent changed a file, however it did (Bash included: a hook compares the files with those after the turn
+  before), `go test -timeout 5m ./...` runs in each of them that has a `go.mod`; the others are passed over without a word.
+  The agent gets the result with that turn's results, and no turn is spent: one line when all pass, otherwise the names of
+  what fails and then the output, in at most 8,000 characters, with a note when the rest is left out. A test that hangs is
+  stopped after 5 minutes (the limit holds for a whole package) and named. The result never holds the agent back or keeps it from ending, and ci still tests the
+  pull request. The hook is `cmd/testhook`: the act job builds it on the runner (static, `CGO_ENABLED=0`) and mounts it
+  read-only in the container, and passes it to Claude Code with `--settings` (`SessionStart` and `PostToolBatch`, the latter with a `timeout` of 900 seconds). It always tests `/workspace`, wherever the agent's `cd` has gone; the names of what fails, for all folders, come before any output. Only
+  `implement` names folders, the root and `build/`; with none named, nothing runs.
 - **Environment:** no secrets. The model credential stays with the model proxy.
 
 ### Files: permissions and policy

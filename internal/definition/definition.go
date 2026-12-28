@@ -55,6 +55,9 @@ type Definition struct {
 	// PullRequest asks the agent, besides its changes and its report, for the title, the What and the Why of the pull
 	// request that the step opens (spec step-result, internal/prtext).
 	PullRequest bool `yaml:"pull-request"`
+	// TestFolders name the folders, as "/" or "/build/", whose Go tests run by themselves after each turn in which the agent
+	// changed a file; a folder without a go.mod is passed over (spec agent-sandbox).
+	TestFolders []string `yaml:"test-folders"`
 	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
 	Scratch string `yaml:"scratch"`
 }
@@ -102,6 +105,18 @@ var Results = []string{Findings, Answer, Tasks}
 // Efforts are the levels of effort that Claude Code takes as --effort.
 var Efforts = []string{"low", "medium", "high", "xhigh", "max"}
 
+// testFolder is how a folder in test-folders is written: no wildcards, and nothing a shell would read.
+var testFolder = regexp.MustCompile(`^/([A-Za-z0-9._-]+/)*$`)
+
+// TestDirs gives the folders of TestFolders relative to the repository's root, which is ".".
+func (d Definition) TestDirs() []string {
+	var dirs []string
+	for _, f := range d.TestFolders {
+		dirs = append(dirs, path.Clean("./"+strings.Trim(f, "/")))
+	}
+	return dirs
+}
+
 // ScratchBytes is the scratch volume's size in bytes, 0 when there is none.
 func (d Definition) ScratchBytes() int64 {
 	n, _ := scratchBytes(d.Scratch)
@@ -147,6 +162,14 @@ func Parse(data []byte) (Definition, error) {
 	}
 	if err := d.checkChecks(); err != nil {
 		return Definition{}, err
+	}
+	for _, f := range d.TestFolders {
+		if !testFolder.MatchString(f) {
+			return Definition{}, fmt.Errorf("sandbox definition: test-folders: %q is not a folder of the repository, such as / or /build/", f)
+		}
+		if err := checkPattern(f); err != nil {
+			return Definition{}, fmt.Errorf("sandbox definition: test-folders: %q %s", f, err)
+		}
 	}
 	lists := []struct {
 		name     string

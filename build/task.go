@@ -48,11 +48,17 @@ func WorkOnTask(ctx workflow.Context, c Change) (Built, error) {
 		return Built{}, temporal.NewNonRetryableApplicationError(
 			"the flow can't tell which phase is due: "+Reason(err), "PhaseUnread", nil)
 	}
+	if phase.Due != "" {
+		// Only an open, active Task gets here: ask who filed it before a step is started.
+		if err := checkAuthor(ctx, c); err != nil {
+			return Built{}, err
+		}
+	}
 	switch phase.Due {
 	case phasePropose:
-		return ProposeChange(ctx, c)
+		return traced(proposeChange, "propose")(ctx, c)
 	case phaseBuild:
-		return BuildChange(ctx, c)
+		return traced(buildChange, building)(ctx, c)
 	}
 	return Built{Nothing: phase.Why}, nil
 }

@@ -1,0 +1,22 @@
+# Tasks
+
+- [x] 1.1 Scenario "Added, modified and removed", also with the change's sections in another order, and with a `##` section after the spec's requirements, which stays last
+- [x] 1.2 Scenario "A renamed requirement"
+- [x] 1.3 Scenario "Renamed and modified"
+- [x] 1.4 Scenario "A new spec", with the whole file as the expected text
+- [x] 1.5 Scenario "A heading in a code block", also for a line `#### Scenario: Example`, which is no scenario that can be left out
+- [x] 1.6 Case: a Purpose in a change's part for a spec that is there already leaves the spec's own as it is
+- [x] 2.1 Scenario "A requirement that the spec doesn't have", for each of the three
+- [x] 2.2 Scenario "A name that is taken", for both
+- [x] 2.3 Scenario "A scenario is left out", also when the requirement is renamed too
+- [x] 2.4 Scenario "A part that says nothing to merge", for both, and for a `FROM` without its `TO`
+- [x] 2.5 Scenario "A new spec without a Purpose"
+- [x] 2.6 Scenario "Archived twice on one day"
+- [x] 3.1 Scenario "A change that is done"
+- [x] 3.2 Scenario "The step built no change", both cases, and the case of a change that the commit holds in the archive
+- [x] 3.3 Scenario "Nothing to fetch or run"
+- [x] 3.4 Scenario "A task that isn't ticked"
+- [x] 3.5 Scenario "One of two specs doesn't fit"
+- [x] 3.6 Case: a task, or a name in a refused change, that holds `Closes #1` closes and links nothing
+- [x] 4.1 `config/openspec/` and the code and tests that installed and ran OpenSpec in finalize are gone
+- [x] 4.2 `docs/sandbox.md`, `docs/factory-loop.md` and `docs/conventions.md` say that finalize merges and archives the change itself, and when it refuses to
