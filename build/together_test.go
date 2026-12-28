@@ -15,7 +15,7 @@ import (
 
 // Scenario: The second reviewer ends first (spec change-build).
 func TestTheSecondReviewerEndsFirst(t *testing.T) {
-	f := &fakeGitHub{definitions: two(t), review: &fakeReview{counts: `{"block":1,"soon":2}`, endsAfter: 8},
+	f := &fakeGitHub{definitions: two(t), review: &fakeReview{counts: `{"block":1,"soon":2}`, after: "review-two"},
 		reviews: map[string]*fakeReview{"review-two": {counts: `{"block":0,"soon":4}`}}}
 	got, err := run(t, f)
 	if err != nil || len(got.Reviews) != 2 || got.Reviews[0].Name != "review" || got.Reviews[1].Name != "review-two" ||
@@ -161,9 +161,13 @@ func TestThePageNamesEachReviewThatIsNotDone(t *testing.T) {
 func TestThePageLinksEachReviewThatRuns(t *testing.T) {
 	f := &fakeGitHub{definitions: two(t), review: &fakeReview{endsAfter: 5}, reviews: map[string]*fakeReview{"review-two": {endsAfter: 5}}}
 	var seen string
+	both := func(page string) bool {
+		return strings.Contains(page, "review runs: [its run]("+runURL(102)+")") && strings.Contains(page, "review-two runs: [its run]("+runURL(103)+")")
+	}
 	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
+		// A run may be read before the page has its link, so it keeps the first page that has both, or else the last.
 		f.onReadRun = func(id int) {
-			if id != 103 || seen != "" {
+			if both(seen) {
 				return
 			}
 			answer, err := env.QueryWorkflow("__temporal_workflow_metadata")

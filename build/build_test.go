@@ -94,6 +94,7 @@ type fakeRun struct {
 	own        bool // neverEnds comes from the run's own fakeReview, not from the fake's setting, which a test may clear later
 	conclusion string
 	endsAfter  int
+	after      string // it ends only once the run of this step has ended
 }
 
 // runOf gives the state of the run with an ID, for the runs the fake knows.
@@ -116,6 +117,20 @@ func (f *fakeGitHub) waitsForOther(st *fakeRun) bool {
 	return len(f.startsOf(other)) == 0
 }
 
+// waitsFor says whether a run must go on because the run of a step hasn't ended yet, which makes the order of their ends
+// certain, whatever the order of their reads.
+func (f *fakeGitHub) waitsFor(step string) bool {
+	if step == "" {
+		return false
+	}
+	for id, st := range f.state {
+		if st.inputs["step"] == step && f.run(id)["status"] == "completed" {
+			return false
+		}
+	}
+	return true
+}
+
 // runPath gives the ID in a path that starts with prefix, and the rest of the path after it.
 func runPath(path, prefix string) (int, string, bool) {
 	rest, ok := strings.CutPrefix(path, prefix)
@@ -134,6 +149,7 @@ type fakeReview struct {
 	neverEnds  bool   // unless it is cancelled
 	counts     string // its review.json
 	endsAfter  int    // how many reads find it still going
+	after      string // it ends only once the run of this step has ended, whatever the number of reads
 }
 
 const runs = "/repos/tunnel49/loom/actions/runs/"
@@ -202,6 +218,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if rv != nil && rv.endsAfter > 0 {
 			f.state[id].endsAfter = rv.endsAfter
 		}
+		if rv != nil {
+			f.state[id].after = rv.after
+		}
 		f.add(id, fmt.Sprintf("%s %s#%s", body.Inputs["step"], body.Inputs["repository"], body.Inputs["issue"]), time.Now())
 		if f.onStart != nil {
 			f.onStart()
@@ -261,7 +280,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if f.endsAfter > 0 {
 				f.endsAfter--
 			}
-		} else if !(st.neverEnds && (st.own || f.neverEnds)) && !f.waitsForOther(st) && run["status"] != "completed" {
+		} else if !(st.neverEnds && (st.own || f.neverEnds)) && !f.waitsForOther(st) && !f.waitsFor(st.after) && run["status"] != "completed" {
 			run["status"], run["conclusion"] = "completed", "success"
 			f.ended = append(f.ended, id)
 			if st.conclusion != "" {
