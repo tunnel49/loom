@@ -237,8 +237,10 @@ comment that says that the factory couldn't answer and links the run of the flow
 starts a new try. It fails for an issue outside loom. It runs beside the other flows: it holds no lock, waits only for another
 round of the same issue (each issue has a Task Queue of its own), and no other flow waits for it, so its entry in Temporal's
 list, `discuss loom#479`, has no lock beside it. It keeps a build's rules for its step but doesn't wait for Claude's limit. The
-sandbox runs steps side by side, so a round waits there for no other step. To start it, give the form the flow `discuss`, the repository `loom` and the issue; starting it by a new
-comment is a change of `start-task.yaml` and `build.yaml` that is still to be made by hand (spec
+sandbox runs steps side by side, so a round waits there for no other step. A new comment by someone with Write starts it
+(`start-task.yaml`), but not one by `t49-wren`, the account that Claude's sessions write with, nor a change to an older comment.
+After those, or after a round that failed, write another comment, or give the form the flow `discuss`, the repository `loom`
+and the issue (spec
 [issue-discussion](../openspec/specs/issue-discussion/spec.md)).
 
 <a id="the-flow-split"></a>**The flow `split`** makes the Tasks of one of loom's own Stories. It reads the issue: it is open, has the label
