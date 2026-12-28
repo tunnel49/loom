@@ -126,7 +126,7 @@ func (f *fakeGitHub) serveSessions(w http.ResponseWriter, r *http.Request) bool 
 	switch {
 	case r.Method == "GET" && (f.logs != nil || f.actJob != "") && strings.HasPrefix(path, runs) && strings.HasSuffix(path, "/jobs"):
 		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(path, runs), "/jobs"))
-		act := map[string]any{"id": 8, "name": "act", "conclusion": "success"}
+		act := map[string]any{"id": id*10 + 8, "name": "act", "conclusion": "success"}
 		if _, fails := f.failRuns[id]; fails {
 			act["conclusion"] = "failure"
 		}
@@ -139,7 +139,8 @@ func (f *fakeGitHub) serveSessions(w http.ResponseWriter, r *http.Request) bool 
 		}
 		answer(w, 200, map[string]any{"jobs": []any{map[string]any{"id": 7, "name": "prepare", "conclusion": "success"}, act}})
 		return true
-	case r.Method == "GET" && path == "/repos/tunnel49/loom/actions/jobs/8/logs":
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/loom/actions/jobs/") && strings.HasSuffix(path, "/logs"):
+		job, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(path, "/repos/tunnel49/loom/actions/jobs/"), "/logs"))
 		f.logReads++
 		if len(f.logAnswers) > 0 {
 			status := f.logAnswers[0]
@@ -149,13 +150,14 @@ func (f *fakeGitHub) serveSessions(w http.ResponseWriter, r *http.Request) bool 
 				return true
 			}
 		}
-		http.Redirect(w, r, "/stored-log", http.StatusFound)
+		http.Redirect(w, r, fmt.Sprintf("/stored-log/%d", job/10), http.StatusFound)
 		return true
 	case r.Method == "POST" && f.noCancel && strings.HasSuffix(path, "/cancel"):
 		answer(w, 403, map[string]any{"message": "Resource not accessible by integration"})
 		return true
-	case r.Method == "GET" && path == "/stored-log":
-		_, _ = io.WriteString(w, f.logs[f.runs[0]["id"].(int)])
+	case r.Method == "GET" && strings.HasPrefix(path, "/stored-log/"):
+		id, _ := strconv.Atoi(strings.TrimPrefix(path, "/stored-log/"))
+		_, _ = io.WriteString(w, f.logs[id])
 		return true
 	case len(parts) == 7 && parts[4] == "issues" && parts[6] == "artifacts":
 		issue, _ := strconv.Atoi(parts[5])

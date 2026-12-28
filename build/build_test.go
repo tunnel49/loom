@@ -50,6 +50,7 @@ type fakeGitHub struct {
 	clock          *virtualClock          // what the Activities that wait see as time; a new one if nil
 	onStart        func()                 // called while a run is being started
 	onRead         func()                 // called when a run is read
+	onReadRun      func(id int)           // called with the run that is read
 	pulls          []map[string]any       // the open pull requests of all repositories, newest first
 	pullsRefuse    string                 // refuses to list them, with this message
 	failRuns       map[int]string         // runs, by ID, that end as failure, with the message of their job
@@ -81,6 +82,31 @@ type fakeGitHub struct {
 	cancels int
 
 	together bool // a run was started while another was going
+	state    map[int]*fakeRun
+	ended    []int // the runs that ended, in that order
+	reserved int   // the number left for the run of review, when review-two was started first
+}
+
+// fakeRun is how one run goes, which it takes from the fake's settings when it is started, so that runs can go on side by side.
+type fakeRun struct {
+	inputs     map[string]string
+	neverEnds  bool
+	conclusion string
+	endsAfter  int
+}
+
+// runOf gives the state of the run with an ID, for the runs the fake knows.
+func (f *fakeGitHub) runOf(id int) *fakeRun { return f.state[id] }
+
+// runPath gives the ID in a path that starts with prefix, and the rest of the path after it.
+func runPath(path, prefix string) (int, string, bool) {
+	rest, ok := strings.CutPrefix(path, prefix)
+	if !ok {
+		return 0, "", false
+	}
+	num, tail, _ := strings.Cut(rest, "/")
+	id, err := strconv.Atoi(num)
+	return id, tail, err == nil
 }
 
 // fakeReview is how the review's run goes: as a success that found nothing, if nil.
@@ -89,6 +115,7 @@ type fakeReview struct {
 	conclusion string // how it ends; success if empty
 	neverEnds  bool   // unless it is cancelled
 	counts     string // its review.json
+	endsAfter  int    // how many reads find it still going
 }
 
 const runs = "/repos/tunnel49/loom/actions/runs/"
@@ -126,11 +153,28 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			f.neverEnds, f.conclusion = rv.neverEnds, rv.conclusion
 		}
-		if len(f.starts) > 0 && f.runs[0]["status"] != "completed" {
-			f.together = true
+		for _, r := range f.runs {
+			if r["status"] != "completed" {
+				f.together = true
+			}
 		}
 		f.starts = append(f.starts, body.Inputs)
 		id := 100 + len(f.starts)
+		// Reviewers that start together may be started in either order. The run of review-two that comes first leaves
+		// the number before its own to review, so that the tests can name each run.
+		switch {
+		case body.Inputs["step"] == "review" && f.reserved != 0:
+			id, f.reserved = f.reserved, 0
+		case body.Inputs["step"] == "review-two" && len(f.startsOf("review")) == 0:
+			f.reserved, id = id, id+1
+		}
+		if f.state == nil {
+			f.state = map[int]*fakeRun{}
+		}
+		f.state[id] = &fakeRun{inputs: body.Inputs, neverEnds: f.neverEnds, conclusion: f.conclusion, endsAfter: f.endsAfter}
+		if rv != nil && rv.endsAfter > 0 {
+			f.state[id].endsAfter = rv.endsAfter
+		}
 		f.add(id, fmt.Sprintf("%s %s#%s", body.Inputs["step"], body.Inputs["repository"], body.Inputs["issue"]), time.Now())
 		if f.onStart != nil {
 			f.onStart()
@@ -166,9 +210,14 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			list = slices.DeleteFunc(slices.Clone(list), func(r map[string]any) bool { return r["id"].(int) > 100 })
 		}
 		answer(w, 200, map[string]any{"workflow_runs": list})
-	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprint(f.runs[0]["id"]):
+	case r.Method == "GET" && f.knows(path, ""):
+		id, _, _ := runPath(path, runs)
+		st, run := f.runOf(id), f.run(id)
 		if f.onRead != nil {
 			f.onRead()
+		}
+		if f.onReadRun != nil {
+			f.onReadRun(id)
 		}
 		if f.unknownFor > 0 {
 			f.unknownFor--
@@ -180,55 +229,62 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(w, 502, map[string]any{"message": "Server Error"})
 			return
 		}
-		run := f.runs[0]
-		if f.endsAfter > 0 {
-			f.endsAfter--
-		} else if !f.neverEnds && run["status"] != "completed" {
-			run["status"], run["conclusion"] = "completed", "success"
-			if f.conclusion != "" {
-				run["conclusion"] = f.conclusion
+		if st.endsAfter > 0 {
+			st.endsAfter--
+			if f.endsAfter > 0 {
+				f.endsAfter--
 			}
-			if _, fails := f.failRuns[run["id"].(int)]; fails {
+		} else if !st.neverEnds && run["status"] != "completed" {
+			run["status"], run["conclusion"] = "completed", "success"
+			f.ended = append(f.ended, id)
+			if st.conclusion != "" {
+				run["conclusion"] = st.conclusion
+			}
+			if _, fails := f.failRuns[id]; fails {
 				run["conclusion"] = "failure"
 			}
 		}
 		answer(w, 200, run)
-	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/jobs", f.runs[0]["id"]):
+	case r.Method == "GET" && f.knows(path, "jobs"):
 		if f.noJobs {
 			answer(w, 403, map[string]any{"message": "Resource not accessible by integration"})
 			return
 		}
+		id, _, _ := runPath(path, runs)
 		name := cmp.Or(f.failedJob, "finalize")
-		if _, fails := f.failRuns[f.runs[0]["id"].(int)]; fails && f.failedJob == "" {
+		if _, fails := f.failRuns[id]; fails && f.failedJob == "" {
 			name = "act"
 		}
 		answer(w, 200, map[string]any{"jobs": []any{
 			map[string]any{"id": 7, "name": "prepare", "conclusion": "success"},
-			map[string]any{"id": 8, "name": name, "conclusion": "failure"},
+			map[string]any{"id": id*10 + 8, "name": name, "conclusion": "failure"},
 		}})
-	case r.Method == "GET" && path == "/repos/tunnel49/loom/check-runs/8/annotations":
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/loom/check-runs/") && strings.HasSuffix(path, "/annotations"):
+		job, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(path, "/repos/tunnel49/loom/check-runs/"), "/annotations"))
 		notes := []any{map[string]any{"annotation_level": "failure", "message": "Process completed with exit code 1."}}
 		if !f.noMessage {
 			notes = append(notes,
 				map[string]any{"annotation_level": "notice", "message": "a notice"},
-				map[string]any{"annotation_level": "failure", "message": cmp.Or(f.failRuns[f.runs[0]["id"].(int)], f.jobMessage, "the patch changes nothing")})
+				map[string]any{"annotation_level": "failure", "message": cmp.Or(f.failRuns[job/10], f.jobMessage, "the patch changes nothing")})
 		}
 		answer(w, 200, notes)
-	case r.Method == "GET" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/artifacts", f.runs[0]["id"]):
+	case r.Method == "GET" && f.knows(path, "artifacts"):
 		// The artifact's ID is the run's.
-		list := []any{map[string]any{"id": f.runs[0]["id"]}}
+		id, _, _ := runPath(path, runs)
+		list := []any{map[string]any{"id": id}}
 		wanted := "review"
-		if step := f.starts[len(f.starts)-1]["step"]; step == "implement" || step == "propose" || step == "record" || step == "fix" {
+		if step := f.runOf(id).inputs["step"]; step == "implement" || step == "propose" || step == "record" || step == "fix" {
 			wanted = "pull-request"
 		}
 		if r.URL.Query().Get("name") != wanted || f.noArtifact {
 			list = []any{}
 		}
 		answer(w, 200, map[string]any{"artifacts": list})
-	case r.Method == "GET" && len(f.runs) > 0 && path == fmt.Sprintf("/repos/tunnel49/loom/actions/artifacts/%d/zip", f.runs[0]["id"]):
-		http.Redirect(w, r, "/stored", http.StatusFound)
-	case r.Method == "GET" && path == "/stored":
-		last := f.starts[len(f.starts)-1]
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/loom/actions/artifacts/") && strings.HasSuffix(path, "/zip"):
+		http.Redirect(w, r, "/stored/"+strings.TrimSuffix(strings.TrimPrefix(path, "/repos/tunnel49/loom/actions/artifacts/"), "/zip"), http.StatusFound)
+	case r.Method == "GET" && strings.HasPrefix(path, "/stored/"):
+		id, _ := strconv.Atoi(strings.TrimPrefix(path, "/stored/"))
+		last := f.runOf(id).inputs
 		name, content := "pull-request.json", fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"c0ff33","step":"implement","issue":41}`, last["repository"])
 		if last["step"] == "fix" {
 			content = fmt.Sprintf(`{"repository":"tunnel49/%s","number":8,"commit":"beef42","step":"fix","issue":7}`, last["repository"])
@@ -251,11 +307,13 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = file.Write([]byte(f.recording))
 		}
 		_ = z.Close()
-	case r.Method == "POST" && len(f.runs) > 0 && path == runs+fmt.Sprintf("%d/cancel", f.runs[0]["id"]):
+	case r.Method == "POST" && f.knows(path, "cancel"):
+		id, _, _ := runPath(path, runs)
+		st := f.runOf(id)
 		f.cancels++
-		f.neverEnds, f.endsAfter, f.conclusion = false, 1, "cancelled" // it takes a moment
+		st.neverEnds, st.endsAfter, st.conclusion = false, 1, "cancelled" // it takes a moment
 		if f.endedFirst {
-			f.conclusion = "" // as a run that nobody stopped
+			st.conclusion = "" // as a run that nobody stopped
 			answer(w, 409, map[string]any{"message": "Cannot cancel a workflow run that is completed."})
 			return
 		}
@@ -373,6 +431,22 @@ func recordingRun(id int, title string, created time.Time, status, conclusion st
 
 const recordingURL = "https://github.com/tunnel49/starling/actions/runs/9"
 const recordingPage = "https://tunnel49.github.io/starling/loom-e2e-7.html"
+
+// knows says whether the path is the run's own (tail empty) or a page of it, for a run that was started.
+func (f *fakeGitHub) knows(path, tail string) bool {
+	id, rest, ok := runPath(path, runs)
+	return ok && rest == tail && f.state[id] != nil
+}
+
+// run gives the run with an ID, as GitHub lists it.
+func (f *fakeGitHub) run(id int) map[string]any {
+	for _, r := range f.runs {
+		if r["id"] == id {
+			return r
+		}
+	}
+	return nil
+}
 
 func (f *fakeGitHub) add(id int, title string, created time.Time) {
 	f.runs = append([]map[string]any{{"id": id, "display_title": title, "status": "in_progress",
