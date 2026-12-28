@@ -6,7 +6,7 @@ The scenarios are those that this change adds to the spec `pillar-scores`, and r
 
 - [ ] 1.1 Scenario "The scores of a week are sent"
 - [ ] 1.2 The whole request, with its address, headers and body, is as the proposal's "What is sent" says, for the counts 329 of 375, 4 of 10,
-  63 of 204, 28 of 70 and 0 of 375, in the order of the output. Also when `GRAFANA_OTLP_URL` ends in a slash
+  28 of 70, 0 of 375 and 63 of 204, in the order of the output. Also when `GRAFANA_OTLP_URL` ends in a slash
 - [ ] 1.3 Scenario "What isn't measured has no score in Grafana", also for a week without a pull request: its counts are sent as 0, and
   neither gauge of scores is in the request
 - [ ] 1.4 Scenario "Nobody asked to send"

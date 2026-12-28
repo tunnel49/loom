@@ -120,6 +120,11 @@ also when the command isn't asked to send, and the key is `a-grafana-key`.
 - `the metric {} has {} good cases of {} and isn't measured`: the command succeeded, printed both counts, and said that it isn't measured.
 - `the pillar {} has the score {}`: the command succeeded and printed that score for it.
 - `the pillar {} has no score`: the command succeeded and said that it has none.
+- `the pillars are shown in this order:`: the command succeeded, and the table of the pillars' scores has exactly these, one on each line.
+- `the score of the pillar {} rests on {} measured metrics`: the command succeeded, and beside that pillar's score stands that number, with no
+  warning.
+- `the score of the pillar {} rests on one metric only`: the command succeeded, and beside that pillar's score stand the number 1 and the
+  warning.
 - `the scoring fails, gives no score and says {}`: the exit code is 1, standard output is empty, and those words are in the error.
 - `GitHub was asked at most {} times`: every request that reached GitHub counts, through REST and GraphQL alike.
 - `Grafana gets {} good cases of {} and the score {} for the metric {}`: in the one request that Grafana got, these are the metric's three numbers,

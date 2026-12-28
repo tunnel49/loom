@@ -19,11 +19,11 @@ Actors: the owner, the command, GitHub, Grafana, and a narrator.
 
 **Owner:** Score this week, and send it.
 
-**Command:** Building has a two point nine. Trust has no score, since only one of its metrics is measured.
+**Command:** The agent isn't done until the checks pass: two point nine. Hand over goals, not tasks: no score, since it has no metric yet.
 
 **Narrator:** It prints that as it always did. Then it sends the same numbers to Grafana.
 
-**Grafana:** I have a two point nine for Building. For Trust I have nothing, and not a zero.
+**Grafana:** I have the two point nine. For handing over goals I have nothing, and not a zero.
 
 **Owner:** Good. A zero would have looked like a very bad week.
 
@@ -86,6 +86,7 @@ sequenceDiagram
 - **A pillar's score has no mark.** Whoever sees it jump looks at its metrics, which have the pillar's name. A mark made from those of its metrics would
   be one more thing to explain.
 - **The pillar's score is sent as printed, with one decimal,** so that Grafana and the output never differ.
+- **How many metrics a score rests on isn't sent.** Grafana can count the metrics that have a score, since each is sent with its pillar's name.
 - **An end is refused with `--send`, whichever it is.** Comparing it with now would need a rule for how close is close enough.
 - **A missing setting is refused before the scores are worked out.** Whoever asks to send made a mistake that shows at once, and GitHub's requests
   are saved for later. Without `--send` the scores can still be had.
