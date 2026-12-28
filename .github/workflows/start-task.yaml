@@ -76,11 +76,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
+          WHO: ${{ github.event.sender.login }} # who set the label, commented or merged
         run: |
           if [ -z "$ISSUE" ]; then
             [[ "$BRANCH" =~ ^propose/([0-9]+)- ]] || { echo "::error::The branch $BRANCH names no issue."; exit 1; }
             ISSUE=${BASH_REMATCH[1]}
           fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/build.yaml/dispatches" -f ref=main \
-            -f "inputs[flow]=$FLOW" -f "inputs[repository]=${GITHUB_REPOSITORY#*/}" -f "inputs[issue]=$ISSUE"
+            -f "inputs[flow]=$FLOW" -f "inputs[repository]=${GITHUB_REPOSITORY#*/}" -f "inputs[issue]=$ISSUE" \
+            -f "inputs[asked-by]=$WHO"
           echo "::notice::Started the flow $FLOW for ${GITHUB_REPOSITORY#*/}#$ISSUE: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/build.yaml"

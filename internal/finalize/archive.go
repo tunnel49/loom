@@ -16,7 +16,7 @@ import (
 )
 
 // OpenSpecVersion is the version of OpenSpec that finalize archives a built change with. It is pinned in
-// config/openspec, and is the one that loom's ci validates with (OPENSPEC_VERSION in .github/workflows/ci.yaml).
+// config/openspec, and is the one that loom's ci validates with (config/openspec/deno.json).
 const OpenSpecVersion = "2.3.0"
 
 // NotArchivedFile is where the first run leaves why the built change isn't archived, in RUNNER_TEMP, for the second

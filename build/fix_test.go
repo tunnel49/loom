@@ -14,16 +14,16 @@ import (
 	"github.com/tunnel49/loom/build"
 )
 
-// pull is an open pull request as GitHub lists it.
-func pull(number int, login, base, head, repo, sha string) map[string]any {
+// pull is an open pull request as GitHub lists it. It is in the repository in, and its head is in repo.
+func pull(in string, number int, login, base, head, repo, sha string) map[string]any {
 	return map[string]any{"number": number, "user": map[string]any{"login": login},
-		"base": map[string]any{"ref": base},
+		"base": map[string]any{"ref": base, "repo": map[string]any{"full_name": in}},
 		"head": map[string]any{"ref": head, "sha": sha, "repo": map[string]any{"full_name": repo}}}
 }
 
 // factoryPull is the factory's pull request for issue 7 of loom-e2e, ending in sha.
 func factoryPull(number int, sha string) map[string]any {
-	return pull(number, "tunnel49-loom-finalize[bot]", "main", "implement/7-a-title", "tunnel49/loom-e2e", sha)
+	return pull("tunnel49/loom-e2e", number, "tunnel49-loom-finalize[bot]", "main", "implement/7-a-title", "tunnel49/loom-e2e", sha)
 }
 
 var fixPull = "https://github.com/tunnel49/loom-e2e/pull/8"
@@ -85,11 +85,11 @@ func TestAFixIsStartedByItsName(t *testing.T) {
 // Scenario: Other pull requests are open (spec pull-request-fix), for each of the four.
 func TestOtherPullRequestsAreOpen(t *testing.T) {
 	others := map[string]map[string]any{
-		"a person's": pull(20, "someone", "main", "implement/7-a-title", "tunnel49/loom-e2e", "aaa"),
-		"issue 70":   pull(21, "tunnel49-loom-finalize[bot]", "main", "implement/70-a-title", "tunnel49/loom-e2e", "bbb"),
-		"propose":    pull(22, "tunnel49-loom-finalize[bot]", "main", "propose/7-a-title", "tunnel49/loom-e2e", "ccc"),
-		"a fork":     pull(23, "tunnel49-loom-finalize[bot]", "main", "implement/7-a-title", "someone/loom-e2e", "ddd"),
-		"not main":   pull(24, "tunnel49-loom-finalize[bot]", "develop", "implement/7-a-title", "tunnel49/loom-e2e", "eee"),
+		"a person's": pull("tunnel49/loom-e2e", 20, "someone", "main", "implement/7-a-title", "tunnel49/loom-e2e", "aaa"),
+		"issue 70":   pull("tunnel49/loom-e2e", 21, "tunnel49-loom-finalize[bot]", "main", "implement/70-a-title", "tunnel49/loom-e2e", "bbb"),
+		"propose":    pull("tunnel49/loom-e2e", 22, "tunnel49-loom-finalize[bot]", "main", "propose/7-a-title", "tunnel49/loom-e2e", "ccc"),
+		"a fork":     pull("tunnel49/loom-e2e", 23, "tunnel49-loom-finalize[bot]", "main", "implement/7-a-title", "someone/loom-e2e", "ddd"),
+		"not main":   pull("tunnel49/loom-e2e", 24, "tunnel49-loom-finalize[bot]", "develop", "implement/7-a-title", "tunnel49/loom-e2e", "eee"),
 	}
 	for name, other := range others {
 		t.Run(name, func(t *testing.T) {
@@ -275,7 +275,7 @@ func TestAFixInAnotherRepository(t *testing.T) {
 		t.Run(repository, func(t *testing.T) {
 			full := "tunnel49/" + repository
 			f := &fakeGitHub{pulls: []map[string]any{
-				pull(8, "tunnel49-loom-finalize[bot]", "main", "implement/7-a-title", full, "c0ff33")}}
+				pull(full, 8, "tunnel49-loom-finalize[bot]", "main", "implement/7-a-title", full, "c0ff33")}}
 			got, err := runFixIn(t, repository, f)
 			want := build.Built{Run: runURL(101), PullRequest: "https://github.com/" + full + "/pull/8"}
 			if err != nil || !reflect.DeepEqual(got, want) || len(f.starts) != 1 {

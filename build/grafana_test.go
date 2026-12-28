@@ -38,6 +38,8 @@ type span struct {
 	Failed                           bool
 	Message                          string
 	Link, Change                     string
+	Title                            string
+	Titled                           bool // it has the attribute title
 	Block, Soon                      string
 	Theme, At                        string
 	Themed                           bool // it has the attribute theme
@@ -117,6 +119,8 @@ func (g *fakeGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					switch a.Key {
 					case "link":
 						got.Link = a.Value.String
+					case "title":
+						got.Title, got.Titled = a.Value.String, true
 					case "change":
 						got.Change = a.Value.String
 					case "theme":
@@ -378,7 +382,7 @@ func TestWithoutSettingsNothingIsSent(t *testing.T) {
 		t.Fatal("the settings aren't empty")
 	}
 	sent, err := (&build.Activities{Grafana: settings}).SendToGrafana(t.Context(), []build.Span{{Name: "x"}})
-	if err != nil || sent || g.requests != 0 || len(g.warnings) != 0 {
+	if err != nil || sent.OK || g.requests != 0 || len(g.warnings) != 0 {
 		t.Errorf("sent %v, %v after %d requests and %q", sent, err, g.requests, g.warnings)
 	}
 	// A whole build without them says nothing either.
@@ -394,7 +398,7 @@ func TestWithSomeSettingsAWarningNamesTheMissingOne(t *testing.T) {
 	a := &build.Activities{Grafana: build.Grafana{URL: g.server.URL + "/otlp", User: "12345",
 		Warn: func(text string) { warnings = append(warnings, text) }}}
 	for range 3 { // a build sends more than once, and the page has one warning
-		if sent, err := a.SendToGrafana(t.Context(), []build.Span{{Name: "x"}}); sent || err != nil {
+		if sent, err := a.SendToGrafana(t.Context(), []build.Span{{Name: "x"}}); sent.OK || err != nil {
 			t.Fatalf("sent %v, %v", sent, err)
 		}
 	}
