@@ -27,7 +27,7 @@ investigations and rules that every repo follows
 | Capture | Captured, not yet work; its **Capture kind** field says which: a Signal (something observed, owed triage) or an Idea (something wanted, owed nothing). Stays in Backlog until refined |
 | Proposal | A design discussion (RFC). Once accepted, it has Stories as sub-issues, and it produces an ADR |
 | Story | The smallest amount of **Value**. It is achieved by doing one or more units of work. Its **Story kind** field says which: a Feature (something that wasn't possible before), a Bug (something that doesn't work as it was meant to) or an Improvement (something that works, made better) |
-| Task | A unit of **work**, individually deployable. Its **Task kind** field says which: a **Change** (the smallest viable change; it changes a Behaviour), a **Refactoring** (it changes the code, or only its tests, and no Behaviour), **Docs** (it changes documentation) or a **Chore** (it is trivial, such as a spelling error or a version) |
+| Task | A unit of **work**, individually deployable. Its **Task kind** field says which: a **Change** (the smallest viable change; it changes a Behaviour), a **Refactoring** (it changes the code, or only its tests, and no Behaviour), **Docs** (it changes documentation), a **Design** (it brings the repo's page `docs/design.md` up to date) or a **Chore** (it is trivial, such as a spelling error or a version) |
 
 - **Work does not begin without a Task.** A Story says what is needed and why; each
   piece of work towards it is a Task. One PR does a Task and closes it. The PR to `main` is the unit that ships, so work
@@ -37,6 +37,10 @@ investigations and rules that every repo follows
   Task's PR archives it itself. When the PR says under "Not archived" that it didn't (a task isn't ticked, or finalize
   refused the Change, because it doesn't fit its specs), a person archives it in a `docs` PR after the merge ([factory-loop.md](factory-loop.md#what-the-agent-is-told)).
   The other kinds have no spec, since they change no Behaviour.
+- **Each repo has one page, `docs/design.md`, on how it works now** ([weave/ADR-0034](https://github.com/tunnel49/weave/blob/main/docs/decisions/0034-each-repo-has-its-current-design/adr.md)).
+  A Task's PR updates what the Task makes wrong on it or adds to it. What no single Task covers, such as how the parts of
+  several fit together, gets a last Task in the Story, of the kind Design. Its review asks whether the page matches
+  `main` and hangs together.
 - **A Story opens with "As a … I want … in order to …":** who gets the Value (a person or an AI agent), what they
   want, and the Value itself.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,
@@ -88,7 +92,8 @@ A Capture issue is not yet work: it waits in Backlog and turns into planned issu
 owed nothing and may wait. Every piece of work hangs under a Task (bold arrows): the Task holds
 its one PR and its issue artifacts, and that PR closes it. A PR closes only its Task: the
 issue above it is closed by hand, by an operator or by a Claude session working on Loom, once its
-outcome holds in use, with a comment saying how that was seen.
+outcome holds in use, with a comment saying how that was seen. A Story is closed only when the page on
+its repo's design is right too.
 
 ## Pull requests
 

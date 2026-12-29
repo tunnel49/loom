@@ -182,23 +182,28 @@ func isCode(path string) bool {
 	return !strings.HasPrefix(path, "openspec/") && slices.ContainsFunc(codeEndings, func(e string) bool { return strings.HasSuffix(path, e) })
 }
 
-// changesCode says whether the pull request changes a file of code, reading more of its files only while it hasn't found one.
-func changesCode(getenv func(string) string, p *pull) (bool, error) {
+// readFiles says whether the pull request changes a file of code and, when wantAllowed, whether every file it changes, those in
+// openspec/ left out, is one that allowed matches. It reads more of the files only until that is known.
+func readFiles(getenv func(string) string, p *pull, allowed func(string) bool, wantAllowed bool) (code, mayChange bool, err error) {
+	mayChange = true
 	files := p.Files
 	for {
 		for _, f := range files.Nodes {
 			if isCode(f.Path) {
-				return true, nil
+				code = true
+			}
+			if !strings.HasPrefix(f.Path, "openspec/") && !allowed(f.Path) {
+				mayChange = false
 			}
 		}
-		if !files.PageInfo.HasNextPage {
-			return false, nil
+		if (code && (!mayChange || !wantAllowed)) || !files.PageInfo.HasNextPage {
+			return code, mayChange, nil
 		}
+		cursor := files.PageInfo.EndCursor
 		files = fileList{}
-		if err := nextPage(getenv, p, "files", "path", p.Files.PageInfo.EndCursor, &files); err != nil {
-			return false, err
+		if err := nextPage(getenv, p, "files", "path", cursor, &files); err != nil {
+			return false, false, err
 		}
-		p.Files = files
 	}
 }
 
