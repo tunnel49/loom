@@ -3,10 +3,10 @@
 #
 # It merges nothing: its App isn't on any bypass list, so each pull request needs an approval like any other.
 #
-# Renovate is a large Node program (tunnel49/weave, decision 0029). So it runs in its own container, which its makers build
-# with pnpm from a lock file, without install scripts, and which holds no npm. It is pinned by digest, and
-# all it is given is the App's token: for the repositories in the configuration alone, and gone after an hour. No other
-# step runs in this job after it.
+# Renovate is a large Node program (tunnel49/weave, decision 0029). So it runs in its own container, pinned by digest.
+# Its makers build that with pnpm from a lock file, without install scripts, and it holds no npm. All it is given is
+# the App's token: for the repositories in the configuration alone, and gone after an hour. No other step runs in this
+# job after it.
 #
 # To see what it would do: Run workflow, with "Only show" ticked. Nothing is then written anywhere.
 #
