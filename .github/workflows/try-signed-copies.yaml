@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 5
     permissions: {attestations: read, contents: read}
     steps: &steps
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - id: task
         uses: ./.github/actions/signed-task
         with: {repository: tunnel49/dialekt, number: "99"}
