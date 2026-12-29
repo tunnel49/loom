@@ -126,7 +126,7 @@ jobs:
     if: needs.changes.outputs.slow == 'true'
     runs-on: ubuntu-latest
     # The tests build the agent's image (internal/container), which downloads Claude Code.
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -164,11 +164,12 @@ jobs:
           LOOM_RUNSC: ${{ steps.sandbox.outputs.runsc }}
           LOOM_WORKSPACE_GID: ${{ steps.sandbox.outputs.workspace-gid }}
         # In the workspace group, and without sudo and Docker from here on, as the act job's command
-        # (how: .github/actions/sandbox-setup).
+        # (how: .github/actions/sandbox-setup). One package's tests get 20 minutes: with Go's own limit of 10,
+        # internal/container would fail on a slow machine.
         run: |
           sudo -u "$USER" --preserve-env=LOOM_RUNSC,LOOM_WORKSPACE_GID \
             env "PATH=$PATH" LOOM_CONTAINER_TESTS=1 \
-            .github/actions/sandbox-setup/drop-root.sh go test -coverpkg=./... -coverprofile="$RUNNER_TEMP/$PART.out" $PACKAGES
+            .github/actions/sandbox-setup/drop-root.sh go test -timeout 20m -coverpkg=./... -coverprofile="$RUNNER_TEMP/$PART.out" $PACKAGES
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
