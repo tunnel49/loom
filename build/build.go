@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.temporal.io/sdk/activity"
@@ -567,15 +568,28 @@ func stop(ctx workflow.Context, s Step, id int64) error {
 }
 
 // heartbeat is how often an Activity that waits tells Temporal that it lives. Temporal bills each one that reaches it.
-const heartbeat = 30 * time.Second
+const heartbeatEvery = 30 * time.Second
+
+// waitDivisor divides the waits that a test against Temporal's server would otherwise sit through: the heartbeat, the
+// pause before a lost job's Activity is tried again, and the interval and limit of `every`. Only those tests set it (see
+// ShortenWaits). It is atomic because the Activities and the flows read it while tests run at once.
+var waitDivisor atomic.Int64
+
+// shorter gives d divided by waitDivisor: d itself in production.
+func shorter(d time.Duration) time.Duration {
+	return d / time.Duration(max(waitDivisor.Load(), 1))
+}
+
+// heartbeat is how often an Activity that waits tells Temporal that it lives: 30 seconds.
+func heartbeat() time.Duration { return shorter(heartbeatEvery) }
 
 // single has an Activity that waits last up to limit within one try. It is tried again only when its job is lost.
 func single(ctx workflow.Context, limit time.Duration) workflow.Context {
 	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout:    limit,
 		ScheduleToCloseTimeout: limit,
-		HeartbeatTimeout:       4 * heartbeat,
-		RetryPolicy: &temporal.RetryPolicy{InitialInterval: 15 * time.Second, BackoffCoefficient: 1,
+		HeartbeatTimeout:       4 * heartbeat(),
+		RetryPolicy: &temporal.RetryPolicy{InitialInterval: shorter(15 * time.Second), BackoffCoefficient: 1,
 			MaximumAttempts: 100, NonRetryableErrorTypes: []string{stepFailed}}, // unset, Temporal's test environment stops at 10
 	})
 }
@@ -585,8 +599,8 @@ func single(ctx workflow.Context, limit time.Duration) workflow.Context {
 func every(ctx workflow.Context, interval, limit time.Duration) workflow.Context {
 	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout:    30 * time.Second,
-		ScheduleToCloseTimeout: limit,
-		RetryPolicy: &temporal.RetryPolicy{InitialInterval: interval, BackoffCoefficient: 1,
+		ScheduleToCloseTimeout: shorter(limit),
+		RetryPolicy: &temporal.RetryPolicy{InitialInterval: shorter(interval), BackoffCoefficient: 1,
 			MaximumAttempts: int32(limit/interval) + 1}, // unset, Temporal's test environment stops at 10
 	})
 }
@@ -736,7 +750,7 @@ func (a *Activities) Reviewers(ctx context.Context) ([]string, error) {
 func (a *Activities) wait(ctx context.Context, try func() (done bool, err error)) error {
 	var last time.Time
 	for {
-		if now := a.Clock.now(); last.IsZero() || now.Sub(last) >= heartbeat {
+		if now := a.Clock.now(); last.IsZero() || now.Sub(last) >= heartbeat() {
 			activity.RecordHeartbeat(ctx)
 			last = now
 		}
@@ -748,7 +762,7 @@ func (a *Activities) wait(ctx context.Context, try func() (done bool, err error)
 		if err != nil && !(errors.As(err, &answer) && answer.status == 404) { // a 404 comes for a moment after GitHub has started a run
 			activity.GetLogger(ctx).Warn("Trying again in 30 seconds", "Error", err)
 		}
-		if err := a.Clock.sleep(ctx, heartbeat); err != nil {
+		if err := a.Clock.sleep(ctx, heartbeat()); err != nil {
 			return err
 		}
 	}

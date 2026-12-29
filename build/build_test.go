@@ -53,6 +53,7 @@ type fakeGitHub struct {
 	clock          *virtualClock          // what the Activities that wait see as time; a new one if nil
 	onStart        func()                 // called while a run is being started
 	onRead         func()                 // called when a run is read
+	hold           <-chan struct{}        // no run ends until it is closed; none if nil
 	onReadRun      func(id int)           // called with the run that is read
 	pulls          []map[string]any       // the open pull requests of all repositories, newest first
 	pullsRefuse    string                 // refuses to list them, with this message
@@ -297,7 +298,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if f.endsAfter > 0 {
 				f.endsAfter--
 			}
-		} else if !(st.neverEnds && (st.own || f.neverEnds)) && !f.waitsForOther(st) && !f.waitsFor(st.after) && run["status"] != "completed" {
+		} else if !(st.neverEnds && (st.own || f.neverEnds)) && !f.held() && !f.waitsForOther(st) && !f.waitsFor(st.after) && run["status"] != "completed" {
 			run["status"], run["conclusion"] = "completed", "success"
 			f.ended = append(f.ended, id)
 			if st.conclusion != "" {
@@ -893,4 +894,17 @@ func reviewersOf(t *testing.T, findings []string, others ...string) string {
 		write(name, "instructions: Build it.\n")
 	}
 	return dir
+}
+
+// held says whether a test still keeps the runs from ending, so that it needn't act within the time between two reads.
+func (f *fakeGitHub) held() bool {
+	if f.hold == nil {
+		return false
+	}
+	select {
+	case <-f.hold:
+		return false
+	default:
+		return true
+	}
 }
