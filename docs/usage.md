@@ -1,7 +1,7 @@
 # Using Loom
 
-How to set a repo up for Loom and how to work with the agents day to day. For how it works
-inside, see [design.md](design.md); for each agent's details, [agents.md](agents.md).
+How to set a repo up for the agents that work without Temporal, and how to work with them day to day. For each agent's
+details, see [agents.md](agents.md); for the factory's Flows, [design.md](design.md).
 
 ## Set up a product repo
 
