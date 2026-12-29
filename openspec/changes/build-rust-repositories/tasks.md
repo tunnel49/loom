@@ -23,7 +23,8 @@
 - [ ] 2.3 Scenario "The two definitions" (spec `fix-step`), for each sandbox
 - [ ] 2.4 Scenario "The agent changes a Rust repository", in the containers
 - [ ] 2.5 Scenario "The agent changes a Rust repository without packages", in the containers
-- [ ] 2.6 The scenarios on Go modules in both specs still hold
+- [ ] 2.6 Scenario "A Task about Rust in loom's own settings" (spec `change-build`)
+- [ ] 2.7 The scenarios on Go modules in both specs still hold
 
 ## 3. Documentation
 

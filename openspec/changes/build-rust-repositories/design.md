@@ -6,8 +6,8 @@ Rust's tools. Before the agent starts, the factory also fetches the packages tha
 network. Can the agent add a new package? No. A person does that first, as with Go. A whole new part of the project needs that
 person too, since Rust writes it in the same list. So what could go wrong? The packages are fetched outside the sandbox, so
 the project must not decide how. The factory takes them from the public Rust registry alone, and stops at anything else. It
-also stops when a package has a file that is named like a secret, and one day that may be a harmless one. If you say yes, a
-Task can ask for this sandbox. Work in Go is built as it is now.
+also stops when a package has a file that is named like a secret, and one day that may be a harmless one. If you say yes, the
+factory gets a build workflow for Rust, and it takes the Tasks that say they are about Rust. Work in Go is built as it is now.
 
 ## Where the packages come from
 

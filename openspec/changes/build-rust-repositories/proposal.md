@@ -11,8 +11,9 @@ Task: [loom#845](https://github.com/tunnel49/loom/issues/845), part of
 
 - A sandbox `rust` for the steps `implement` and `fix`: the definitions `config/sandbox/implement-rust.yaml` and
   `fix-rust.yaml`. They name the image for Rust. They open `crates/` and `dialekt/` for change, and `Cargo.toml`,
-  `Cargo.lock`, `rust-toolchain.toml` and `rustfmt.toml` in the root, `.cargo/` and `vendor/` for reading. A Task is built in it when its
-  issue has `rust` under `## Sandbox`.
+  `Cargo.lock`, `rust-toolchain.toml` and `rustfmt.toml` in the root, `.cargo/` and `vendor/` for reading.
+- A build workflow `rust`, which takes the Tasks that say `rust` under `## Code`, and builds them in that sandbox. It is an entry
+  in `config/build-workflows.yaml`.
 - A definition can ask for the packages that the `Cargo.lock` in the root names, with `packages: cargo`. The prepare job then
   hands them on in `vendor/`, in place of the modules of a `go.mod`. They come from crates.io alone.
 
@@ -29,6 +30,7 @@ None.
 
 - `step-artifacts`: adds "The Rust packages a commit needs come with it" and "A commit doesn't decide how its Rust packages
   are fetched", and modifies "The Go modules a commit needs come with it".
+- `change-build`: adds "Rust has a build workflow".
 - `implement-step`: adds "The sandbox rust opens a Rust repository's files" and "The implement step builds Rust
   repositories".
 - `fix-step`: modifies "The fix step can change what the implement step can", which now holds in each sandbox.
@@ -36,11 +38,11 @@ None.
 ## Impact
 
 - `internal/definition`, `internal/prepare`, `internal/workspace`, `config/sandbox/implement-rust.yaml`,
-  `config/sandbox/fix-rust.yaml` and `docs/sandbox.md`.
+  `config/sandbox/fix-rust.yaml`, `config/build-workflows.yaml` and `docs/sandbox.md`.
 
 Before this is built:
 
-- [loom#855](https://github.com/tunnel49/loom/issues/855), with which a Task can name its sandbox, is merged.
+- [loom#855](https://github.com/tunnel49/loom/issues/855), with which a build workflow picks its Tasks, is merged.
 - [loom#846](https://github.com/tunnel49/loom/issues/846) and the pull request that puts its digest in
   `config/sandbox/agent-image-rust` are merged. The image has Rust, and its own settings make Cargo take the packages of crates.io from `/workspace/vendor`. This change leaves the image as it is.
 
@@ -93,5 +95,5 @@ Not here:
 - A `Cargo.lock` in another folder than the root.
 - Running the Rust tests by themselves when the agent says that it is done, as Go's are.
 
-By hand, after this: build a Task in dialekt that names the sandbox `rust`, and see in its log that the agent ran that
+By hand, after this: build a Task in dialekt that says `rust` under `## Code`, and see in its log that the agent ran that
 repository's tests. No test here fetches from crates.io for real.
