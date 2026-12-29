@@ -34,7 +34,7 @@ on:
         description: The repo to change, by its name in tunnel49
         required: true
       issue:
-        description: The number of the issue there, last written by someone with Write in loom
+        description: The number of the issue there, last written by someone with Write in loom or filed there by the factory
         required: true
       commit:
         description: The commit there that the flow works on, by its full SHA (only review takes one)
