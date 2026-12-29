@@ -9,7 +9,7 @@ instructions: |
 test-folders: ["/", "/build/"]
 permissions:
   # vendor/ and build/vendor/ are what prepare adds: the modules the go.mod files name. loom's own tests read .github/.
-  readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/build/go.mod", "/build/go.sum", "/build/vendor/", "/openspec/specs/", "/.github/"]
+  readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/build/go.mod", "/build/go.sum", "/build/vendor/", "/openspec/specs/", "/.github/", "/scripts/"]
   # One list for every repository: a pattern that matches nothing in one opens nothing there.
   writable: ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/build/*.go", "/build/cmd/", "/build/testdata/", "/README.md", "/docs/*.md"]
 policy:
