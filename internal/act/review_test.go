@@ -1,6 +1,7 @@
 package act_test
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,6 +13,7 @@ import (
 	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/modelproxy/modelproxytest"
+	"github.com/tunnel49/loom/internal/workspace"
 )
 
 // review gives the review step as loom's main defines it, for a commit that changed one of its two files.
@@ -68,14 +70,23 @@ func TestDefinitionWithoutAnEffort(t *testing.T) {
 	}
 }
 
-// Scenarios: The agent answers in another form, What the review agent finds (spec review-step), in the containers for real.
+// Scenarios: The agent answers in another form (spec review-step), A review that writes in its copy (spec agent-sandbox),
+// in the containers for real: the agent changes a file, deletes a file and a folder, adds a file in the root, and adds a
+// folder with a file in a folder that holds only folders. None of it is refused.
 func TestReviewInItsContainer(t *testing.T) {
 	finding := func(weight string) modelproxytest.ToolCall {
 		return modelproxytest.ToolCall{Name: "StructuredOutput", Input: map[string]any{"findings": []any{
 			map[string]any{"weight": weight, "place": "internal/greet/greet.go:3", "problem": "It greets nobody."}}}}
 	}
-	j, a := stepInContainers(t, review(t), onGreetIssue(t), modelproxytest.Model("Done.",
-		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "cat change.diff; echo x >> docs/notes.md; echo x > new.md"}},
+	s := review(t)
+	for _, files := range []map[string]string{s.parent, s.commit} {
+		files["docs/old.md"] = "old\n"
+		files["gone/deep/f.txt"] = "f\n"
+	}
+	const writes = "cat change.diff && echo x >> docs/notes.md && rm docs/old.md && rm -r gone && echo x > new.md && " +
+		"mkdir internal/fresh && echo x > internal/fresh/f.txt && echo all-writes-done"
+	j, a := stepInContainers(t, s, onGreetIssue(t), modelproxytest.Model("Done.",
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": writes}},
 		finding("grave"), finding("block")))
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
@@ -84,8 +95,8 @@ func TestReviewInItsContainer(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("the model got %d requests, want 3:\n%s", len(got), j.log)
 	}
-	if !strings.Contains(got[1].Text, `+const Name = \"weft\"`) || strings.Count(got[1].Text, "Permission denied") != 2 {
-		t.Errorf("want the change shown and both writes refused:\n%s", got[1].Text)
+	if !strings.Contains(got[1].Text, `+const Name = \"weft\"`) || !strings.Contains(got[1].Text, "all-writes-done") || strings.Contains(got[1].Text, "Permission denied") {
+		t.Errorf("want the change shown and none of the writes refused:\n%s", got[1].Text)
 	}
 	if !strings.Contains(got[2].Text, "Output does not match required schema: /findings/0/weight") {
 		t.Errorf("the agent wasn't told what is wrong with its answer:\n%s", got[2].Text)
@@ -235,17 +246,72 @@ func TestPatchStepToldNothingOfRefusals(t *testing.T) {
 	}
 }
 
-// Scenario: The three reviewers' definitions (spec agent-sandbox): each is accepted, reads what a readable one would and
-// makes every path writable.
+// Scenario: The three reviewers' definitions (spec agent-sandbox): each, from loom's main, is accepted and builds the
+// workspace of a commit with files at several depths, a link, an .env file and a key: it holds change.diff and every
+// file but those three, and every file and folder in it is writable.
 func TestReviewersDefinitionsAreWritable(t *testing.T) {
+	files := []string{"README.md", "docs/notes.md", "internal/greet/greet.go", "a/b/c/d.txt", "cmd/tool/main.go"}
 	for _, name := range []string{"review", "review-general", "review-with-history"} {
-		d, err := definition.Parse([]byte(sandboxStep(t, name)))
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if d.Result != definition.Findings || !d.Writable("a/b/c.go") || !d.Writable("change.diff") || !d.WritableFolder("a") {
-			t.Errorf("%s: result %q; want findings and everything writable", name, d.Result)
-		}
+		t.Run(name, func(t *testing.T) {
+			d, err := definition.Parse([]byte(sandboxStep(t, name)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Result != definition.Findings {
+				t.Fatalf("result %q, want findings", d.Result)
+			}
+			src, dst := t.TempDir(), t.TempDir()
+			put := func(rel string) {
+				p := filepath.Join(src, filepath.FromSlash(rel))
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte("x\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, f := range append(slices.Clone(files), ".env", "deploy/server.key", "change.diff") {
+				put(f)
+			}
+			if err := os.Symlink("/etc/passwd", filepath.Join(src, "link")); err != nil {
+				t.Fatal(err)
+			}
+			if err := workspace.Build(src, dst, d); err != nil {
+				t.Fatal(err)
+			}
+			var got, folders []string
+			err = filepath.WalkDir(dst, func(p string, e fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				rel, _ := filepath.Rel(dst, p)
+				info, err := e.Info()
+				if err != nil {
+					return err
+				}
+				if info.Mode().Perm()&0o020 == 0 {
+					t.Errorf("%s is %v, not writable by the group", rel, info.Mode())
+				}
+				if e.IsDir() {
+					folders = append(folders, rel)
+				} else {
+					got = append(got, filepath.ToSlash(rel))
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := append(slices.Clone(files), "change.diff")
+			slices.Sort(want)
+			slices.Sort(got)
+			if !slices.Equal(got, want) {
+				t.Errorf("files = %v, want %v", got, want)
+			}
+			if !slices.Contains(folders, ".") || !slices.Contains(folders, "a") {
+				t.Errorf("folders = %v; want the root and a", folders)
+			}
+		})
 	}
 }
 

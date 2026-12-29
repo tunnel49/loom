@@ -9,7 +9,7 @@
 
 ## 2. What a reviewer can do and is told (specs agent-sandbox and review-step)
 
-- [ ] 2.1 Scenario "A review that writes in its copy", in the containers for real
+- [x] 2.1 Scenario "A review that writes in its copy", in the containers for real
 - [x] 2.2 Scenario "The three reviewers' definitions", with the files in `config/sandbox/`
 - [x] 2.3 Scenario "What a reviewer is told about its copy", with loom's own `prompt-findings.md`, which has the paragraph of the proposal word for word
 - [x] 2.4 Scenario "What the review agent finds", which the test of the spec `review-step` runs with the Change `reviewers-write-in-their-copy`
