@@ -66,6 +66,9 @@ on:
       commit:
         description: The commit of that repo the step works on (empty, its main's latest)
         required: false
+      sandbox:
+        description: The sandbox the Task names, with the definition config/sandbox/<step>-<sandbox>.yaml (empty, the step's own)
+        required: false
 
 permissions: {}
 
@@ -133,6 +136,7 @@ jobs:
         working-directory: loom
         env:
           STEP: ${{ inputs.step || 'trial' }}
+          SANDBOX: ${{ inputs.sandbox }}
           REPOSITORY: tunnel49/${{ inputs.repository || 'loom' }}
           ISSUE: ${{ inputs.issue }}
           GH_TOKEN: ${{ github.token }}
@@ -242,4 +246,5 @@ jobs:
       repository: ${{ inputs.repository || 'loom' }}
       commit: ${{ needs.prepare.outputs.commit }}
       issue: ${{ inputs.issue }}
+      sandbox: ${{ inputs.sandbox }}
       issue-title: ${{ needs.prepare.outputs.issue-title }}
