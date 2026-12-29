@@ -21,7 +21,7 @@ run that is run again
 whose agent builds the change an issue names, in a Go repository: it can change `cmd/`, `internal/`,
 `tests/`, `tofu/`, `config/`, `images/`, `apps/`, the Go files directly in `build/` and anything under
 `build/cmd/` and `build/testdata/`, `README.md` and the pages directly in `docs/`, and read
-`FACTORY.md`, the Go module files, the modules they name, `openspec/specs/` and `.github/`, and the specs of
+`FACTORY.md`, the Go module files, the modules they name, `openspec/specs/`, `.github/` and `scripts/`, and the specs of
 the change its issue names (`openspec/changes/<change>/specs/*/spec.md`), which prepare adds to the definition it
 hands on. It can also change that change's task list (`tasks.md`), to tick what it did: finalize fails the step when
 the patch does anything to a `tasks.md` but turn `[ ]` into `[x]` ([the check](#checks-what-the-result-must-show)). A task
