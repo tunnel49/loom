@@ -20,13 +20,13 @@ func TestNoHookWithoutFolders(t *testing.T) {
 }
 
 // Scenario: A change that keeps the tests passing (spec agent-sandbox), as far as the act job goes: with folders named, it
-// has Claude Code call the hook at the start and after each batch of tools, with those folders.
+// has Claude Code call the hook at the start and when the agent says that it is done, with those folders.
 func TestHookIsGivenWithFolders(t *testing.T) {
 	j := runStep(t, implement(t), onGreetIssue(t), nil)
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	for _, want := range []string{`settings: {"hooks":{`, `"SessionStart"`, `"PostToolBatch"`, `/opt/loom/testhook session-start`, `/opt/loom/testhook after-batch . build"`} {
+	for _, want := range []string{`settings: {"hooks":{`, `"SessionStart"`, `"Stop"`, `/opt/loom/testhook session-start`, `/opt/loom/testhook stop . build"`} {
 		if !strings.Contains(j.log, want) {
 			t.Errorf("the log lacks %s:\n%s", want, j.log)
 		}
@@ -36,8 +36,7 @@ func TestHookIsGivenWithFolders(t *testing.T) {
 // Scenario: What the agent is told of the tests (spec implement-step).
 func TestImplementAgentIsToldOfTheTests(t *testing.T) {
 	j := runStep(t, implement(t), onGreetIssue(t), nil)
-	want := "After each turn in which you change a file, `go test ./...` runs by itself in the root and in `build/`, where there is a Go\n" +
-		"module, and you get the result. Run tests yourself when you want something else."
+	want := "When you say that you are done, all Go tests run in the root and in `build/`, and you hear of it only if some fail."
 	told, _, _ := strings.Cut(j.log, "\nsystem prompt:")
 	if !strings.Contains(told, strings.ReplaceAll(want, "\n", "\n")) {
 		t.Errorf("the agent isn't told of the tests:\n%s", told)
@@ -51,37 +50,51 @@ func TestImplementAgentIsToldOfTheTests(t *testing.T) {
 	}
 }
 
-// Scenario: The agent breaks a test in build/ (spec implement-step), in the containers for real. Case (spec agent-sandbox, "The
-// agent gets the tests' result after a change"): in the agent's container, an agent that breaks a test gets its name and output,
-// and a change of a file by Bash counts.
+// Scenario: The agent is done while a test in build/ fails (spec implement-step), in the containers for real; and The agent
+// changes files over several turns, A test fails and The agent needs several tries (spec agent-sandbox): the agent breaks a test
+// with Bash, says that it is done, and hears of the test's name and output and is asked for its whole report again; it puts the
+// test right, and the job succeeds with the tests having run twice.
+// This test needs the agent's container, so it skips itself in the sandbox and runs in ci.
 func TestImplementBreaksATestInBuild(t *testing.T) {
 	s := implement(t)
 	env := buildModule(t, s)
 	s.commit["build/flow.go"] = "package build\n\nimport _ \"example.com/thread\"\n\nconst Name = \"flow\"\n"
 	s.commit["build/flow_test.go"] = "package build_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/loomed/build\"\n)\n\nfunc TestFlowName(t *testing.T) {\n\tif build.Name != \"flow\" {\n\t\tt.Errorf(\"the name is %q\", build.Name)\n\t}\n}\n"
+	broken := modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "printf 'package build\\n\\nimport _ \"example.com/thread\"\\n\\nconst Name = \"other\"\\n' > build/flow.go"}}
+	fixed := modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "printf 'package build\\n\\nimport _ \"example.com/thread\"\\n\\nconst Name = \"flow\"\\n' > build/flow.go"}}
 	j, a := stepInContainers(t, s, env, modelproxytest.Model("Done.",
 		modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/build/flow.go"}},
-		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "printf 'package build\\n\\nimport _ \"example.com/thread\"\\n\\nconst Name = \"other\"\\n' > build/flow.go"}},
-		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "echo '// ok' >> README.md"}},
+		broken,
+		fixed,
 	))
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
 	got := a.Requests()
-	if len(got) != 4 {
-		t.Fatalf("the model got %d requests, want 4, the hook using no turn:\n%s", len(got), j.log)
-	}
-	if strings.Contains(got[1].Text, "TestFlowName") {
-		t.Errorf("the tests ran after a turn that changed nothing")
-	}
-	for _, want := range []string{"TestFlowName", `the name is`} {
-		if !strings.Contains(got[2].Text, want) {
-			t.Errorf("the agent isn't told %q after it broke the test:\n%s", want, got[2].Text)
+	var told []string
+	for _, r := range got {
+		if strings.Contains(r.Text, "TestFlowName") {
+			told = append(told, r.Text)
 		}
+	}
+	if len(told) == 0 {
+		t.Fatalf("the agent is never told of the failing test:\n%s", j.log)
+	}
+	for _, want := range []string{"TestFlowName", "the name is", "give your whole report again, with what still fails"} {
+		if !strings.Contains(told[0], want) {
+			t.Errorf("the agent isn't told %q:\n%s", want, told[0])
+		}
+	}
+	if strings.Contains(got[len(got)-1].Text, "tests passed") {
+		t.Errorf("the agent is told that the tests passed")
+	}
+	if !strings.Contains(j.log, "the Go tests failed in build, tests: TestFlowName") || !strings.Contains(j.log, "the Go tests passed in") {
+		t.Errorf("the log lacks a line for each run:\n%s", j.log)
 	}
 }
 
-// Scenario: A change that keeps the tests passing (spec agent-sandbox), in the containers for real.
+// Scenario: All tests pass (spec agent-sandbox), in the containers for real: the agent is told nothing, so the model gets no
+// further request. Skips itself in the sandbox and runs in ci.
 func TestImplementKeepsTestsPassing(t *testing.T) {
 	j, a := stepInContainers(t, implement(t), onGreetIssue(t), modelproxytest.Model("Done.",
 		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "echo '// more' >> internal/greet/greet.go"}},
@@ -89,8 +102,10 @@ func TestImplementKeepsTestsPassing(t *testing.T) {
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	got := a.Requests()
-	if len(got) != 2 || !strings.Contains(got[1].Text, "The Go tests pass in .") {
-		t.Errorf("want 2 requests, the second saying the tests pass, got %d:\n%s", len(got), j.log)
+	if got := a.Requests(); len(got) != 2 {
+		t.Errorf("want 2 requests, got %d:\n%s", len(got), j.log)
+	}
+	if !strings.Contains(j.log, "the Go tests passed in .") {
+		t.Errorf("the log has no line for the run:\n%s", j.log)
 	}
 }

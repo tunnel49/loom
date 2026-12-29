@@ -37,27 +37,29 @@ func write(t *testing.T, root string, files map[string]string) {
 	}
 }
 
-// after runs the hook after a turn and gives what the agent is told, empty if nothing.
+// last is the line that the last call of stop wrote to the log.
+var last string
+
+// after has the hook run as the agent says that it is done, and gives what the agent is told, empty if it ends.
 func after(t *testing.T, h testhook.Hook, folders ...string) string {
 	t.Helper()
-	var out bytes.Buffer
-	h.AfterBatch(folders, &out)
+	var out, log bytes.Buffer
+	h.Stop(folders, &out, &log)
+	last = log.String()
 	if out.Len() == 0 {
 		return ""
 	}
 	var got struct {
-		Output struct {
-			Event   string `json:"hookEventName"`
-			Context string `json:"additionalContext"`
-		} `json:"hookSpecificOutput"`
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
 	}
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatalf("the hook's output is not JSON: %v: %s", err, out.String())
 	}
-	if got.Output.Event != "PostToolBatch" {
-		t.Errorf("hookEventName = %q", got.Output.Event)
+	if got.Decision != "block" {
+		t.Errorf("decision = %q", got.Decision)
 	}
-	return got.Output.Context
+	return got.Reason
 }
 
 var passing = map[string]string{
@@ -66,7 +68,8 @@ var passing = map[string]string{
 	"a/a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestOne(t *testing.T) {\n\tif One() != 1 {\n\t\tt.Error(\"one is not one\")\n\t}\n}\n",
 }
 
-// Scenario: A change that keeps the tests passing (spec agent-sandbox), also for a file that is added and one that is deleted.
+// Scenario: All tests pass (spec agent-sandbox), also for a file that is added and one that is deleted. The agent is told
+// nothing; the log has a line.
 func TestChangeKeepsTestsPassing(t *testing.T) {
 	for name, change := range map[string]func(root string){
 		"changed": func(r string) {
@@ -79,14 +82,17 @@ func TestChangeKeepsTestsPassing(t *testing.T) {
 			h := repo(t, passing)
 			change(h.Root)
 			got := after(t, h, ".")
-			if !strings.Contains(got, "tests pass") || strings.Contains(got, "\n") {
-				t.Errorf("want one line that says the tests pass, got %q", got)
+			if got != "" {
+				t.Errorf("the agent is told %q", got)
+			}
+			if !strings.Contains(last, "passed in .") {
+				t.Errorf("the log's line is %q", last)
 			}
 		})
 	}
 }
 
-// Scenario: A change that breaks a test (spec agent-sandbox).
+// Scenario: A test fails (spec agent-sandbox), and The agent says again that it is done.
 func TestChangeBreaksATest(t *testing.T) {
 	h := repo(t, passing)
 	write(t, h.Root, map[string]string{"a/a.go": "package a\n\nfunc One() int { return 2 }\n"})
@@ -96,12 +102,15 @@ func TestChangeBreaksATest(t *testing.T) {
 			t.Errorf("the agent isn't told %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "pass") {
-		t.Errorf("the agent is told the tests pass:\n%s", got)
+	if !strings.HasSuffix(got, testhook.Ask) || !strings.Contains(testhook.Ask, "give your whole report again, with what still fails") {
+		t.Errorf("the agent isn't asked for its report again:\n%s", got)
 	}
-	// Told once: nothing changed since.
-	if again := after(t, h, "."); again != "" {
-		t.Errorf("a turn without a change got %q", again)
+	if !strings.Contains(last, "TestOne") || strings.Contains(last, "one is not one") {
+		t.Errorf("the log's line should name the test and not hold the output: %q", last)
+	}
+	// Says that it is done again without a change: it ends, and the tests don't run again.
+	if again := after(t, h, "."); again != "" || last != "" {
+		t.Errorf("a stop without a change got %q, logged %q", again, last)
 	}
 }
 
@@ -115,14 +124,21 @@ func TestCodeThatDoesntBuild(t *testing.T) {
 			t.Errorf("the agent isn't told %q:\n%s", want, got)
 		}
 	}
+	// Scenario: A run in which the code doesn't build (spec agent-sandbox).
+	if !strings.Contains(last, "example.com/m/a") {
+		t.Errorf("the log's line doesn't name the package: %q", last)
+	}
+	if !strings.Contains(got, testhook.Ask) {
+		t.Errorf("the agent isn't asked for its report again")
+	}
 }
 
-// Scenario: A turn that changes nothing (spec agent-sandbox).
-func TestTurnThatChangesNothing(t *testing.T) {
+// Scenario: The agent changed no file (spec agent-sandbox).
+func TestAgentChangedNoFile(t *testing.T) {
 	h := repo(t, passing)
 	os.ReadFile(filepath.Join(h.Root, "a", "a.go"))
 	if got := after(t, h, "."); got != "" {
-		t.Errorf("the agent is told %q after a turn that changed nothing", got)
+		t.Errorf("the agent is told %q when it changed no file", got)
 	}
 }
 
@@ -131,8 +147,11 @@ func TestLongOutput(t *testing.T) {
 	h := repo(t, passing)
 	write(t, h.Root, map[string]string{"a/a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestLong(t *testing.T) {\n\tfor i := 0; i < 2000; i++ {\n\t\tt.Log(\"a line of the long output of this test\")\n\t}\n\tt.Error(\"failed\")\n}\n"})
 	got := after(t, h, ".")
-	if n := len([]rune(got)); n > 8000 {
+	if n := len([]rune(strings.TrimSuffix(got, "\n\n"+testhook.Ask))); n > 8000 {
 		t.Errorf("the agent gets %d characters, want at most 8000", n)
+	}
+	if !strings.HasSuffix(got, testhook.Ask) {
+		t.Errorf("the agent isn't asked for its report again")
 	}
 	if !strings.Contains(got, "left out") {
 		t.Errorf("the agent isn't told that something is left out:\n%.300s", got)
@@ -166,9 +185,8 @@ func TestTheLimitIsFiveMinutes(t *testing.T) {
 	}
 }
 
-// Scenario: The agent ends while a test fails (spec agent-sandbox): the hook ends with the exit code 0 and asks for nothing
-// but to be heard, so nothing keeps the agent from ending.
-func TestFailingTestDoesntHoldTheAgentBack(t *testing.T) {
+// Case: the hook ends with the exit code 0 when a test fails, and says nothing but to go on.
+func TestFailingTestExitCode(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, passing)
 	t.Chdir(root)
@@ -178,11 +196,11 @@ func TestFailingTestDoesntHoldTheAgentBack(t *testing.T) {
 		t.Fatalf("exit code %d", code)
 	}
 	write(t, root, map[string]string{"a/a.go": "package a\n\nfunc One() int { return 2 }\n"})
-	if code := testhook.MainIn(root, []string{"after-batch", "."}, nil, &out); code != 0 {
+	if code := testhook.MainIn(root, []string{"stop", "."}, nil, &out); code != 0 {
 		t.Errorf("exit code %d with a failing test, want 0", code)
 	}
 	var got map[string]json.RawMessage
-	if err := json.Unmarshal(out.Bytes(), &got); err != nil || len(got) != 1 || got["hookSpecificOutput"] == nil {
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || len(got) != 2 || got["decision"] == nil || got["reason"] == nil {
 		t.Errorf("the hook says more than what to add: %s", out.String())
 	}
 }
@@ -191,8 +209,8 @@ func TestFailingTestDoesntHoldTheAgentBack(t *testing.T) {
 func TestNoFolders(t *testing.T) {
 	h := repo(t, passing)
 	write(t, h.Root, map[string]string{"a/a.go": "package a\n\nfunc One() int { return 2 }\n"})
-	if got := after(t, h); got != "" {
-		t.Errorf("tests ran: %q", got)
+	if got := after(t, h); got != "" || last != "" {
+		t.Errorf("tests ran: %q, %q", got, last)
 	}
 }
 
@@ -200,13 +218,13 @@ func TestNoFolders(t *testing.T) {
 func TestFolderWithoutGoMod(t *testing.T) {
 	h := repo(t, passing)
 	write(t, h.Root, map[string]string{"docs/x.md": "x\n"})
-	if got := after(t, h, "docs", "missing"); got != "" {
+	if got := after(t, h, "docs", "missing"); got != "" || last != "" {
 		t.Errorf("the agent is told %q of folders without a go.mod", got)
 	}
 	// With another that has one, it is the only one named.
 	write(t, h.Root, map[string]string{"docs/y.md": "y\n"})
-	if got := after(t, h, "docs", "."); !strings.Contains(got, "pass in .") || strings.Contains(got, "docs") {
-		t.Errorf("got %q", got)
+	if got := after(t, h, "docs", "."); got != "" || !strings.Contains(last, "passed in .") || strings.Contains(last, "docs") {
+		t.Errorf("got %q, logged %q", got, last)
 	}
 }
 
@@ -220,8 +238,8 @@ func TestHookStartedElsewhereTestsTheRoot(t *testing.T) {
 	var out bytes.Buffer
 	testhook.MainIn(root, []string{"session-start"}, nil, &out)
 	write(t, root, map[string]string{"a/a.go": "package a\n\nfunc One() int { return 2 }\n"})
-	testhook.MainIn(root, []string{"after-batch", "."}, nil, &out)
-	if !strings.Contains(out.String(), "TestOne") {
+	testhook.MainIn(root, []string{"stop", "."}, nil, &out)
+	if !strings.Contains(out.String(), "TestOne") || !strings.Contains(out.String(), `"block"`) {
 		t.Errorf("the root's failing test isn't reported: %s", out.String())
 	}
 	if testhook.Workspace != "/workspace" {
@@ -236,7 +254,7 @@ func TestLongOutputKeepsEveryFoldersNames(t *testing.T) {
 	write(t, h.Root, map[string]string{"a/a_test.go": long,
 		"b/b_test.go": "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) { t.Error(\"b broke\") }\n"})
 	got := after(t, h, ".", "b")
-	if n := len([]rune(got)); n > 8000 {
+	if n := len([]rune(strings.TrimSuffix(got, "\n\n"+testhook.Ask))); n > 8000 {
 		t.Errorf("%d characters", n)
 	}
 	for _, want := range []string{"TestA", "TestB", "b broke", "left out"} {
@@ -255,5 +273,55 @@ func TestHangingTestListedWhenIndented(t *testing.T) {
 	got := testhook.FailureForTest("a", "5m", []byte(out))
 	if !strings.Contains(got, "Failing tests: TestHangs") {
 		t.Errorf("the hanging test isn't named:\n%s", got)
+	}
+}
+
+// Scenario: The agent changes files over several turns (spec agent-sandbox): the hook is only called when the agent says that it
+// is done, so changes between are not tested, and then the tests run once.
+func TestSeveralChangesOneRun(t *testing.T) {
+	h := repo(t, passing)
+	for i := range 3 {
+		write(t, h.Root, map[string]string{"a/a.go": "package a\n\n" + strings.Repeat("// x\n", i+1) + "func One() int { return 1 }\n"})
+	}
+	if got := after(t, h, "."); got != "" || strings.Count(last, "passed") != 1 {
+		t.Errorf("got %q, logged %q", got, last)
+	}
+}
+
+// Scenario: The tests leave a file behind (spec agent-sandbox).
+func TestTestsLeaveAFileBehind(t *testing.T) {
+	h := repo(t, passing)
+	write(t, h.Root, map[string]string{
+		"a/a.go":      "package a\n\nfunc One() int { return 2 }\n",
+		"a/a_test.go": "package a\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestOne(t *testing.T) {\n\tos.WriteFile(\"left-behind.txt\", nil, 0o644)\n\tt.Error(\"fails\")\n}\n"})
+	if got := after(t, h, "."); !strings.Contains(got, "TestOne") {
+		t.Fatalf("the test didn't fail: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(h.Root, "a", "left-behind.txt")); err != nil {
+		t.Fatal("the test left no file")
+	}
+	if got := after(t, h, "."); got != "" || last != "" {
+		t.Errorf("the tests ran again: %q, %q", got, last)
+	}
+}
+
+// Scenario: The agent needs several tries (spec agent-sandbox), and A run that fails and one that passes: the log has a line
+// for each run, and the agent hears of the failing ones alone.
+func TestSeveralTries(t *testing.T) {
+	h := repo(t, passing)
+	var told, logged []string
+	try := func(one string) {
+		write(t, h.Root, map[string]string{"a/a.go": "package a\n\nfunc One() int { return " + one + " }\n"})
+		told = append(told, after(t, h, "."))
+		logged = append(logged, last)
+	}
+	try("2")
+	try("3")
+	try("1")
+	if told[0] == "" || told[1] == "" || told[2] != "" {
+		t.Errorf("the agent was told %q", told)
+	}
+	if !strings.Contains(logged[0], "TestOne") || !strings.Contains(logged[2], "passed") {
+		t.Errorf("the log has %q", logged)
 	}
 }

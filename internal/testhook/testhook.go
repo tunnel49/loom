@@ -1,9 +1,10 @@
-// Package testhook is the hook of Claude Code that runs a step's Go tests by themselves (spec agent-sandbox, "The agent
-// gets the tests' result after a change"). It uses the standard library only: the act job builds it on its own.
+// Package testhook is the hook of Claude Code that runs a step's Go tests by themselves (spec agent-sandbox, "The Go tests
+// run when the agent says that it is done"). It uses the standard library only: the act job builds it on its own.
 //
 // It is called as `testhook session-start` before the agent's first turn, which notes what the files are like, and as
-// `testhook after-batch <folder>...` after the tools of each turn: if the files differ from the last note, it runs
-// the tests in the folders and tells the agent the result. It never holds the agent back: its exit code is 0.
+// `testhook stop <folder>...` when the agent says that it is done: if the files differ from the last note, it runs the
+// tests in the folders. When some fail, it has the agent go on, with the result. Each run is a line on standard error,
+// which the job's log has and the agent doesn't. Its exit code is always 0.
 package testhook
 
 import (
@@ -55,14 +56,14 @@ const Workspace = "/workspace"
 func MainIn(root string, args []string, _ io.Reader, out io.Writer) int {
 	h := Hook{Root: root, State: filepath.Join(os.TempDir(), "loom-testhook-state"), Timeout: Timeout}
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "testhook: session-start or after-batch")
+		fmt.Fprintln(os.Stderr, "testhook: session-start or stop")
 		return 0
 	}
 	switch args[0] {
 	case "session-start":
 		h.SessionStart()
-	case "after-batch":
-		h.AfterBatch(args[1:], out)
+	case "stop":
+		h.Stop(args[1:], out, os.Stderr)
 	}
 	return 0
 }
@@ -76,26 +77,30 @@ func (h Hook) SessionStart() {
 	h.note()
 }
 
-// AfterBatch writes what Claude Code is to give the agent, if a file changed since the last note: the result of the tests
-// in folders, which are relative to the root.
-func (h Hook) AfterBatch(folders []string, out io.Writer) {
+// Ask is what the agent is told after the result of tests that fail.
+const Ask = "Put right what you can. When you are done, give your whole report again, with what still fails: only your last message becomes the report on the pull request."
+
+// Stop runs the tests in folders, which are relative to the root, if a file changed since the last note. It writes a line
+// on log for the run, and when some tests fail, what Claude Code gives the agent so that it goes on. When all pass, or
+// nothing ran, it writes nothing to out and the agent ends.
+func (h Hook) Stop(folders []string, out, log io.Writer) {
 	old, err := os.ReadFile(h.State)
 	now := h.snapshot()
-	if err != nil {
-		// No note to compare with: the first turn can't be told from the others.
-		h.save(now)
+	if err != nil || string(old) == now {
+		if err != nil {
+			h.save(now)
+		}
 		return
 	}
-	if string(old) == now {
-		return
-	}
-	text := h.Result(folders)
+	line, text := h.Result(folders)
 	h.note() // what the tests themselves left is not the agent's change
+	if line != "" {
+		fmt.Fprintln(log, "testhook: "+line)
+	}
 	if text == "" {
 		return
 	}
-	json.NewEncoder(out).Encode(map[string]any{"hookSpecificOutput": map[string]string{
-		"hookEventName": "PostToolBatch", "additionalContext": text}})
+	json.NewEncoder(out).Encode(map[string]string{"decision": "block", "reason": text + "\n\n" + Ask})
 }
 
 func (h Hook) note() { h.save(h.snapshot()) }
@@ -127,10 +132,11 @@ func (h Hook) snapshot() string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-// Result runs the tests in folders that hold a go.mod, and gives what the agent is told: a line when all pass, otherwise
-// the names of what fails and its output, in at most Limit characters. It is empty when no folder has a go.mod.
-func (h Hook) Result(folders []string) string {
-	var passed []string
+// Result runs the tests in folders that hold a go.mod, and gives the line for the log and what the agent is told. When all
+// pass, the line says so and the text is empty; otherwise the line names what fails, and the text has the names and the
+// output, in at most Limit characters. Both are empty when no folder has a go.mod.
+func (h Hook) Result(folders []string) (line, text string) {
+	var passed, lines []string
 	var failures []failed
 	for _, f := range folders {
 		dir := filepath.Join(h.Root, filepath.FromSlash(f))
@@ -142,15 +148,17 @@ func (h Hook) Result(folders []string) string {
 			passed = append(passed, f)
 			continue
 		}
-		failures = append(failures, failure(f, h.Timeout, out, err))
+		fl := failure(f, h.Timeout, out, err)
+		failures = append(failures, fl)
+		lines = append(lines, fl.log)
 	}
 	if len(failures) == 0 {
 		if len(passed) == 0 {
-			return ""
+			return "", ""
 		}
-		return "The Go tests pass in " + strings.Join(passed, ", ") + "."
+		return "the Go tests passed in " + strings.Join(passed, ", "), ""
 	}
-	return limit(failures)
+	return strings.Join(lines, "; "), limit(failures)
 }
 
 func (h Hook) test(dir string) ([]byte, error) {
@@ -218,11 +226,22 @@ func failure(folder, timeout string, out []byte, err error) failed {
 	if len(kept) == 0 {
 		fmt.Fprintf(&b, "go test failed: %v\n", err)
 	}
-	return failed{folder: folder, head: strings.TrimRight(b.String(), "\n"), output: strings.Join(kept, "\n")}
+	// The log's line has names only: the output can hold what the test printed.
+	l := fmt.Sprintf("the Go tests failed in %s", folder)
+	if len(names) > 0 {
+		l += ", tests: " + strings.Join(names, " ")
+	}
+	if len(pkgs) > 0 {
+		l += ", packages: " + strings.Join(pkgs, " ")
+	}
+	if timedOut {
+		l += ", out of time"
+	}
+	return failed{folder: folder, head: strings.TrimRight(b.String(), "\n"), output: strings.Join(kept, "\n"), log: l}
 }
 
-// failed is what a folder's failing run tells: head has the names, output the rest.
-type failed struct{ folder, head, output string }
+// failed is what a folder's failing run tells: head has the names, output the rest, log the line for the log.
+type failed struct{ folder, head, output, log string }
 
 // limit joins the failures of all folders: the heads, with their names, first, then each folder's output, cut so that
 // the whole is at most Limit characters and every folder has a share. It says when something is left out.

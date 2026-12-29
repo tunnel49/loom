@@ -697,15 +697,21 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   as the last `rate_limit_event` line of its output gives them, also when it failed. When there is none, the log says so.
   A command that passes its time limit is stopped (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`); otherwise
   Claude Code moves it to the background and waits for it, up to 10 minutes, before it exits.
-- **The tests run by themselves:** a definition can name folders in `test-folders`, as `["/", "/build/"]`. After each turn in
-  which the agent changed a file, however it did (Bash included: a hook compares the files with those after the turn
-  before), `go test -timeout 5m ./...` runs in each of them that has a `go.mod`; the others are passed over without a word.
-  The agent gets the result with that turn's results, and no turn is spent: one line when all pass, otherwise the names of
-  what fails and then the output, in at most 8,000 characters, with a note when the rest is left out. A test that hangs is
-  stopped after 5 minutes (the limit holds for a whole package) and named. The result never holds the agent back or keeps it from ending, and ci still tests the
-  pull request. The hook is `cmd/testhook`: the act job builds it on the runner (static, `CGO_ENABLED=0`) and mounts it
-  read-only in the container, and passes it to Claude Code with `--settings` (`SessionStart` and `PostToolBatch`, the latter with a `timeout` of 900 seconds). It always tests `/workspace`, wherever the agent's `cd` has gone; the names of what fails, for all folders, come before any output. Only
-  `implement` names folders, the root and `build/`; with none named, nothing runs.
+- **The tests run by themselves:** a definition can name folders in `test-folders`, as `["/", "/build/"]`. When the agent says
+  that it is done, and only then, `go test -timeout 5m ./...` runs in each of them that has a `go.mod`; the others are passed
+  over without a word. It runs only if a file has changed (Bash included: a hook compares the files) since the last run or,
+  before the first, since the agent started; what the tests leave behind doesn't count. When all pass, the agent ends and is
+  told nothing. When some fail, or the code doesn't build, it gets the names of what fails and then the output, in at most
+  8,000 characters with a note when the rest is left out, and is asked for its whole report again, with what still fails: only
+  its last message becomes the report. It can go on or say again that it is done; without a changed file it then ends as if
+  nothing had failed. Nothing else limits how often the tests run. A test that hangs is stopped after 5 minutes (the limit
+  holds for a whole package) and named. Ci still tests the pull request. The log of the act job has a line for each run, also
+  when all passed: `testhook: the Go tests passed in …`, or the names of the failing tests and packages, never the output (Claude
+  Code is run with `--include-hook-events`, which puts the hook's standard error in its output). The agent doesn't get that line.
+  The hook is `cmd/testhook`: the act job builds it on the runner (static, `CGO_ENABLED=0`) and mounts it read-only in the
+  container, and passes it to Claude Code with `--settings` (`SessionStart` and `Stop`, the latter with a `timeout` of 900
+  seconds). It always tests `/workspace`, wherever the agent's `cd` has gone, and only checks: it changes no file of the
+  repository. Only `implement` names folders, the root and `build/`; with none named, nothing runs.
 - **Environment:** no secrets. The model credential stays with the model proxy.
   A test in `internal/act` (`credentials_test.go`) checks it from inside the container, in the containers for real: with the
   act job's `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `PACKAGES_READ_TOKEN`, `GOOGLE_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
