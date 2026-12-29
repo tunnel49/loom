@@ -32,6 +32,7 @@ jobs:
       deployment: false
     permissions:
       contents: read
+      actions: read # the runs of build.yaml, for the metrics about them
       issues: read
       pull-requests: read
       id-token: write # sign in to Google Cloud
