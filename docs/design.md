@@ -1,248 +1,152 @@
 # How Loom works
 
-Loom turns GitHub issues into reviewed pull requests. The operator writes an issue and labels it;
-Claude agents running in GitHub Actions implement it, fix CI, answer questions and land the
-result once the operator has approved it. GitHub is the whole platform: events start the agents,
-labels hold the state, the issue and pull request are the record (ADR 0001).
+This is loom's design as it is on `main`. A pull request that changes the design updates this page. What is planned is in
+the [issues](https://github.com/tunnel49/loom/issues), each with its own design.
 
-For setting up a repo and using Loom day to day, see [usage.md](usage.md). For each agent's
-trigger, permissions and limits, see [agents.md](agents.md). For the factory on Temporal that is being
-built to replace this flow, see [factory-loop.md](factory-loop.md).
+What the factory does, scenario by scenario, is in [`openspec/specs/`](../openspec/specs/). Why something was chosen is in
+the [decision records](decisions/README.md). Words with a capital are in the [glossary](glossary.md).
 
-## Design in brief
+## The parts
 
-- **One control repo, many product repos.** The agents are reusable workflows in
-  `tunnel49/loom`. A product repo (made from the `tunnel49/loom-template` template) holds only thin
-  caller workflows plus its own CI, **ci** (ADR 0004). Fixing an agent fixes every repo.
-- **Events, not a running process.** Nothing stays alive between steps. Each agent is a short
-  job started by a GitHub event: a label, a CI result, a review or a comment. Waiting for the
-  operator costs nothing.
-- **Labels are the state.** `loom:queued` → `loom:working` → closed, or `loom:stuck` when an
-  agent gives up. Agents read the label to decide whether they may act.
-- **Operators are the only source of authority.** An operator is anyone with the Admin or
-  Maintain role on the repo (ADR 0007); in practice the owner. Every agent run traces back to
-  an operator's label, comment or review, and the agent job's first step checks that role
-  (a label alone isn't enough: Triage can add labels). Repos are public
-  but collaborator-only (ADR 0002).
-- **Two identities.** Claude's pushes and PRs use the Claude GitHub App token (claude[bot]), so
-  they start ci. Bookkeeping (labels, attempt comments, merges) uses `GITHUB_TOKEN`
-  (github-actions[bot]), whose events start no workflows. That split explains most of the known
-  limits below.
-- **One run log per ticket.** implement and fix add a line with their Actions run link to a
-  single "Loom runs" comment on the issue (written by github-actions[bot], found again by a hidden
-  marker), so the operator can open the live run from the issue without a comment per attempt.
-- **Merging is deterministic.** merge runs no model. It merges only when the operator's latest
-  review approves the exact head commit and ci passed on it (ADR 0005).
+Loom is a factory: a Story goes in, and reviewed pull requests come out. Agents do the writing, and people decide.
 
-## Components
+- **GitHub** is the record. Issues say what is wanted, pull requests what was done, and every job runs in GitHub Actions.
+- **A Flow** is a Temporal workflow that takes one issue through one piece of the way, such as writing its design or
+  building it. The Flows are the Go module in `build/`. Temporal Cloud remembers how far each one is.
+- **A Step** is one agent's work in a Flow. It runs in the sandbox, a workflow of its own (`sandbox.yaml`). Its definition,
+  `config/sandbox/<step>.yaml`, says what the agent is asked, which files it sees and which it may change. The code around
+  the agent is in `internal/`.
 
-```mermaid
-flowchart LR
-    op(["Operator<br/>(Admin or Maintain role)"])
+The Flow starts the Steps, waits for them and writes to issues. An agent never starts anything.
 
-    subgraph product["product repo (from tunnel49/loom-template)"]
-        callers["caller workflows<br/>implement, fix,<br/>chat, merge"]
-        ci["ci<br/>(own CI)"]
-        gh[("issues, PRs,<br/>loom:* labels")]
-    end
-
-    subgraph loom["tunnel49/loom"]
-        agents["implement, fix, chat<br/>(Claude agents)"]
-        merge["merge<br/>(no model)"]
-        repo-setup["repo-setup<br/>(workflow + scripts/repo-setup.sh)"]
-        planning["planning<br/>(workflow + scripts/planning.sh)"]
-    end
-
-    subgraph ext["services"]
-        claude["Claude Code<br/>Max OAuth token"]
-        app["Claude GitHub App<br/>claude[bot]"]
-    end
-
-    op -- "issues, labels,<br/>comments, reviews" --> gh
-    op -. "once per org / repo" .-> repo-setup
-    repo-setup -. "labels, settings,<br/>ruleset" .-> gh
-    op -. "when planning config changes" .-> planning
-    planning -. "Weave Project items" .-> gh
-    callers -- "uses: @main" --> agents
-    callers -- "uses: @main" --> merge
-    agents -- "claude-code-action" --> claude
-    agents -- "OIDC → App token" --> app
-    app -- "push, open PR" --> gh
-    merge -- "GITHUB_TOKEN:<br/>merge, labels" --> gh
-    gh -- "pull_request" --> ci
-```
-
-Events (labels, CI results, reviews, comments) start the callers in the product repo, which run
-the workflow from Loom. The next two diagrams show which event starts which agent.
-
-| Component | Kind | Runs Claude | Started by |
-|---|---|---|---|
-| implement | reusable workflow | yes | `issues: labeled` with `loom:queued` |
-| fix | reusable workflow | yes | `workflow_run`: ci failed on an `implement/*` PR |
-| chat | reusable workflow | yes | `@claude` in an issue comment, PR comment or review |
-| merge | reusable workflow | no | operator approval, ci passing, or a manual merge |
-| ci | product repo's own CI | no | `pull_request`, `push` to the default branch |
-| repo-setup | `workflow_dispatch` workflow running `scripts/repo-setup.sh` | no | the operator, once per org and per repo ([setup.md](setup.md)) |
-| planning | `workflow_dispatch` workflow running `scripts/planning.sh` | no | the operator, after changing `config/planning.json` (ADR 0008) |
-| pr-title | check, reusable by product repos | no | every PR: title, description headings and footers, and linked issue (ADR 0011) |
-| app-setup | `workflow_dispatch` workflow running `scripts/app-setup.sh` | no | the operator, after creating an App on the bootstrap page (ADR 0009) |
-| intake | workflow in loom running `scripts/intake.sh` for issues and `cmd/intake` for pull requests | no | an issue opened or reopened in loom, and a sweep of every Loom repo, set to every 15 minutes but started by GitHub a few times a day: adds open issues to the Weave Project, and gives those there without a Status Backlog (ADR 0013). The sweep, and every finished `pr-title` check in loom, also puts the open pull requests of all those repos there, with the Status In progress for a draft and In review for a ready one, and the PR kind (Decision, Design, Code or Other) from the files each changes, by the list `pr_kinds` in `config/planning.json`; Tackler makes the field, and nothing reads the kind to decide what may merge |
-| audit-dispatch | workflow in loom running `scripts/audit-dispatch.sh` | no | set to every 5 minutes, started by GitHub a few times a day: starts Temple's audit for each open PR to main in a Loom repo that has no `audit` check yet (Proposal #110) |
-| audit | reusable workflow, run in `tunnel49/temple` | no | started by audit-dispatch: posts the `audit` check on the PR's head commit as `tunnel49-temple-audit`; required by the `loom-main` ruleset. v0 is a stub with no rules (Proposal #110) |
-| app-drift | step of ops.yaml running `scripts/app-drift.sh --self` | no | every privileged run: warns when the flow's App or its installation differs from `apps/<flow>.json` (ADR 0009; the weekly sweep was retired, #102) |
-
-repo-setup and planning are privileged flows: each run shows a Plan of what it will change
-(read-only App `tunnel49-loom-readonly`), then waits for the operator's approval before Apply
-(`ops.yaml`, ADR 0006 and 0012).
-
-## The main flow
-
-From issue to merged pull request, including one CI failure that the fix agent fixes.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Op as Operator
-    participant GH as GitHub (issue / PR)
-    participant I as implement
-    participant C as ci
-    participant F as fix
-    participant M as merge
-
-    Op->>GH: write issue, add loom:queued
-    GH->>I: issues labeled
-    I->>GH: loom:queued → loom:working, run link in "Loom runs" comment
-    I->>GH: push implement/N-slug, open PR "Closes N" (as claude[bot])
-    GH->>C: pull_request
-    C-->>GH: failure
-    GH->>F: workflow_run (ci failed)
-    F->>GH: attempt comment, run link in "Loom runs", read failed logs
-    F->>GH: push fix (as claude[bot])
-    GH->>C: pull_request (synchronize)
-    C-->>GH: success
-    GH->>M: workflow_run (ci passed)
-    M-->>M: no approval yet, skip
-    Op->>GH: approve PR
-    GH->>M: pull_request_review (approved)
-    M->>M: approval on head commit? ci green on it?
-    M->>GH: squash-merge PR (message = PR description), close issue, clear loom:* labels, delete branch
-```
-
-merge checks on both events because either can come last: the operator may approve before or
-after ci finishes. Any push after approval (fix, chat, the operator) moves the head commit,
-so merge waits for a new approval.
-
-## Ticket states
-
-The `loom:*` labels on the issue. Only the operator can move a ticket out of `loom:stuck`.
-
-```mermaid
-stateDiagram-v2
-    state "loom:queued" as queued
-    state "loom:working" as working
-    state "loom:stuck" as stuck
-    state "closed, no loom label" as done
-
-    [*] --> queued: operator adds label
-    queued --> working: implement starts
-    working --> working: ci fails, fix pushes a fix
-    working --> stuck: implement opened no PR
-    working --> stuck: fix pushed nothing or used all attempts
-    working --> done: the merge agent merges (or operator merges by hand)
-    stuck --> queued: operator removes stuck, re-adds queued
-    stuck --> done: operator fixes, approves, the merge agent merges
-    done --> [*]
-```
-
-While an issue is `loom:working`, fix may act on its PR. Removing the label turns fix off
-for that ticket; merge does not look at labels at all, only at approval and ci.
-
-## Fixing CI: fix's loop
+## From a Story to `main`
 
 ```mermaid
 flowchart TD
-    start([ci run completed]) --> c1{"failed on an<br/>implement/* PR<br/>in this repo?"}
-    c1 -- no --> skip([skip])
-    c1 -- yes --> c2{"issue is<br/>loom:working?"}
-    c2 -- no --> skip
-    c2 -- yes --> c3{"failed commit<br/>is branch tip?"}
-    c3 -- no --> skip
-    c3 -- yes --> c4{"attempts<br/>left?"}
-    c4 -- no --> stuck(["loom:stuck<br/>comment on PR and issue"])
-    c4 -- yes --> run["post attempt comment<br/>fetch failed logs<br/>run Claude"]
-    run --> c5{"pushed a<br/>commit?"}
-    c5 -- no --> stuck
-    c5 -- yes --> ci([ci runs again on the push])
+    story(["Story"]) -- "form" --> split["split<br/>files the Tasks"]
+    split --> task(["Task"])
+    task -- "loom:active" --> propose["propose<br/>writes the OpenSpec Change"]
+    propose --> design{"A person approves<br/>the design"}
+    design -- "merged" --> implement["implement<br/>builds the Change"]
+    implement --> review["the reviewers<br/>comment what they find"]
+    review --> code{"A person approves<br/>the code"}
+    code -- "something is wrong: form" --> fix["fix<br/>adds a commit"]
+    fix --> review
+    code -- "merged" --> done(["On main, Task closed"])
 ```
 
-"In this repo" also means the ci run came from a `pull_request` (not a fork) started by the
-operator or claude[bot]. Attempts (default 3) are counted from comments carrying a hidden marker, written by github-actions[bot] so
-nobody else can forge or reset them from a comment.
+1. **The Story is split.** The agent reads the Story and the repository, and the Flow files the Tasks that it hands back as
+   sub-issues. It turns a Story down that has no real case, and says why on the issue.
+2. **The Task gets its design.** Someone sets the label `loom:active` on a Task. An agent writes the OpenSpec Change that
+   the Task names, and its pull request is where a person decides on it. A page that reads the design aloud is linked there.
+3. **The Task is built.** The merge of that design starts the build. An agent gets the Change, writes code and tests, and
+   once each task in it is ticked, its pull request also archives the Change and brings `openspec/specs/` up to date.
+4. **The commit is reviewed.** Each reviewer is a Step with a question of its own, and all run at once. Their findings
+   become a comment on the pull request, and each one that asks for something also a thread. In loom an open thread holds
+   the merge.
+5. **A person approves,** and the merge queue merges what ci passes. When something is wrong, the Flow `fix` has an agent go
+   on with the same pull request, from the comments, the open threads and the checks that failed.
 
-## Chat: answering `@claude`
+What people write on an active Task is answered there by an agent, at any time.
 
-```mermaid
-sequenceDiagram
-    actor Op as Operator
-    participant GH as GitHub
-    participant H as chat
-    participant C as ci
-    participant M as merge
+## The Flows
 
-    Op->>GH: "@claude ..." on an issue, PR, inline comment or review
-    GH->>H: issue_comment / review event
-    H->>H: phrase present? not a fork? not a bot? then first step: actor is Admin/Maintain?
-    H->>GH: tracking comment (as claude[bot])
-    alt on a pull request
-        H->>GH: answer, and commit to the PR branch if asked
-        GH->>C: pull_request (synchronize)
-        Note over M: head moved, merge needs a new approval
-    else on an issue
-        H->>GH: answer, and commit to chat/issue-N-... if asked
-        H->>GH: "create PR" link (chat never opens PRs)
-    end
-```
-
-## Trust model
-
-Who can cause an agent run, and what each one checks. fix and merge's ci path run on
-`workflow_run`, where the actor is claude[bot], so they cannot use the usual operator check and
-are tied to the operator another way.
-
-```mermaid
-flowchart LR
-    op(["Operator<br/>(Admin or Maintain role)"])
-    bot(["claude[bot]"])
-
-    op -- "adds loom:queued<br/>(actor is Admin/Maintain)" --> implement
-    op -- "@claude comment<br/>(actor is Admin/Maintain)" --> chat
-    op -- "approves<br/>(reviewer is Admin/Maintain)" --> merge
-    op -- "merges by hand<br/>(actor is Admin/Maintain)" --> tidy["merge: tidy"]
-
-    implement -- "push" --> bot
-    fix -- "push" --> bot
-    chat -- "push" --> bot
-    bot -- "ci run" --> fix
-    bot -- "ci run" --> merge
-
-    fix -. "gate: loom:working last added by implement<br/>(after an operator's label) or an operator" .- op
-    merge -. "gate: an operator's latest review<br/>approves the head commit" .- op
-```
-
-All agents also: refuse forks, never use `pull_request_target`, run one job per ticket
-(`concurrency:`), and have `timeout-minutes` and `--max-turns`. claude-code-action's own
-write-access check stays on; chat and implement list no `allowed_bots`, so claude[bot] can never
-start them.
-
-## Known limits
-
-| Limit | Why | Workaround |
+| Flow | What it does | Starts with |
 |---|---|---|
-| merge's merge commit starts no `push` workflow (ci on main, deploys) | merges by github-actions[bot] start no workflows | merge with an App token if a product needs deploy-on-merge (ADR 0005) |
-| `Closes #N` does not close the issue on merge's merge | same reason | merge closes the issue itself |
-| chat can't run tests or package managers on implement PRs | claude-code-action treats bot-authored PRs as untrusted (`restrict_untrusted_prs`) | ci tests chat's push; loosening it is forbidden by CLAUDE.md |
-| chat on an issue only pushes a `chat/*` branch | chat never opens PRs; merge only lands `implement/*` | open the PR from the link, review and merge by hand |
-| fix gives up after 3 attempts per PR | attempt limit | fix by hand or with `@claude`, then approve (see usage.md) |
-| A broken change on Loom `main` breaks every repo | callers use `@main` | test on `tunnel49/loom-e2e` first |
-| Factory runs share the operator's Max limits | one OAuth token (ADR 0003) | pause the factory during heavy interactive use |
-| Everything is public, including Actions logs | free minutes need public repos (ADR 0002) | no secrets or private data in factory repos |
+| `split` | makes the Tasks of a Story | the form |
+| `task` | finds out whether design or build is due for a Task, and does that | `loom:active`, or the merge of the Task's design |
+| `propose` | has the design of a Task written | `task`, or the form |
+| `build` | has a Task built and reviewed | `task`, or the form |
+| `discuss` | answers the comments on a Task | a comment on an active Task |
+| `fix` | has a factory pull request put right, and reviewed again | the form |
+| `review` | has one commit reviewed | the form |
+| `record` | has a decision written down as a decision record | the form |
+
+The form is that of `build.yaml`. `start-task.yaml` fills it in when a label, a comment or a merge starts a Flow. In loom,
+only Tasks that `split` filed get a design or a build, beside those of the authors in `config/task-authors.yaml` and those
+filed before the date there. [factory-loop.md](factory-loop.md) has each Flow in detail.
+
+**One Flow at a time works on a repository,** because two would change the same code. A lock in Temporal, named after the
+repository, sees to that. Only `discuss` runs beside the others, since it changes no code.
+
+**A Flow survives its job.** The code of a Flow runs in one GitHub Actions job, which stays until the Flow has ended. When
+that job is lost, the next one for the repository goes on where the Flow was. A Step is started at most once, so
+nothing is built twice. When an agent stops because Claude's limit is used up, `build` and `review` wait for the reset and
+run that Step again.
+
+## A Step
+
+A Step is three jobs on fresh machines. The files that go from one to the next are encrypted:
+
+| Job | What it does |
+|---|---|
+| prepare | packs the commit, the definition and the issue |
+| act | runs the agent, and hands on what it made |
+| finalize | checks that against the definition, and opens the pull request |
+
+A definition says which of four things the agent hands back: a patch, findings, an answer or Tasks. finalize turns a patch
+into a pull request, and findings into comments on one. The Flow writes the answer or the Tasks to GitHub.
+
+**The agent is taken to be untrusted.** It is Claude Code in a container under gVisor, without a network. It finds only the
+files that the definition opens. Its one way out is a proxy to the model, which holds the credential, so the agent never
+does. A patch that touches anything else than the definition allows is refused whole. Nothing that the agent made runs
+in finalize, the job that can push.
+
+**It is told little:** the Step's instructions, the repository's `FACTORY.md`, and the issue or the Change that it names.
+Some Steps also get the issue's discussion or its sub-issues. The definition says so.
+
+[sandbox.md](sandbox.md) has the design of the sandbox, and each Step in detail.
+
+## Whom the factory listens to
+
+- **Starting work takes the role Write in loom.** An issue counts only when someone with Write was the last to write it, or
+  when the factory filed it and nobody has changed it since. Comments by others are left out.
+- **Steps start only from a Flow.** Google Cloud holds the key that the jobs of a Step need, and refuses it to a run that
+  a person started. The exception is `trial`, a small Step that runs when the sandbox's own code changes.
+- **Everything runs from loom's `main`:** Flows, definitions, instructions and checks. So no pull request can change the
+  rules that it is built by, and a mistake on `main` reaches every repository at once.
+- **The factory's Apps have no key.** Each trusts one workflow file on `main`: `finalize.yaml` pushes and opens pull
+  requests, `build.yaml` saves sessions, and `factory-merge.yaml` merges. No agent runs in any of them.
+- **Merging takes a person's approval.** `factory-merge` can merge without one in the repositories on
+  `config/factory-repositories.yaml`. That list is empty.
+
+## Where it works
+
+A Flow takes any public repository of the organization by its name, with these limits:
+
+- `split` and `discuss` work on loom's issues only, and only loom's Tasks start from a label or a merge.
+- Reviews are for loom, loom-e2e and dialekt, since the findings are public.
+- `implement` and `fix` build Go. Their agent's image is made for Go, and they can't change workflows.
+
+## What stays of a run
+
+- **On the issue:** the agent's whole session, as an artifact.
+- **On the pull request:** the agent's report, and what the reviewers found.
+- **In Grafana:** a span for each Step and Flow, and once a day the scores of the project's principles (`cmd/pillars`).
+- **In Temporal:** each Flow as a timeline, with links to its runs.
+
+The repositories are public, and so are their logs. That is why the files between the jobs are encrypted, and why
+nothing secret is printed.
+
+## Settings and secrets
+
+What belongs to one organization, such as the Google project, is in `settings.env` on the branch `environment`, and
+no code is there. The keys for Temporal and Grafana are in Google Secret Manager. Claude's token is a secret of the GitHub
+organization, and of a Step's jobs only act gets it. [setup.md](setup.md) has the Apps, the rules for branches and
+how to set it all up.
+
+## Around the factory
+
+- **ci** tests every pull request to loom, and names each changed line of Go code that no test runs.
+- **pr-title** holds pull requests to the [conventions](conventions.md). Other repositories call it from here.
+- **intake** puts issues and pull requests on the Weave project, and sets the Status of a pull request there.
+- **audit-dispatch** starts Temple's audit for pull requests in every repository with the topic `loom`.
+- **repo-setup**, **repo-create** and **planning** set up repositories and the Weave project. Each shows a Plan, and
+  waits for approval before its Apply. [Tackler](https://github.com/tunnel49/tackler) manages the organization itself.
+
+## The agents without Temporal
+
+`implement.yaml`, `fix.yaml`, `chat.yaml` and `merge.yaml` are agents that GitHub events start directly, without a Flow or
+the sandbox. The label `loom:queued` starts the first. The Steps `implement` and `fix` are something else.
+Other repositories can call them from loom. [agents.md](agents.md) says what each does, and [usage.md](usage.md) how to
+use them.

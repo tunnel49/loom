@@ -1,61 +1,10 @@
-# The factory loop
+# The factory's Flows in detail
 
-How a change goes from an issue to a merged pull request in the factory on Temporal
-(theme [#204](https://github.com/tunnel49/loom/issues/204)). This page is the current picture. It
-replaces the pipeline in [#145](https://github.com/tunnel49/loom/issues/145), which is kept as
-history.
+What each Flow does, what its agent is told, and what happens when something goes wrong.
+[design.md](design.md) has the whole picture, and [sandbox.md](sandbox.md) what goes on inside a Step.
+Terms are in [glossary.md](glossary.md).
 
-**Status:** being built, starting with a proof of concept
-([#206](https://github.com/tunnel49/loom/issues/206)). Until it runs, Loom works as
-[design.md](design.md) describes. Terms are in [glossary.md](glossary.md).
-
-## The loop
-
-```mermaid
-flowchart TD
-    issue(["Issue labelled loom:queued"]) --> scen["The change's scenarios, frozen"]
-    scen --> tests["Write behaviour tests<br/>(agent that can't see the implementation)"]
-    tests --> impl["Implement the change<br/>(agent builds against the tests)"]
-    impl --> pr["One pull request"]
-    pr --> ci["ci"]
-    ci --> review{"Operator approves?"}
-    review -- yes --> merged(["Merged, issue closed"])
-```
-
-1. **Queue.** An operator labels an issue `loom:queued`. That starts one Workflow Execution on
-   Temporal, which keeps track of the change until it is done.
-2. **Scenarios.** The change's OpenSpec scenarios are the scope. They are frozen before any test or
-   code is written, and no later step can edit them.
-3. **Behaviour tests.** An agent writes the behaviour tests from the frozen scenarios. It can read
-   the specs and the existing tests, but not the implementation.
-4. **Implement, in one step.** The step's scope is the whole change
-   ([one Task](conventions.md#issues)). The agent builds against the behaviour
-   tests and may add unit tests of its own. It is not told to work test-first. This is a starting
-   point to test against other ways of splitting ([ADR 0021](decisions/0021-one-step-per-task/adr.md)).
-5. **Pull request.** The run ends in one pull request for the whole change. ci runs on it.
-6. **Merge.** Nothing merges without the operator's approval
-   ([ADR 0005](decisions/0005-merge-approved-prs/adr.md)), except in the repositories on
-   `config/factory-repositories.yaml`, none so far. There the workflow `factory-merge` merges a pull request on
-   which every condition holds, or puts it in the merge queue where `main` has one ([ADR 0026](decisions/0026-an-app-merges-in-factory-repos/adr.md)).
-
-**One run is one change:** one Task, one OpenSpec change, one pull request
-([conventions.md](conventions.md#issues)).
-
-**One run at a time per repo.** Only one flow works on a repo at any time, except for the flow `discuss`; the next waits. A
-flow may run several sandboxes at once, and handles that itself.
-
-## Inside a step
-
-Every agent step runs the same way, as separate GitHub Actions jobs on fresh machines:
-
-| Job | What it does |
-|---|---|
-| prepare | Packs the commit's files and the step's definition for the next job |
-| act | Runs the agent in a sandbox that opens only what the definition names, and hands back a patch |
-| verify | Only when a check needs code run: applies the patch, runs the tests and reports facts |
-| finalize | Checks the patch and the facts against the definition, then pushes. The workflow reads from GitHub that the run has ended |
-
-### What the agent is told
+## What the agent is told
 The step's instructions, for a step that asks for them (`split` and `propose` do) loom's conventions on issues
 ([sandbox.md](sandbox.md#the-issue-a-step-works-on)), the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
 change ([ADR 0029](decisions/0029-provisional-the-agent-can-run-its-scenarios/adr.md)):
@@ -93,7 +42,7 @@ design nor any other change.
   archives nothing.
 - **An issue without `## Change`** is given to the agent as it is, title and text.
 
-### A pull request that is wrong
+## A pull request that is wrong
 
 When something is wrong with a pull request the factory opened, the step `fix` goes on with it instead of a person
 starting over. It works on the pull request's newest commit, and its agent is told, after what `implement` is told, what
@@ -101,34 +50,24 @@ people with Write in loom have written on the pull request since that commit. It
 pull request, with the agent's report as a comment; no new pull request is opened. A person still merges it
 ([sandbox.md](sandbox.md#a-step-that-fixes)).
 
-### What comes out
-The agent has no GitHub access and no credential. A patch that breaks a rule is rejected whole.
-[sandbox.md](sandbox.md) has the design.
+## The Flows
 
-## The proof of concept
+**The flow `build`** runs the implement step on one issue: it starts the step's run, follows it through GitHub and stops it
+when it takes too long (`build/`, spec [change-build](../openspec/specs/change-build/spec.md)). Anyone with Write in loom
+starts it with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
+what Temporal billed.
 
-The first version is the smallest loop that runs: one implement step for one scenario, on
-`loom-e2e`. It is built in this order:
-
-1. **One step, without Temporal.** A plain GitHub Actions run takes a queued issue holding one
-   scenario through prepare, act and finalize, which opens the pull request. The agent writes its
-   own tests, and there is no verify job.
-2. **Temporal in front of that same step.** A build, one Workflow Execution, runs the implement step on
-   one issue: it starts the step's run, follows it through GitHub and stops it when it takes too long
-   (`build/`, spec [change-build](../openspec/specs/change-build/spec.md)). Anyone with Write in loom starts it
-   with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
-   what Temporal billed. Nothing else is added, and it comes before any second step.
-
-3. **Every reviewer after it.** In loom, loom-e2e and dialekt, the build then runs every step whose definition in
-   `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), all at
-   once, each on the commit that finalize pushed and for up to 30 minutes, and ends when the last has ended. A new
-   reviewer is a new file there and nothing else. There are three: `review`, `review-general`
-   (any problem that matters, with facts about the live setup) and `review-with-history` (the question of `review`, and the
-   Task's discussion too; [sandbox.md](sandbox.md#a-step-that-reviews)). The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
-   build's page links the pull request and has a line for each reviewer, with its run and its `block` and `soon`
-   findings, in the order of the reviewers' names. While they run, Temporal's page names each one that isn't done. A review that fails or takes too long gets a warning that names it, and the others run all the same.
-   The reviews stop nothing, and don't wait for the pull request's ci. Other repos' changes aren't reviewed yet, since
-   the findings are public.
+**Every reviewer after it.** In loom, loom-e2e and dialekt, the build then runs every step whose definition in
+`config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), all at
+once, each on the commit that finalize pushed and for up to 30 minutes, and ends when the last has ended. A new
+reviewer is a new file there and nothing else. There are three: `review`, `review-general`
+(any problem that matters, with facts about the live setup) and `review-with-history` (the question of `review`, and the
+Task's discussion too; [sandbox.md](sandbox.md#a-step-that-reviews)). The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
+build's page links the pull request and has a line for each reviewer, with its run and its `block` and `soon`
+findings, in the order of the reviewers' names. While they run, Temporal's page names each one that isn't done. A review that fails or takes too long gets a warning that names it, and the others run all the same.
+The reviews don't make the build fail, and don't wait for the pull request's ci. A `block` or `soon` finding is also a
+thread on the pull request, and in loom an open thread holds the merge. Other repos' changes aren't reviewed yet, since
+the findings are public.
 
 **When Claude's limit is used up.** The agents share one Claude subscription. When its limit stops an agent, the act job's
 error says "Claude's limit is used up until 2026-12-24T07:00:00Z." (without the time when Claude Code gave none). A build
@@ -311,8 +250,8 @@ for its step, and doesn't wait for Claude's limit.
 - **Before a filed Task is worked on,** nothing is needed: the steps work on a Task that the factory filed in loom, as
   `github-actions[bot]`, and that nobody has changed or renamed since. Once someone without Write in loom, or a job, changes
   it, the steps refuse it until someone with Write has written it.
-- **To start it,** give the form of `build.yaml` the flow `split`, the repository `loom` and the Story's number. The label does
-  not start it yet: that is a change of `start-task.yaml` that is still to be made by hand.
+- **To start it,** give the form of `build.yaml` the flow `split`, the repository `loom` and the Story's number. The label
+  doesn't start it.
 
 Spec [story-split](../openspec/specs/story-split/spec.md).
 
@@ -331,9 +270,7 @@ error, not "Process completed with exit code 1."), with a link to the run. A run
 to name, and one whose reason GitHub doesn't give says so with GitHub's answer. The build's own result says the same. The
 build's token reads the jobs and their annotations with the permission `checks: read`.
 
-The behaviour test step, and Tasks with several scenarios, come after that.
-
-### Runs in Grafana
+## Runs in Grafana
 
 Each time a step of a flow has ended, the flow sends it to Grafana Cloud as a span (spec
 [runs-in-grafana](../openspec/specs/runs-in-grafana/spec.md)): the step's name, its start and end, whether it failed
@@ -392,7 +329,7 @@ while the flow runs, the flow keeps the title it had at its first request, and t
 GitHub doesn't give the title, the spans have none, the flow ends as it would have, and the run page has one warning with
 GitHub's status and text. Without Grafana's settings, GitHub isn't asked.
 
-### The sessions on the issue
+## The sessions on the issue
 
 The session of a run, which is every command of the agent, what came back and each change, is saved on the issue that the step
 worked on (spec [agent-sessions](../openspec/specs/agent-sessions/spec.md)). A review's goes on the Task whose change it
@@ -426,34 +363,3 @@ minutes, beginning each time with a new identity token. A 401 to the App's token
 isn't saved and the warning says that the sign-in failed, with GitHub's message. Without a `SESSIONS_CLIENT_ID`, GitHub is asked
 with `GH_TOKEN` and refuses an issue elsewhere, which is the warning above. No token is printed or kept by Temporal (spec
 [agent-sessions](../openspec/specs/agent-sessions/spec.md)).
-
-## Decisions behind it
-
-| Decision | Where |
-|---|---|
-| Temporal Cloud, with the workflow in Go, and where its Worker runs | [ADR 0022](decisions/0022-temporal-runs-the-factory/adr.md) |
-| Agents run on our own prompt, in Claude Code | [ADR 0016](decisions/0016-own-prompt-in-claude-code/adr.md) |
-| Agent instructions start from a specification and principles | [ADR 0017](decisions/0017-instructions-from-a-specification/adr.md) |
-| Prompts and ways to split the work are compared on real work, and no person picks | [ADR 0018](decisions/0018-compare-on-real-work/adr.md) |
-| Established practices rather than a vendor, and code is cheap to rewrite | [ADR 0020](decisions/0020-established-practices-not-vendors/adr.md) |
-| One run is one change, built in one implement step: a starting point to test | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
-| A separate agent writes the behaviour tests, and agents aren't told to work test-first | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
-| Every step runs in a Temporal flow | [ADR 0030](decisions/0030-every-step-runs-in-a-flow/adr.md) |
-| The issue names the OpenSpec change, and the agent is told that change | [ADR 0029](decisions/0029-provisional-the-agent-can-run-its-scenarios/adr.md) |
-| One run at a time per repo: running several adds more pain than value for now | [ADR 0021](decisions/0021-one-step-per-task/adr.md) |
-
-## Not decided yet
-
-- **Does the run wait for a person to approve the scenarios?**
-  [#315](https://github.com/tunnel49/loom/issues/315) proposes that it does;
-  [#204](https://github.com/tunnel49/loom/issues/204) (D2) recommends that it doesn't, with the
-  specs reviewed on the change's pull request.
-- **Where the scenarios come from:** a step of the run, or a spec pull request before it
-  ([#315](https://github.com/tunnel49/loom/issues/315)).
-- **How the behaviour test step and the implement step build one pull request:** in the sandbox
-  design each step pushes its own branch, which fits the proof of concept's single step.
-- **What happens when a step fails:** how often it is retried, and when the issue becomes
-  `loom:stuck`.
-- **How big a Task should be,** now that it alone bounds the implement step. To be learned from the runs
-  ([ADR 0021](decisions/0021-one-step-per-task/adr.md)).
-- **Which steps follow the implement step.** The first is the review, and more reviewers need no code. Others, such as a refactor, are open.

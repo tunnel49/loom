@@ -6,10 +6,10 @@ The lines above are all that the factory's own agents get. What follows is for e
 
 ## The rest of the repo
 
-- `config/sandbox/` and `images/agent/` belong to the sandbox too. Picture: `docs/factory-loop.md`;
-  design: `docs/sandbox.md`.
+- How it all works now: `docs/design.md`. A pull request that changes the design updates it.
+- `config/sandbox/` and `images/agent/` belong to the sandbox too. Design: `docs/sandbox.md`.
 - The workflows implement, fix, chat and merge are the agents that the sandbox replaces, described in
-  `docs/design.md` and `docs/agents.md`.
+  `docs/agents.md`.
 - `scripts/repo-setup.sh`, `scripts/planning.sh` and their workflows set up repos and planning. Tackler
   (`tunnel49/tackler`) is taking this over, and repo-setup isn't run on existing repos any more. A new
   setting, label or ruleset belongs in Tackler, not here.
