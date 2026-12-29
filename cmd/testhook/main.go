@@ -1,4 +1,4 @@
-// Command testhook is the hook that runs a step's Go tests after the agent changed a file (spec agent-sandbox). It is
+// Command testhook is the hook that runs a step's Go tests when the agent says that it is done (spec agent-sandbox). It is
 // built by the act job and mounted in the agent's container.
 package main
 

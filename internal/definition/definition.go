@@ -55,8 +55,8 @@ type Definition struct {
 	// PullRequest asks the agent, besides its changes and its report, for the title, the What and the Why of the pull
 	// request that the step opens (spec step-result, internal/prtext).
 	PullRequest bool `yaml:"pull-request"`
-	// TestFolders name the folders, as "/" or "/build/", whose Go tests run by themselves after each turn in which the agent
-	// changed a file; a folder without a go.mod is passed over (spec agent-sandbox).
+	// TestFolders name the folders, as "/" or "/build/", whose Go tests run by themselves when the agent says that it is done,
+	// if a file has changed; a folder without a go.mod is passed over (spec agent-sandbox).
 	TestFolders []string `yaml:"test-folders"`
 	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
 	Scratch string `yaml:"scratch"`

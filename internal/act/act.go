@@ -71,7 +71,8 @@ func claude(d definition.Definition, system, hook string) []string {
 		command = append(command, "--settings", `{"switchModelsOnFlag":false}`)
 	}
 	if hook != "" && len(d.TestDirs()) > 0 {
-		command = append(command, "--settings", hookSettings(hook, d.TestDirs()))
+		// The log then has what the hook writes to standard error, a line for each run of the tests.
+		command = append(command, "--settings", hookSettings(hook, d.TestDirs()), "--include-hook-events")
 	}
 	if d.Effort != "" {
 		command = append(command, "--effort", d.Effort)
@@ -83,14 +84,14 @@ func claude(d definition.Definition, system, hook string) []string {
 const hookPath = "/opt/loom/testhook"
 
 // hookSettings are Claude Code's settings that run the hook program: once before the agent's first turn, to note the
-// files, and after the tools of each turn, which gives the agent the tests' result. Neither holds the agent back.
+// files, and when the agent says that it is done, which runs the tests and has the agent go on if some fail.
 func hookSettings(hook string, folders []string) string {
 	command := func(args ...string) []map[string]any {
 		return []map[string]any{{"hooks": []map[string]any{{"type": "command", "command": strings.Join(append([]string{hook}, args...), " "), "timeout": 900}}}}
 	}
 	settings, _ := json.Marshal(map[string]any{"hooks": map[string]any{
-		"SessionStart":  command("session-start"),
-		"PostToolBatch": command(append([]string{"after-batch"}, folders...)...),
+		"SessionStart": command("session-start"),
+		"Stop":         command(append([]string{"stop"}, folders...)...),
 	}})
 	return string(settings)
 }

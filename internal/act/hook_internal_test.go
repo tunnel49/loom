@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/loom/internal/definition"
 )
 
-// Case (spec agent-sandbox, "The agent gets the tests' result after a change"): the hook program is built on the runner
+// Case (spec agent-sandbox, "The Go tests run when the agent says that it is done"): the hook program is built on the runner
 // static, so that the agent's image needs none, and readable and runnable by every user, for the agent's own.
 func TestHookProgramIsStaticAndOpenToEveryUser(t *testing.T) {
 	dir, err := buildHook(filepath.Join("..", ".."), io.Discard)
@@ -44,9 +46,21 @@ func TestHookProgramIsStaticAndOpenToEveryUser(t *testing.T) {
 
 func TestHookSettings(t *testing.T) {
 	got := hookSettings("/opt/loom/testhook", []string{".", "build"})
-	for _, want := range []string{`"SessionStart"`, `"PostToolBatch"`, `/opt/loom/testhook session-start`, `/opt/loom/testhook after-batch . build`} {
+	for _, want := range []string{`"SessionStart"`, `"Stop"`, `/opt/loom/testhook session-start`, `/opt/loom/testhook stop . build`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("settings lack %s: %s", want, got)
 		}
+	}
+}
+
+// Scenario: A run that fails and one that passes (spec agent-sandbox): Claude Code is asked to have the hook's lines in its
+// output, which the job's log has, and only when there is a hook.
+func TestHookEventsInTheLog(t *testing.T) {
+	d := definition.Definition{Instructions: "x", TestFolders: []string{"/"}}
+	if got := strings.Join(claude(d, "s", hookPath), " "); !strings.Contains(got, "--include-hook-events") {
+		t.Errorf("the command lacks --include-hook-events: %s", got)
+	}
+	if got := strings.Join(claude(d, "s", ""), " "); strings.Contains(got, "--include-hook-events") {
+		t.Errorf("the command has --include-hook-events without a hook: %s", got)
 	}
 }
