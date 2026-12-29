@@ -223,3 +223,53 @@ func (a *Activities) folders(ctx context.Context, path string) ([]string, error)
 	}
 	return names, nil
 }
+
+// sandboxNamed gives the name of the sandbox that an issue's text names, on the first line under the heading ## Sandbox,
+// with or without backticks, and whether there is such a heading.
+func sandboxNamed(text string) (string, bool) {
+	under := false
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+		if under && line != "" {
+			if strings.HasPrefix(line, "#") {
+				break
+			}
+			return strings.Trim(line, "`"), true
+		}
+		under = under || line == "## Sandbox"
+	}
+	return "", under
+}
+
+// TaskSandbox gives the sandbox that the Task's issue names, empty when it names none. A name that has not the form
+// of a change's name fails for good, since the jobs would refuse it.
+func (a *Activities) TaskSandbox(ctx context.Context, c Change) (string, error) {
+	var issue struct {
+		Body string `json:"body"`
+	}
+	if err := a.GitHub.call(ctx, "GET", fmt.Sprintf("/repos/tunnel49/%s/issues/%d", c.Repository, c.Issue), nil, &issue); err != nil {
+		return "", err
+	}
+	name, _ := sandboxNamed(issue.Body)
+	if name != "" && !changeName.MatchString(name) {
+		return "", temporal.NewNonRetryableApplicationError(fmt.Sprintf("%q is not the name of a sandbox", name), "NoSandbox", nil)
+	}
+	return name, nil
+}
+
+// sandboxOf reads the sandbox that the Task c names, before the step implement or fix is started in it.
+func sandboxOf(ctx workflow.Context, c Change) (string, error) {
+	var name string
+	reading := labelled(every(ctx, 15*time.Second, 2*time.Minute), "Read the sandbox of "+c.String())
+	if err := workflow.ExecuteActivity(reading, sandboxType, c).Get(ctx, &name); err != nil {
+		if ctx.Err() != nil || temporal.IsCanceledError(err) {
+			return "", err
+		}
+		var app *temporal.ApplicationError
+		if errors.As(err, &app) && app.NonRetryable() {
+			return "", err
+		}
+		return "", temporal.NewNonRetryableApplicationError("no step was started, since the Task's sandbox can't be read: "+Reason(err), "SandboxUnread", nil)
+	}
+	return name, nil
+}

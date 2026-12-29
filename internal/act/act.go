@@ -361,7 +361,7 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	image, err := pullImage(loom, getenv("PACKAGES_READ_TOKEN"), out)
+	image, err := pullImage(loom, d.ImageFile(), getenv("PACKAGES_READ_TOKEN"), out)
 	if err != nil {
 		return err
 	}
@@ -672,13 +672,13 @@ func buildWorkspace(d definition.Definition, getenv func(string) string) (gid in
 	return gid, workspace.Build(getenv("COMMIT_DIR"), dir, d)
 }
 
-// pullImage checks and pulls the agent's image that loom pins, and gives its name. The registry login it needs, with
+// pullImage checks and pulls the agent's image that loom pins in the file imageFile of config/sandbox, and gives its name. The registry login it needs, with
 // token, is in a folder of its own that is removed before it returns.
-func pullImage(loom, token string, out io.Writer) (image string, err error) {
+func pullImage(loom, imageFile, token string, out io.Writer) (image string, err error) {
 	if token == "" {
 		return "", errors.New("PACKAGES_READ_TOKEN is empty: the organization secret of that name, which can read packages, isn't given to this job")
 	}
-	pin, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", "agent-image"))
+	pin, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", imageFile))
 	if err != nil {
 		return "", err
 	}

@@ -86,6 +86,10 @@ type fakeGitHub struct {
 	filed          string                 // when it was filed, RFC 3339; 2026-12-30T00:00:00Z if empty
 	authorRefuse   string                 // refuses to give the Task with 403, with this message
 	noAuthor       bool                   // GitHub names no user of the Task
+	sandboxBody    string                 // the text of the Task's issue outside loom, which says its sandbox; none if empty
+	sandboxRefuse  string                 // refuses to give the Task's issue outside loom for its sandbox with 403, with this message
+	inFlow         bool                   // a flow runs against the fake, not an Activity alone
+	sandboxRead    bool                   // the issue of loom-e2e#41 was given once for its sandbox, which the later asks for its title follow
 	writes         []string               // every request that wasn't a GET to an issue's comments, as "METHOD path"
 	sessionFake
 
@@ -510,12 +514,21 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		issue := map[string]any{"number": 41, "state": "open", "type": map[string]any{"name": "Task"},
-			"labels": []any{map[string]any{"name": "loom:active"}}, "body": "## Change\n\n`count-words`\n",
+			"labels": []any{map[string]any{"name": "loom:active"}}, "body": cmp.Or(f.sandboxBody, "## Change\n\n`count-words`\n"),
 			"created_at": cmp.Or(f.filed, "2026-12-30T00:00:00Z")}
 		if !f.noAuthor {
 			issue["user"] = map[string]any{"login": cmp.Or(f.author, "github-actions[bot]")}
 		}
 		answer(w, 200, issue)
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.Count(path, "/") == 5 && strings.Contains(path, "/issues/") &&
+		(!strings.HasPrefix(path, "/repos/tunnel49/loom-e2e/") || (f.inFlow && !f.sandboxRead)):
+		// The first ask for the issue of a Task outside loom is the flow's, for its sandbox; the title is asked for later.
+		if f.sandboxRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.sandboxRefuse})
+			return
+		}
+		f.sandboxRead = true
+		answer(w, 200, map[string]any{"number": 41, "title": cmp.Or(f.title, "Tally counts words too"), "body": f.sandboxBody})
 	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/loom-e2e/issues/") && strings.Count(path, "/") == 5:
 		f.titleAsks++
 		if f.titleRefuse != "" {
@@ -662,6 +675,7 @@ func run(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnv
 // runIn is run for another repository.
 func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnvironment)) (build.Built, error) {
 	t.Helper()
+	f.inFlow = true
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()

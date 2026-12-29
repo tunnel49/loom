@@ -46,6 +46,8 @@ type Step struct {
 	Commit string
 	Pull   int    `json:",omitempty"` // the pull request the step works on, if there is one
 	Link   string `json:",omitempty"` // where that pull request is
+	// Sandbox is the sandbox the step is started in; empty: none (spec change-build).
+	Sandbox string `json:",omitempty"`
 
 	counted bool // a review: the span of its run waits in Grafana's list for the findings to be counted
 }
@@ -60,6 +62,8 @@ const (
 	countType = "Count the review's findings"
 	// reviewersType is the Activity that reads which steps review, once in a build.
 	reviewersType = "Find the reviewers"
+	// sandboxType is the Activity that reads which sandbox a Task names.
+	sandboxType = "Read the Task's sandbox"
 )
 
 // steps are the steps that a flow runs besides the reviewers, which loom's definitions name. Each is waited for by an
@@ -161,7 +165,11 @@ func BuildChange(ctx workflow.Context, c Change) (Built, error) {
 }
 
 func buildChange(ctx workflow.Context, c Change) (Built, error) {
-	implement, err := runStepWaiting(ctx, Step{Name: "implement", Change: c}, 2*time.Hour, "")
+	sandbox, err := sandboxOf(ctx, c)
+	if err != nil {
+		return Built{}, err
+	}
+	implement, err := runStepWaiting(ctx, Step{Name: "implement", Change: c, Sandbox: sandbox}, 2*time.Hour, "")
 	if err != nil {
 		return Built{}, err
 	}
@@ -691,6 +699,7 @@ func (a *Activities) Register(r registry) {
 	named(a.Reviewers, reviewersType)
 	named(a.FindPhase, phaseType)
 	named(a.CheckAuthor, authorType)
+	named(a.TaskSandbox, sandboxType)
 	named(a.AskedRecording, askedType)
 	named(a.Recorded, recordedType)
 	named(a.CommentPage, commentType)
@@ -773,6 +782,9 @@ func (a *Activities) StartStep(ctx context.Context, s Step) (int64, error) {
 	inputs := map[string]string{"step": s.Name, "repository": s.Change.Repository, "issue": strconv.Itoa(s.Change.Issue)}
 	if s.Commit != "" {
 		inputs["commit"] = s.Commit
+	}
+	if s.Sandbox != "" {
+		inputs["sandbox"] = s.Sandbox
 	}
 	id, err := a.GitHub.start(ctx, inputs)
 	var answer *badAnswer

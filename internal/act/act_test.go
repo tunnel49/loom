@@ -68,6 +68,8 @@ type step struct {
 	// conventions is loom's docs/conventions.md on main; empty: sampleConventions. noConventions: loom has none.
 	conventions   string
 	noConventions bool
+	// images are files of loom's config/sandbox besides agent-image, by name, each holding an image.
+	images map[string]string
 }
 
 // sampleConventions is a docs/conventions.md with a section "Issues" among others.
@@ -331,6 +333,11 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 		filepath.Join(bin, "docker"):                                   dockerStandIn,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, image := range s.images {
+		if err := os.WriteFile(filepath.Join(loom, "config", "sandbox", name), []byte(image+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

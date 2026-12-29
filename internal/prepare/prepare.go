@@ -33,13 +33,26 @@ const ObjectFormat = "object-format"
 // proxy (modules), and for a step that reviews, what the commit changed (changeDiff, for which getenv gives REPOSITORY, GITHUB_API_URL and GH_TOKEN). A malformed definition, or one with no instructions, or a module that can't be had,
 // stops it before anything is written.
 func Run(loom, step, commit, out, proxy string, getenv func(string) string) (Output, error) {
-	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", step+".yaml"))
+	sandbox := ""
+	if getenv != nil {
+		sandbox = getenv("SANDBOX")
+	}
+	file, err := definition.File(step, sandbox)
+	if err != nil {
+		return Output{}, fmt.Errorf("prepare: step %q: %w", step, err)
+	}
+	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", file))
 	if err != nil {
 		return Output{}, fmt.Errorf("prepare: step %q: %w", step, err)
 	}
 	d, err := definition.Parse(data)
 	if err != nil {
 		return Output{}, fmt.Errorf("prepare: step %q: %w", step, err)
+	}
+	if d.Image != "" {
+		if _, err := os.Stat(filepath.Join(loom, "config", "sandbox", d.Image)); err != nil {
+			return Output{}, fmt.Errorf("prepare: step %q: the definition names the image file config/sandbox/%s: %w", step, d.Image, err)
+		}
 	}
 	if strings.TrimSpace(d.Instructions) == "" {
 		return Output{}, fmt.Errorf("prepare: step %q: the definition has no instructions for the agent", step)

@@ -38,15 +38,21 @@ func run(t *testing.T, kms envelope.CloudKMS, definition string, more map[string
 }
 
 // runOn is run for a commit with commitFiles.
-func runOn(t *testing.T, kms envelope.CloudKMS, definition string, commitFiles, more map[string]string) job {
+// Given defs, loom's config/sandbox holds those, by name, instead of the definition of the step.
+func runOn(t *testing.T, kms envelope.CloudKMS, definition string, commitFiles, more map[string]string, defs ...map[string]string) job {
 	t.Helper()
 	step := "s"
 	if s := more["STEP"]; s != "" {
 		step = s
 	}
-	loom := tree(t, map[string]string{
-		"config/sandbox/" + step + ".yaml": definition,
-	})
+	loomFiles := map[string]string{"config/sandbox/" + step + ".yaml": definition}
+	if len(defs) > 0 {
+		loomFiles = map[string]string{}
+		for name, content := range defs[0] {
+			loomFiles["config/sandbox/"+name] = content
+		}
+	}
+	loom := tree(t, loomFiles)
 	commit := tree(t, commitFiles)
 	upload, temp := t.TempDir(), t.TempDir()
 	outputs := filepath.Join(t.TempDir(), "outputs")

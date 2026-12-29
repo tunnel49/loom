@@ -97,6 +97,25 @@ matches the tests (both match `internal/run/` as a folder); `/internal/**/*.go` 
 works, because it matches files, not folders. So where a definition needs an exception, its
 pattern matches files.
 
+## The image and the sandbox of a step
+
+A definition can name the image its agent runs in with `image`: the name of a file in `config/sandbox/` on loom's `main`
+that holds one image by its digest, in the form of `agent-image`. A definition that names none gets `agent-image`. The name has
+the form of a change's name, so it can't be a path. The check that the image was built on loom's `main` is the same for every
+image. When the file isn't there, the prepare job fails and names it.
+
+A step can have a definition for each sandbox. A step started in the sandbox `rust` runs with
+`config/sandbox/<step>-rust.yaml`, for example `implement-rust.yaml`, and its patch is checked against that one; a step
+started in none runs with `<step>.yaml`. The step is still called `implement`, so branches and titles stay as they are. The
+jobs get the name as `SANDBOX`, empty for none. A sandbox is a name with a definition behind it: the code knows no language.
+When there is no such definition, the prepare job fails and names the file.
+
+A Task names its sandbox on the first line that isn't empty under `## Sandbox` in its issue, with or without backticks.
+The flow reads the issue before it starts `implement` or `fix`, and starts them in that sandbox (the input `sandbox` of
+`sandbox.yaml`); a Task that names none is built as before, and every other step is started in none. When GitHub keeps
+refusing the issue, no step is started and the build fails with GitHub's message. The input `sandbox` in
+`.github/workflows/sandbox.yaml` and `finalize.yaml`, and `SANDBOX` in the `env` of the jobs, are added by a person.
+
 ## The issue a step works on
 
 A step is started for a repo and, if it needs one, an issue there. prepare reads the issue's title and
