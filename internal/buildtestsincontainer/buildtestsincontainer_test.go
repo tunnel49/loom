@@ -77,7 +77,12 @@ func TestBuildTestsPassInAgentContainer(t *testing.T) {
 		t.Fatalf("go mod vendor in build/: %v\n%s", err, out)
 	}
 
-	d, err := definition.Parse([]byte("permissions:\n  readable: [\"/\"]\n"))
+	// The definition of the Step implement, so that ci notices when a test in build/ needs a file that the agent doesn't get.
+	raw, err := os.ReadFile(filepath.Join("..", "..", "config", "sandbox", "implement.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := definition.Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}

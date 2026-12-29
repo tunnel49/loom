@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.temporal.io/sdk/activity"
@@ -567,14 +568,24 @@ func stop(ctx workflow.Context, s Step, id int64) error {
 }
 
 // heartbeat is how often an Activity that waits tells Temporal that it lives. Temporal bills each one that reaches it.
-const heartbeat = 30 * time.Second
+const heartbeatEvery = 30 * time.Second
+
+// heartbeatDivisor divides heartbeatEvery. Only tests that run against Temporal's server set it (see ShortenHeartbeat), so
+// that the wait for a lost job, 4 heartbeats, doesn't take two real minutes in each of them. It is atomic because the
+// Activities and the flows read it while tests run at once.
+var heartbeatDivisor atomic.Int64
+
+// heartbeat is how often an Activity that waits tells Temporal that it lives: 30 seconds.
+func heartbeat() time.Duration {
+	return heartbeatEvery / time.Duration(max(heartbeatDivisor.Load(), 1))
+}
 
 // single has an Activity that waits last up to limit within one try. It is tried again only when its job is lost.
 func single(ctx workflow.Context, limit time.Duration) workflow.Context {
 	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout:    limit,
 		ScheduleToCloseTimeout: limit,
-		HeartbeatTimeout:       4 * heartbeat,
+		HeartbeatTimeout:       4 * heartbeat(),
 		RetryPolicy: &temporal.RetryPolicy{InitialInterval: 15 * time.Second, BackoffCoefficient: 1,
 			MaximumAttempts: 100, NonRetryableErrorTypes: []string{stepFailed}}, // unset, Temporal's test environment stops at 10
 	})
@@ -736,7 +747,7 @@ func (a *Activities) Reviewers(ctx context.Context) ([]string, error) {
 func (a *Activities) wait(ctx context.Context, try func() (done bool, err error)) error {
 	var last time.Time
 	for {
-		if now := a.Clock.now(); last.IsZero() || now.Sub(last) >= heartbeat {
+		if now := a.Clock.now(); last.IsZero() || now.Sub(last) >= heartbeat() {
 			activity.RecordHeartbeat(ctx)
 			last = now
 		}
@@ -748,7 +759,7 @@ func (a *Activities) wait(ctx context.Context, try func() (done bool, err error)
 		if err != nil && !(errors.As(err, &answer) && answer.status == 404) { // a 404 comes for a moment after GitHub has started a run
 			activity.GetLogger(ctx).Warn("Trying again in 30 seconds", "Error", err)
 		}
-		if err := a.Clock.sleep(ctx, heartbeat); err != nil {
+		if err := a.Clock.sleep(ctx, heartbeat()); err != nil {
 			return err
 		}
 	}

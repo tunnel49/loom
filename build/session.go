@@ -52,7 +52,7 @@ func saveSession(ctx workflow.Context, s Step, id int64, unended bool) {
 		// No limit on all tries together: Temporal would count the time in which no job runs the flow, and a job that takes
 		// it up later than that would save nothing.
 		StartToCloseTimeout: sessionBudget + 5*time.Minute,
-		HeartbeatTimeout:    4 * heartbeat,
+		HeartbeatTimeout:    4 * heartbeat(),
 		Summary:             s.title() + ": the session of the run " + fmt.Sprint(id),
 		// Only a lost job makes it try again: the Activity gives no error of its own.
 		RetryPolicy: &temporal.RetryPolicy{InitialInterval: 15 * time.Second, BackoffCoefficient: 1},
@@ -197,7 +197,7 @@ func (a *Activities) patiently(ctx context.Context, deadline time.Time, missing 
 			return err
 		}
 		for left := delay; left > 0; {
-			step := min(left, heartbeat)
+			step := min(left, heartbeat())
 			if err := a.Clock.sleep(ctx, step); err != nil {
 				return err
 			}
