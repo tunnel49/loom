@@ -118,9 +118,9 @@ func TestAgentImageAndCiPinTheSame(t *testing.T) {
 	}
 }
 
-// buildFails builds a copy of the image's folder, changed by change, and gives its output when
-// the build fails.
-func buildFails(t *testing.T, change func(dir string) []string) {
+// buildFails builds a copy of the image's folder, changed by change, and requires that the build
+// fails with want in its output. It shows the output when the build succeeds or want is missing.
+func buildFails(t *testing.T, want string, change func(dir string) []string) {
 	t.Helper()
 	if _, err := exec.LookPath("podman"); err != nil {
 		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
@@ -146,19 +146,21 @@ func buildFails(t *testing.T, change func(dir string) []string) {
 	out, err := exec.Command("podman", append(args, dir)...).CombinedOutput()
 	if err == nil {
 		t.Errorf("the build succeeded with a download that isn't the pinned one:\n%s", out)
+	} else if !strings.Contains(string(out), want) {
+		t.Errorf("the build failed, but its output doesn't have %q:\n%s", want, out)
 	}
 }
 
 // Scenario: A download that isn't the pinned one (spec agent-sandbox): Deno's.
 func TestAgentImageBuildRefusesOtherDeno(t *testing.T) {
-	buildFails(t, func(string) []string {
+	buildFails(t, "did NOT match", func(string) []string {
 		return []string{"--build-arg", "DENO_SHA256=" + strings.Repeat("0", 64)}
 	})
 }
 
 // Scenario: A download that isn't the pinned one (spec agent-sandbox): a package's.
 func TestAgentImageBuildRefusesOtherPackage(t *testing.T) {
-	buildFails(t, func(dir string) []string {
+	buildFails(t, "Integrity check failed", func(dir string) []string {
 		p := filepath.Join(dir, "deno.lock")
 		b, err := os.ReadFile(p)
 		if err != nil {
