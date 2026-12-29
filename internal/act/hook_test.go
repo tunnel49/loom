@@ -65,6 +65,7 @@ func TestImplementBreaksATestInBuild(t *testing.T) {
 	j, a := stepInContainers(t, s, env, modelproxytest.Model("Done.",
 		modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/build/flow.go"}},
 		broken,
+		modelproxytest.ToolCall{}, // says that it is done while the test is broken
 		fixed,
 	))
 	if j.code != 0 {
@@ -88,8 +89,21 @@ func TestImplementBreaksATestInBuild(t *testing.T) {
 	if strings.Contains(got[len(got)-1].Text, "tests passed") {
 		t.Errorf("the agent is told that the tests passed")
 	}
-	if !strings.Contains(j.log, "the Go tests failed in build, tests: TestFlowName") || !strings.Contains(j.log, "the Go tests passed in") {
-		t.Errorf("the log lacks a line for each run:\n%s", j.log)
+	if len(got) != 5 {
+		t.Errorf("the model got %d requests, want 5:\n%s", len(got), j.log)
+	}
+	// Claude Code's own log has each line twice, in "output" and "stderr": count the lines of the log.
+	failedRuns, passedRuns := 0, 0
+	for line := range strings.Lines(j.log) {
+		if strings.Contains(line, "the Go tests failed in build: Failing tests: TestFlowName") {
+			failedRuns++
+		}
+		if strings.Contains(line, "the Go tests passed in") {
+			passedRuns++
+		}
+	}
+	if failedRuns != 1 || passedRuns != 1 {
+		t.Errorf("the log has %d lines for a failed run and %d for a run that passed, want 1 and 1:\n%s", failedRuns, passedRuns, j.log)
 	}
 }
 

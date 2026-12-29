@@ -84,12 +84,8 @@ const Ask = "Put right what you can. When you are done, give your whole report a
 // on log for the run, and when some tests fail, what Claude Code gives the agent so that it goes on. When all pass, or
 // nothing ran, it writes nothing to out and the agent ends.
 func (h Hook) Stop(folders []string, out, log io.Writer) {
-	old, err := os.ReadFile(h.State)
-	now := h.snapshot()
-	if err != nil || string(old) == now {
-		if err != nil {
-			h.save(now)
-		}
+	old, _ := os.ReadFile(h.State) // a missing note counts as a change
+	if string(old) == h.snapshot() {
 		return
 	}
 	line, text := h.Result(folders)
@@ -213,7 +209,6 @@ func failure(folder, timeout string, out []byte, err error) failed {
 	}
 	sort.Strings(pkgs)
 	var b strings.Builder
-	fmt.Fprintf(&b, "The Go tests in %s fail.\n", folder)
 	if len(names) > 0 {
 		fmt.Fprintf(&b, "Failing tests: %s\n", strings.Join(names, ", "))
 	}
@@ -226,18 +221,10 @@ func failure(folder, timeout string, out []byte, err error) failed {
 	if len(kept) == 0 {
 		fmt.Fprintf(&b, "go test failed: %v\n", err)
 	}
-	// The log's line has names only: the output can hold what the test printed.
-	l := fmt.Sprintf("the Go tests failed in %s", folder)
-	if len(names) > 0 {
-		l += ", tests: " + strings.Join(names, " ")
-	}
-	if len(pkgs) > 0 {
-		l += ", packages: " + strings.Join(pkgs, " ")
-	}
-	if timedOut {
-		l += ", out of time"
-	}
-	return failed{folder: folder, head: strings.TrimRight(b.String(), "\n"), output: strings.Join(kept, "\n"), log: l}
+	// The log's line has the names only: the output can hold what the test printed.
+	details := strings.TrimRight(b.String(), "\n")
+	l := fmt.Sprintf("the Go tests failed in %s: %s", folder, strings.ReplaceAll(details, "\n", " "))
+	return failed{folder: folder, head: fmt.Sprintf("The Go tests in %s fail.\n%s", folder, details), output: strings.Join(kept, "\n"), log: l}
 }
 
 // failed is what a folder's failing run tells: head has the names, output the rest, log the line for the log.

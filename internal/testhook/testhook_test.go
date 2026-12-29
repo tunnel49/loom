@@ -325,3 +325,17 @@ func TestSeveralTries(t *testing.T) {
 		t.Errorf("the log has %q", logged)
 	}
 }
+
+// Case: the note is missing when the agent says that it is done, for example after `rm -rf /tmp/*`: that counts as a change, so
+// the tests run, and once they have, the note is there again.
+func TestMissingNoteCountsAsAChange(t *testing.T) {
+	h := repo(t, passing)
+	write(t, h.Root, map[string]string{"a/a.go": "package a\n\nfunc One() int { return 2 }\n"})
+	os.Remove(h.State)
+	if got := after(t, h, "."); !strings.Contains(got, "TestOne") || !strings.Contains(last, "TestOne") {
+		t.Errorf("the tests didn't run: told %q, logged %q", got, last)
+	}
+	if got := after(t, h, "."); got != "" || last != "" {
+		t.Errorf("the tests ran again: %q, %q", got, last)
+	}
+}
