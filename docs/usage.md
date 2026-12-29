@@ -294,12 +294,20 @@ or the command stops before it starts a program.
 ## Score the pillars
 
 `go run ./cmd/pillars` reads the pull requests that were merged, or closed without a merge, in the last seven days in
-`loom`, `tackler`, `weave`, `temple`, `loom-e2e` and `dialekt`, and prints five metrics and the scores of the pillars. The
+`loom`, `tackler`, `weave`, `temple`, `loom-e2e` and `dialekt`, and prints six metrics and the scores of the pillars. The
 pillars are the nine principles of [hyper-agentic engineering](https://hyperagentic.org/#principles), in their order. All nine
-are always shown, but not all have a metric yet: such a pillar has no score, and says so. A pillar's score is the harmonic
+are always shown, but only five have a metric yet: such a pillar has no score, and says so. A pillar's score is the harmonic
 mean of the scores of its measured metrics, and one measured metric is enough. The number beside the score is how many
 measured metrics it rests on; when it is 1, a warning says that the score rests on one metric only. For an earlier week give the end of it, `go run ./cmd/pillars 2026-12-27T10:00:00Z`: the week is
 the seven days before that time. Anything else as the end is refused before GitHub is asked.
+
+The metric `The factory may change every file of it`, under `Expand span and batch by improving the machinery`, counts the merged
+pull requests that change code: one is good when `policy.allow` in `config/sandbox/implement.yaml` matches every file it changes,
+those in `openspec/` left out. The patterns mean what they mean when the factory checks a patch. The list is read from the
+folder that the command is started in, which has to be the checkout's root, and it is today's list for an earlier week too, so
+the score of a past week can differ from the one it had then. Without the file, or when it isn't a valid definition or allows no
+file, the command is refused with the exit code 2, before GitHub is asked, and names the file. A change of the list doesn't move the
+metric's mark of how it is counted.
 
 It needs `GH_TOKEN`, a token that can read the six repositories, and `GITHUB_API_URL`
 (`https://api.github.com`). When GitHub refuses a request or can't be reached it prints no numbers, says why on standard error

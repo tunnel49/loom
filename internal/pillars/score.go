@@ -1,4 +1,4 @@
-// Package pillars scores the project's pillars from the pull requests of one week: it reads them from GitHub, counts five
+// Package pillars scores the project's pillars from the pull requests of one week: it reads them from GitHub, counts six
 // metrics and turns the counts into scores. It reads GitHub, and when asked sends the scores to Grafana.
 package pillars
 
@@ -18,11 +18,13 @@ const (
 	writesCode   = "The factory writes the code"
 	codeHolds    = "The factory's code holds as it was written"
 	noApproval   = "Nobody had to approve it"
+	mayChange    = "The factory may change every file of it"
 )
 
 // metricDefs are the metrics in the order of the output, each with its pillar and the mark of the way it is counted. Counting
 // goes up by one whenever a change makes the same week give other numbers for that metric.
 var metricDefs = []metric{
+	{Pillar: pillarSpan, Name: mayChange, Counting: 1},
 	{Pillar: pillarQuality, Name: leadsToStory, Counting: 1},
 	{Pillar: pillarChecks, Name: designsHold, Counting: 1},
 	{Pillar: pillarChecks, Name: codeHolds, Counting: 1},

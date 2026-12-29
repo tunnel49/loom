@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -57,6 +59,7 @@ type world struct {
 	grafana      *grafanaStub
 	asked        atomic.Int64
 	lists        atomic.Int64 // how many lists of pull requests were asked for
+	definition   *string      // the text of config/sandbox/implement.yaml of the checkout; nil: the usual one, "-": none
 }
 
 func newWorld() *world {
@@ -348,11 +351,36 @@ type outcome struct {
 
 // run runs the command in-process against the stand-in, with the arguments.
 func (w *world) run(t *testing.T, now string, args ...string) outcome {
+	if w.definition != nil {
+		inCheckout(t, *w.definition)
+	} else {
+		inCheckout(t, usualDefinition)
+	}
 	return runEnv(t, w.serve(t), w.grafana.env(t), now, args...)
 }
 
 func runAt(t *testing.T, url, now string, args ...string) outcome {
+	inCheckout(t, usualDefinition)
 	return runEnv(t, url, nil, now, args...)
+}
+
+// usualDefinition is the factory's list in a checkout that a test hasn't given another.
+const usualDefinition = "policy:\n  allow: [\"/cmd/\", \"/internal/\", \"/docs/\"]\n"
+
+// inCheckout starts the command in a new folder that is a checkout's root with the text as config/sandbox/implement.yaml, or
+// without the file when the text is "-".
+func inCheckout(t *testing.T, text string) {
+	t.Helper()
+	dir := t.TempDir()
+	if text != "-" {
+		if err := os.MkdirAll(filepath.Join(dir, "config", "sandbox"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "config", "sandbox", "implement.yaml"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(dir)
 }
 
 func runEnv(t *testing.T, url string, grafana map[string]string, now string, args ...string) outcome {

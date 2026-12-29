@@ -46,7 +46,7 @@ func TestRequestAsTheProposalShowsIt(t *testing.T) {
 		t.Errorf("gauges %q, want %q", names, want)
 	}
 	// Good cases: 329, 4, 28, 0, 63 in the order of the output, each at the end of the week.
-	if !strings.Contains(string(got), `"timeUnixNano":"`+nanos(weekEnd)+`","asDouble":329,"attributes":[{"key":"pillar","value":{"stringValue":"Define and enforce the qualities you care about"}},{"key":"metric","value":{"stringValue":"Work leads back to a Story"}},{"key":"counting","value":{"stringValue":"`+fmt.Sprint(metricDefs[0].Counting)+`"}}]`) {
+	if !strings.Contains(string(got), `"timeUnixNano":"`+nanos(weekEnd)+`","asDouble":329,"attributes":[{"key":"pillar","value":{"stringValue":"Define and enforce the qualities you care about"}},{"key":"metric","value":{"stringValue":"Work leads back to a Story"}},{"key":"counting","value":{"stringValue":"`+fmt.Sprint(metricDefs[1].Counting)+`"}}]`) {
 		t.Errorf("the first data point is not as the proposal shows it: %s", got)
 	}
 	order := func(gauge string) (values []float64) {
@@ -98,7 +98,7 @@ func TestWeekWithoutPullRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all["pillar_metric_good_cases"]) != 5 || len(all["pillar_metric_all_cases"]) != 5 {
+	if len(all["pillar_metric_good_cases"]) != 6 || len(all["pillar_metric_all_cases"]) != 6 {
 		t.Errorf("counts: %v", all)
 	}
 	for _, p := range all["pillar_metric_all_cases"] {

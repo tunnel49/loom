@@ -12,10 +12,11 @@ import (
 )
 
 // TestSpec runs the spec pillar-scores, with the change score-the-pillars-from-pull-requests that adds it and the change
-// the-pillars-are-the-nine-principles and the-pillar-scores-go-to-grafana.
+// the-pillars-are-the-nine-principles and the-pillar-scores-go-to-grafana and score-changes-the-factory-may-make.
 func TestSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/pillar-scores/spec.md", func() specrun.Steps { return steps(t) },
-		"score-the-pillars-from-pull-requests", "the-pillars-are-the-nine-principles", "the-pillar-scores-go-to-grafana")
+		"score-the-pillars-from-pull-requests", "the-pillars-are-the-nine-principles", "the-pillar-scores-go-to-grafana",
+		"score-changes-the-factory-may-make")
 }
 
 // steps are the definitions of the sentences about the pillars (openspec/specs/glossary.md).
@@ -45,6 +46,13 @@ func steps(t *testing.T) specrun.Steps {
 		return nil
 	}
 	return specrun.Steps{
+		"the step {} is defined as:": func(s specrun.Step) error {
+			if s.Args[0] != "implement" {
+				return fmt.Errorf("only the step implement is read, not %q", s.Args[0])
+			}
+			w.definition = &s.Block
+			return nil
+		},
 		"the pull request {} was merged at {}":                 merged(true),
 		"the pull request {} was closed without a merge at {}": merged(false),
 		"{} opened the pull request {} from the branch {}": func(s specrun.Step) error {
@@ -410,7 +418,7 @@ func TestScores(t *testing.T) {
 
 // exampleMetrics are the counts of the proposal's example, with the marks that stand beside the metrics in the code.
 func exampleMetrics() []metric {
-	metrics := slices.Clone(metricDefs)
+	metrics := slices.Clone(metricDefs[1:]) // the five metrics that the example has
 	for i, c := range [][2]int{{329, 375}, {4, 10}, {28, 70}, {0, 375}, {63, 204}} {
 		metrics[i].Good, metrics[i].All = c[0], c[1]
 	}
@@ -571,4 +579,63 @@ func TestRefusals(t *testing.T) {
 	gone := httptest.NewServer(nil)
 	gone.Close()
 	check("unreachable", runAt(t, gone.URL, "2027-01-01T00:00:00Z", weekEnd), "couldn't be reached")
+}
+
+// Scenario: Files that the factory may change and one that it may not (spec pillar-scores), also for a pull request with 101
+// files whose only code is the first and whose only file outside the list is the last, and for one where it is the other way
+// round.
+func TestMayChangeOverMoreThanAPage(t *testing.T) {
+	for name, c := range map[string]struct{ first, last string }{
+		"code first, the file outside last": {"cmd/a.go", "scripts/x.txt"},
+		"the file outside first, code last": {"scripts/x.txt", "cmd/a.go"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld()
+			p := w.add("loom#1", true, "2026-12-26T09:00:00Z")
+			p.files = []string{c.first}
+			for i := range 99 {
+				p.files = append(p.files, fmt.Sprintf("docs/%d.md", i))
+			}
+			p.files = append(p.files, c.last)
+			w.more(4, p)
+			o := w.run(t, "2027-01-01T00:00:00Z", weekEnd)
+			if good, all := metricOf(t, o, mayChange); good != "0" || all != "5" {
+				t.Errorf("%s has %s of %s, want 0 of 5", mayChange, good, all)
+			}
+			if good, all := metricOf(t, o, writesCode); good != "0" || all != "5" {
+				t.Errorf("%s has %s of %s, want 0 of 5", writesCode, good, all)
+			}
+		})
+	}
+}
+
+// Scenario: No list of the files (spec pillar-scores), also when config/sandbox/implement.yaml isn't there and when it isn't a
+// valid definition.
+func TestNoListOfTheFiles(t *testing.T) {
+	for name, text := range map[string]string{"missing": "-", "not valid": "policy: [", "unknown field": "nothing: 1\n", "no policy": ""} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld()
+			w.add("loom#1", true, "2026-12-26T09:00:00Z")
+			w.definition = &text
+			o := w.run(t, "2027-01-01T00:00:00Z", weekEnd)
+			if o.code != 2 || o.stdout != "" || !strings.Contains(o.stderr, "config/sandbox/implement.yaml") || w.asked.Load() != 0 {
+				t.Errorf("exit code %d, output %q, error %q, GitHub asked %d times; want 2, none, the file named, 0", o.code, o.stdout, o.stderr, w.asked.Load())
+			}
+		})
+	}
+}
+
+// Scenario: The limit is reached on the way (spec pillar-scores), when it is reached while the files of a pull request are read.
+func TestRefusalWhileReadingFiles(t *testing.T) {
+	w := newWorld()
+	p := w.add("loom#1", true, "2026-12-26T09:00:00Z")
+	p.files = nil
+	for i := range 101 {
+		p.files = append(p.files, fmt.Sprintf("docs/%d.md", i))
+	}
+	w.refuseAfter, w.refusal = 6, "API rate limit exceeded"
+	o := w.run(t, "2027-01-01T00:00:00Z", weekEnd)
+	if o.code != 1 || o.stdout != "" || !strings.Contains(o.stderr, "API rate limit exceeded") {
+		t.Errorf("exit code %d, output %q, error %q; want 1, none, the limit", o.code, o.stdout, o.stderr)
+	}
 }
