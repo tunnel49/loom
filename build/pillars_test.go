@@ -342,3 +342,49 @@ func TestWithoutSettingsGitHubIsNotAskedForThePrinciple(t *testing.T) {
 		t.Errorf("GitHub was asked %d times, and the warnings are %q; want none", len(f.fieldAsks), warnings)
 	}
 }
+
+// Case: several steps sent together while GitHub refuses. GitHub is asked once, and the run page has one warning.
+func TestGitHubIsAskedOnceForStepsSentTogether(t *testing.T) {
+	g := newGrafana(t)
+	f := &fakeGitHub{fieldsRefuse: "no"}
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	a := activities(server)
+	a.Grafana = g.settings()
+	steps := []build.Span{{Service: "step", Name: "implement", Change: "loom-e2e#41"}, {Service: "step", Name: "review", Change: "loom-e2e#41"}}
+	if sent, err := a.SendToGrafana(t.Context(), steps); !sent.OK || err != nil {
+		t.Fatalf("sent %v, %v", sent, err)
+	}
+	if len(f.fieldAsks) != 1 || len(g.warnings) != 1 || len(g.forStep("implement"))+len(g.forStep("review")) != 0 {
+		t.Errorf("GitHub was asked %d times, the warnings are %q, the spans %+v; want one question, one warning, no step span",
+			len(f.fieldAsks), g.warnings, g.pillarSpans())
+	}
+}
+
+// Case: a change that names no issue. It has no principle that could be looked up, and the run page says so once.
+func TestAChangeWithoutAnIssueHasNoPrinciple(t *testing.T) {
+	g := newGrafana(t)
+	f := &fakeGitHub{}
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	a := activities(server)
+	a.Grafana = g.settings()
+	if sent, err := a.SendToGrafana(t.Context(), []build.Span{{Service: "step", Name: "implement", Change: "loom-e2e"}}); !sent.OK || err != nil {
+		t.Fatalf("sent %v, %v", sent, err)
+	}
+	if len(f.fieldAsks) != 0 || len(g.forStep("implement")) != 0 || !slices.ContainsFunc(g.warnings, func(w string) bool { return strings.Contains(w, "principles") && strings.Contains(w, "no issue") }) {
+		t.Errorf("GitHub was asked %d times, the warnings are %q, the spans %+v; want a warning about the principles", len(f.fieldAsks), g.warnings, g.pillarSpans())
+	}
+}
+
+// Case: a loop of parents. Asking stops at the same number of levels as for the Themes, and the step has no principle.
+func TestALoopOfParentsEndsTheSearchForThePrinciple(t *testing.T) {
+	g := newGrafana(t)
+	f := &fakeGitHub{grafana: g, parents: map[string]string{"tunnel49/loom-e2e#41": "tunnel49/weave#5", "tunnel49/weave#5": "tunnel49/loom-e2e#41"}}
+	if _, err := run(t, f); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.forStep("implement"); len(got) != 1 || got[0].Pillared || len(f.fieldAsks) > 2*(20+1) {
+		t.Errorf("implement has %+v after %d questions, want one without a principle after at most 42", got, len(f.fieldAsks))
+	}
+}
