@@ -160,7 +160,7 @@ func TestAgentImageBuildRefusesOtherDeno(t *testing.T) {
 
 // Scenario: A download that isn't the pinned one (spec agent-sandbox): a package's.
 func TestAgentImageBuildRefusesOtherPackage(t *testing.T) {
-	buildFails(t, "Integrity check failed", func(dir string) []string {
+	buildFails(t, "Tarball checksum did not match", func(dir string) []string {
 		p := filepath.Join(dir, "deno.lock")
 		b, err := os.ReadFile(p)
 		if err != nil {
