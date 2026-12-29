@@ -173,6 +173,16 @@ jobs:
             sha256sum | grep -q "^$SHA256 " ||
             { echo "::error::The newest signed copy isn't the one of this comment."; exit 1; }
 
+      # The App that is to start this later runs it in loom, and the signature is then kept there. So a build has to look in
+      # the whole organization. Whether a job's own token may do that is part of the trial, and decides nothing yet.
+      - name: Look for it in the whole organization too
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify address --owner "${REPOSITORY%/*}" --predicate-type "$TYPE" \
+            --cert-identity https://github.com/tunnel49/loom/.github/workflows/approve-task.yaml@refs/heads/main
+
   answer:
     needs: [read, sign, find]
     if: always() && needs.read.outputs.number
