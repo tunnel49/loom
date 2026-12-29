@@ -20,10 +20,9 @@ All scenarios are those that this change adds to the spec `runs-in-grafana`.
 ## 3. When GitHub doesn't give the principle
 
 - [ ] 3.1 Scenario "GitHub refuses the field"
-- [ ] 3.2 Scenario "GitHub refuses with the status 200"
-- [ ] 3.3 Scenario "GitHub refuses the issue above"
-- [ ] 3.4 Scenario "GitHub doesn't answer about the principle"
-- [ ] 3.5 Scenario "No settings and no principle"
+- [ ] 3.2 Scenario "GitHub refuses the issue above"
+- [ ] 3.3 Scenario "GitHub doesn't answer about the principle"
+- [ ] 3.4 Scenario "No settings and no principle"
 
 ## 4. Documentation
 

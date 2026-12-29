@@ -64,10 +64,6 @@ principles with the reason, however many steps the flow ran. Without Grafana's s
 - **WHEN** GitHub answers 403 each time a build with several steps asks for the field
 - **THEN** the build ends well, Grafana has its steps, its Themes and the nine spans without length, but no step's span for a principle or for none, and the run page has one warning with the status and the text of the answer
 
-#### Scenario: GitHub refuses with the status 200
-- **WHEN** GitHub answers the question for the field with the status 200 and the error "Resource not accessible by integration"
-- **THEN** no span says which principle a step worked for, or that it was none, and the run page has one warning with that text
-
 #### Scenario: GitHub refuses the issue above
 - **WHEN** the field is empty on the flow's issue, and GitHub answers 403 when it is asked for the field of the issue above
 - **THEN** no span says which principle a step worked for, or that it was none, and the run page has one warning about the principles with the status and the text of the answer

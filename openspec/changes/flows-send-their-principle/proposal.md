@@ -47,35 +47,12 @@ The new spans have the `service.name` `pillar`, which is what the field in GitHu
 
 ## What GitHub is asked
 
-`POST /graphql`, for one issue at a time, from the flow's issue upwards until one has the field, at most 20 levels up as for the Themes:
-
-```graphql
-query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    issue(number: $number) {
-      parent { number repository { nameWithOwner } }
-      issueFieldValues(first: 100) {
-        nodes { ... on IssueFieldSingleSelectValue { name field { ... on IssueFieldSingleSelect { name } } } }
-      }
-    }
-  }
-}
-```
-
-An answer for an issue that has the field, another field of another kind, and an issue above it:
+`GET /repos/{owner}/{repo}/issues/{number}/issue-field-values`, for one issue at a time, from the flow's issue upwards until one has the field, at
+most 20 levels up as for the Themes. The issue above comes from the call that the Themes use. An issue without a field gives `[]`:
 
 ```json
-{"data": {"repository": {"issue": {
-  "parent": {"number": 5, "repository": {"nameWithOwner": "tunnel49/weave"}},
-  "issueFieldValues": {"nodes": [{"name": "Hand over goals, not tasks", "field": {"name": "Pillar"}}, {}]}
-}}}}
+[{"issue_field_name": "Pillar", "data_type": "single_select", "single_select_option": {"name": "Hand over goals, not tasks"}}]
 ```
-
-- `parent` is `null` when there is no issue above. A field that is empty isn't among the nodes.
-- GraphQL also refuses with the status 200, and then the answer has `errors`, each with a `message`. Such an answer counts as a refusal, also when it
-  has `data` beside them. So does one without the issue.
-- **The part about the field hasn't been tried.** It is written from what is known of GitHub's API, without a look at its documentation, and takes Pillar
-  to be a field with a list of options. `parent` is in use in `internal/pillars`.
 
 ## Impact
 
@@ -87,8 +64,6 @@ An answer for an issue that has the field, another field of another kind, and an
   isn't sent again.
 - Asking takes at most a quarter of the time that the Activity has left, as for the title and the Themes, so that Grafana gets the rest.
 - The principle and the Themes don't depend on each other: when GitHub refuses one of them, the other is sent.
-- **Before the approval, by hand:** the query above, once with `gh api graphql`, for an issue that has the field. If a name in it is wrong, it has to be
-  corrected here.
 - **After the merge, by hand:** a look at the first build of a Task whose Story has the field. It shows whether the job's token may read it. If not, a
   person has to change `build.yaml`.
 - Decision record: [0039](../../../docs/decisions/0039-runs-are-sent-to-grafana-cloud/adr.md), which already has the flows send what should show.
