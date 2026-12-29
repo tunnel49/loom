@@ -84,7 +84,7 @@ func TestReviewInItsContainer(t *testing.T) {
 		files["gone/deep/f.txt"] = "f\n"
 	}
 	const writes = "cat change.diff && echo x >> docs/notes.md && rm docs/old.md && rm -r gone && echo x > new.md && " +
-		"mkdir internal/fresh && echo x > internal/fresh/f.txt && echo all-writes-done"
+		"mkdir internal/fresh && echo x > internal/fresh/f.txt && echo \"writes: $((40 + 2)) done\""
 	j, a := stepInContainers(t, s, onGreetIssue(t), modelproxytest.Model("Done.",
 		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": writes}},
 		finding("grave"), finding("block")))
@@ -95,7 +95,7 @@ func TestReviewInItsContainer(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("the model got %d requests, want 3:\n%s", len(got), j.log)
 	}
-	if !strings.Contains(got[1].Text, `+const Name = \"weft\"`) || !strings.Contains(got[1].Text, "all-writes-done") || strings.Contains(got[1].Text, "Permission denied") {
+	if !strings.Contains(got[1].Text, `+const Name = \"weft\"`) || !strings.Contains(got[1].Text, "writes: 42 done") || strings.Contains(got[1].Text, "Permission denied") {
 		t.Errorf("want the change shown and none of the writes refused:\n%s", got[1].Text)
 	}
 	if !strings.Contains(got[2].Text, "Output does not match required schema: /findings/0/weight") {
