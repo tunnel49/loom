@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tunnel49/loom/internal/container/containertest"
+	"github.com/tunnel49/loom/internal/definition"
 )
 
 const vendoredSum = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -45,13 +46,10 @@ func vendoredWorkspace(appSrc string) map[string]string {
 const vendoredApp = "pub fn six() -> i32 {\n    vendored::three() * 2\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn sixes() {\n        assert_eq!(super::six(), 6);\n    }\n}\n"
 
 // runRust runs the command in the image for Rust over the files, in a workspace the agent can read
-// but not change, unless writable is set. It gives the agent's container's output and the error.
-func runRust(t *testing.T, files map[string]string, writable bool, command ...string) (string, error) {
+// but not change. It gives the agent's container's output and the error.
+func runRust(t *testing.T, files map[string]string, command ...string) (string, error) {
 	t.Helper()
 	def := "permissions:\n  readable: [\"/*\"]\n"
-	if writable {
-		def += "  writable: [\"/*\"]\n"
-	}
 	a := agent(t, files, def)
 	a.Image = containertest.RustImage(t)
 	var out bytes.Buffer
@@ -61,7 +59,7 @@ func runRust(t *testing.T, files map[string]string, writable bool, command ...st
 
 // Scenario: A Rust workspace without other packages (spec agent-sandbox).
 func TestRustImageTestsWorkspaceWithoutOtherPackages(t *testing.T) {
-	out, err := runRust(t, rustWorkspace(), false, "cargo", "test", "--workspace")
+	out, err := runRust(t, rustWorkspace(), "cargo", "test", "--workspace")
 	if err != nil || !strings.Contains(out, "quadruples ... ok") || !strings.Contains(out, "doubles ... ok") {
 		t.Errorf("the tests of both packages didn't pass: %v\n%s", err, out)
 	}
@@ -69,7 +67,7 @@ func TestRustImageTestsWorkspaceWithoutOtherPackages(t *testing.T) {
 
 // Scenario: A Rust workspace with packages in vendor/ (spec agent-sandbox).
 func TestRustImageTestsWorkspaceWithVendor(t *testing.T) {
-	out, err := runRust(t, vendoredWorkspace(vendoredApp), false, "cargo", "test", "--workspace")
+	out, err := runRust(t, vendoredWorkspace(vendoredApp), "cargo", "test", "--workspace")
 	if err != nil || !strings.Contains(out, "sixes ... ok") {
 		t.Errorf("the test didn't pass: %v\n%s", err, out)
 	}
@@ -78,7 +76,7 @@ func TestRustImageTestsWorkspaceWithVendor(t *testing.T) {
 // Scenario: The agent lints Rust code (spec agent-sandbox).
 func TestRustImageLints(t *testing.T) {
 	app := "pub fn empty(v: &[i32]) -> bool {\n    v.len() == 0\n}\n"
-	out, err := runRust(t, vendoredWorkspace(app), false, "cargo", "clippy", "--workspace")
+	out, err := runRust(t, vendoredWorkspace(app), "cargo", "clippy", "--workspace")
 	if err != nil && !strings.Contains(out, "warning") {
 		t.Fatalf("clippy failed: %v\n%s", err, out)
 	}
@@ -89,7 +87,7 @@ func TestRustImageLints(t *testing.T) {
 
 // Scenario: The agent checks the format of Rust code (spec agent-sandbox), formatted.
 func TestRustImageFormatFormatted(t *testing.T) {
-	out, err := runRust(t, vendoredWorkspace(vendoredApp), false, "cargo", "fmt", "--check")
+	out, err := runRust(t, vendoredWorkspace(vendoredApp), "cargo", "fmt", "--check")
 	if err != nil {
 		t.Errorf("cargo fmt --check failed on formatted code: %v\n%s", err, out)
 	}
@@ -97,7 +95,7 @@ func TestRustImageFormatFormatted(t *testing.T) {
 
 // Scenario: The agent checks the format of Rust code (spec agent-sandbox), not formatted.
 func TestRustImageFormatNotFormatted(t *testing.T) {
-	out, err := runRust(t, vendoredWorkspace("pub fn six()->i32{vendored::three()*2}\n"), false, "cargo", "fmt", "--check")
+	out, err := runRust(t, vendoredWorkspace("pub fn six()->i32{vendored::three()*2}\n"), "cargo", "fmt", "--check")
 	if err == nil {
 		t.Fatalf("cargo fmt --check succeeded on code that isn't formatted:\n%s", out)
 	}
@@ -110,7 +108,7 @@ func TestRustImageFormatNotFormatted(t *testing.T) {
 func TestRustImageIgnoresOtherToolchain(t *testing.T) {
 	files := rustWorkspace()
 	files["rust-toolchain.toml"] = "[toolchain]\nchannel = \"1.200.0\"\n"
-	out, err := runRust(t, files, false, "sh", "-c", "rustc --version && cargo test --workspace")
+	out, err := runRust(t, files, "sh", "-c", "rustc --version && cargo test --workspace")
 	if err != nil || !strings.Contains(out, "rustc 1.100.0") || !strings.Contains(out, "quadruples ... ok") {
 		t.Errorf("the tests didn't run with the image's Rust: %v\n%s", err, out)
 	}
@@ -118,7 +116,7 @@ func TestRustImageIgnoresOtherToolchain(t *testing.T) {
 
 // Scenario: The other tools in the image for Rust (spec agent-sandbox).
 func TestRustImageHasTheOtherTools(t *testing.T) {
-	out, err := runRust(t, openspecFiles(t), false, "sh", "-c",
+	out, err := runRust(t, openspecFiles(t), "sh", "-c",
 		`git --version && git -C "$(mktemp -d)" init && jq --version && openspec validate --all --strict`)
 	if err != nil {
 		t.Errorf("git, jq or openspec failed: %v\n%s", err, out)
@@ -144,9 +142,19 @@ func snapshot(t *testing.T, dir string) map[string]string {
 	return files
 }
 
+// writableRustDefinition opens for change what the workspace of rustWorkspace has of the agent's own.
+const writableRustDefinition = "permissions:\n  readable: [\"/*\"]\n  writable: [\"/Cargo.toml\", \"/Cargo.lock\", \"/app/\", \"/util/\"]\n"
+
+// The definition of the test below parses; the test itself skips where there is no gVisor.
+func TestWritableRustDefinitionParses(t *testing.T) {
+	if _, err := definition.Parse([]byte(writableRustDefinition)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Scenario: A build where the agent can write (spec agent-sandbox).
 func TestRustImageBuildLeavesWorkspaceAlone(t *testing.T) {
-	a := agent(t, rustWorkspace(), "permissions:\n  readable: [\"/*\"]\n  writable: [\"/*\"]\n")
+	a := agent(t, rustWorkspace(), writableRustDefinition)
 	a.Image = containertest.RustImage(t)
 	before := snapshot(t, a.Workspace)
 	var out bytes.Buffer
