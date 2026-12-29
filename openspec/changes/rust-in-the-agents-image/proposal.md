@@ -5,7 +5,7 @@ factory's agents work has no Rust, and no C compiler, which Rust needs to link a
 change there. An image is published only once it is on `main`, so it has to be there before a step can work in Rust.
 
 Task: [loom#846](https://github.com/tunnel49/loom/issues/846), part of
-[loom#284](https://github.com/tunnel49/loom/issues/284). It comes after the change `a-task-names-its-sandbox`
+[loom#284](https://github.com/tunnel49/loom/issues/284). It comes after the change `workflows-pick-their-tasks`
 ([loom#855](https://github.com/tunnel49/loom/issues/855)), with which a sandbox's definition can name its image.
 
 ## What Changes
