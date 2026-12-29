@@ -194,7 +194,8 @@ other rights gets its own App, since a policy can't limit what a run asks for. O
 Once, by an owner of the organization: create the App with the permissions in `apps/<role>.json`. On its page,
 **Credentials** → **Workload federation** → **New policy**: the name as above, the issuer as it is,
 branch `main`, and the repository, the workflow file and **selected events** from the table. **Create policy**.
-Then install it, and put its client ID in `settings.env` on the branch `environment` ([Settings](#settings)).
+Then install it, and put its client ID in `settings.env` on the branch `environment` ([Settings](#settings)), in weave for
+an App that signs in from another repository than loom.
 Never generate a private key for an App that has none: GitHub doesn't let an App's last key be deleted.
 
 For sessions, open [this filled-in form](https://github.com/organizations/tunnel49/settings/apps/new?name=tunnel49-loom-sessions&url=https%3A%2F%2Fgithub.com%2Ftunnel49%2Floom&description=Loom%20sessions%3A%20saves%20each%20agent%20session%20on%20the%20issue%20it%20worked%20on%20%28loom%23897%29&public=false&webhook_active=false&issues=write)
@@ -214,6 +215,10 @@ is: the Google project and sign-in provider, the key of the sandbox's artifacts,
 app-setup's Apps and of those without a key. The branch holds no code and is protected as `main` is. It is public, so
 it holds no secret. To change a setting, open a pull request to that branch; the next run uses it. Why:
 [decision 0011 in weave](https://github.com/tunnel49/weave/blob/main/docs/decisions/README.md).
+
+What other repositories use is in [weave's branch `environment`](https://github.com/tunnel49/weave/tree/environment)
+instead, such as the client ID of temple's audit. A job takes each of those by name, through the inputs of
+`.github/actions/settings`.
 
 ## Plan
 

@@ -131,7 +131,8 @@ nothing secret is printed.
 ## Settings and secrets
 
 What belongs to one organization, such as the Google project, is in `settings.env` on the branch `environment`, and
-no code is there. The keys for Temporal and Grafana are in Google Secret Manager. Claude's token is a secret of the GitHub
+no code is there. What other repositories use is on weave's branch `environment`, and a job takes it from there by
+name. The keys for Temporal and Grafana are in Google Secret Manager. Claude's token is a secret of the GitHub
 organization, and of a Step's jobs only act gets it. [setup.md](setup.md) has the Apps, the rules for branches and
 how to set it all up.
 

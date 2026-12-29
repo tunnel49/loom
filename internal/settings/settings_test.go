@@ -5,6 +5,7 @@ package settings_test
 import (
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,23 +56,63 @@ func using(action string) func(step) bool {
 	return func(s step) bool { return strings.HasPrefix(s.Uses, action+"@") }
 }
 
-// The action behind the scenarios below: it checks out the branch, and hands on the whole file.
-func TestTheActionReadsTheBranch(t *testing.T) {
-	var action struct{ Runs struct{ Steps []step } }
+// theAction is the action behind the scenarios below: it checks out the branch, and hands its settings on.
+func theAction(t *testing.T) (inputs map[string]struct{ Default string }, checkout, handOn step) {
+	t.Helper()
+	var action struct {
+		Inputs map[string]struct{ Default string }
+		Runs   struct{ Steps []step }
+	}
 	read(t, "actions/settings/action.yaml", &action)
 	steps := action.Runs.Steps
 	if len(steps) != 2 {
 		t.Fatalf("%d steps, want the checkout and the one that hands the settings on", len(steps))
 	}
-	if ref := steps[0].With["ref"]; !using("actions/checkout")(steps[0]) || ref != "refs/heads/environment" {
-		t.Errorf("the first step uses %s with ref %q, want a checkout of refs/heads/environment", steps[0].Uses, ref)
+	return action.Inputs, steps[0], steps[1]
+}
+
+func TestTheActionReadsTheBranch(t *testing.T) {
+	inputs, checkout, _ := theAction(t)
+	if ref := checkout.With["ref"]; !using("actions/checkout")(checkout) || ref != "refs/heads/environment" {
+		t.Errorf("the first step uses %s with ref %q, want a checkout of refs/heads/environment", checkout.Uses, ref)
 	}
-	// temple's audit runs the action in another repository, which has no such branch.
-	if repo := steps[0].With["repository"]; repo != "tunnel49/loom" {
-		t.Errorf("the branch is read from the repository %q, want tunnel49/loom", repo)
+	// The repository is named, since the action also runs in repositories without such a branch.
+	if repo := checkout.With["repository"]; repo != "tunnel49/${{ inputs.from }}" || inputs["from"].Default != "loom" {
+		t.Errorf("the branch is read from the repository %q, by default %q, want loom's", repo, inputs["from"].Default)
 	}
-	if want := `cat "` + steps[0].With["path"] + `/settings.env" >> "$GITHUB_ENV"`; steps[1].Run != want {
-		t.Errorf("the second step runs %q, want %q", steps[1].Run, want)
+	if checkout.With["path"] != "environment" || inputs["names"].Default != "" {
+		t.Errorf("the branch goes to %q, and the names are %q by default", checkout.With["path"], inputs["names"].Default)
+	}
+}
+
+// Not a scenario: weave#120 moves settings and changes no Behaviour. A job gets the settings that it names, or all of them.
+func TestTheActionHandsOnTheSettings(t *testing.T) {
+	const file = "A=1\nLD_PRELOAD=x\nAB=2\nEMPTY=\n"
+	for _, c := range []struct{ names, env, missing string }{
+		{"", file, ""},
+		{"AB", "AB=2\n", ""},
+		{"AB A", "AB=2\nA=1\n", ""},
+		{"B", "", "B is missing: it belongs in settings.env on the branch environment of tunnel49/weave"},
+		{"EMPTY", "", "EMPTY is missing"},
+	} {
+		dir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, "environment"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "environment", "settings.env"), []byte(file), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, _, handOn := theAction(t)
+		cmd := exec.Command("bash", "-eo", "pipefail", "-c", handOn.Run) // as GitHub runs a step with `shell: bash`
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "FROM=weave", "NAMES="+c.names, "GITHUB_ENV="+filepath.Join(dir, "env"))
+		out, err := cmd.CombinedOutput()
+		if (err != nil) != (c.missing != "") || !strings.Contains(string(out), c.missing) {
+			t.Errorf("names %q: %v, and the log says %q", c.names, err, out)
+		}
+		if env, _ := os.ReadFile(filepath.Join(dir, "env")); string(env) != c.env {
+			t.Errorf("names %q hand on %q, want %q", c.names, env, c.env)
+		}
 	}
 }
 
@@ -137,6 +178,9 @@ func TestTheAppsThatTrustAWorkflow(t *testing.T) {
 		}
 		if at := find(job.Steps, settings); at < 0 || at > token {
 			t.Errorf("%s: the settings are step %d and the sign-in step %d", name, at, token)
+		}
+		if with := job.Steps[max(find(job.Steps, settings), 0)].With; name == "audit" && (with["from"] != "weave" || with["names"] != id) {
+			t.Errorf("audit, which runs in temple, takes its settings with %v, want %s from weave", with, id)
 		}
 		if job.Permissions["id-token"] != "write" {
 			t.Errorf("%s can't ask for its identity token: %v", name, job.Permissions)
