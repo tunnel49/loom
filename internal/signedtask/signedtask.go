@@ -26,6 +26,7 @@ const (
 type approval struct {
 	Task, Title, Text, ApprovedBy, Role, Comment string
 	ApprovedAt                                   time.Time
+	Change                                       *struct{ Text string } // nil when the Task had no artifact `Change`
 }
 
 // counts is the one rule on whose approval counts.
@@ -36,8 +37,8 @@ var (
 	number     = regexp.MustCompile(`^[1-9][0-9]*$`)
 )
 
-// Main writes the approved text of the Task REPOSITORY#NUMBER to a new file in RUNNER_TEMP, and gives GITHUB_OUTPUT
-// the file's path and the title. gh reads GH_TOKEN. The Task itself is never read, since it may have been edited.
+// Main writes the approved text of the Task REPOSITORY#NUMBER to a new file in RUNNER_TEMP, and its change to another
+// one if it has one. It gives GITHUB_OUTPUT their paths and the title. gh reads GH_TOKEN. The Task itself is never read, since it may have been edited.
 func Main(getenv func(string) string, out io.Writer) int {
 	if err := run(getenv, out); err != nil {
 		fmt.Fprintf(out, "::error::%s\n", annotation.Replace(err.Error()))
@@ -71,13 +72,18 @@ func run(getenv func(string) string, out io.Writer) error {
 	}
 	file := filepath.Join(dir, "task.md")
 	written := os.WriteFile(file, []byte(a.Text), 0o644)
+	change := ""
+	if a.Change != nil {
+		change = filepath.Join(dir, "change.md")
+		written = errors.Join(written, os.WriteFile(change, []byte(a.Change.Text), 0o644))
+	}
 	fmt.Fprintf(out, "%s was approved by %s (%s) at %s: %s\n",
 		a.Task, a.ApprovedBy, a.Role, a.ApprovedAt.Format(time.RFC3339), a.Comment)
 	outputs, err := os.OpenFile(getenv("GITHUB_OUTPUT"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return errors.Join(written, err)
 	}
-	_, err = fmt.Fprintf(outputs, "file=%s\ntitle=%s\n", file, a.Title)
+	_, err = fmt.Fprintf(outputs, "file=%s\nchange=%s\ntitle=%s\n", file, change, a.Title)
 	return errors.Join(written, err, outputs.Close())
 }
 

@@ -39,7 +39,7 @@ type signed struct {
 }
 
 // get runs the action's command for acme/lamps#<number>, where #7 has the given copies.
-func get(t *testing.T, number string, copies ...signed) (text, outputs, log string, code int) {
+func get(t *testing.T, number string, copies ...any) (text, outputs, log string, code int) {
 	t.Helper()
 	type result struct {
 		VerificationResult any `json:"verificationResult"`
@@ -142,5 +142,23 @@ func TestWhatCantBeWrittenOrReadIsTold(t *testing.T) {
 		if code := signedtask.Main(func(name string) string { return env[name] }, &out); code != 1 || !strings.Contains(out.String(), "::error::") {
 			t.Errorf("%s: exit %d, log %q", name, code, out.String())
 		}
+	}
+}
+
+// A Task's change stands in an artifact of its own, and the copy holds it whole.
+func TestChange(t *testing.T) {
+	copyWith := func(change any) map[string]any {
+		return map[string]any{"task": "acme/lamps#7", "title": "Dim a lamp", "text": "Why.", "change": change,
+			"approvedBy": "ada", "role": "admin", "approvedAt": "2026-12-29T11:00:00Z"}
+	}
+	_, outputs, log, code := get(t, "7", copyWith(map[string]any{"text": "`lamps.feature`\r\n", "checksum": "c0"}))
+	_, rest, _ := strings.Cut(outputs, "\nchange=")
+	path, _, _ := strings.Cut(rest, "\n")
+	if change, err := os.ReadFile(path); code != 0 || err != nil || string(change) != "`lamps.feature`\r\n" {
+		t.Errorf("exit code %d, change %q (%v), outputs:\n%s\n%s", code, change, err, outputs, log)
+	}
+
+	if _, outputs, log, code := get(t, "7", copyWith(nil)); code != 0 || !strings.Contains(outputs, "\nchange=\n") {
+		t.Errorf("without a change: exit code %d, outputs:\n%s\n%s", code, outputs, log)
 	}
 }

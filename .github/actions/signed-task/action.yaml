@@ -1,4 +1,4 @@
-# signed-task — gets the text of a Task as it was approved, for a job that builds or checks it.
+# signed-task — gets the text and the change of a Task as they were approved, for a job that builds or checks it.
 #
 # It gives the newest copy that approve-task.yaml on loom's main signed and whose approval counts. The rule on who counts
 # is in internal/signedtask, and only there. The Task itself isn't read, so an edit after the approval changes nothing. When
@@ -32,6 +32,9 @@ outputs:
   file:
     description: Path of a file with the Task's text, exactly as it was approved
     value: ${{ steps.get.outputs.file }}
+  change:
+    description: Path of a file with the Task's artifact `Change`, exactly as it was approved. Empty when it had none
+    value: ${{ steps.get.outputs.change }}
   title:
     description: The Task's title, as it was approved
     value: ${{ steps.get.outputs.title }}
