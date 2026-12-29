@@ -116,3 +116,31 @@ func TestWithoutACopyThatCountsItFailsAndSaysWhy(t *testing.T) {
 		})
 	}
 }
+
+func TestATitleWithTwoLinesIsRefused(t *testing.T) {
+	_, outputs, log, code := get(t, "7", signed{"acme/lamps#7", "Dim\nfile=other", "Text.", "ada", "admin", "2026-12-29T11:00:00Z"})
+	if code != 1 || outputs != "" || !strings.Contains(log, "more than one line") {
+		t.Errorf("exit %d, outputs %q, log %q", code, outputs, log)
+	}
+}
+
+func TestWhatCantBeWrittenOrReadIsTold(t *testing.T) {
+	get(t, "7") // puts the stand-in for gh on the PATH
+	copies := filepath.Join(t.TempDir(), "copies")
+	t.Setenv("GH_COPIES", copies)
+	for name, c := range map[string]struct{ temp, outputs, copies string }{
+		"RUNNER_TEMP": {temp: "/nowhere", outputs: filepath.Join(t.TempDir(), "outputs")},
+		"GITHUB_OUTPUT": {temp: t.TempDir(), outputs: "/nowhere/outputs", copies: `[{"verificationResult": {"statement": {"predicate":
+			{"task": "acme/lamps#7", "role": "admin", "approvedAt": "2026-12-29T11:00:00Z"}}}}]`},
+		"gh's answer": {temp: t.TempDir(), outputs: filepath.Join(t.TempDir(), "outputs"), copies: "none"},
+	} {
+		if err := os.WriteFile(copies, []byte(c.copies), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		env := map[string]string{"REPOSITORY": "acme/lamps", "NUMBER": "7", "RUNNER_TEMP": c.temp, "GITHUB_OUTPUT": c.outputs}
+		var out bytes.Buffer
+		if code := signedtask.Main(func(name string) string { return env[name] }, &out); code != 1 || !strings.Contains(out.String(), "::error::") {
+			t.Errorf("%s: exit %d, log %q", name, code, out.String())
+		}
+	}
+}

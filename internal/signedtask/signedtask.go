@@ -53,11 +53,16 @@ func run(getenv func(string) string, out io.Writer) error {
 	if !repository.MatchString(repo) || !number.MatchString(issue) {
 		return fmt.Errorf("%q and %q aren't a repository and a Task's number", repo, issue)
 	}
+	task := repo + "#" + issue
 	dir, err := os.MkdirTemp(getenv("RUNNER_TEMP"), "signed-task-")
+	address := filepath.Join(dir, "address")
+	if err == nil {
+		err = os.WriteFile(address, []byte(task), 0o644)
+	}
 	if err != nil {
 		return err
 	}
-	a, err := newest(dir, repo, repo+"#"+issue)
+	a, err := newest(address, repo, task)
 	if err != nil {
 		return err
 	}
@@ -65,21 +70,20 @@ func run(getenv func(string) string, out io.Writer) error {
 		return errors.New("the title has more than one line")
 	}
 	file := filepath.Join(dir, "task.md")
-	if err := os.WriteFile(file, []byte(a.Text), 0o644); err != nil {
-		return err
-	}
+	written := os.WriteFile(file, []byte(a.Text), 0o644)
 	fmt.Fprintf(out, "%s was approved by %s (%s) at %s: %s\n",
 		a.Task, a.ApprovedBy, a.Role, a.ApprovedAt.Format(time.RFC3339), a.Comment)
 	outputs, err := os.OpenFile(getenv("GITHUB_OUTPUT"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
-		return err
+		return errors.Join(written, err)
 	}
 	_, err = fmt.Fprintf(outputs, "file=%s\ntitle=%s\n", file, a.Title)
-	return errors.Join(err, outputs.Close())
+	return errors.Join(written, err, outputs.Close())
 }
 
-// newest gives the newest copy under the Task's address whose approval counts.
-func newest(dir, repo, task string) (approval, error) {
+// newest gives the newest copy whose approval counts. `address` is a file with the Task's address in it, which gh
+// takes for what was signed.
+func newest(address, repo, task string) (approval, error) {
 	// `gh attestation verify` says the same for a Task without a copy as for a copy that it refuses, so this comes first.
 	digest := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(task)))
 	if _, err := gh("api", "repos/"+repo+"/attestations/"+digest); err != nil {
@@ -89,10 +93,6 @@ func newest(dir, repo, task string) (approval, error) {
 		return approval{}, fmt.Errorf("asking GitHub for the signed copies of %s: %w", task, err)
 	}
 
-	address := filepath.Join(dir, "address")
-	if err := os.WriteFile(address, []byte(task), 0o644); err != nil {
-		return approval{}, err
-	}
 	// The limit is the highest that gh takes. By default it looks at 30.
 	verified, err := gh("attestation", "verify", address, "--repo", repo, "--predicate-type", copyType,
 		"--cert-identity", signer, "--limit", "1000", "--format", "json")
