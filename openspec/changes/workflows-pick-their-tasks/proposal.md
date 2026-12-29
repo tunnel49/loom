@@ -31,9 +31,9 @@ The one for Rust comes with [loom#846](https://github.com/tunnel49/loom/issues/8
 
   ```yaml
   go:
-    takes: [go]
+    takes: {code: [go]}
   rust:
-    takes: [rust]
+    takes: {code: [rust]}
     sandbox: rust
   ```
 

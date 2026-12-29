@@ -16,6 +16,8 @@ two changes.
 - **It stands in the Task's text, under `## Code`.** "Type" is taken: on our issues it means Theme, Story or Task. The issue
   field Task kind says something else, whether a Task is a change, a chore or documentation, and work in Rust can be each of
   these. A new field could hold it, but the text is what a person approves, and a field could change after that.
+- **One fact for now.** It is the least that the first Task in Rust needs. A Task can state more about its work once a workflow
+  has to choose by it: each fact then gets a heading of its own, and a line in the workflow's settings.
 - **Not by repository.** One can hold both Go and Rust. A Task that needs both is split, since a Task has one kind.
 - **The reviews stay in the sandbox they have.** So the reviewers of a change in Rust read it, and can't run its tests. The
   agent that builds it runs them, and so does ci.
