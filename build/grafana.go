@@ -62,6 +62,8 @@ type Span struct {
 	Findings *Count  `json:",omitempty"` // of a review
 	Theme    *string `json:",omitempty"` // of a span of service serviceTheme: the Theme's title; nil for work in no Theme
 	At       int64   `json:",omitempty"` // of such a span: the step's start in milliseconds since 1970
+	Pillar   *string `json:",omitempty"` // of a span of service servicePillar: the principle; nil for work for none
+	Position int     `json:",omitempty"` // of such a span: 1 to 9 when Pillar is one of the nine
 
 	run  int64 // the GitHub run of a step's span
 	held bool  // a review's span that waits for its findings to be counted, and isn't sent before
@@ -264,7 +266,7 @@ func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (Sent, err
 		return Sent{}, nil
 	}
 	spans, title := a.withTitle(ctx, spans)
-	body, err := json.Marshal(otlp(a.withThemes(ctx, spans)))
+	body, err := json.Marshal(otlp(a.withPillars(ctx, a.withThemes(ctx, spans))))
 	if err != nil {
 		a.warn("Grafana gets no runs: " + err.Error())
 		return Sent{}, nil
@@ -366,7 +368,7 @@ func number(key string, n int) otlpAttribute {
 // otlp gives spans as one request, with a resource for each service.
 func otlp(spans []Span) otlpRequest {
 	var req otlpRequest
-	for _, service := range []string{serviceFlow, serviceStep, servicePull, serviceTheme} {
+	for _, service := range []string{serviceFlow, serviceStep, servicePull, serviceTheme, servicePillar} {
 		var out []otlpSpan
 		for _, s := range spans {
 			if s.Service != service {
@@ -386,6 +388,14 @@ func otlp(spans []Span) otlpRequest {
 					o.Attributes = append(o.Attributes, text("theme", *s.Theme))
 				}
 				o.Attributes = append(o.Attributes, otlpAttribute{"at", otlpValue{Int: ptr(strconv.FormatInt(s.At, 10))}})
+			}
+			if s.Service == servicePillar {
+				if s.Pillar != nil {
+					o.Attributes = append(o.Attributes, text("pillar", *s.Pillar))
+				}
+				if s.Position > 0 {
+					o.Attributes = append(o.Attributes, number("position", s.Position))
+				}
 			}
 			if s.Findings != nil {
 				o.Attributes = append(o.Attributes, number("findings.block", s.Findings.Block), number("findings.soon", s.Findings.Soon))

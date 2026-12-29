@@ -235,8 +235,14 @@ func TestGitHubRefusesTheThemes(t *testing.T) {
 			if spans := g.themeSpans(); len(spans) != 0 {
 				t.Errorf("Grafana has the Theme spans %+v, want none", spans)
 			}
-			if len(g.warnings) != 1 || !strings.Contains(g.warnings[0], "403") || !strings.Contains(g.warnings[0], "Resource not accessible by integration") {
-				t.Errorf("the warnings are %q, want one with the status and the text", g.warnings)
+			var about []string // the principles are asked for the same way, and may be refused too
+			for _, w := range g.warnings {
+				if strings.Contains(w, "Themes") {
+					about = append(about, w)
+				}
+			}
+			if len(about) != 1 || !strings.Contains(about[0], "403") || !strings.Contains(about[0], "Resource not accessible by integration") {
+				t.Errorf("the warnings about Themes are %q, want one with the status and the text", about)
 			}
 		})
 	}

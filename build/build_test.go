@@ -68,6 +68,11 @@ type fakeGitHub struct {
 	themesHang     bool                   // never answers when they are asked for
 	parentsRefuse  string                 // refuses to give the issue above with 403, with this message
 	parents        map[string]string      // the issue above each issue, as "tunnel49/loom#41"
+	fields         map[string]string      // the field Pillar of each issue, as "tunnel49/loom#41"; empty for those not in it
+	fieldsRefuse   string                 // refuses to give the field with 403, with this message
+	fieldsRefuseAt string                 // ... only for this issue, as "tunnel49/loom#41"; for all if empty
+	fieldsHang     bool                   // never answers when it is asked for
+	fieldAsks      []string               // the issues whose field was asked for
 	themeAsks      int                    // how often GitHub was asked about Themes or parents
 	comments       []string               // the bodies of the comments on the issue of the Task in loom, oldest first
 	commentRefuse  string                 // refuses to make a comment, with this message
@@ -439,6 +444,25 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer(w, 200, list[min((page-1)*size, len(list)):min(page*size, len(list))])
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/issue-field-values"):
+		parts := strings.Split(path, "/") // "", repos, owner, repo, issues, number, issue-field-values
+		issue := parts[2] + "/" + parts[3] + "#" + parts[5]
+		f.fieldAsks = append(f.fieldAsks, issue)
+		if f.fieldsHang {
+			io.Copy(io.Discard, r.Body)
+			<-r.Context().Done()
+			return
+		}
+		if f.fieldsRefuse != "" && (f.fieldsRefuseAt == "" || f.fieldsRefuseAt == issue) {
+			answer(w, 403, map[string]any{"message": f.fieldsRefuse})
+			return
+		}
+		values := []map[string]any{}
+		if v, ok := f.fields[issue]; ok {
+			values = append(values, map[string]any{"issue_field_name": "Pillar", "data_type": "single_select",
+				"single_select_option": map[string]any{"name": v}})
+		}
+		answer(w, 200, values)
 	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.HasSuffix(path, "/parent"):
 		f.themeAsks++
 		if f.parentsRefuse != "" {

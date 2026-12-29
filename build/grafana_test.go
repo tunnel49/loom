@@ -43,6 +43,8 @@ type span struct {
 	Block, Soon                      string
 	Theme, At                        string
 	Themed                           bool // it has the attribute theme
+	Pillar, Position                 string
+	Pillared                         bool // it has the attribute pillar
 	Start, End                       string
 }
 
@@ -125,6 +127,10 @@ func (g *fakeGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 						got.Change = a.Value.String
 					case "theme":
 						got.Theme, got.Themed = a.Value.String, true
+					case "pillar":
+						got.Pillar, got.Pillared = a.Value.String, true
+					case "position":
+						got.Position = a.Value.Int
 					case "at":
 						got.At = a.Value.Int
 					case "findings.block":
@@ -165,7 +171,7 @@ func (g *fakeGrafana) names() []string {
 	defer g.mu.Unlock()
 	var names []string
 	for _, s := range g.taken {
-		if s.Service == "theme" {
+		if s.Service == "theme" || s.Service == "pillar" {
 			continue
 		}
 		names = append(names, s.Name)
