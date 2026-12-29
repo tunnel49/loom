@@ -42,9 +42,8 @@ None.
   test is written and compiles, and the agent's report says that it hasn't run. ci runs it.
 - The test takes the repository from the checkout that it runs in. `tests/run.sh`, `tests/fake-gh/gh` and the scripts have to stay
   executable in the test's workspace.
-- Every other program that `tests/run.sh` and the scripts it tests call is in the agent's container already. The tests haven't been
-  tried with `jq` 1.8.2, which may not be the version on GitHub's machine. If one fails in ci for that reason, no test is left out
-  or loosened for it: a person decides, since the agent can't change `scripts/`.
+- Every other program that `tests/run.sh` and the scripts it tests call is in the agent's container already. All 44 tests passed with
+  `jq` 1.8.2 on an ordinary machine on 2026-12-29.
 - Agents get `jq` once a later pull request names the new image in `config/sandbox/agent-image`.
-- The Steps `implement` and `fix` don't open `scripts/`, so `tests/run.sh` still can't pass for their agents. The Steps that see the
-  whole repository can run it.
+- The Steps `implement` and `fix` don't open `scripts/`, so `tests/run.sh` can't pass for their agents until
+  [loom#996](https://github.com/tunnel49/loom/issues/996) is built.
