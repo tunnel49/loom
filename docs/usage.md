@@ -264,8 +264,8 @@ other argument is a profile; give several when several jobs test the module.
 
 ## Hear a change's design
 
-`go run ./cmd/design-page` turns the summary and script of a change's `design.md` into one web page that
-plays them, with a voice for each actor and the text underneath. It is for a person at their own machine;
+`go run ./cmd/design-page` turns the summary of a change's `design.md` into one web page that
+plays it in one voice, with the text underneath. It is for a person at their own machine;
 no step runs it, and it publishes nothing.
 
 Install two programs on the `PATH`:
@@ -284,8 +284,7 @@ KOKORO_MODEL=<the model's folder> go run ./cmd/design-page <design.md> <the pull
 
 It speaks one sentence at a time (the model loads each time, so a long design takes minutes), and writes
 the page only when the whole recording is made. `config/design-page.yaml` sets the narrator's voice and
-pace, those of actors by name, and the voices `others` get in the order they first speak. A pace above 1 is
-faster. Voices are the model's English ones, by name (`af_heart`, `bm_lewis`, …).
+pace (`narrator: {voice, pace}`; Heart and 1 when left out). A pace above 1 is faster. Voices are the model's English ones, by name (`af_heart`, `bm_lewis`, …).
 
 The page's link to the pull request, and the page's own title, read as the pull request's title and number, such
 as "docs: designs can be heard (#632)". The title is the fourth argument. Without it, or with an empty one, they read

@@ -1,4 +1,4 @@
-// Command design-page turns a change's design.md into one web page that plays its summary and script
+// Command design-page turns a change's design.md into one web page that plays its summary
 // (internal/designpage). A person runs it from a checkout of loom; no step runs it.
 package main
 

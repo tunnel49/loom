@@ -23,9 +23,7 @@ type rawVoice struct {
 }
 
 type rawSettings struct {
-	Narrator rawVoice            `yaml:"narrator"`
-	Actors   map[string]rawVoice `yaml:"actors"`
-	Others   []rawVoice          `yaml:"others"`
+	Narrator rawVoice `yaml:"narrator"`
 }
 
 // Voice is a voice of the model and the pace it speaks at.
@@ -34,11 +32,9 @@ type Voice struct {
 	Pace float64
 }
 
-// Settings say which voice each actor gets.
+// Settings say which voice and pace the narrator gets.
 type Settings struct {
 	Narrator Voice
-	Actors   map[string]Voice
-	Others   []Voice
 }
 
 func (r rawVoice) resolve(where string, defaultVoice string) (Voice, error) {
@@ -76,71 +72,30 @@ func ParseSettings(data []byte) (*Settings, error) {
 	if err := dec.Decode(&raw); err != nil && err.Error() != "EOF" {
 		return nil, fmt.Errorf("settings: %s", strings.TrimPrefix(err.Error(), "yaml: "))
 	}
-	s := &Settings{Actors: map[string]Voice{}}
-	var err error
-	if s.Narrator, err = raw.Narrator.resolve("settings narrator", "af_heart"); err != nil {
+	v, err := raw.Narrator.resolve("settings narrator", "af_heart")
+	if err != nil {
 		return nil, err
 	}
-	for name, r := range raw.Actors {
-		if name == Narrator {
-			return nil, fmt.Errorf("settings actors.%s: the narrator's voice is set under narrator", name)
-		}
-		v, err := r.resolve("settings actors."+name, "")
-		if err != nil {
-			return nil, err
-		}
-		s.Actors[name] = v
-	}
-	if len(raw.Others) == 0 {
-		return nil, fmt.Errorf("settings others: no entry")
-	}
-	for i, r := range raw.Others {
-		v, err := r.resolve(fmt.Sprintf("settings others[%d]", i), "")
-		if err != nil {
-			return nil, err
-		}
-		s.Others = append(s.Others, v)
-	}
-	return s, nil
+	return &Settings{Narrator: v}, nil
 }
 
 // Utterance is one sentence with the voice that speaks it and the silence before it, in samples.
 type Utterance struct {
-	Actor   string
 	Text    string
 	Voice   Voice
 	Silence int
 }
 
 const (
-	sampleRate    = 24000
-	sentenceGap   = sampleRate * 3 / 10
-	paragraphGap  = sampleRate * 7 / 10
-	narratorLabel = Narrator
+	sampleRate   = 24000
+	sentenceGap  = sampleRate * 3 / 10
+	paragraphGap = sampleRate * 7 / 10
 )
 
-// Cast gives each paragraph's sentences their voices: the narrator for the summary, headings and
-// Narrator, the named actors theirs, and the others the entries of Others in the order they first speak.
+// Cast gives each sentence of the paragraphs the narrator's voice and the silence before it.
 func (s *Settings) Cast(ps []Paragraph) []Utterance {
-	assigned := map[string]Voice{}
-	next := 0
 	var out []Utterance
 	for pi, p := range ps {
-		var v Voice
-		switch {
-		case p.Heading || p.Actor == narratorLabel:
-			v = s.Narrator
-		default:
-			if a, ok := s.Actors[p.Actor]; ok {
-				v = a
-			} else if a, ok := assigned[p.Actor]; ok {
-				v = a
-			} else {
-				v = s.Others[next%len(s.Others)]
-				next++
-				assigned[p.Actor] = v
-			}
-		}
 		for si, t := range p.Sentences {
 			gap := 0
 			switch {
@@ -149,7 +104,7 @@ func (s *Settings) Cast(ps []Paragraph) []Utterance {
 			case pi > 0:
 				gap = paragraphGap
 			}
-			out = append(out, Utterance{Actor: p.Actor, Text: t, Voice: v, Silence: gap})
+			out = append(out, Utterance{Text: t, Voice: s.Narrator, Silence: gap})
 		}
 	}
 	return out

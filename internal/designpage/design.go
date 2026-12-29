@@ -1,21 +1,15 @@
-// Package designpage turns a change's design.md into one web page that plays its summary and script.
+// Package designpage turns a change's design.md into one web page that plays its summary.
 package designpage
 
 import (
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
 )
 
-// Narrator is the actor of the summary, the headings and every paragraph that names nobody.
-const Narrator = "Narrator"
-
-// Paragraph is one unit that is heard: a heading or a paragraph, split in sentences.
+// Paragraph is one paragraph of the summary that is heard, split in sentences.
 type Paragraph struct {
-	Actor     string
-	Heading   bool
 	Sentences []string
 }
 
@@ -27,8 +21,6 @@ type item struct {
 var (
 	headingRe = regexp.MustCompile(`^(#{1,6})[ \t]+(.*?)[ \t]*$`)
 	fenceRe   = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})")
-	sceneRe   = regexp.MustCompile(`^Scene (\d+): (.+)$`)
-	nameRe    = regexp.MustCompile(`^\*\*([^*:]+):\*\*`)
 	codeRe    = regexp.MustCompile("`[^`]*`")
 	imageRe   = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
 	linkRe    = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
@@ -81,10 +73,6 @@ func sections(md string) map[string]*[]item {
 		if strings.TrimSpace(line) == "" {
 			flush()
 			continue
-		}
-		// An actor's line is a paragraph of its own, also right under another's.
-		if nameRe.MatchString(strings.TrimSpace(line)) {
-			flush()
 		}
 		para = append(para, strings.TrimSpace(line))
 	}
@@ -160,59 +148,23 @@ func Split(s string) []string {
 	return out
 }
 
-// Parse reads the design in the order it is heard. It fails, saying what is missing, when there is
-// nothing to record.
+// Parse reads the paragraphs under "## Summary" in the order they are heard, and nothing else of the design.
+// It fails, saying what is missing, when there is nothing to record.
 func Parse(md string) ([]Paragraph, error) {
-	secs := sections(md)
-	sum, ok := secs["Summary"]
+	sum, ok := sections(md)["Summary"]
 	if !ok {
 		return nil, errors.New("the design has no \"## Summary\"")
-	}
-	script, ok := secs["Script"]
-	if !ok {
-		return nil, errors.New("the design has no \"## Script\"")
 	}
 	var out []Paragraph
 	for _, it := range *sum {
 		if it.level == 0 {
 			if ss := Split(clean(it.text)); len(ss) > 0 {
-				out = append(out, Paragraph{Actor: Narrator, Sentences: ss})
+				out = append(out, Paragraph{Sentences: ss})
 			}
 		}
 	}
 	if len(out) == 0 {
 		return nil, errors.New("the summary has nothing to be heard")
-	}
-	scenes, inScene, heard := 0, false, 0
-	for _, it := range *script {
-		if it.level != 0 {
-			if it.level > 3 {
-				continue
-			}
-			inScene = sceneRe.MatchString(it.text)
-			if h := clean(it.text); inScene {
-				out = append(out, Paragraph{Actor: Narrator, Heading: true, Sentences: []string{h}})
-				scenes++
-			} else if strings.HasPrefix(it.text, "Scene ") {
-				return nil, fmt.Errorf("the script's heading %q isn't a scene's: it has to be \"### Scene <number>: <what happens>\"", it.text)
-			}
-			continue
-		}
-		if !inScene {
-			continue
-		}
-		actor, text := Narrator, it.text
-		if m := nameRe.FindStringSubmatch(text); m != nil {
-			actor = strings.TrimSpace(m[1])
-			text = text[len(m[0]):]
-		}
-		if ss := Split(clean(text)); len(ss) > 0 {
-			out = append(out, Paragraph{Actor: actor, Sentences: ss})
-			heard++
-		}
-	}
-	if scenes == 0 || heard == 0 {
-		return nil, errors.New("the script has no scene with something to be heard under its heading")
 	}
 	return out, nil
 }
