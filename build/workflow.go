@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -67,16 +68,8 @@ func readWorkflows(dir string) (map[string]taken, error) {
 // codeKind gives the kind of code that an issue's text names, on the first line under the heading ## Code, and go when
 // there is none.
 func codeKind(text string) string {
-	under := false
-	for line := range strings.Lines(text) {
-		line = strings.TrimSpace(line)
-		if under && line != "" {
-			if strings.HasPrefix(line, "#") {
-				break
-			}
-			return strings.Trim(line, "`")
-		}
-		under = under || line == "## Code"
+	if kind, _ := namedUnder(text, "## Code"); kind != "" {
+		return kind
 	}
 	return defaultKind
 }
@@ -88,13 +81,7 @@ func (a *Activities) FindWorkflow(ctx context.Context, c Change) (string, error)
 	if err != nil {
 		return "", temporal.NewNonRetryableApplicationError(err.Error(), "NoSetting", nil)
 	}
-	names := slices.Sorted(func(yield func(string) bool) {
-		for name := range all {
-			if !yield(name) {
-				return
-			}
-		}
-	})
+	names := slices.Sorted(maps.Keys(all))
 	owner := map[string]string{}
 	var kinds []string
 	for _, name := range names {

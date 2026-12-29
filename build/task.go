@@ -66,6 +66,12 @@ func WorkOnTask(ctx workflow.Context, c Change) (Built, error) {
 // changeNamed gives the name of the OpenSpec change that an issue's text names, on the first line under the
 // heading ## Change, and whether there is such a heading. It is a copy of the one in internal/prepare/change.go.
 func changeNamed(text string) (string, bool) {
+	return namedUnder(text, "## Change")
+}
+
+// namedUnder gives the first line that isn't empty under the heading, without backticks, and whether there is such a
+// heading. It stops at the next heading.
+func namedUnder(text, heading string) (string, bool) {
 	under := false
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
@@ -75,7 +81,7 @@ func changeNamed(text string) (string, bool) {
 			}
 			return strings.Trim(line, "`"), true
 		}
-		under = under || line == "## Change"
+		under = under || line == heading
 	}
 	return "", under
 }

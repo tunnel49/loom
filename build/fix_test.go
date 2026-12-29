@@ -39,7 +39,6 @@ func runFix(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflow
 // runFixIn is runFix for a repository.
 func runFixIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnvironment)) (build.Built, error) {
 	t.Helper()
-	f.inFlow = true
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()

@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 
 	"github.com/tunnel49/loom/build"
@@ -31,9 +33,8 @@ func configWith(t *testing.T, workflows string) string {
 }
 
 // runIn config has the flow run for issue 41 (or 7 for a fix) of loom-e2e, with the config directory dir.
-func runConfigured(t *testing.T, flow build.Flow, f *fakeGitHub, dir string) (build.Built, error) {
+func runConfigured(t *testing.T, flow build.Flow, f *fakeGitHub, dir string, prepare ...func(*testsuite.TestWorkflowEnvironment)) (build.Built, error) {
 	t.Helper()
-	f.inFlow = true
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
@@ -41,6 +42,9 @@ func runConfigured(t *testing.T, flow build.Flow, f *fakeGitHub, dir string) (bu
 	a.Config = dir
 	a.Definitions = oneReviewer
 	a.Register(env)
+	for _, p := range prepare {
+		p(env)
+	}
 	env.ExecuteWorkflow(flow, build.Change{Repository: "loom-e2e", Issue: 41})
 	if err := env.GetWorkflowError(); err != nil {
 		return build.Built{}, err
@@ -143,9 +147,45 @@ func TestAnIssueThatCantBeRead(t *testing.T) {
 
 // A settings file that can't be used stops the build too.
 func TestSettingsThatCantBeUsed(t *testing.T) {
-	for _, text := range []string{"go:\n  takes: {code: [Go]}\n", "go:\n  takes: {code: [go]}\n  sandbox: ../x\n", "go:\n  takes: {code: [go]}\n  other: 1\n"} {
+	for _, text := range []string{"go:\n  takes: {code: [Go]}\n", "Go:\n  takes: {code: [go]}\n", "go:\n  takes: {code: [go]}\n  sandbox: ../x\n", "go:\n  takes: {code: [go]}\n  other: 1\n"} {
 		f := &fakeGitHub{}
 		_, err := runConfigured(t, build.BuildChange, f, configWith(t, text))
 		refused(t, "build", f, err, "build-workflows.yaml")
+	}
+}
+
+// A settings file that isn't there stops the build too.
+func TestSettingsThatAreNotThere(t *testing.T) {
+	dir := configWith(t, goAndRust)
+	if err := os.Remove(filepath.Join(dir, "build-workflows.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeGitHub{}
+	_, err := runConfigured(t, build.BuildChange, f, dir)
+	refused(t, "build", f, err, "build-workflows.yaml")
+}
+
+// A heading ## Code with nothing under it but the next heading counts as go.
+func TestAHeadingCodeWithNothingUnderIt(t *testing.T) {
+	f := &fakeGitHub{endsAfter: 1, issueBody: "## Code\n\n## Change\n\n`count-words`\n"}
+	if _, err := runConfigured(t, build.BuildChange, f, configWith(t, goAndRust)); err != nil {
+		t.Fatal(err)
+	}
+	if got := sandboxesOf(f); got["implement"] != "-" {
+		t.Errorf("the runs were started in %v, want implement in none, as for go", got)
+	}
+}
+
+// A build that is cancelled while GitHub keeps refusing the issue ends as cancelled, and starts no step.
+func TestABuildCancelledWhileGitHubRefusesTheIssue(t *testing.T) {
+	f := &fakeGitHub{issueRefuse: "Bad Gateway"}
+	_, err := run(t, f, func(env *testsuite.TestWorkflowEnvironment) {
+		env.RegisterDelayedCallback(env.CancelWorkflow, 20*time.Second)
+	})
+	if !temporal.IsCanceledError(err) {
+		t.Errorf("got %v, want cancelled", err)
+	}
+	if len(f.starts) != 0 {
+		t.Errorf("started %v, want nothing", f.starts)
 	}
 }
