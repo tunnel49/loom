@@ -18,16 +18,17 @@ context: |
 rules:
   proposal:
     - Before choosing anything, read the list in docs/decisions/README.md and open the records whose
-      line fits the Change. Write what follows from them into the proposal, specs and design in full,
+      line fits the Change. Write what follows from them for this Change into the proposal or the specs,
       so that the agent building the Change needs no record
     - A choice that goes against a record, or that a later Change would have to make again, gets a new
       record together with the proposal, never a task in tasks.md
-    - Name the spec requirements the Change adds, modifies or removes
+    - Under Capabilities, name the specs alone. Which requirements change stands in the specs of the Change
     - Give the whole reason in the Why, since the Task can change after the approval
     - Link the Task the Change works on; one Task, one Change, shipped and archived by one PR
       to main (docs/conventions.md)
     - For a Change that the factory builds, the agent gets the proposal, the specs and the tasks, and neither
-      the design nor the issue. Write every limit it must hold to into one of them
+      the design nor the issue. Write every limit it must hold to into one of them, once. The proposal has only
+      those that no scenario shows
     - A Change is one Task, and docs/conventions.md says what that is. Work that is more is proposed as several
     - Solve a problem we have, and say in the Why where it has shown. One that we only expect waits until
       the ones we have are solved, and so does a part of the change that nothing needs yet
@@ -61,8 +62,9 @@ rules:
       (config/sandbox/implement.yaml), and says what should be there, not how to go about it. That includes
       README.md and the pages in docs/ that the Change makes wrong. Decision records, FACTORY.md, CLAUDE.md,
       archiving, pull requests, issues, releases and what a person does go in the proposal's Impact instead
-    - tasks.md lists what the tests have to show, taken from the spec scenarios and their cases - one line per
-      Behaviour to show ("Scenario <name>", or a case under it), in the order they will be taken
+    - tasks.md lists what the tests have to show, taken from the spec scenarios - one line per
+      scenario that is new or changed, with its name and nothing the spec says already. A case gets a line of its own
+      only when it isn't in the spec and has gone wrong before
     - Add no tasks for code structure or for writing tests; items are added and removed as the
       work shows what is needed
     - End with a task to correct the documentation the Change makes wrong (README.md, docs/). A link there goes to
