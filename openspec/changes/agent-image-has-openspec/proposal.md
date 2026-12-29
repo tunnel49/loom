@@ -63,9 +63,9 @@ arguments and OpenSpec's exit code. The version of OpenSpec in it is the one in 
 - Today's image has `curl` and `python3`, and no `unzip`.
 - The lock file was written with `deno install --frozen=false --entrypoint npm:@fission-ai/openspec@<version>/openspec`. The image's build only
   reads it: with `--frozen`, a package that it doesn't list stops the build.
-- In the agent's container the folder with Deno's packages is read-only. Nothing in the repository shows that Deno has been tried like that.
-- OpenSpec's exact words about a requirement that is too long aren't in the repository, nor whether they are in its plain output or only with
-  `--json`. The test looks for the spec's name and for the number 500, and prints the whole output when it fails, so that one run of ci shows them.
+- Deno runs from a read-only folder. Tried on 2026-12-29 with ci's Deno and packages on an ordinary machine, with no network and as the user 64000,
+  it accepted all of loom's specs. It hasn't been tried under gVisor.
+- About a requirement that is too long, the plain output names the spec (`✗ spec/<name>`) and says "Requirement text is very long (>500 characters)."
 - The tests that build or run the image need Podman or gVisor. They skip themselves in the agent's sandbox and run in ci. The test of the pins skips
   only the part on `scripts/openspec.sh` where that file is missing, and says so. With `LOOM_CONTAINER_TESTS` set, as in ci, it fails there instead.
 
