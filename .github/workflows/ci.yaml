@@ -216,11 +216,12 @@ jobs:
   # main, so that a pull request can't change its own check.
   untested-lines:
     needs: [changes, go, build]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.slow == 'true'
+    if: needs.changes.outputs.slow == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # The commit that the tests ran on: the pull request merged into its base, with the base as first parent.
+      # The commit that the tests ran on. Its first parent is main as it was without the change: for a pull request,
+      # in the merge queue, which squashes, and on main.
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -270,5 +271,4 @@ jobs:
           jq -e '
             (if .changes.outputs.slow == "false" then "skipped" else "success" end) as $slow
             | .changes.result == "success" and .checks.result == "success"
-              and ([."setup-scripts", .go, .build] | all(.result == $slow))
-              and ."untested-lines".result == (if env.GITHUB_EVENT_NAME == "pull_request" then $slow else "skipped" end)' <<<"$NEEDS"
+              and ([."setup-scripts", .go, .build, ."untested-lines"] | all(.result == $slow))' <<<"$NEEDS"
