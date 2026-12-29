@@ -1,0 +1,25 @@
+# A trial for loom#1109, never merged: can a job in loom read dialekt's signed copies with its own token?
+name: Trial · Read signed copies of another repository
+on:
+  push:
+    branches: [try-reading-dialekts-copies]
+permissions: {}
+jobs:
+  own-token:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {attestations: read, contents: read}
+    steps: &steps
+      - uses: actions/checkout@v5
+      - id: task
+        uses: ./.github/actions/signed-task
+        with: {repository: tunnel49/dialekt, number: "99"}
+      - env: {FILE: "${{ steps.task.outputs.file }}", TITLE: "${{ steps.task.outputs.title }}", CHANGE: "${{ steps.task.outputs.change }}"}
+        run: |
+          { printf '%s\n\n' "$TITLE"; cat "$FILE"; } | sha256sum
+          echo "change: '$CHANGE'"
+  without-attestations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: read}
+    steps: *steps
