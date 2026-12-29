@@ -221,7 +221,7 @@ func failure(folder, timeout string, out []byte, err error) failed {
 	if len(kept) == 0 {
 		fmt.Fprintf(&b, "go test failed: %v\n", err)
 	}
-	// The log's line has the names only: the output can hold what the test printed.
+	// The log's line has the names only, so that it stays one line.
 	details := strings.TrimRight(b.String(), "\n")
 	l := fmt.Sprintf("the Go tests failed in %s: %s", folder, strings.ReplaceAll(details, "\n", " "))
 	return failed{folder: folder, head: fmt.Sprintf("The Go tests in %s fail.\n%s", folder, details), output: strings.Join(kept, "\n"), log: l}
