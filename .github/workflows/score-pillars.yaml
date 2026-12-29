@@ -1,0 +1,79 @@
+# score-pillars — scores the project by the nine principles once a day and sends the scores to Grafana (cmd/pillars,
+# docs/usage.md, Score the pillars). The run page shows them too.
+#
+# GitHub starts scheduled runs hours late, and leaves some out. The scores are over seven days, so the hour doesn't
+# matter, and a missing day is only a gap in the line. To have them now: Run workflow. Running it twice does no harm.
+#
+# No step checks who started it: GitHub lets only Write start a workflow, no agent runs here, and it takes no input.
+#
+# Runs on main only: Google gives Grafana's key only to a run on main in the environment `build` (tunnel49/tackler,
+# config/gcp/project-factory/folders/weave/loom.yaml). The key can only write, and the job's own token only reads.
+name: "Report · Score the pillars"
+
+on:
+  schedule:
+    # Not on the hour, when GitHub delays schedules most.
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: score-pillars
+  cancel-in-progress: false
+
+jobs:
+  score:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: build
+      deployment: false
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      id-token: write # sign in to Google Cloud
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: This organization's settings
+        uses: ./.github/actions/settings
+
+      - name: Sign in to Google Cloud
+        id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          project_id: ${{ env.GOOGLE_PROJECT }}
+          create_credentials_file: false
+          export_environment_variables: false
+
+      # A plain call to Secret Manager, no action (tunnel49/weave, decision 0012).
+      - name: Get Grafana's key
+        id: grafana
+        env:
+          GOOGLE_TOKEN: ${{ steps.google.outputs.auth_token }}
+        shell: bash # so that a pipe fails when any part of it does
+        run: |
+          answer=$(curl -sS --fail-with-body -H @- <<<"Authorization: Bearer $GOOGLE_TOKEN" \
+            "https://secretmanager.googleapis.com/v1/$GRAFANA_KEY_SECRET/versions/latest:access") ||
+            { echo "$answer"; exit 1; }
+          key=$(jq -r .payload.data <<<"$answer" | base64 -d)
+          echo "::add-mask::$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      # Grafana's address and user are among the settings: GRAFANA_OTLP_URL and GRAFANA_OTLP_USER.
+      - name: Score the pillars and send the scores
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GRAFANA_KEY: ${{ steps.grafana.outputs.key }}
+        shell: bash
+        run: go run ./cmd/pillars --send | tee -a "$GITHUB_STEP_SUMMARY"
