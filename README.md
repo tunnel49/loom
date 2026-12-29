@@ -18,6 +18,7 @@ A change here starts no run. The next one uses it. Why:
 | `INTAKE_CLIENT_ID` | client ID of the App `tunnel49-loom-intake` |
 | `AUDIT_DISPATCH_CLIENT_ID` | client ID of the App `tunnel49-loom-audit-dispatch` |
 | `AUDIT_CLIENT_ID` | client ID of the App `tunnel49-temple-audit` |
+| `RENOVATE_CLIENT_ID` | client ID of the App `tunnel49-weave-renovate` |
 | `TEMPORAL_NAMESPACE` | the namespace in Temporal Cloud that builds run in |
 | `TEMPORAL_API_KEY_SECRET` | the secret in Google Secret Manager that holds the key to it; the key itself is never here |
 | `TEMPORAL_PRICE` | what a million Actions cost in dollars, support included: Temporal's list price, for the cost shown after a build |
