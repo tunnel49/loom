@@ -50,7 +50,7 @@ func keepTests(getenv func(string) string, archived bool) error {
 }
 
 // commitMessage gives the message of the commit that is pushed for the step implement: the title, and after it the result of the tests that
-// the first run left, with the ID of tree, the commit's own, and whether the Change was archived after them. A run without a result, has the title alone. When there is a result that can't be read, it has the title alone, and says why.
+// the first run left, with the ID of tree, the commit's own, and whether the Change was archived after them. A run without a result has the title alone. So does one with a result that can't be read, and then the error says why.
 func commitMessage(getenv func(string) string, title, tree string) (string, error) {
 	data, err := os.ReadFile(filepath.Join(getenv("RUNNER_TEMP"), TestsFile))
 	if errors.Is(err, os.ErrNotExist) {

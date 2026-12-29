@@ -90,6 +90,14 @@ func (r Result) Validate() error {
 		default:
 			return fmt.Errorf("the folder %q has the status %q", f.Folder, f.Status)
 		}
+		if f.More < 0 {
+			return fmt.Errorf("the folder %q has a negative count of names left out", f.Folder)
+		}
+		for _, list := range [][]string{f.Tests, f.Packages, f.NoBuild} {
+			if len(list) > maxNames {
+				return fmt.Errorf("the folder %q has %d names in a list, more than %d", f.Folder, len(list), maxNames)
+			}
+		}
 		for _, n := range append(append(slices.Clone(f.Tests), f.Packages...), f.NoBuild...) {
 			if n == "" || len(n) > maxName || !utf8.ValidString(n) || strings.IndexFunc(n, func(r rune) bool { return r <= ' ' || r == 0x7f }) >= 0 {
 				return fmt.Errorf("%q is not a name", n)

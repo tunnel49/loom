@@ -157,13 +157,13 @@ func TestToldWhichTestsFailed(t *testing.T) {
 	r := testhook.Result{Folders: []testhook.Folder{{Folder: ".", Status: testhook.Passed}, {Folder: "build", Status: testhook.Failed,
 		Tests:    []string{"TestFlowName", "TestQueue/empty"},
 		Packages: []string{"example.com/loomed/build", "example.com/loomed/build/cmd/run"}, NoBuild: []string{"example.com/loomed/build", "example.com/loomed/build/cmd/run"}}}}
-	want := "In the root all passed. In `build/` these tests failed: `TestFlowName`, `TestQueue/empty`. These packages failed: `example.com/loomed/build`, `example.com/loomed/build/cmd/run` (didn't build)."
+	want := "In the root all passed. In `build/` these tests failed: `TestFlowName`, `TestQueue/empty`. These packages failed: `example.com/loomed/build` (didn't build), `example.com/loomed/build/cmd/run` (didn't build)."
 	if got := testhook.Told(r, false); !strings.Contains(got, want) || strings.Contains(got, "All passed") {
 		t.Errorf("told %q, want %q in it", got, want)
 	}
 	r.Folders[1].NoBuild = []string{"example.com/loomed/build/cmd/run"}
 	got := testhook.Told(r, false)
-	if want := "These packages failed: `example.com/loomed/build`. These packages didn't build: `example.com/loomed/build/cmd/run`."; !strings.Contains(got, want) {
+	if want := "These packages failed: `example.com/loomed/build`, `example.com/loomed/build/cmd/run` (didn't build)."; !strings.Contains(got, want) {
 		t.Errorf("told %q, want %q in it", got, want)
 	}
 	// Names with backticks are shown as code that they can't close, and packages alone are told as such.
@@ -262,5 +262,29 @@ func TestPackageWithoutTestsToRun(t *testing.T) {
 	after(t, h, ".")
 	if r := resultOf(t); len(r.Folders) != 1 || r.Folders[0].Status != testhook.NoTests {
 		t.Errorf("the result is %+v (%q)", r, last)
+	}
+}
+
+// Scenario: A result that is garbled (spec agent-sandbox): a result with too many names, or a negative count, isn't read.
+func TestParseLimitsNames(t *testing.T) {
+	many := func(n int) string {
+		names := make([]string, n)
+		for i := range names {
+			names[i] = `"TestA"`
+		}
+		return strings.Join(names, ",")
+	}
+	for name, fields := range map[string]string{
+		"tests":    `"tests":[` + many(101) + `]`,
+		"packages": `"packages":[` + many(101) + `]`,
+		"nobuild":  `"nobuild":[` + many(101) + `]`,
+		"more":     `"more":-1`,
+	} {
+		if _, err := testhook.Parse([]byte(`{"folders":[{"folder":".","status":"failed",` + fields + `}]}`)); err == nil {
+			t.Errorf("%s: a result over the limit was read", name)
+		}
+	}
+	if _, err := testhook.Parse([]byte(`{"folders":[{"folder":".","status":"failed","tests":[` + many(100) + `]}]}`)); err != nil {
+		t.Errorf("100 names: %v", err)
 	}
 }

@@ -83,19 +83,27 @@ func sentences(f Folder) string {
 		return here + " all passed."
 	}
 	var out []string
-	built := slices.DeleteFunc(slices.Clone(f.Packages), func(p string) bool { return slices.Contains(f.NoBuild, p) })
 	lead := here
 	if len(f.Tests) > 0 {
 		out = append(out, lead+" these tests failed: "+quoted(f.Tests)+".")
 		lead = "The"
 	}
-	switch {
-	case len(built) == 0 && len(f.NoBuild) > 0:
-		out = append(out, packagesLead(lead, len(out) == 0)+quoted(f.NoBuild)+" (didn't build).")
-	case len(f.NoBuild) == 0 && len(built) > 0:
-		out = append(out, packagesLead(lead, len(out) == 0)+quoted(built)+".")
-	case len(f.NoBuild) > 0:
-		out = append(out, packagesLead(lead, len(out) == 0)+quoted(built)+".", "These packages didn't build: "+quoted(f.NoBuild)+".")
+	// Each package says by itself whether it was built.
+	pkgs := slices.Clone(f.Packages)
+	for _, p := range f.NoBuild {
+		if !slices.Contains(pkgs, p) {
+			pkgs = append(pkgs, p)
+		}
+	}
+	if len(pkgs) > 0 {
+		marked := make([]string, len(pkgs))
+		for i, p := range pkgs {
+			marked[i] = quote(p)
+			if slices.Contains(f.NoBuild, p) {
+				marked[i] += " (didn't build)"
+			}
+		}
+		out = append(out, packagesLead(lead, len(out) == 0)+strings.Join(marked, ", ")+".")
 	}
 	if len(out) == 0 {
 		out = append(out, here+" the tests failed.")
