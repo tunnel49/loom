@@ -72,6 +72,13 @@ func changeNamed(text string) (string, bool) {
 // namedUnder gives the first line that isn't empty under the heading, without backticks, and whether there is such a
 // heading. It stops at the next heading.
 func namedUnder(text, heading string) (string, bool) {
+	line, found := lineUnder(text, heading)
+	return strings.Trim(line, "`"), found
+}
+
+// lineUnder gives the first line that isn't empty under the heading, as it stands, and whether there is such a heading.
+// The line is empty when the next heading comes first.
+func lineUnder(text, heading string) (string, bool) {
 	under := false
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
@@ -79,7 +86,7 @@ func namedUnder(text, heading string) (string, bool) {
 			if strings.HasPrefix(line, "#") {
 				break
 			}
-			return strings.Trim(line, "`"), true
+			return line, true
 		}
 		under = under || line == heading
 	}

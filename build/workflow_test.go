@@ -189,3 +189,10 @@ func TestABuildCancelledWhileGitHubRefusesTheIssue(t *testing.T) {
 		t.Errorf("started %v, want nothing", f.starts)
 	}
 }
+
+// A line under ## Code that names no kind, such as a bare fence, stops the build instead of counting as go.
+func TestAFencedKindUnderCode(t *testing.T) {
+	f := &fakeGitHub{issueBody: "## Code\n\n```\nrust\n```\n\n## Change\n\n`count-words`\n"}
+	_, err := runConfigured(t, build.BuildChange, f, configWith(t, goAndRust))
+	refused(t, "build", f, err, "## Code")
+}

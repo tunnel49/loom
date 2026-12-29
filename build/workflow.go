@@ -65,13 +65,19 @@ func readWorkflows(dir string) (map[string]taken, error) {
 	return all, nil
 }
 
-// codeKind gives the kind of code that an issue's text names, on the first line under the heading ## Code, and go when
-// there is none.
-func codeKind(text string) string {
-	if kind, _ := namedUnder(text, "## Code"); kind != "" {
-		return kind
+// codeKind gives the kind of code that an issue's text names, on the first line under the heading ## Code. It gives go
+// when there is no such heading or nothing stands under it, and fails when a line stands there that names no kind.
+func codeKind(text string) (string, error) {
+	line, _ := lineUnder(text, "## Code")
+	if line == "" {
+		return defaultKind, nil
 	}
-	return defaultKind
+	kind, _ := namedUnder(text, "## Code")
+	if kind == "" {
+		return "", temporal.NewNonRetryableApplicationError(fmt.Sprintf(
+			"the line %q under ## Code names no kind of code", line), "NoKind", nil)
+	}
+	return kind, nil
 }
 
 // FindWorkflow gives the sandbox of the build workflow that takes the Task c, which is empty for a workflow that names none.
@@ -102,7 +108,10 @@ func (a *Activities) FindWorkflow(ctx context.Context, c Change) (string, error)
 	if err := a.GitHub.call(ctx, "GET", fmt.Sprintf("/repos/tunnel49/%s/issues/%d", c.Repository, c.Issue), nil, &issue); err != nil {
 		return "", err
 	}
-	kind := codeKind(issue.Body)
+	kind, err := codeKind(issue.Body)
+	if err != nil {
+		return "", err
+	}
 	name, ok := owner[kind]
 	if !ok {
 		slices.Sort(kinds)

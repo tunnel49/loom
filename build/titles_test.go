@@ -165,7 +165,9 @@ func TestWithoutSettingsGitHubIsNotAskedForTheTitle(t *testing.T) {
 	if _, err := run(t, f); err != nil {
 		t.Fatal(err)
 	}
-	before := f.issueAsks // the build workflow's
+	if f.issueAsks != 1 { // the build workflow's, and no other
+		t.Fatalf("GitHub was asked for the issue %d times in the flow, want once, for the build workflow", f.issueAsks)
+	}
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	var warnings []string
@@ -174,7 +176,7 @@ func TestWithoutSettingsGitHubIsNotAskedForTheTitle(t *testing.T) {
 	if sent, err := a.SendToGrafana(t.Context(), []build.Span{{Service: "flow", ID: "1", Name: "build", Change: "loom-e2e#41"}}); sent.OK || err != nil {
 		t.Fatalf("sent %v, %v", sent, err)
 	}
-	if f.issueAsks != before || len(warnings) != 0 {
-		t.Errorf("GitHub was asked %d more times, and the warnings are %q; want none", f.issueAsks-before, warnings)
+	if f.issueAsks != 1 || len(warnings) != 0 {
+		t.Errorf("GitHub was asked %d more times, and the warnings are %q; want none", f.issueAsks-1, warnings)
 	}
 }
