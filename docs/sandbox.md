@@ -659,7 +659,9 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   the act job (`internal/act`) logs in with the organization secret `PACKAGES_READ_TOKEN`, which
   can only read packages; the login is for the check and the pull only and is then removed.
   It holds Claude Code, the Go toolchain (copied from the official `golang` image, pinned by
-  digest) and git, for tests that run it: its base is the image that `internal/patch` uses. Go never
+  digest), git and `jq` 1.8.2 (the release's `jq-linux-amd64`, pinned by SHA-256; `tests/run.sh` needs it),
+  for tests that run it; its base is the image that `internal/patch` uses. The image is built on x86_64
+  only: on any other machine the build stops at `jq`. Go never
   downloads another toolchain there (`GOTOOLCHAIN=local`). There is no C compiler, so no cgo and no
   `go test -race`.
 - **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit, in

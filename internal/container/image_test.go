@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -40,6 +41,36 @@ func TestAgentImageRunsClaudeCode(t *testing.T) {
 	}
 	if want := version + " (Claude Code)"; !strings.Contains(out.String(), want) {
 		t.Errorf("the agent's container ran no Claude Code %s (want %q):\n%s", version, want, out.String())
+	}
+}
+
+// Scenario: Loom's setup tests in the agent's container (spec agent-sandbox): tests/run.sh, run
+// in the agent's image under gVisor over the whole repository, passes every test and ends without
+// an error.
+func TestAgentImageRunsSetupTests(t *testing.T) {
+	a := agentFrom(t, filepath.Join("..", ".."), "permissions:\n  readable: [\"/\"]\n")
+	a.Image = containertest.AgentImage(t)
+	var out bytes.Buffer
+	if err := a.Run(&out, &out, "tests/run.sh"); err != nil {
+		t.Fatalf("tests/run.sh in the agent's container: %v\n%s", err, out.String())
+	}
+}
+
+// Scenario: Another file in the place of jq (spec agent-sandbox): with another file got as jq,
+// the build fails and there is no image.
+func TestAgentImageBuildRefusesOtherJq(t *testing.T) {
+	if _, err := exec.LookPath("podman"); err != nil {
+		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
+			t.Fatal("LOOM_CONTAINER_TESTS is set but there is no podman")
+		}
+		t.Skip("no podman")
+	}
+	id, out, err := containertest.BuildAgentImage("--build-arg", "JQ_URL=https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64")
+	if err == nil || id != "" {
+		t.Fatalf("the build with another file as jq gave image %q, error %v:\n%s", id, err, out)
+	}
+	if !strings.Contains(out, "FAILED") && !strings.Contains(out, "did NOT match") {
+		t.Errorf("the build failed, but not at the checksum:\n%s", out)
 	}
 }
 
