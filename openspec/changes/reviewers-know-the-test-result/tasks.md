@@ -30,12 +30,7 @@
 - [ ] 3.6 Scenario "A commit on main that carries a result"
 - [ ] 3.7 Scenario "A result that is garbled"
 
-## 4. The title on main (spec factory-merge)
+## 4. Documentation
 
-- [ ] 4.1 Scenario "A commit that carries the result of its tests"
-- [ ] 4.2 Scenario "An edited description" still passes
-
-## 5. Documentation
-
-- [ ] 5.1 `docs/sandbox.md` says what the log's line names, how the result gets from the test run to a reviewer, what a reviewer is told, and when it is
+- [ ] 4.1 `docs/sandbox.md` says what the log's line names, how the result gets from the test run to a reviewer, what a reviewer is told, and when it is
   told nothing

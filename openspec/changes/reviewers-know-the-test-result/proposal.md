@@ -15,7 +15,6 @@ Task: [loom#1070](https://github.com/tunnel49/loom/issues/1070), part of [loom#1
 - Where a commit carries no result that holds for it, the reviewers are told nothing about tests, as today.
 - The log's line for a test run also names the folders that passed when another one fails, the packages that didn't build, and a folder that has
   no tests.
-- The workflow `factory-merge` makes the title on `main` from the whole message of the pushed commit. From now on it takes the first line.
 
 ## What a reviewer is told
 
@@ -45,7 +44,6 @@ None.
 ### Modified Capabilities
 
 - `agent-sandbox`
-- `factory-merge`
 - `step-artifacts`
 - `step-result`
 
@@ -84,9 +82,9 @@ agent's report says that it hasn't run.
 
 ## Impact
 
-- `internal/testhook`, `internal/act`, `internal/finalize`, `internal/prepare`, `internal/factorymerge` and `docs/sandbox.md`.
+- `internal/testhook`, `internal/act`, `internal/finalize`, `internal/prepare` and `docs/sandbox.md`.
 - Anyone who can push to a pull request's branch could write such a message by hand. They could change the tests as well, and ci still decides.
-- The commit on `main` doesn't carry the result: its text comes from the pull request, or from `factory-merge`.
+- The commit on `main` doesn't carry the result: its text comes from the pull request.
 - **After the merge, by hand:** compare what the three reviews of the next commit of `implement` are told, in their logs, with the last line on
   the tests in the log of the build's job `act`. Do the same for the first commit that is handed on with a failing test. After a few days, count
   again how many reviews of such commits ran all tests on the unchanged commit. The reviews of the pull request that builds this can't
