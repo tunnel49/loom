@@ -9,6 +9,8 @@ context: |
   its workflows. Setup scripts are bash, tested by tests/run.sh against a fake GitHub. The
   factory on Temporal (#204, #206) is new code in Go, tested with go test.
   Write our terms as docs/glossary.md does: a Change is ours, and a change is any change.
+  A Change's files are as long as the Change needs. For a small one that is the rule and the few scenarios that prove it.
+  Say each thing once, and leave out what only explains or repeats.
   No Behaviour without a spec scenario. Every test names the spec scenario it covers.
   Agents never call GitHub, Google Cloud, Temporal or the model for real in tests: tests use
   fakes. Everything in loom is public, Actions logs included: no secrets or private data.
@@ -43,20 +45,10 @@ rules:
     - Describe outcomes seen from outside (workflows, jobs, files, artifacts, requests, the pull
       request), not code structure or mechanics; mechanics go in design.md and unit tests
   design:
-    - >-
-      Every change has a design.md, also when it leaves no choice to explain. It starts with "## Summary",
-      written to be heard, in under a minute: first what we want to accomplish, then how it is today, what changes,
-      what could go wrong and what one says yes to. Plain sentences that follow on from each other,
-      short and long ones in turn. Ask the question the listener would ask, then answer it. No lists, links,
-      numbers or file names
-    - >-
-      Then "## Script": the setting, the actors, and one to three short scenes that show what this change changes.
-      The actors are the real people and parts of the system under their own names, and what they say is
-      what happens there: no metaphors and no invented characters. Each scene has a heading "### Scene 1: <what happens>",
-      and each of its paragraphs starts with who says it, as "**Narrator:**". A scene ends with the names of the spec
-      scenarios it plays, in italics
-    - When the change moves what talks to what, an order of events or a set of states, show that after the
-      script in one small Mermaid diagram (flowchart with C4's boxes, sequence or state)
+    - Every Change has a design.md that starts with "## Summary", a few plain sentences on what will be different,
+      what could go wrong and what one says yes to. No lists, links or file names. For a small Change that is all of it
+    - When the Change moves what talks to what, an order of events or a set of states, show that after the
+      Summary in one small Mermaid diagram (flowchart with C4's boxes, sequence or state)
     - The Change's Behaviour is fixed in advance by its spec scenarios; only the implementation
       design is left open. Write more in design.md only for a real choice the specs leave open (an
       approach picked over another, a risk, a migration); never fix file names, functions, flags
