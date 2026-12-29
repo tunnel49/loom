@@ -371,7 +371,7 @@ own for each flow. With each step's span the flow sends one with the step's name
 attributes `pillar` (the principle) and `position` (1 to 9), `change` and `title`. When no principle is found, the span has
 neither `pillar` nor `position`. When the flow ends, however it ends, it sends a span `idle` without length, at the flow's end and
 without link, for each of the nine, with `pillar` and `position`, so that a principle without work has a row too. A metrics query
-over these spans sorts its rows by the attributes it groups by: grouped by `position` and then `pillar`, the principles come in
+over these spans sorts its rows by the attributes it groups by: grouped by `position` alone, the principles come in
 their order, and those without work have the spans without length. (A search for traces comes back empty in our Grafana Cloud,
 metrics queries work.) The names are those of `pillar_score`: the field's eighth value, `Humans spend their time on problems, not
 reviewing`, is sent as `Humans spend their time on problems, not on reviewing`. A value that is none of the nine is sent as it

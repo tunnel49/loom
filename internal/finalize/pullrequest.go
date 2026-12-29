@@ -234,7 +234,7 @@ func description(getenv func(string) string, ready *prtext.Ready) string {
 An agent wrote the change, in the step %s of [this run](%s). Its report, if it left one, is in a comment on this pull request; it is also at the end of its output in the log of the job act.
 
 ## Testing
-The agent can't run OpenSpec's validation. This repository's ci runs it on the pull request.
+This repository's ci runs OpenSpec's validation on the pull request.
 
 Refs %s#%s
 `, listen(getenv), ready.What, ready.Why, repo, issue, server, repo, issue, getenv("STEP"), run, repo, issue)
