@@ -113,6 +113,8 @@ func TestAnotherRepository(t *testing.T) {
 
 // Scenarios: A review with findings, The review fails (spec change-build), on the run page.
 func TestTheRunPage(t *testing.T) {
+	// Its subtests start Temporal's server, so they run after the serial tests only if this test is parallel too.
+	t.Parallel()
 	built := "::notice::Built: " + pullRequest + "%0AThe step's run: " + runURL(101) + "\n"
 	for name, c := range map[string]struct {
 		review fakeReview

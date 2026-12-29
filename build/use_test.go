@@ -37,8 +37,10 @@ func temporalServer(t *testing.T) *testsuite.DevServer {
 		t.Skip("no Temporal server: LOOM_TEMPORAL is not set")
 	}
 	t.Parallel()
-	// Tests that run against Temporal's server wait for a lost job: 4 heartbeats, two minutes at 30 seconds. They all
-	// run after the serial tests, which check the 30 seconds with a stand-in clock, have ended.
+	// Tests that run against Temporal's server wait for a lost job: 4 heartbeats, two minutes at 30 seconds. They run
+	// after the serial tests, which check the 30 seconds with a stand-in clock, have ended, but only if the test is parallel:
+	// a test with subtests that call this has to call t.Parallel itself before them, as a subtest's t.Parallel
+	// waits only for its parent.
 	build.ShortenHeartbeat()
 	server, err := testsuite.StartDevServer(t.Context(), testsuite.DevServerOptions{ExistingPath: program, LogLevel: "error"})
 	if err != nil {

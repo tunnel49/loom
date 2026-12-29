@@ -9,7 +9,7 @@ import (
 )
 
 // Scenario: Loom's tests in build/ in the agent's container (spec agent-sandbox). Production keeps 30 seconds: only a
-// test that runs against Temporal's server shortens it, and it runs after the serial tests.
+// test that runs against Temporal's server shortens it, and it is parallel, so it runs after the serial tests.
 func TestTheHeartbeatIsThirtySecondsUnlessATestShortensIt(t *testing.T) {
 	if got := build.Heartbeat(); got != 30*time.Second {
 		t.Errorf("the heartbeat is %s, want 30s", got)
