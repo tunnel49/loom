@@ -15,7 +15,7 @@
 # `show` does.
 #
 # Anyone with Write can sign, and so can an App. Whether an approval counts is decided where the copy is used, by the role in
-# it. Nothing uses it yet: this is the trial.
+# it: .github/actions/signed-task gives the newest copy that counts.
 #
 # Others with Write can edit both comments. So a comment that was edited approves nothing, and neither does one that is older
 # than the Task's last edit, even if the checksum fits.
