@@ -5,7 +5,7 @@ With this change it is left alone while it works. Only when it says that it is d
 something fails, the agent hears what, and can still put it right. Or it says again that it is done, and then it may go, and the checks on the pull
 request have the last word. So what could go wrong? A fault that used to show after a single turn may now show only at the end, when more has been
 built on it. And an agent that hears of a failing test when it has used up its turns can't answer any more, so its run fails and its work is
-lost, where today it would have been handed on. If you say yes, builds do less for nothing, and you can count in the log what the last look catches.
+lost, where today it would have been handed on. If you say yes, builds do less work twice, and you can count in the log what the last look catches.
 
 ## The order of events
 
