@@ -478,6 +478,29 @@ The run then hands on the pull request for the workflow that is to merge it
 pushed), the `step` and the `issue`. The branch and the pull request's author don't say which commit that was, since anyone with
 write access can push more to the branch. A run that opens no pull request has no such artifact.
 
+## An image and definitions for each sandbox
+
+**A definition names its image.** The field `image` is the name of a file in `config/sandbox/` that holds one image by its
+digest, in the form of `agent-image`. A definition without the field gets `agent-image`. The act job checks and pulls that
+image only, with the same check for every image: built by a workflow on loom's `main`. The prepare job fails, naming the
+file, when a definition names an image that has no file, and nothing is uploaded. The name has the form of a change's name
+(`definition.ChangeName`), so that it can't be a path.
+
+**A step can have a definition for each sandbox.** The input `sandbox` of `sandbox.yaml` reaches the jobs as `SANDBOX`. A step
+started with it runs with `config/sandbox/<step>-<sandbox>.yaml`, and `finalize` checks what it hands back against the same
+file; a step started with none runs with `config/sandbox/<step>.yaml`, as before. Prepare fails, naming the file, when there
+is none. The step keeps its name, so branches, titles and the rest that depend on it stay as they are.
+
+**A build workflow takes the Tasks of its kinds of code.** `config/build-workflows.yaml` holds, for each build workflow, the
+kinds of code it takes (`takes: {code: [go]}`) and its `sandbox` when it isn't today's. No two workflows take the same
+kind. A Task's issue says its kind on the first line that isn't empty under `## Code`, with or without backticks; an issue
+without that heading counts as `go`. The flows `build` and `fix` read the issue and find the workflow before they start their
+step, and start `implement` or `fix` with the workflow's sandbox as the input `sandbox`, and leave the input out when the
+workflow has none. Every other step, the reviews included, is started in no sandbox. When no workflow takes the kind, or two
+take it, or the issue can't be read, no step is started and the build fails and says why. The inputs `sandbox` in
+`.github/workflows/sandbox.yaml` and `finalize.yaml` and `SANDBOX` in the jobs' `env` are set by a person; until then
+nothing reads them.
+
 ## Merging without an approval
 
 In the repositories on `config/factory-repositories.yaml`, none so far, `factory-merge.yaml` merges a step's

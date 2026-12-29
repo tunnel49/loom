@@ -435,3 +435,46 @@ func TestTestFolders(t *testing.T) {
 		t.Errorf("a definition without folders has %v, %v", d.TestDirs(), err)
 	}
 }
+
+// Scenario: A definition that names its image (spec sandbox-definition).
+func TestADefinitionNamesItsImage(t *testing.T) {
+	d, err := definition.Parse([]byte("instructions: x\nimage: agent-image-other\n"))
+	if err != nil || d.ImageFile() != "agent-image-other" {
+		t.Errorf("got %q, %v; want agent-image-other", d.ImageFile(), err)
+	}
+}
+
+// Scenario: A definition that names no image (spec sandbox-definition).
+func TestADefinitionThatNamesNoImageGetsTheDefault(t *testing.T) {
+	d, err := definition.Parse([]byte("instructions: x\n"))
+	if err != nil || d.ImageFile() != "agent-image" {
+		t.Errorf("got %q, %v; want agent-image", d.ImageFile(), err)
+	}
+}
+
+// Scenario: An image that isn't there (spec sandbox-definition): an image named like a path is refused.
+func TestAnImageThatIsAPathIsRefused(t *testing.T) {
+	for _, image := range []string{"../agent-image", "/etc/passwd", "a/b", "Agent"} {
+		if _, err := definition.Parse([]byte("instructions: x\nimage: \"" + image + "\"\n")); err == nil {
+			t.Errorf("the image %q was accepted", image)
+		}
+	}
+}
+
+// Scenario: A step in a sandbox (spec sandbox-definition): the file of the definition.
+func TestTheFileOfAStepInASandbox(t *testing.T) {
+	for sandbox, want := range map[string]string{"": "implement.yaml", "rust": "implement-rust.yaml"} {
+		if got, err := definition.File("implement", sandbox); err != nil || got != want {
+			t.Errorf("sandbox %q: got %q, %v; want %q", sandbox, got, err, want)
+		}
+	}
+}
+
+// Scenario: A sandbox that has no definition (spec sandbox-definition): a sandbox named like a path is refused.
+func TestASandboxThatIsAPathIsRefused(t *testing.T) {
+	for _, sandbox := range []string{"../rust", "/rust", "a/b", "Rust", "rust.yaml"} {
+		if got, err := definition.File("implement", sandbox); err == nil {
+			t.Errorf("the sandbox %q gave %q", sandbox, got)
+		}
+	}
+}

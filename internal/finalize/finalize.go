@@ -47,7 +47,11 @@ func check(loom string, getenv func(string) string) (string, error) {
 			return "", err
 		}
 	}
-	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", getenv("STEP")+".yaml"))
+	file, err := definition.File(getenv("STEP"), getenv("SANDBOX"))
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", file))
 	if err != nil {
 		return "", err
 	}

@@ -58,6 +58,9 @@ type Definition struct {
 	// TestFolders name the folders, as "/" or "/build/", whose Go tests run by themselves when the agent says that it is done,
 	// if a file has changed; a folder without a go.mod is passed over (spec agent-sandbox).
 	TestFolders []string `yaml:"test-folders"`
+	// Image names the file in config/sandbox on loom's main that holds the image the agent runs in, by its digest.
+	// Empty: DefaultImage (spec sandbox-definition).
+	Image string `yaml:"image"`
 	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
 	Scratch string `yaml:"scratch"`
 }
@@ -85,6 +88,29 @@ const Implement = "implement"
 
 // ChangeName is how OpenSpec names a change. The archive's have the date in front, and are in a folder of their own.
 var ChangeName = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+
+// DefaultImage is the file in config/sandbox that holds the image of a definition that names none.
+const DefaultImage = "agent-image"
+
+// ImageFile gives the name of the file in config/sandbox that holds the image the definition's agent runs in.
+func (d Definition) ImageFile() string {
+	if d.Image == "" {
+		return DefaultImage
+	}
+	return d.Image
+}
+
+// File gives the name of the file in config/sandbox that holds the definition of step when it is started in sandbox, which
+// is empty for a step started in none. A sandbox that isn't named like a change could be a path, and gets an error.
+func File(step, sandbox string) (string, error) {
+	if sandbox == "" {
+		return step + ".yaml", nil
+	}
+	if !ChangeName.MatchString(sandbox) {
+		return "", fmt.Errorf("the sandbox %q isn't named like a change: lowercase letters, digits and single hyphens", sandbox)
+	}
+	return step + "-" + sandbox + ".yaml", nil
+}
 
 // Findings is the Result of a step whose agent reviews: a list of what it found (internal/findings).
 const Findings = "findings"
@@ -147,6 +173,9 @@ func Parse(data []byte) (Definition, error) {
 	}
 	if _, err := scratchBytes(d.Scratch); err != nil {
 		return Definition{}, err
+	}
+	if d.Image != "" && !ChangeName.MatchString(d.Image) {
+		return Definition{}, fmt.Errorf("sandbox definition: image %q isn't named like a change: lowercase letters, digits and single hyphens", d.Image)
 	}
 	if d.Effort != "" && !slices.Contains(Efforts, d.Effort) {
 		return Definition{}, fmt.Errorf("sandbox definition: effort %q is not one of %s", d.Effort, strings.Join(Efforts, ", "))

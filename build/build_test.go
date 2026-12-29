@@ -81,6 +81,9 @@ type fakeGitHub struct {
 	title          string                 // the title of the issue of loom-e2e#41; "Tally counts words too" if empty
 	titleRefuse    string                 // refuses to give it with 403, with this message
 	titleHangs     bool                   // never answers when it is asked for
+	inFlow         bool                   // a flow runs: its first read of the issue, before any step, is the build workflow's
+	issueBody      string                 // the text of the Task's issue as the build workflow reads it
+	issueRefuse    string                 // refuses to give that issue with 403, with this message
 	titleAsks      int                    // how often GitHub was asked for it
 	author         string                 // who filed the Tasks in loom; github-actions[bot] if empty
 	filed          string                 // when it was filed, RFC 3339; 2026-12-30T00:00:00Z if empty
@@ -516,7 +519,15 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			issue["user"] = map[string]any{"login": cmp.Or(f.author, "github-actions[bot]")}
 		}
 		answer(w, 200, issue)
-	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/loom-e2e/issues/") && strings.Count(path, "/") == 5:
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.Contains(path, "/issues/") && strings.Count(path, "/") == 5 &&
+		f.inFlow && len(f.starts) == 0:
+		// The flow's first read of the Task's issue, before it starts a step: the build workflow that takes it.
+		if f.issueRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.issueRefuse})
+			return
+		}
+		answer(w, 200, map[string]any{"number": 41, "title": "Tally counts words too", "body": f.issueBody})
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.Contains(path, "/issues/") && strings.Count(path, "/") == 5:
 		f.titleAsks++
 		if f.titleRefuse != "" {
 			answer(w, 403, map[string]any{"message": f.titleRefuse})
@@ -662,6 +673,7 @@ func run(t *testing.T, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnv
 // runIn is run for another repository.
 func runIn(t *testing.T, repository string, f *fakeGitHub, prepare ...func(*testsuite.TestWorkflowEnvironment)) (build.Built, error) {
 	t.Helper()
+	f.inFlow = true
 	server := httptest.NewServer(f)
 	t.Cleanup(server.Close)
 	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
