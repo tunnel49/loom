@@ -48,7 +48,7 @@ func merge(maps ...map[string]string) map[string]string {
 
 // Scenario: A review of a commit that archives its change (spec agent-sandbox).
 func TestReviewOfArchivedChange(t *testing.T) {
-	const want = "The OpenSpec change to build, count-words, for tunnel49/loom-e2e#7:\n\n" +
+	const want = "The OpenSpec Change to build, count-words, for tunnel49/loom-e2e#7:\n\n" +
 		"openspec/changes/archive/2026-12-23-count-words/proposal.md\n\n## Why\nArchived 2026-12-23.\n\n" +
 		"openspec/changes/archive/2026-12-23-count-words/specs/words/spec.md\n\n#### Scenario: Words 2026-12-23\n\n" +
 		"openspec/changes/archive/2026-12-23-count-words/tasks.md\n\n- [x] Count words 2026-12-23\n"

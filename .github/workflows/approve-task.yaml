@@ -1,0 +1,213 @@
+# approve-task — signs a copy of a Task that somebody approved in a comment (loom#839).
+#
+# Whoever approves a Task writes `/approve` on it: a person, an agent or an App. What starts this workflow only says which
+# comment it is about, and isn't trusted: the job `read` asks GitHub for the comment, its author and the Task. So the same
+# comment always gives the same copy, whoever starts the run and however often.
+#
+# The copy holds the Task's title and text, who approved, their role and when. GitHub's attestations sign it: nobody holds a
+# key, and the certificate names this file on main. It is filed under the Task's address, such as `tunnel49/dialekt#69`, in
+# the repo that called. Whoever needs it asks for the newest one under that address, as the job `find` does.
+#
+# Anyone with Write can sign, and so can an App. Whether an approval counts is decided where the copy is used, by the role in
+# it. Nothing uses it yet: this is the trial.
+#
+# Nothing is signed when the text was edited after the comment, or in the ten minutes before it: the approver may have read
+# the old one. A comment that was edited doesn't count either, since others can edit it too.
+#
+# The caller needs `issues: write` for the answer on the Task, `id-token: write` and `attestations: write` for the signature,
+# and `contents: read`.
+name: "Agent · Approve a Task (reusable)"
+
+on:
+  workflow_call:
+    inputs:
+      repository:
+        description: The Task's repo, such as tunnel49/dialekt
+        type: string
+        required: true
+      comment:
+        description: The number of the comment that approves it
+        type: string
+        required: true
+
+permissions: {}
+
+env:
+  TYPE: https://github.com/tunnel49/loom/task-approval/v1
+  REPOSITORY: ${{ inputs.repository }}
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+      contents: read
+    outputs:
+      number: ${{ steps.read.outputs.number }}
+      task: ${{ steps.read.outputs.task }}
+      digest: ${{ steps.read.outputs.digest }}
+      sha256: ${{ steps.read.outputs.sha256 }}
+      refused: ${{ steps.read.outputs.refused }}
+      edited: ${{ steps.read.outputs.edited }}
+      role: ${{ steps.read.outputs.role }}
+    steps:
+      - name: Read the comment and its Task
+        id: read
+        shell: bash # so that a pipe fails when any part of it does
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT: ${{ inputs.comment }}
+        run: |
+          [[ "$REPOSITORY" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ && "$COMMENT" =~ ^[0-9]+$ ]] ||
+            { echo "::error::Not a repo and the number of a comment."; exit 1; }
+          gh api "repos/$REPOSITORY/issues/comments/$COMMENT" > comment.json
+          jq -e '.body | split("\n")[0] | test("^/approve\\s*$")' comment.json > /dev/null ||
+            { echo "::notice::The comment doesn't approve anything."; exit 0; }
+
+          who=$(jq -r .user.login comment.json)
+          if [ "$(jq -r .user.type comment.json)" = Bot ]; then
+            role=app
+          else
+            role=$(gh api "repos/$REPOSITORY/collaborators/$who/permission" --jq .role_name)
+          fi
+          case "$role" in
+            admin | maintain | write | app) ;;
+            *) echo "::notice::Only someone with Write can approve a Task."; exit 0 ;;
+          esac
+
+          number=$(jq -r '.issue_url | split("/") | last' comment.json)
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          gh api graphql -F owner="${REPOSITORY%/*}" -F name="${REPOSITORY#*/}" -F number="$number" -f query='
+            query($owner: String!, $name: String!, $number: Int!) {
+              repository(owner: $owner, name: $name) { issue(number: $number) {
+                title body state createdAt lastEditedAt issueType { name }
+                timelineItems(itemTypes: RENAMED_TITLE_EVENT, last: 1) { nodes { ... on RenamedTitleEvent { createdAt } } } } } }' \
+            --jq '.data.repository.issue' > issue.json
+
+          refused=$(jq -r --slurpfile comment comment.json '
+            ([.createdAt, .lastEditedAt, .timelineItems.nodes[].createdAt] | map(values) | max | fromdate) as $edited
+            | ($comment[0].created_at | fromdate) as $approved
+            | if .issueType.name != "Task" or .state != "OPEN" then "this is not an open Task."
+              elif $comment[0].updated_at != $comment[0].created_at then "the comment was edited. Please write a new one."
+              elif $edited > $approved then "the Task was edited after the comment. Please read it again and write a new one."
+              elif $edited > $approved - 600 then
+                "the Task was edited less than ten minutes before the comment. Please read it again and write a new one after \($edited + 600 | strftime("%H:%M")) UTC."
+              else empty end' issue.json)
+          if [ -n "$refused" ]; then
+            echo "refused=$refused" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          task="$REPOSITORY#$number"
+          jq --arg task "$task" --arg role "$role" --slurpfile comment comment.json '{
+            task: $task, title, text: .body,
+            editedAt: ([.createdAt, .lastEditedAt, .timelineItems.nodes[].createdAt] | map(values) | max),
+            approvedBy: $comment[0].user.login, role: $role, approvedAt: $comment[0].created_at, comment: $comment[0].html_url
+          }' issue.json > copy.json
+          {
+            echo "task=$task"
+            echo "digest=sha256:$(printf '%s' "$task" | sha256sum | cut -d' ' -f1)"
+            echo "sha256=$(sha256sum copy.json | cut -d' ' -f1)"
+            echo "edited=$(jq -r '.editedAt | fromdate | strftime("%d %B %Y, %H:%M UTC")' copy.json)"
+            echo "role=$role"
+          } >> "$GITHUB_OUTPUT"
+          jq -r '"# \(.title)\n\n\(.text)"' copy.json >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.read.outputs.sha256
+        with:
+          name: copy
+          path: copy.json
+
+  sign:
+    needs: read
+    if: needs.read.outputs.sha256
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write # Sigstore's certificate for the signature
+      attestations: write # keep the signature with GitHub
+    outputs:
+      url: ${{ steps.attest.outputs.attestation-url }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: copy
+
+      - name: It is the copy that was read
+        env:
+          SHA256: ${{ needs.read.outputs.sha256 }}
+        run: echo "$SHA256  copy.json" | sha256sum --check
+
+      - id: attest
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ needs.read.outputs.task }}
+          subject-digest: ${{ needs.read.outputs.digest }}
+          predicate-type: ${{ env.TYPE }}
+          predicate-path: copy.json
+
+  # Knows only the Task's address, as a build would.
+  find:
+    needs: [read, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      attestations: read
+      contents: read
+    steps:
+      - name: Find the signed copy
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASK: ${{ needs.read.outputs.task }}
+          SHA256: ${{ needs.read.outputs.sha256 }}
+        run: |
+          printf '%s' "$TASK" > address
+          gh attestation verify address --repo "$GITHUB_REPOSITORY" --predicate-type "$TYPE" --format json \
+            --cert-identity https://github.com/tunnel49/loom/.github/workflows/approve-task.yaml@refs/heads/main |
+            jq '[.[].verificationResult.statement.predicate] | max_by(.approvedAt)' > newest.json
+          jq --slurpfile newest newest.json -n '$newest[0] | {task, title, text, editedAt, approvedBy, role, approvedAt, comment}' |
+            sha256sum | grep -q "^$SHA256 " ||
+            { echo "::error::The newest signed copy isn't the one of this comment."; exit 1; }
+
+      # The App that is to start this later runs it in loom, and the signature is then kept there. So a build has to look in
+      # the whole organization. Whether a job's own token may do that is part of the trial, and decides nothing yet.
+      - name: Look for it in the whole organization too
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify address --owner "${REPOSITORY%/*}" --predicate-type "$TYPE" \
+            --cert-identity https://github.com/tunnel49/loom/.github/workflows/approve-task.yaml@refs/heads/main
+
+  answer:
+    needs: [read, sign, find]
+    if: always() && needs.read.outputs.number
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Say on the Task what was signed, or why nothing was
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.read.outputs.number }}
+          REFUSED: ${{ needs.read.outputs.refused }}
+          FOUND: ${{ needs.find.result }}
+          EDITED: ${{ needs.read.outputs.edited }}
+          ROLE: ${{ needs.read.outputs.role }}
+          COPY: ${{ needs.sign.outputs.url }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -n "$REFUSED" ]; then
+            text="Nothing was signed: $REFUSED"
+          elif [ "$FOUND" = success ]; then
+            text="Signed: this Task's title and text as last edited on $EDITED, approved with the role \`$ROLE\`. [The signature]($COPY) · [the text]($RUN)"
+          else
+            text="The approval failed, and it doesn't count. [The run]($RUN) says why."
+          fi
+          gh api "repos/$REPOSITORY/issues/$NUMBER/comments" -f body="$text" --jq .html_url

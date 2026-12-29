@@ -20,7 +20,7 @@ NUMBER=$(jq -r '.project.number // empty' "$CONFIG")
 gql() { gh api graphql "$@"; }
 
 if [ -z "$NUMBER" ]; then
-  echo "::error::config/planning.json gives no project.number. Run Setup · Issue types and project, then set the number it reports."
+  echo "::error::config/planning.json gives no project.number. Run Setup · Project items, then set the number it reports."
   exit 1
 fi
 # By number, which a rename doesn't change. gh shows GitHub's own message if it can't be read.
@@ -32,7 +32,7 @@ project=$(gql -f query='query($org: String!, $n: Int!) {
   exit 1
 }
 if [ -z "$project" ] || [ "$(jq -r .closed <<<"$project")" = true ]; then
-  echo "::error::No open project #$NUMBER in $ORG. Run Setup · Issue types and project first."
+  echo "::error::No open project #$NUMBER in $ORG. Run Setup · Project items first."
   exit 1
 fi
 PID=$(jq -r .id <<<"$project")

@@ -8,9 +8,11 @@
 # `result`, where a step that reviews hands back findings instead, and one that discusses an answer.
 # finalize, in finalize.yaml, checks what it gets and, when it is a patch for an issue, opens a pull request with it.
 #
-# Runs on main only: by hand for a step, a repo of the organization and an issue there, or, when the
-# code that runs it changes, for the step `trial` and that push's commit of loom. prepare stops at an
-# issue that someone without Write in loom was the last to write (internal/prepare/issue.go). Never on a pull request, since act holds a
+# Runs on main only: started by a flow in Temporal (build.yaml) for a step, a repo of the organization and
+# an issue there, or, when the code that runs it changes, for the step `trial` and that push's commit of loom.
+# Google Cloud refuses a run that a person starts here. For a trial, run the latest push's run again. prepare stops at an
+# issue that someone without Write in loom was the last to write, unless the factory filed it in loom and nobody has changed
+# it since (internal/prepare/issue.go). Never on a pull request, since act holds a
 # secret. Google Cloud refuses a token from any other branch (tunnel49/tackler,
 # config/gcp/project-factory/folders/weave/loom.yaml). Each job's environment names it in that
 # token and holds no secret.
@@ -27,6 +29,7 @@ on:
       - cmd/act/**
       - cmd/finalize/**
       - cmd/prepare/**
+      - cmd/testhook/**
       - internal/act/**
       - internal/answer/**
       - internal/answers/**
@@ -40,6 +43,8 @@ on:
       - internal/patch/**
       - internal/prepare/**
       - internal/result/**
+      - internal/tasks/**
+      - internal/testhook/**
       - internal/workspace/**
       - .github/actions/sandbox-setup/**
       - .github/actions/settings/**
@@ -56,7 +61,7 @@ on:
         default: loom
         required: true
       issue:
-        description: The number of the issue there that the step works on, last written by someone with Write in loom (empty, none)
+        description: The number of the issue there that the step works on, last written by someone with Write in loom or filed there by the factory (empty, none)
         required: false
       commit:
         description: The commit of that repo the step works on (empty, its main's latest)
@@ -64,10 +69,12 @@ on:
 
 permissions: {}
 
-# One run at a time. queue: max keeps every run that waits, in the order they came; by default GitHub
-# keeps one and cancels it when another comes, so a push could drop a step started on an issue.
+# Runs go side by side, each on machines of its own; only the same step on the same issue waits for the one before it.
+# That no two steps write to one branch is kept by the flows that start them: one flow at a time for each repository
+# (docs/factory-loop.md). queue: max keeps every run that waits, in the order they came; by default GitHub keeps one and
+# cancels it when another comes.
 concurrency:
-  group: sandbox
+  group: sandbox-${{ inputs.step }}-${{ inputs.repository }}-${{ inputs.issue }}
   cancel-in-progress: false
   queue: max
 
@@ -147,9 +154,10 @@ jobs:
   act:
     needs: prepare
     runs-on: ubuntu-latest
-    # An agent has 60 turns, and a cold `go test` takes about half a minute. The sign-in
-    # to Google Cloud lasts five minutes, so the job uses it only before the agent starts.
-    timeout-minutes: 30
+    # An agent has 120 turns, and all of loom's tests take up to about 1.5 minutes. When this limit is reached, all the
+    # agent's work is lost, so it is well above what a build takes. The sign-in to Google Cloud lasts five minutes, so
+    # the job uses it only before the agent starts.
+    timeout-minutes: 60
     environment:
       name: act
       deployment: false

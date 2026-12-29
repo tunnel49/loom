@@ -3,6 +3,7 @@ package finalize_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,11 +14,22 @@ import (
 	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 	"github.com/tunnel49/loom/internal/finalize"
+	"github.com/tunnel49/loom/internal/prtext"
 )
 
 // proposed runs the finalize job for the step propose, as loom's main defines it, with a patch that adds the files
 // in changes to the step's commit.
 func proposed(t *testing.T, changes map[string]string) job {
+	t.Helper()
+	text, err := json.Marshal(defaultTexts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return proposedWith(t, changes, text)
+}
+
+// proposedWith is proposed for an agent that handed back texts, as JSON, for the pull request; none if texts is nil.
+func proposedWith(t *testing.T, changes map[string]string, texts []byte) job {
 	t.Helper()
 	agent := checkout(t)
 	write(t, agent, changes)
@@ -35,8 +47,15 @@ func proposed(t *testing.T, changes map[string]string) job {
 	loom, artifact := t.TempDir(), t.TempDir()
 	write(t, loom, map[string]string{"config/sandbox/propose.yaml": string(definition)})
 	write(t, artifact, map[string]string{"patch.sealed": string(sealed)})
+	if texts != nil {
+		sealedTexts, err := envelope.Seal(context.Background(), kms, texts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, artifact, map[string]string{"texts.sealed": string(sealedTexts)})
+	}
 	env := map[string]string{
-		"STEP": "propose", "COMMIT_DIR": checkout(t), "ARTIFACT_DIR": artifact, "GITHUB_OUTPUT": filepath.Join(t.TempDir(), "outputs"),
+		"STEP": "propose", "COMMIT_DIR": checkout(t), "ARTIFACT_DIR": artifact, "RUNNER_TEMP": t.TempDir(), "GITHUB_OUTPUT": filepath.Join(t.TempDir(), "outputs"),
 		"ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}
 	var log bytes.Buffer
@@ -107,7 +126,7 @@ func TestTaskGetsProposal(t *testing.T) {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
 	const branch = "propose/7-count-words"
-	if len(g.opened) != 1 || g.opened[0].Head != branch || g.opened[0].Base != "main" || g.opened[0].Title != "docs: propose count words" ||
+	if len(g.opened) != 1 || g.opened[0].Head != branch || g.opened[0].Base != "main" || g.opened[0].Title != "docs: words in a file are counted" ||
 		!strings.HasSuffix(g.opened[0].Body, "\n\nRefs tunnel49/loom-e2e#7\n") {
 		t.Fatalf("opened %+v, want one from %s to main whose last line refers to issue 7", g.opened, branch)
 	}
@@ -130,15 +149,20 @@ func TestCheckOfProposalWithLongTitle(t *testing.T) {
 	if n := utf8.RuneCountInString(issue); n != 70 {
 		t.Fatalf("the title is %d characters", n)
 	}
-	for _, title := range []string{issue, "Ord som är långa räknas också när raden är över hundra tecken"} {
+	for _, title := range []string{
+		"every word of an input is counted, however long that input is",
+		"ord som är långa räknas också när raden är över hundra tecken",
+	} {
+		title = string([]rune(title)[:54])
 		c := checkout(t)
 		g := newGitHub(t, c)
-		if j := g.open(t, c, map[string]string{"STEP": "propose", "ISSUE_TITLE": title}); j.code != 0 {
+		g.texts = &prtext.Texts{Title: title, What: defaultTexts.What, Why: defaultTexts.Why}
+		if j := g.open(t, c, map[string]string{"STEP": "propose", "ISSUE_TITLE": issue}); j.code != 0 {
 			t.Fatalf("exit code %d:\n%s", j.code, j.log)
 		}
 		p := g.opened[0]
-		if !strings.HasPrefix(p.Title, "docs: propose ") || !strings.HasSuffix(p.Title, "…") || utf8.RuneCountInString(p.Title) > 60 {
-			t.Errorf("title = %q, want one that starts docs: propose, ends in … and has at most 60 characters", p.Title)
+		if p.Title != "docs: "+title || utf8.RuneCountInString(p.Title) != 60 {
+			t.Errorf("title = %q, want docs: and the agent's 54 characters", p.Title)
 		}
 		checkConventions(t, p)
 	}

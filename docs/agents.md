@@ -1,8 +1,8 @@
-# Agent reference
+# The agents without Temporal
 
-One section per agent. The header comment of each workflow file has the full detail, including
-which `claude-code-action@v1` inputs were checked and why. Caller workflows are in
-[usage.md](usage.md#caller-workflows); the overall design and diagrams are in
+One section for each agent that GitHub events start directly: implement, fix, chat and merge.
+The header comment of each workflow file has the full detail, including which `claude-code-action@v1` inputs were checked and why. Caller workflows are in
+[usage.md](usage.md#caller-workflows). The factory's Flows and Steps are in
 [design.md](design.md).
 
 All agents: never run on forks or `pull_request_target`, one job per ticket (`concurrency:`),

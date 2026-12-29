@@ -215,7 +215,7 @@ func (a *Activities) withThemes(ctx context.Context, spans []Span) []Span {
 			flowID = s.Parent
 			trace := digest(16, "themes ", flowID)
 			base := Span{Service: serviceTheme, Name: s.Name, Trace: trace, Start: s.Start, End: s.End, Failed: s.Failed,
-				Reason: s.Reason, Link: s.Link, Change: s.Change, At: s.Start.UnixMilli()}
+				Reason: s.Reason, Link: s.Link, Change: s.Change, Title: s.Title, At: s.Start.UnixMilli()}
 			if len(set.of) == 0 {
 				x := base
 				x.ID = digest(8, "theme ", s.ID, "/")
@@ -229,7 +229,7 @@ func (a *Activities) withThemes(ctx context.Context, spans []Span) []Span {
 			continue
 		}
 		trace := digest(16, "themes ", flowID)
-		idle := Span{Service: serviceTheme, Name: "idle", Trace: trace, Start: s.End, End: s.End, Change: s.Change}
+		idle := Span{Service: serviceTheme, Name: "idle", Trace: trace, Start: s.End, End: s.End, Change: s.Change, Title: s.Title}
 		x := idle
 		x.ID = digest(8, "idle ", flowID, "/")
 		out = append(out, x)

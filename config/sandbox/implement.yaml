@@ -3,15 +3,19 @@
 instructions: |
   Build what is asked for below, and write tests that show its scenarios.
   When a task list comes with it, turn `[ ]` into `[x]` in that tasks.md for each task you did. Use the Edit tool: sed -i fails in its folder.
+  When you say that you are done, all Go tests run in the root and in `build/`, and you hear of it only if some fail.
+# Folders whose Go tests run by themselves when the agent says that it is done, if a file changed since the last run or the
+# start (spec agent-sandbox).
+test-folders: ["/", "/build/"]
 permissions:
   # vendor/ and build/vendor/ are what prepare adds: the modules the go.mod files name. loom's own tests read .github/.
-  readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/build/go.mod", "/build/go.sum", "/build/vendor/", "/openspec/specs/", "/.github/"]
+  readable: ["/FACTORY.md", "/go.mod", "/go.sum", "/vendor/", "/build/go.mod", "/build/go.sum", "/build/vendor/", "/openspec/specs/", "/.github/", "/scripts/"]
   # One list for every repository: a pattern that matches nothing in one opens nothing there.
-  writable: ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/build/*.go", "/build/cmd/", "/README.md", "/docs/*.md"]
+  writable: ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/build/*.go", "/build/cmd/", "/build/testdata/", "/README.md", "/docs/*.md"]
 policy:
   # Finalize isn't told which change was built, so the policy allows every task list, and the check holds for each of
   # them. Prepare opens only the task list of the change the issue names, for change, because the policy allows it.
-  allow: ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/build/*.go", "/build/cmd/", "/README.md", "/docs/*.md", "/openspec/changes/*/tasks.md"]
+  allow: ["/cmd/", "/internal/", "/tests/", "/tofu/", "/config/", "/images/", "/apps/", "/build/*.go", "/build/cmd/", "/build/testdata/", "/README.md", "/docs/*.md", "/openspec/changes/*/tasks.md"]
 checks:
   collect:
     lines: {of: ["/openspec/changes/*/tasks.md"]}

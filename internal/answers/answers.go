@@ -24,7 +24,7 @@ const Schema = `{"type":"object","additionalProperties":false,"required":["repor
 	`"answers":{"type":"array","description":"One answer for each open thread of the reviewers you were told, by its ID.","items":{` +
 	`"type":"object","additionalProperties":false,"required":["thread","state","words"],"properties":{` +
 	`"thread":{"type":"integer","description":"The thread's ID, as you were told it."},` +
-	`"state":{"enum":["fixed","person"],"description":"fixed: your change puts right what the thread says. person: a person has to decide, since you think the finding is wrong or it asks for something other than the approved change."},` +
+	`"state":{"enum":["fixed","person"],"description":"fixed: your change puts right what the thread says. person: a person has to decide, since you think the finding is wrong or it asks for something other than the approved Change."},` +
 	`"words":{"type":"string","minLength":1,"description":"What you did about it, or why a person has to decide."}}}}}}`
 
 // Answer is the agent's answer to one thread.

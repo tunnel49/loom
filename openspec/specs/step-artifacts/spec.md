@@ -9,13 +9,13 @@ public repository.
 
 ### Requirement: Every artifact is encrypted
 Every artifact a step uploads SHALL be encrypted with a key no one outside the pipeline's trusted jobs can use; no key SHALL
-be stored in GitHub. There are three exceptions. The artifact that names the run's pull request and commit SHALL hold nothing
-that isn't public on that pull request. The one that counts a review's findings SHALL hold nothing of what they say. The one
-with a checked answer SHALL hold only that answer, which is meant for a public comment, and a comment's address.
+be stored in GitHub. There are five exceptions. The one that names the pull request and commit SHALL hold nothing that isn't
+public there. The one that counts a review's findings SHALL hold nothing of what they say. Those with a checked answer, checked
+Tasks or an agent's reason SHALL hold only what is meant for public issues, and a comment's address.
 
 #### Scenario: Downloading a run's artifacts
 - **WHEN** anyone signed in to GitHub downloads a step's artifacts
-- **THEN** none of them is plaintext but `pull-request`, which says only what is public on the pull request, `review`, which only counts findings, and `answer`, which holds the checked answer and the address of a public comment
+- **THEN** none of them is plaintext but `pull-request`, which says only what is public on the pull request, `review`, which only counts findings, `answer`, which holds the checked answer and the address of a public comment, `tasks`, which holds the Story's cases, why it is turned down if it is, the checked Tasks and what is unclear, and `no-change`, which holds the reason why the step `propose` wrote nothing
 
 ### Requirement: The prepare job hands on the step's commit
 The prepare job SHALL upload the files of the commit the step works on, the step's definition
@@ -54,9 +54,9 @@ gave.
 
 ### Requirement: The act job hands back the step's patch
 When the command of a step whose result is a patch has succeeded, the act job SHALL upload the changes it made to its
-workspace as a patch, and the agent's report, the last thing it said, if it left one. From the step `fix` it SHALL also upload
-the agent's answers to the reviewers' threads. All SHALL be encrypted, and nothing else of the workspace or the agent's output
-SHALL be uploaded. When it can't encrypt them it SHALL upload nothing.
+workspace as a patch, and the agent's report, if it left one. From the step `fix` it SHALL also upload the agent's answers to
+the reviewers' threads, and from `propose` and `record` the pull request's title, What and Why. All SHALL be encrypted, and
+nothing else of the workspace or the agent's output SHALL be uploaded. When it can't encrypt them it SHALL upload nothing.
 
 #### Scenario: The step's changes
 - **WHEN** the step's command has changed a writable file and stopped
@@ -73,6 +73,10 @@ SHALL be uploaded. When it can't encrypt them it SHALL upload nothing.
 #### Scenario: A fix's answers are handed on
 - **WHEN** the agent of the step `fix` has changed a file and handed back a report and answers to two threads
 - **THEN** a job that may use the key gets the patch, the report and both answers from the act job's artifact, and none is plaintext there
+
+#### Scenario: The texts for a pull request are handed on
+- **WHEN** the agent of the step `propose` or `record` has changed a file and handed back a report, a title, a What and a Why
+- **THEN** a job that may use the key gets the patch, the report and the three texts, word for word, from the act job's artifact, and none is plaintext there
 
 ### Requirement: The patch is made in a container of its own
 The act job SHALL make the patch in a container other than the agent's, under gVisor, started

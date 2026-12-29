@@ -9,15 +9,12 @@ Task: [loom#845](https://github.com/tunnel49/loom/issues/845), part of
 
 ## What Changes
 
-- A sandbox `rust` for the steps `implement` and `fix`: the definitions `config/sandbox/implement-rust.yaml` and
-  `fix-rust.yaml`. They name the image for Rust. They open `crates/` for change, and `Cargo.toml`, `Cargo.lock`,
-  `rust-toolchain.toml` and `rustfmt.toml` in the root, `.cargo/` and `vendor/` for reading. A Task is built in it when its
-  issue has `rust` under `## Sandbox`.
-- A definition can ask for the packages that the `Cargo.lock` in the root names, with `packages: cargo`. The prepare job then
-  hands them on in `vendor/`, in place of the modules of a `go.mod`. They come from crates.io alone.
+- The prepare job hands on the Rust packages that the `Cargo.lock` in the root names, in `vendor/`, as it does with the
+  modules of a `go.mod`. They come from crates.io alone.
+- The steps `implement` and `fix` open `crates/` for change, and `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and
+  `rustfmt.toml` in the root, `.cargo/` and `vendor/` for reading.
 
-Every other definition stays as it is, and so does all work in Go. Whatever is only for Rust is in the two new definitions and
-in the image they name, but for the code that fetches the packages.
+A Go repository is built as before.
 
 ## Capabilities
 
@@ -28,35 +25,24 @@ None.
 ### Modified Capabilities
 
 - `step-artifacts`: adds "The Rust packages a commit needs come with it" and "A commit doesn't decide how its Rust packages
-  are fetched", and modifies "The Go modules a commit needs come with it".
-- `implement-step`: adds "The sandbox rust opens a Rust repository's files" and "The implement step builds Rust
-  repositories".
-- `fix-step`: modifies "The fix step can change what the implement step can", which now holds in each sandbox.
+  are fetched".
+- `implement-step`: modifies "The implement step opens the code, its configuration and its documentation" and "The implement
+  step's agent finds no more than its work takes", and adds "The implement step builds Rust repositories". `fix-step` stays as
+  it is: it already says that `fix` opens and allows the same as `implement`.
 
 ## Impact
 
-- `internal/definition`, `internal/prepare`, `internal/workspace`, `config/sandbox/implement-rust.yaml`,
-  `config/sandbox/fix-rust.yaml` and `docs/sandbox.md`.
+- `internal/prepare`, `internal/workspace`, `config/sandbox/implement.yaml`, `config/sandbox/fix.yaml` and `docs/sandbox.md`.
 
 Before this is built:
 
-- [loom#855](https://github.com/tunnel49/loom/issues/855), with which a Task can name its sandbox, is merged.
-- [loom#846](https://github.com/tunnel49/loom/issues/846) and the pull request that puts its digest in
-  `config/sandbox/agent-image-rust` are merged. The image has Rust, and its own settings make Cargo take the packages of crates.io from `/workspace/vendor`. They also have to
+- [loom#846](https://github.com/tunnel49/loom/issues/846) and the pull request that starts using its image are merged. The
+  image has Rust, and its own settings make Cargo take the packages of crates.io from `/workspace/vendor`. They also have to
   make Cargo build outside `/workspace`: the agent can't add a folder `target/` to the root. This change leaves the image as
   it is.
 
-The definitions:
-
-- `implement-rust.yaml` and `fix-rust.yaml` have the instructions, the rule for the task list and the answers of
-  `implement.yaml` and `fix.yaml`. Beside the files above they open what those open and a Rust repository has too:
-  `FACTORY.md`, `openspec/specs/` and `.github/` for reading, and `tests/`, `README.md` and the pages in `docs/` for change.
-- Both have `image: agent-image-rust` and `packages: cargo`.
-
 How the packages are fetched:
 
-- Go and Cargo both fill `vendor/` in the root, and each removes what the other put there. So a definition gets one or the
-  other: with `packages: cargo` Cargo's, and without it Go's modules, as today. A repository can then hold both Go and Rust.
 - The prepare job runs outside the sandbox, on GitHub's runner, with the Cargo that is installed there. Cargo reads
   `.cargo/config.toml` from the folder it is started in and those above it, and `rustup` downloads the toolchain that a
   `rust-toolchain.toml` there names. Started from an empty folder outside the commit, with `RUSTUP_TOOLCHAIN` set, it read
@@ -80,7 +66,8 @@ How the packages are fetched:
 
 What follows from it:
 
-- Steps that only read, such as the reviews and `propose`, get no Rust packages, since they build nothing.
+- Every step that opens the whole repository, such as the reviews and `propose`, gets the packages too, as it gets Go's
+  modules, and stops when they can't be had.
 - A new package is added by hand first, as with Go. `Cargo.lock` lists the repository's own crates and what each one needs
   too. So a new crate, or a crate that begins to use another one of the repository, also takes a `Cargo.lock` that a person
   has brought up to date first. The agent can't change that file.
@@ -88,6 +75,8 @@ What follows from it:
 Not here:
 
 - A `Cargo.lock` in another folder than the root.
+- A repository with both a `go.mod` and a `Cargo.lock` in its root. Go and Cargo would both fill the same `vendor/`, and each
+  removes what the other put there. We have no such repository.
 
-By hand, after this: build a Task in dialekt that names the sandbox `rust`, and see in its log that the agent ran that
+By hand, after this: start the step `implement` on an issue in dialekt, and see in its log that the agent ran that
 repository's tests. No test here fetches from crates.io for real.

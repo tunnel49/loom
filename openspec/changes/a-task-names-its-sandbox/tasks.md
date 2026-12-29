@@ -10,9 +10,8 @@
 ## 2. The sandbox of a step
 
 - [ ] 2.1 Scenario "A step in a sandbox"
-- [ ] 2.2 Scenario "A patch from a step in a sandbox", and `finalize` hands the sandbox on
+- [ ] 2.2 Scenario "A patch from a step in a sandbox"
 - [ ] 2.3 Scenario "A sandbox that has no definition", and the same for a name that is a path
-- [ ] 2.4 Scenario "A pull request from a sandbox" (spec `factory-merge`)
 
 ## 3. The flow
 

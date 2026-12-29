@@ -6,10 +6,10 @@ The lines above are all that the factory's own agents get. What follows is for e
 
 ## The rest of the repo
 
-- `config/sandbox/` and `images/agent/` belong to the sandbox too. Picture: `docs/factory-loop.md`;
-  design: `docs/sandbox.md`.
+- How it all works now: `docs/design.md`. A pull request that changes the design updates it.
+- `config/sandbox/` and `images/agent/` belong to the sandbox too. Design: `docs/sandbox.md`.
 - The workflows implement, fix, chat and merge are the agents that the sandbox replaces, described in
-  `docs/design.md` and `docs/agents.md`.
+  `docs/agents.md`.
 - `scripts/repo-setup.sh`, `scripts/planning.sh` and their workflows set up repos and planning. Tackler
   (`tunnel49/tackler`) is taking this over, and repo-setup isn't run on existing repos any more. A new
   setting, label or ruleset belongs in Tackler, not here.
@@ -19,7 +19,7 @@ The lines above are all that the factory's own agents get. What follows is for e
 - New code is Go; for script-like pipeline work, Deno (TypeScript) is preferred. Not Python or bash:
   what there is of those is left from before.
 - Checks before a pull request, beside the Go ones: `tests/run.sh` and
-  `npx -y @fission-ai/openspec@2.3.0 validate --all --strict`.
+  `scripts/openspec.sh validate --all --strict`.
 - GitHub starts scheduled workflows here only a few times a day, whatever the cron line says. What
   must happen soon starts from an event.
 - A new GitHub App is described in `apps/<role>.json` and named `tunnel49-loom-<role>`.
@@ -35,8 +35,8 @@ The lines above are all that the factory's own agents get. What follows is for e
 
 ## Where things are decided
 
-- Behaviour: `openspec/specs/`. It changes only through an OpenSpec change (`openspec/changes/`), built
+- Behaviour: `openspec/specs/`. It changes only through an OpenSpec Change (`openspec/changes/`), built
   as `openspec/config.yaml` says.
 - Choices and their reasons: `docs/decisions/README.md` lists them by when they apply. Read the list when
-  you design a change; it also says how to write a record.
+  you design a Change; it also says how to write a record.
 - Issues, pull requests, file names: `docs/conventions.md`.

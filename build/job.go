@@ -26,7 +26,7 @@ type Flow func(workflow.Context, Change) (Built, error)
 
 // Flows are the flows by the name that the form takes. A flow added here needs no change to build.yaml.
 var Flows = map[string]Flow{building: BuildChange, "review": ReviewCommit, "propose": ProposeChange, "record": RecordDecision, "task": WorkOnTask,
-	"fix": FixPullRequest, discussing: DiscussIssue}
+	"fix": FixPullRequest, discussing: DiscussIssue, splitting: SplitStory}
 
 // building is the flow that runs when the form names none.
 const building = "build"
@@ -67,6 +67,12 @@ func (w work) name() string {
 	return w.Flow + " " + w.Change.String()
 }
 
+// sameAs says whether the flows are the same, for the same issue and commit. Who asked for them doesn't make them differ.
+func (w work) sameAs(o work) bool {
+	w.Change.AskedBy, o.Change.AskedBy = "", ""
+	return w == o
+}
+
 func (w work) String() string {
 	if w.Flow == building {
 		return w.Change.String()
@@ -94,11 +100,23 @@ func (b Built) show(out io.Writer, what string) {
 	}
 	text := what + ": " + b.Run
 	switch {
+	case b.Started != "":
+		annotate(out, "notice", "The flow task was started, since the answer decides what was missing for the design: "+b.Started)
+		return
 	case b.Quiet:
 		annotate(out, "notice", "The step found nothing that needed an answer: "+b.Run)
 		return
+	case b.NothingToFile:
+		annotate(out, "notice", "The step found nothing to file: "+b.Run)
+		return
+	case b.TurnedDown:
+		annotate(out, "notice", "The step turned the Story down and filed no Task: "+b.Comment+"\nThe step's run: "+b.Run)
+		return
 	case b.Comment != "":
 		text = what + ": " + b.Comment + "\nThe step's run: " + b.Run
+		if len(b.Tasks) > 0 {
+			text += "\nThe Tasks: " + strings.Join(b.Tasks, " ")
+		}
 	case b.PullRequest != "":
 		text = what + ": " + b.PullRequest + "\nThe step's run: " + b.Run
 	}
@@ -138,6 +156,7 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 		return Built{}, fmt.Errorf("there is no flow %q; the flows are: %s", asked.Flow,
 			strings.Join(slices.Sorted(maps.Keys(flows)), ", "))
 	}
+	asked.Change.AskedBy = askedBy(getenv)
 	var err error
 	if asked.Change.Issue, err = strconv.Atoi(getenv("ISSUE")); err != nil {
 		return Built{}, fmt.Errorf("the issue is not a number: %w", err)
@@ -163,6 +182,9 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 	(&Activities{GitHub: GitHub{URL: getenv("GITHUB_API_URL"),
 		Repository: getenv("GITHUB_REPOSITORY"), Ref: getenv("GITHUB_REF_NAME"), Token: getenv("GH_TOKEN")},
 		Definitions: getenv("DEFINITIONS"), Job: jobRun(getenv),
+		SessionsClientID: getenv("SESSIONS_CLIENT_ID"), IDTokenURL: getenv("ACTIONS_ID_TOKEN_REQUEST_URL"),
+		IDTokenRequest: getenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
+		Warn:           func(text string) { annotate(out, "warning", text) },
 		Grafana: Grafana{URL: getenv("GRAFANA_OTLP_URL"), User: getenv("GRAFANA_OTLP_USER"), Key: getenv("GRAFANA_KEY"),
 			Warn: func(text string) { annotate(out, "warning", text) }}}).Register(w)
 	if err := w.Start(); err != nil {
@@ -194,14 +216,14 @@ func finish(ctx context.Context, temporal client.Client, asked work, out io.Writ
 		}
 		first, built, err := await(ctx, temporal, open)
 		switch {
-		case first == asked && refusedLock(err):
+		case first.sameAs(asked) && refusedLock(err):
 			// Another flow holds the lock: the next round finishes it. When it has just ended, or is ending, wait a moment.
 			select {
 			case <-time.After(500 * time.Millisecond):
 			case <-ctx.Done():
 				return Built{}, ctx.Err()
 			}
-		case first == asked || ctx.Err() != nil:
+		case first.sameAs(asked) || ctx.Err() != nil:
 			return built, err
 		case err != nil:
 			annotate(out, "warning", fmt.Sprintf("%s, which an earlier job left, failed: %s", first, Reason(err)))
@@ -217,7 +239,7 @@ func begin(ctx context.Context, temporal client.Client, asked work) (client.Work
 	change := asked.Change
 	run, err := temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID: asked.name(), TaskQueue: queueOf(asked),
-		WorkflowExecutionTimeout:                 48 * time.Hour, // implement and each of four reviews may run twice, with 5 hours' wait for Claude's limit between: 33 hours
+		WorkflowExecutionTimeout:                 48 * time.Hour, // implement and, at the same time, three reviews may each run twice, with 5 hours' wait for Claude's limit between: 9 hours for implement and 6 for the reviews, 15 hours
 		WorkflowExecutionErrorWhenAlreadyStarted: true,
 		WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
 		Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit},

@@ -35,8 +35,9 @@ SHALL allow changes only where the agent can make them.
 
 ### Requirement: The implement step's agent finds no more than its work takes
 The implement step's agent SHALL be able to read, and not change, the repository's `FACTORY.md`, its Go module files
-and the modules they name, everything under `openspec/specs/` and `.github/`, and the specs of the change that its
-issue names. Beside those and what it can change, it SHALL find no file of the repository.
+and the modules they name, everything under `openspec/specs/`, `.github/` and `scripts/`, and the specs of the change
+that its issue names. A script that is executable in the commit SHALL be executable for the agent. Beside those and what
+it can change, it SHALL find no file of the repository.
 
 #### Scenario: What the agent finds
 - **WHEN** the implement step runs for an issue that names no change, in a repository that also holds a `CLAUDE.md`, OpenSpec changes and decision records under `docs/decisions/`
@@ -46,14 +47,30 @@ issue names. Beside those and what it can change, it SHALL find no file of the r
 - **WHEN** the implement step runs for an issue that names a change, in a repository that holds that change with its design, and another change
 - **THEN** its agent finds the specs and the task list of the change it builds beside what it finds otherwise, and neither the change's proposal and design as files nor the other change
 
+#### Scenario: The agent finds the setup scripts
+- **WHEN** the implement step runs for a repository that holds `scripts/repo-setup.sh`, which is executable, and `scripts/lib/plan.sh`, which isn't
+- **THEN** its agent finds both as the commit has them, and only the first is executable
+
+#### Scenario: The agent changes a setup script
+- **WHEN** the implement step's agent tries to change `scripts/repo-setup.sh` and to add `scripts/new.sh`
+- **THEN** both are refused, and the patch holds neither
+
+#### Scenario: A patch that changes a setup script
+- **WHEN** a patch of the implement step changes `scripts/repo-setup.sh` beside a file under `internal/`
+- **THEN** the step fails, nothing is pushed, and the run page names `scripts/repo-setup.sh` and not the other file
+
 ### Requirement: The implement step opens the module in build/
 Where a repository has a Go module of its own in `build/`, the implement step's agent SHALL be able to change and add
-Go files directly in `build/` and anything under `build/cmd/`, and to build and test that module. It SHALL be able to
-read, and not change, the module's `go.mod`, its `go.sum` and the modules they name.
+Go files directly in `build/` and anything under `build/cmd/` and `build/testdata/`, and to build and test that module. It
+SHALL be able to read, and not change, the module's `go.mod`, its `go.sum` and the modules they name.
 
 #### Scenario: The agent changes the module in build/
 - **WHEN** the module in `build/` uses another module, and the implement step's agent changes a Go file there, adds a test beside it and runs `go test ./...` in `build/`
 - **THEN** the module is built, its tests run, the agent gets their results, and the patch holds the two files and no other change
+
+#### Scenario: The agent changes the module's test data
+- **WHEN** a test in `build/` passes only with what the agent writes to a file under `build/testdata/`, and the implement step's agent changes that file, adds another one beside it and runs `go test ./...` in `build/`
+- **THEN** the agent gets the result that the test passes, and the patch holds the two files and no other change
 
 #### Scenario: The agent changes a dependency
 - **WHEN** the implement step's agent tries to change `build/go.mod` and a file of a module that it names
@@ -97,3 +114,15 @@ under `openspec/changes/`. The step SHALL fail when its patch does anything to a
 #### Scenario: The task list itself goes or comes
 - **WHEN** a patch deletes a change's `tasks.md`, or adds one to a change
 - **THEN** the step fails, nothing is pushed, and the run page says that only ticking a box is allowed in a task list
+
+### Requirement: The implement Step's tests run when its agent says that it is done
+The Go tests in the repository's root and in `build/` SHALL run by themselves when the implement Step's agent says that it is done, as the
+spec `agent-sandbox` says. The agent SHALL be told so before it starts, in one sentence.
+
+#### Scenario: The agent is done while a test in build/ fails
+- **WHEN** the implement Step runs for a repository with a Go module in its root and one in `build/`, its agent breaks a test in `build/`, says that it is done, and puts the test right once it hears of it
+- **THEN** the model's request after the first "done" holds that test's name and its output and asks for the whole report again, the tests run a second time, and the job succeeds
+
+#### Scenario: What the agent is told of the tests
+- **WHEN** the implement Step runs for an issue
+- **THEN** the model gets, with the Step's instructions, one sentence on the tests that run by themselves: that all Go tests run in the root and in `build/` when it says that it is done, and that it hears of it only if some fail

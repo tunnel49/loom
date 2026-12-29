@@ -31,8 +31,7 @@ is no concern of the code. The first one beside today's is `rust`. It comes with
   the step's name stay as they are.
 - The flow reads the issue before it starts `implement` or `fix`, and starts `sandbox.yaml` with the input `sandbox` beside
   `step`. When the Task names none, it leaves the input out.
-- The jobs get it as `SANDBOX`, empty for none. `prepare` and `finalize` read the definition by it. `finalize` hands it on in
-  `pull-request.json`, and `cmd/factory-merge` checks the files against the same definition.
+- The jobs get it as `SANDBOX`, empty for none. `prepare` and `finalize` read the definition by it.
 - A name of a sandbox has the form of a change's name (`definition.ChangeName`), so that it can't be a path.
 
 ## Capabilities
@@ -46,15 +45,13 @@ None.
 - `sandbox-definition`: adds "A definition can name its image" and "A step can have a definition for each sandbox".
 - `agent-sandbox`: modifies "The act job gets the image pinned on loom's main", which speaks of one image.
 - `change-build`: adds "A Task can name the sandbox it is built in".
-- `factory-merge`: adds "The change is checked against the sandbox it was built in".
 
 ## Impact
 
-- `internal/definition`, `internal/prepare`, `internal/act`, `internal/finalize`, `internal/factorymerge`, `build/` and
-  `docs/sandbox.md`.
+- `internal/definition`, `internal/prepare`, `internal/act`, `internal/finalize`, `build/` and `docs/sandbox.md`.
 - The check that an image was built on loom's `main` stays as it is, and holds for every image.
 - The flows get one more Activity, so this is merged while no build and no fix is open in Temporal.
-
-By a person, after the merge: the input `sandbox` in `.github/workflows/sandbox.yaml` and `finalize.yaml`, and `SANDBOX` in the
-`env` of the jobs that read it. Until then GitHub refuses to start a step for a Task that names a sandbox, and says why. Other
-Tasks don't notice.
+- `cmd/factory-merge` stays as it is. It merges in no repository today, and would check a pull request from a sandbox against
+  `implement.yaml`, which refuses what it doesn't know.
+- Nothing in `.github/` changes here. By a person, before the merge: the input `sandbox` in `.github/workflows/sandbox.yaml` and
+  `finalize.yaml`, and `SANDBOX` in the `env` of the jobs that read it. Until this is merged, nothing reads it.

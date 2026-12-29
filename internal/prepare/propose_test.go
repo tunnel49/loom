@@ -2,6 +2,7 @@ package prepare_test
 
 import (
 	"maps"
+	"os"
 	"strings"
 	"testing"
 
@@ -26,7 +27,7 @@ func TestTaskWhoseChangeIsntThereYet(t *testing.T) {
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
-	want := "The Task to write the OpenSpec change count-words for, tunnel49/loom-e2e#7:\n\n# Count words\n\n" + naming("count-words").Body + "\n"
+	want := "The Task to write the OpenSpec Change count-words for, tunnel49/loom-e2e#7:\n\n# Count words\n\n" + naming("count-words").Body + "\n"
 	if got := opened("issue.md.sealed"); got != want {
 		t.Errorf("handed on %q, want %q", got, want)
 	}
@@ -103,5 +104,44 @@ func TestProposeHandsOnNoChange(t *testing.T) {
 	}
 	if _, ok := j.upload["change.md.sealed"]; ok {
 		t.Error("prepare handed on a change")
+	}
+}
+
+// Scenario: A Task whose change is to be written (spec agent-sandbox), on the definition config/sandbox/propose.yaml
+// itself, with the change in the commit and without it.
+func TestProposeIsGivenTheDiscussion(t *testing.T) {
+	definition, err := os.ReadFile("../../config/sandbox/propose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, files := range map[string]map[string]string{"change in the commit": countWords, "change not in the commit": commitFiles} {
+		t.Run(name, func(t *testing.T) {
+			issue := naming("count-words")
+			issue.InLoom = true
+			issue.Comments = []githubtest.Text{
+				say("wren", "Not with -w.", 1),
+				say("github-actions[bot]", factoryText, 2),
+				say("ada", "Fine, as wc does.", 3),
+			}
+			j, kms := onDiscussion(t, string(definition), files, issue, map[string]string{"STEP": "propose", "REPOSITORY": "tunnel49/loom"})
+			if j.code != 0 {
+				t.Fatalf("exit code %d:\n%s", j.code, j.log)
+			}
+			got := string(open(t, kms, j, "issue.md.sealed"))
+			order := []string{"# Count words", "Seen in #3.", "wren wrote this comment (" + loomUrl(0) + "):\n\nNot with -w.", "The factory wrote this answer (" + loomUrl(1) + "):\n\n" + factoryText, "ada wrote this comment (" + loomUrl(2) + "):\n\nFine, as wc does."}
+			at := 0
+			for _, part := range order {
+				i := strings.Index(got[at:], part)
+				if i < 0 {
+					t.Fatalf("%q is missing or out of order in:\n%s", part, got)
+				}
+				at += i
+			}
+			for _, file := range []string{"To count words", "proposal.md", "tasks.md", "openspec/changes/count-words/"} {
+				if strings.Contains(got, file) {
+					t.Errorf("handed on the change's %q:\n%s", file, got)
+				}
+			}
+		})
 	}
 }

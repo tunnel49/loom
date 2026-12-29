@@ -22,6 +22,7 @@ func startedSteps(f *fakeGitHub) []string {
 	for _, s := range f.starts {
 		names = append(names, s["step"])
 	}
+	slices.Sort(names) // reviewers that start together are started in either order
 	return names
 }
 
@@ -38,8 +39,8 @@ func TestTwoReviewers(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got.Reviews, want) {
 		t.Errorf("got %+v, %v; want %+v", got.Reviews, err, want)
 	}
-	if steps := startedSteps(f); !reflect.DeepEqual(steps, []string{"implement", "review", "review-two"}) || f.together {
-		t.Errorf("started %v (together: %v), want the reviewers one after the other", steps, f.together)
+	if steps := startedSteps(f); !reflect.DeepEqual(steps, []string{"implement", "review", "review-two"}) || !f.together {
+		t.Errorf("started %v (together: %v), want the reviewers together", steps, f.together)
 	}
 	for _, s := range f.starts[1:] {
 		if s["commit"] != "c0ff33" || s["repository"] != "loom-e2e" || s["issue"] != "41" {
@@ -122,7 +123,7 @@ func TestTheFlowForACommitRunsEveryReviewer(t *testing.T) {
 			t.Errorf("started %v", s)
 		}
 	}
-	if steps := startedSteps(f); !reflect.DeepEqual(steps, []string{"review", "review-two"}) {
+	if steps := startedSteps(f); !reflect.DeepEqual(steps, []string{"review", "review-two"}) || !f.together {
 		t.Errorf("started %v, want both", steps)
 	}
 }
@@ -132,7 +133,7 @@ func TestTheFlowFailsWhenOneReviewDoes(t *testing.T) {
 	f := &fakeGitHub{definitions: two(t), review: &fakeReview{conclusion: "failure"}}
 	_, err := runReview(t, "loom-e2e", "c0ff33", f)
 	failsWith(t, err, "review: ", "ended as failure", runURL(101))
-	if steps := startedSteps(f); !reflect.DeepEqual(steps, []string{"review", "review-two"}) {
+	if steps := startedSteps(f); !reflect.DeepEqual(steps, []string{"review", "review-two"}) || !f.together {
 		t.Errorf("started %v, want the second after the first failed", steps)
 	}
 	f = &fakeGitHub{definitions: two(t), review: &fakeReview{neverEnds: true}}

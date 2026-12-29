@@ -21,13 +21,20 @@ import (
 // TestProposeSpec runs the spec propose-step, with the change that rewrites its scenarios.
 func TestProposeSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/propose-step/spec.md", func() specrun.Steps { return stepSteps(t) },
-		"run-the-propose-spec")
+		"run-the-propose-spec", "readable-design-pull-requests", "steps-use-the-conventions-definitions", "agents-are-told-our-terms")
+}
+
+// TestSplitSpec runs the spec split-step, with the changes turn-down-a-story, only-cases-that-count and steps-use-the-conventions-definitions: an
+// agent that is asked for Tasks hands back a list of one case, an empty turned_down and two empty lists, and the issue has no sub-issues.
+func TestSplitSpec(t *testing.T) {
+	specrun.Test(t, "../../openspec/specs/split-step/spec.md", func() specrun.Steps { return stepSteps(t) },
+		"turn-down-a-story", "only-cases-that-count", "steps-use-the-conventions-definitions", "agents-are-told-our-terms")
 }
 
 // TestReviewSpec runs the spec review-step, with the change that rewrites its scenarios.
 func TestReviewSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/review-step/spec.md", func() specrun.Steps { return stepSteps(t) },
-		"review-the-whole-change")
+		"review-the-whole-change", "reviewers-write-in-their-copy")
 }
 
 // stepSteps are the step definitions for the scenarios of a step that runs on an issue: they run the prepare and the
@@ -196,6 +203,12 @@ func stepSteps(t *testing.T) specrun.Steps {
 			}
 			issue.Compare = &githubtest.Compare{MergeBase: func(string) string { return base }, Refusal: refused}
 			t.Setenv("TRY_WRITE", strings.Join(tries, "\n"))
+			if strings.Contains(definition, "result: tasks\n") {
+				handBack = `,"structured_output":{"cases":["On 2 May a writer sent a text that was four pages too long, and it came back. If the Story had been done, they would have seen the length before sending it."],"turned_down":"","tasks":[],"unclear":[]}`
+			}
+			if strings.Contains(definition, "pull-request: true\n") {
+				handBack = `,"structured_output":{"report":"Done."}`
+			}
 			t.Setenv("ANSWER", handBack)
 			j = runStep(t, st, map[string]string{
 				"STEP": name, "REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,

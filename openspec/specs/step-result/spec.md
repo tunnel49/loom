@@ -107,51 +107,16 @@ the branch of the pull request it fixes, as a fast-forward of the step's commit;
 ### Requirement: The pull request follows the conventions
 The pull request's title, its description and the commit message SHALL come from fixed templates, the
 issue's title and the reason that the built change's proposal gives, and SHALL follow `docs/conventions.md`. They
-SHALL hold no text from the agent.
+SHALL hold no text from the agent, but for the title, the What and the Why that the agents of the steps `propose` and `record`
+hand back for them.
 
 #### Scenario: The repo's check of the title and description
 - **WHEN** loom's check `pr-title` runs on a pull request that finalize opened
 - **THEN** it passes
 
 #### Scenario: A long issue title
-- **WHEN** the issue's title doesn't fit a pull request title of 60 characters
+- **WHEN** the step `implement` ran on an issue whose title doesn't fit a pull request title of 60 characters
 - **THEN** the pull request's title is cut after a whole word, ends in `…` and has at most 60 characters
-
-### Requirement: The pull request archives the change it builds
-When a step built the OpenSpec change that its issue names, and every task in that change's `tasks.md` is ticked, the
-commit that finalize pushes SHALL also hold the change archived as `openspec archive` does it. OpenSpec SHALL run without
-a network and without any of the job's credentials, at the version that loom's ci validates with. No agent SHALL take
-part. When the commit already holds the change in the archive, it SHALL stay as it is.
-
-#### Scenario: A change that is done
-- **WHEN** the step `implement` ran on issue 7 of loom-e2e, which names a change that adds a requirement, and its patch ticks the change's last open tasks
-- **THEN** the pushed commit holds the patch's changes, the requirement in the spec under `openspec/specs/`, and the change with its ticks under `openspec/changes/archive/` and no longer beside it
-
-#### Scenario: The step built no change
-- **WHEN** the step's issue names no change, or the step is `propose`
-- **THEN** the pushed commit holds the patch's changes alone
-
-#### Scenario: Another version than ci's
-- **WHEN** the version of OpenSpec that finalize runs isn't the one that loom's ci validates with
-- **THEN** loom's tests fail, and the message names both versions
-
-### Requirement: A change that can't be archived stays
-When a task of the change isn't ticked, or OpenSpec can't archive the change, the pushed commit SHALL hold the patch's
-changes alone. The pull request SHALL be opened all the same. Its description and the run page SHALL say that the change
-isn't archived and why, with each task that isn't ticked or with OpenSpec's own message, as text that links and closes
-nothing.
-
-#### Scenario: A task that isn't ticked
-- **WHEN** the agent ticked two of the change's three tasks
-- **THEN** the pull request is opened without archiving the change, and its description and the run page hold the third task
-
-#### Scenario: OpenSpec refuses
-- **WHEN** every task is ticked, and the change modifies a requirement that its spec doesn't have
-- **THEN** the pull request is opened without archiving the change, no file under `openspec/` differs but the task list, and its description and the run page hold OpenSpec's own message
-
-#### Scenario: OpenSpec can't be run
-- **WHEN** npm or the container's registry can't be reached
-- **THEN** the pull request is opened without archiving the change, and its description and the run page hold the message of the command that failed
 
 ### Requirement: The run hands on its pull request
 A run that opens a pull request SHALL hand on, for a later workflow, the repository, the pull request's
@@ -222,16 +187,16 @@ A patch of the step `propose` SHALL pass only when all it changes is in the fold
 - **THEN** the finalize job fails, no pull request is opened, and the run page names the file
 
 ### Requirement: A proposal's pull request leaves its Task open
-The pull request of the step `propose` SHALL refer to its Task without closing it. Its title SHALL be `docs: propose `
-and the Task's title. Its description SHALL say that merging it approves the change to be built.
+The pull request of the step `propose` SHALL refer to its Task without closing it. Its description SHALL say that merging it
+approves the change to be built.
 
 #### Scenario: A Task gets a proposal
-- **WHEN** the step `propose` ran on issue 7 of loom-e2e, "Count words", and its patch passed
-- **THEN** loom-e2e has a pull request from `propose/7-count-words` to `main` with the title `docs: propose count words`, whose last line is `Refs tunnel49/loom-e2e#7`, and nothing in its title, description or commit message closes issue 7
+- **WHEN** the step `propose` ran on issue 7 of loom-e2e, "Count words", its agent handed back the title `words in a file are counted`, and its patch passed
+- **THEN** loom-e2e has a pull request from `propose/7-count-words` to `main` with the title `docs: words in a file are counted`, whose description says that merging it approves the change to be built and whose last line is `Refs tunnel49/loom-e2e#7`, and nothing in its title, description or commit message closes issue 7
 
 #### Scenario: The repo's check of a proposal
-- **WHEN** loom's check `pr-title` runs on a pull request that the step `propose` opened for a Task whose title has 70 characters
-- **THEN** it passes, and the title ends in `…` and has at most 60 characters
+- **WHEN** loom's check `pr-title` runs on a pull request that the step `propose` opened for a Task whose title has 70 characters, with a title of 54 characters from its agent
+- **THEN** it passes, and the title is `docs: ` and those 54 characters
 
 ### Requirement: The pull request shows the agent's report
 When the agent left a report, the pull request that the step opens SHALL have it in one comment, as the
@@ -380,25 +345,24 @@ it does. It SHALL name the reviewer and the weight, link the run, and hold the f
 - **THEN** its thread holds its beginning, cut after a whole character, and says that it was cut and where the rest is
 
 ### Requirement: A record's pull request makes the decision
-The pull request of the step `record` SHALL close its issue. Its title SHALL be `docs: record ` and the issue's title. Its
-description SHALL say that merging it makes the decision.
+The pull request of the step `record` SHALL close its issue. Its description SHALL say that merging it makes the decision.
 
 #### Scenario: An issue gets a record
-- **WHEN** the step `record` ran on issue 9 of loom-e2e, "Where counts are kept", and its patch passed
-- **THEN** loom-e2e has a pull request from `record/9-where-counts-are-kept` to `main` with the title `docs: record where counts are kept`, whose description says that merging it makes the decision and whose last line is `Closes tunnel49/loom-e2e#9`
+- **WHEN** the step `record` ran on issue 9 of loom-e2e, "Where counts are kept", its agent handed back the title `counts are kept in one table`, and its patch passed
+- **THEN** loom-e2e has a pull request from `record/9-where-counts-are-kept` to `main` with the title `docs: counts are kept in one table`, whose description says that merging it makes the decision and whose last line is `Closes tunnel49/loom-e2e#9`
 
 #### Scenario: The repo's check of a record
-- **WHEN** loom's check `pr-title` runs on a pull request that the step `record` opened for an issue whose title has 70 characters
-- **THEN** it passes, and the title ends in `…` and has at most 60 characters
+- **WHEN** loom's check `pr-title` runs on a pull request that the step `record` opened for an issue whose title has 70 characters, with a title of 54 characters from its agent
+- **THEN** it passes, and the title is `docs: ` and those 54 characters
 
 ### Requirement: A proposal links the page of its design
-The description of a pull request that the step `propose` opens SHALL have one link to the page of its design, written
-out as an address, and SHALL say that the page comes a few minutes later. A pull request whose change has no `design.md`,
-and one of any other step, SHALL have no such link.
+The description of a pull request that the step `propose` opens SHALL begin with a link to the page of its design, written out
+as an address, and SHALL say there that the page comes a few minutes later. It SHALL have that link once. A pull request whose
+change has no `design.md`, and one of any other step, SHALL have no such link.
 
 #### Scenario: A proposal with a design
 - **WHEN** the step `propose` opens a pull request for issue 7 in loom-e2e, with a change that has a `design.md`
-- **THEN** its description has `https://tunnel49.github.io/starling/loom-e2e-7.html` once, under `## What`, and says that the page comes a few minutes later
+- **THEN** its description has `https://tunnel49.github.io/starling/loom-e2e-7.html` once, in its first line, which says that the page comes a few minutes later, and `## What` comes after it
 - **AND** loom's check `pr-title` passes on it
 
 #### Scenario: A proposal without a design
@@ -411,13 +375,13 @@ and one of any other step, SHALL have no such link.
 
 ### Requirement: A proposal's design is recorded on request
 When the step `propose` has opened a pull request whose change has a `design.md`, the finalize job SHALL ask
-`tunnel49/starling` once to record it, with the repository, the issue, the pull request, the commit it pushed and the
-change's name. The run SHALL hand on whether it asked, and GitHub's message when that failed. A request that fails SHALL
+`tunnel49/starling` once to record it, with the repository, the issue, the pull request and its title, the commit it pushed
+and the change's name. The run SHALL hand on whether it asked, and GitHub's message when that failed. A request that fails SHALL
 leave the pull request and the job's result as they are.
 
 #### Scenario: A proposal with a design
-- **WHEN** the step `propose` has opened pull request 690 for issue 652 in `tunnel49/loom`, with the change `publish-the-recording` and its `design.md`
-- **THEN** GitHub gets one `repository_dispatch` for `tunnel49/starling`, of the type `record-a-design`, with `loom`, 652, 690, the pushed commit's full SHA and `publish-the-recording`
+- **WHEN** the step `propose` has opened pull request 690 for issue 652 in `tunnel49/loom`, titled `docs: designs can be heard on a site`, with the change `publish-the-recording` and its `design.md`
+- **THEN** GitHub gets one `repository_dispatch` for `tunnel49/starling`, of the type `record-a-design`, with `loom`, 652, 690, that title, the pushed commit's full SHA and `publish-the-recording`
 - **AND** the run's artifact `pull-request` says that a recording was asked for
 
 #### Scenario: A proposal without a design
@@ -519,3 +483,203 @@ the prepare job read, whatever the agent says.
 #### Scenario: No comment to name
 - **WHEN** the agent was given no comment
 - **THEN** the artifact holds the answer and an empty address
+
+### Requirement: A built change is merged into the specs and archived
+When a step built the OpenSpec change that its issue names, and every task in its `tasks.md` is ticked, the commit that
+finalize pushes SHALL also hold the change merged into the specs, and its folder moved to `openspec/changes/archive/`, with
+the day in UTC before its name. Finalize SHALL fetch and run no package for that, and no agent SHALL take part. A change that
+the commit already holds in the archive SHALL stay as it is.
+
+#### Scenario: A change that is done
+- **WHEN** the step `implement` ran on 2026-12-25 on issue 7 of loom-e2e, which names the change `count-words` that adds a requirement, and its patch ticks the change's last open tasks
+- **THEN** the pushed commit holds the patch's changes, the requirement in the spec under `openspec/specs/`, and every file of the change, with its ticks, under `openspec/changes/archive/2026-12-25-count-words/` and no longer beside the archive
+
+#### Scenario: The step built no change
+- **WHEN** the step's issue names no change, or the step is `propose`
+- **THEN** the pushed commit holds the patch's changes alone
+
+#### Scenario: Nothing to fetch or run
+- **WHEN** a change is done, and the finalize job's machine has no npm, no Podman and no Docker
+- **THEN** the pushed commit holds the change merged and archived all the same
+
+### Requirement: The merge changes only what the change names
+In a spec, a requirement that the change adds SHALL come after the others, one that it modifies SHALL be replaced whole where it
+stands, one that it removes SHALL be gone, and one that it renames SHALL keep its place. Every other line SHALL stay as it was. A
+spec that isn't there yet SHALL be made from the change, with its Purpose. A heading in a code block SHALL count as text.
+
+#### Scenario: Added, modified and removed
+- **WHEN** a spec has the requirements `One`, `Two` and `Three`, and the change adds `Four`, modifies `Two` and removes `One`
+- **THEN** the spec has `Two` with the change's text, `Three` as it was and `Four`, in that order, and its title and Purpose are as they were
+
+#### Scenario: A renamed requirement
+- **WHEN** a spec has the requirements `One` and `Two`, and the change renames `One` to `First`
+- **THEN** the spec has `First`, with the text that `One` had, before `Two`
+
+#### Scenario: Renamed and modified
+- **WHEN** the change renames `One` to `First` and modifies `First`
+- **THEN** the spec has `First` with the change's text, in the place of `One`
+
+#### Scenario: A new spec
+- **WHEN** the change `count-words` has a Purpose and two added requirements for the spec `count`, which isn't there yet
+- **THEN** `openspec/specs/count/spec.md` has the title `# count Specification`, the change's text under `## Purpose`, and the two requirements under `## Requirements`
+
+#### Scenario: A heading in a code block
+- **WHEN** a requirement that the change modifies has a code block, in the spec and in the change, with the line `### Requirement: Example`
+- **THEN** the requirement is replaced whole, code block included, and the spec has no other requirement than before
+
+### Requirement: A change that doesn't fit its specs is refused
+Finalize SHALL refuse a change that modifies, removes or renames a requirement its spec lacks, adds or renames one to a name
+the spec has, modifies one, renamed or not, and leaves out one of its scenarios, or removes a spec's last requirement. It
+SHALL also refuse a part it can't read as a change, a new spec without a Purpose, and a change whose folder in the archive is
+taken. It SHALL say why, naming the spec, requirement and scenario it is about.
+
+#### Scenario: A requirement that the spec doesn't have
+- **WHEN** a change modifies, removes or renames the requirement `Missing`, which the spec `count` doesn't have
+- **THEN** it isn't archived, and the reason names `count` and `Missing`
+
+#### Scenario: A name that is taken
+- **WHEN** a change adds the requirement `One`, or renames `Two` to `One`, and the spec `count` has `One` already
+- **THEN** it isn't archived, and the reason names `count` and `One`
+
+#### Scenario: A scenario is left out
+- **WHEN** the requirement `One` has the scenarios `Empty` and `Long`, and the change modifies it with `Empty` alone
+- **THEN** it isn't archived, and the reason names `count`, `One` and `Long`
+
+#### Scenario: A part that says nothing to merge
+- **WHEN** a change's part for the spec `count` has its requirement under `## NEW Requirements`, or has no requirement at all
+- **THEN** it isn't archived, and the reason names `count`
+
+#### Scenario: A line that can't be read
+- **WHEN** a change's part for the spec `count` adds a requirement, and also has the line ``- FROM: `Two` `` under `## RENAMED Requirements`, or the heading `### Requirements: Four`
+- **THEN** it isn't archived, and the reason names `count` and holds that line
+
+#### Scenario: The same requirement twice
+- **WHEN** a change removes the requirement `One` and adds another `One`, or modifies `Two` twice
+- **THEN** it isn't archived, and the reason names `count` and that requirement
+
+#### Scenario: A new spec without a Purpose
+- **WHEN** a change adds a requirement to the spec `count`, which isn't there yet, and has no Purpose for it
+- **THEN** it isn't archived, and the reason names `count` and says that its Purpose is missing
+
+#### Scenario: The last requirement is removed
+- **WHEN** the spec `count` has the requirement `One` alone, and the change removes it and adds none
+- **THEN** it isn't archived, and the reason names `count` and `One`
+
+#### Scenario: Archived twice on one day
+- **WHEN** the change `count-words` is done on 2026-12-25, and the archive holds `2026-12-25-count-words` already
+- **THEN** it isn't archived, the archive stays as it was, and the reason names that folder
+
+### Requirement: A change that isn't archived stays
+When a task of the change isn't ticked, or finalize refuses the change, the pushed commit SHALL hold the patch's changes
+alone. The pull request SHALL be opened all the same. Its description and the run page SHALL say that the change isn't
+archived and why, with each task that isn't ticked or the reason for the refusal, as text that links and closes nothing.
+
+#### Scenario: A task that isn't ticked
+- **WHEN** the agent ticked two of the change's three tasks
+- **THEN** the pull request is opened without archiving the change, and its description and the run page hold the third task
+
+#### Scenario: One of two specs doesn't fit
+- **WHEN** every task is ticked, and the change fits one of its two specs and modifies a requirement that the other doesn't have
+- **THEN** the pull request is opened without archiving the change, no file under `openspec/` differs but the task list, and its description and the run page hold the reason
+
+### Requirement: Tasks are checked, shown and handed on
+When a step's result is Tasks, the finalize job SHALL check their form, show on the run page the Story's cases, the Tasks and what is
+unclear, or why the Story is turned down, and hand all of it on as the run's artifact `tasks`. It SHALL fail and hand on nothing when the
+form is wrong. It SHALL get no token that can write to a repository, and SHALL file nothing itself.
+
+#### Scenario: Tasks and a question
+- **WHEN** the step `split` hands back a case, two Tasks, the second after the first, and a question with a suggestion
+- **THEN** the job passes, the run page shows the case, the two titles with their changes and the question, the artifact `tasks` holds all of it word for word, and the job doesn't sign in as the App
+
+#### Scenario: Two empty lists
+- **WHEN** the step hands back a case, no Task and nothing unclear
+- **THEN** the job passes, the run page says that there is nothing to file, and the artifact holds the case and two empty lists
+
+#### Scenario: The Story is turned down
+- **WHEN** the step hands back a reason for turning the Story down and two empty lists, with or without cases
+- **THEN** the job passes, the run page says that the Story is turned down and why, and the artifact holds the reason word for word
+
+#### Scenario: Tasks in the wrong form
+- **WHEN** the step hands back a Task that lacks a part, one whose change has a name that OpenSpec wouldn't take, two with the same change, one that comes after a later one in the list, a question without a suggestion, neither a case nor a reason for turning the Story down, or such a reason together with a Task or a question
+- **THEN** the job fails, the run page says what is wrong, and nothing is handed on
+
+### Requirement: The pull request of a design or a record says what and why
+The title of a pull request that the step `propose` or `record` opens SHALL be `docs: ` and the title that its agent handed back,
+never cut. It SHALL begin in lower case, but for a first word such as HTTP or GitHub, and end without a full stop. The What and the Why SHALL
+each begin with the agent's, as one paragraph. In the Why, a paragraph SHALL follow that links the issue and says what merging does.
+
+#### Scenario: A design's What and Why
+- **WHEN** the step `propose` ran on issue 7 of loom-e2e, and its agent handed back a What, a Why and a change that has a `design.md`
+- **THEN** the description begins with the link to the design's page, has under `## What` the agent's What, and under `## Why` the agent's Why and then the paragraph that links issue 7 and says that merging approves the change
+
+#### Scenario: A record's What and Why
+- **WHEN** the step `record` ran on issue 9 of loom-e2e, and its agent handed back a What and a Why
+- **THEN** the description has under `## What` the agent's What, and under `## Why` the agent's Why and then the paragraph that links issue 9 and says that merging makes the decision
+
+#### Scenario: A title written as a sentence
+- **WHEN** the agent hands back the title `Words in a file are counted.`
+- **THEN** the pull request's title is `docs: words in a file are counted`
+
+#### Scenario: A text of several lines
+- **WHEN** the agent's What holds a blank line, a line `## Why`, a line `---` and a last line `BREAKING CHANGE: all of it`
+- **THEN** all of it is one paragraph under `## What`, no line of the description is `---`, its last paragraph is the template's footer alone, and loom's check `pr-title` passes
+
+### Requirement: No pull request without a title, a What and a Why that fit
+When the agent of the step `propose` or `record` changed files, the step SHALL fail if the title, the What or the Why is missing or
+empty, if the title has more than 60 characters with `docs: `, or if the title would close or mention an issue, a pull request or a
+person, or keep ci from starting. Nothing SHALL be pushed then, no pull request SHALL be opened, and the run page SHALL say what is wrong.
+
+#### Scenario: A title that is too long
+- **WHEN** the agent hands back a title of 55 characters
+- **THEN** the step fails, nothing is pushed, and the run page says how long the title is and that 54 characters are the most
+
+#### Scenario: A title that names an issue or a person
+- **WHEN** the agent hands back the title `counting fixes #1`, `counting closes gh-1`, `counting is what @octocat wants`, or one that holds an issue's address
+- **THEN** the step fails, nothing is pushed, and the run page says that the title names an issue, a pull request, a person or an address
+
+#### Scenario: A title that keeps ci from starting
+- **WHEN** the agent hands back the title `counting takes [skip ci]`, or one with another of the words that GitHub takes for that
+- **THEN** the step fails, nothing is pushed, and the run page says that the title keeps ci from starting
+
+#### Scenario: No text for the pull request
+- **WHEN** the agent has changed a file, and hands back no title, What or Why, or one of them empty
+- **THEN** the step fails, nothing is pushed, and the run page says which is missing
+
+#### Scenario: Nothing was changed
+- **WHEN** the agent changed no file and hands back its report alone
+- **THEN** the finalize job fails, and the run page says that the patch changes nothing, and not that a text is missing
+
+### Requirement: An agent can correct its title while it runs
+The agent of the step `propose` or `record` SHALL be held, while it still runs, to a title of 1 to 54 characters without `#` and
+`@`, and to a What and a Why that aren't empty. A text that breaks this SHALL be given back to the agent with the reason, and
+SHALL NOT end the step before the agent has tried 20 times.
+
+#### Scenario: What the agent is held to
+- **WHEN** the step `propose` or `record` starts its agent
+- **THEN** the form that the agent has to hand its texts back in takes a title of 54 characters, and takes none of 55 characters, no empty one and none that holds `#` or `@`, and the agent has 20 tries
+
+### Requirement: An agent's What and Why act on nothing
+What an agent wrote in the What and the Why SHALL be text and nothing else, both in the description, which GitHub reads as Markdown,
+and in the commit message, which it reads as it is written. It SHALL close and mention no issue, pull request or person, and add no
+link, image, heading, HTML or footer, and SHALL NOT keep ci from starting. A person SHALL still be able to read every word of it in both.
+
+#### Scenario: A What and a Why that try to act
+- **WHEN** the agent's What or Why holds `Closes #1`, `Fixes tunnel49/loom#1`, `resolves GH-1`, `tunnel49/loom/issues/1`, an issue's address with `https://` and one with `www.`, `@octocat`, `&#35;1`, `\#1`, `GH\-1`, `&#64;octocat`, `[skip ci]`, an image link and the beginning of an HTML comment
+- **THEN** every word is still there to read, and outside the template's own text the description holds no reference, mention, address, image or HTML, and nothing that keeps ci from starting, whether it is read as Markdown or as it is written
+
+### Requirement: A proposal that changes nothing hands on the reason
+When the patch of the step `propose` changes nothing and its agent left a report, the finalize job SHALL hand that report on
+word for word, for the flow that ran the step, as the run's artifact `no-change`. The job SHALL still fail, and say that the
+patch changes nothing. When the job fails for another reason, or the step is another one, it SHALL hand on no such artifact.
+
+#### Scenario: The agent's reason is handed on
+- **WHEN** the step `propose` hands back an empty patch and the report "The Task takes two changes."
+- **THEN** the finalize job fails and says that the patch changes nothing, and the artifact `no-change` holds that report word for word and nothing else
+
+#### Scenario: No reason to hand on
+- **WHEN** the step `propose` hands back an empty patch without a report, or a patch that is rejected with a report
+- **THEN** the finalize job fails, and there is no artifact `no-change`
+
+#### Scenario: Another step changes nothing
+- **WHEN** the step `implement` hands back an empty patch and a report
+- **THEN** the finalize job fails and says that the patch changes nothing, and there is no artifact `no-change`

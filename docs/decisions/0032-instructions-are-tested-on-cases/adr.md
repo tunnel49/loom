@@ -3,7 +3,7 @@
 **Decided:** behaviour cases are the specification of an agent's instructions, chosen before the text is written
 ([0017](../0017-instructions-from-a-specification/adr.md)). Golden cases show what a change to the text changed.
 
-**For your change**
+**For your Change**
 - A **behaviour case** is a situation and what the agent must be seen to do in it. Run it several times, since
   agents vary: one failure fails it, and one success doesn't pass it.
 - A **golden case** is a saved input with an output we were content with. When the output changes, that is a signal

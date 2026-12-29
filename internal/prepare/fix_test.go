@@ -125,7 +125,7 @@ func TestFixTold(t *testing.T) {
 		if j.code != 0 {
 			t.Fatalf("exit code %d:\n%s", j.code, j.log)
 		}
-		change := "The OpenSpec change to build, count-words, for tunnel49/loom-e2e#7:\n\n" +
+		change := "The OpenSpec Change to build, count-words, for tunnel49/loom-e2e#7:\n\n" +
 			"openspec/changes/count-words/proposal.md\n\n## Why\nTo count words.\n\n" +
 			"openspec/changes/count-words/specs/lines/spec.md\n\n#### Scenario: Two lines\n\n" +
 			"openspec/changes/count-words/specs/words/spec.md\n\n#### Scenario: Two words\n\n" +
