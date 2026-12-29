@@ -681,23 +681,6 @@ registry's or Google's. No process there SHALL have the variables with which a j
 - **WHEN** the act job has the four tokens and both variables in its environment, and its agent runs a program that searches the environment of every process, the agent's home folder and every other file, as far as it can read them
 - **THEN** the program finds none of the tokens, neither variable and neither one's value, and the only `CLAUDE_CODE_OAUTH_TOKEN` it finds in an environment is the placeholder
 
-### Requirement: What loom tells an agent has our terms as the glossary has them
-What loom itself tells a Step's agent SHALL write loom's terms as `docs/glossary.md` does: the prompt, the Step's instructions, the lines around the
-issue, and what a form says of its parts. A word that is also a term SHALL have a capital only where the term is meant. OpenSpec's own words, and
-names that code reads, SHALL stay as they are.
-
-#### Scenario: The approved Change
-- **WHEN** the Step `fix` runs for an issue that names a Change
-- **THEN** its agent is told `You carry out one Step of a software factory`, `The OpenSpec Change to build`, `The Change below is already built in this repository` and, in its form, `something other than the approved Change`
-
-#### Scenario: Any change to files
-- **WHEN** the Step `review-with-history` runs for an issue that names a Change
-- **THEN** its agent is told `Review the change in change.diff` and `the agent that wrote the change never saw`, both in lower case, and `the Change is what was approved` and `which the Change above was written for`, both with a capital
-
-#### Scenario: A name that code reads
-- **WHEN** the Step `split` runs for a Story
-- **THEN** its agent is told `change: a name for its OpenSpec Change`, and its form still names that part `change`
-
 ### Requirement: The Go tests run when the agent says that it is done
 A Step's definition SHALL be able to name folders whose Go tests run by themselves when the agent says that it is done, and at no
 other time. They SHALL run only if a file has changed since their last run or, before the first, since the agent started. What the
@@ -769,3 +752,33 @@ that failed and the packages that didn't build. The agent SHALL NOT get that lin
 #### Scenario: A run in which the code doesn't build
 - **WHEN** a package doesn't build when the agent says that it is done
 - **THEN** the log has a line for that run that names the package
+
+### Requirement: What loom tells an agent has our terms as the glossary has them
+What loom itself tells a Step's agent SHALL write loom's terms as `docs/glossary.md` does: the prompt, the Step's instructions, the lines around the
+issue, and what a form says of its parts. A word that is also a term SHALL have a capital only where the term is meant. OpenSpec's own words, and
+names that code reads, SHALL stay as they are.
+
+#### Scenario: The approved Change
+- **WHEN** the Step `fix` runs for an issue that names a Change
+- **THEN** its agent is told `You carry out one Step of a software factory`, `The OpenSpec Change to build`, `The Change below is already built in this repository` and, in its form, `something other than the approved Change`
+
+#### Scenario: Any change to files
+- **WHEN** the Step `review-with-history` runs for an issue that names a Change
+- **THEN** its agent is told `Review the change in change.diff` and `the agent that wrote the change never saw`, both in lower case, and `the Change is what was approved` and `which the Change above was written for`, both with a capital
+
+#### Scenario: A name that code reads
+- **WHEN** the Step `split` runs for a Story
+- **THEN** its agent is told `change: a name for its OpenSpec Change`, and its form still names that part `change`
+
+### Requirement: The agent's image has jq
+`jq` SHALL be on the `PATH` in the agent's container for every Step, as part of the agent's image. The image SHALL be built only
+with the `jq` whose SHA-256 loom pins. With loom's whole repository in the workspace, each test of `tests/run.sh` SHALL have the
+same result in that container as in ci.
+
+#### Scenario: Loom's setup tests in the agent's container
+- **WHEN** the agent runs `tests/run.sh` in its container under gVisor, with the whole repository of loom in its workspace, at a commit whose setup tests pass in ci
+- **THEN** every test passes, and the run ends without an error
+
+#### Scenario: Another file in the place of jq
+- **WHEN** the agent's image is built, and the file that the build gets as `jq` has another SHA-256 than the pinned one
+- **THEN** the build fails, and there is no image

@@ -30,14 +30,6 @@ const image = "docker.io/library/alpine@sha256:bc21487101ae47172509130ee1092cc27
 // LOOM_CONTAINER_TESTS is set, as in ci, where it fails.
 func agent(t *testing.T, files map[string]string, def string) container.Agent {
 	t.Helper()
-	gid, err := strconv.Atoi(os.Getenv("LOOM_WORKSPACE_GID"))
-	runsc := os.Getenv("LOOM_RUNSC")
-	if err != nil || runsc == "" {
-		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
-			t.Fatal("LOOM_CONTAINER_TESTS is set but LOOM_WORKSPACE_GID or LOOM_RUNSC is not")
-		}
-		t.Skip("no gVisor set up: LOOM_WORKSPACE_GID and LOOM_RUNSC are not set")
-	}
 	src := t.TempDir()
 	for name, content := range files {
 		p := filepath.Join(src, filepath.FromSlash(name))
@@ -47,6 +39,20 @@ func agent(t *testing.T, files map[string]string, def string) container.Agent {
 		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+	return agentFrom(t, src, def)
+}
+
+// agentFrom is agent for a workspace built from the checkout src.
+func agentFrom(t *testing.T, src string, def string) container.Agent {
+	t.Helper()
+	gid, err := strconv.Atoi(os.Getenv("LOOM_WORKSPACE_GID"))
+	runsc := os.Getenv("LOOM_RUNSC")
+	if err != nil || runsc == "" {
+		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
+			t.Fatal("LOOM_CONTAINER_TESTS is set but LOOM_WORKSPACE_GID or LOOM_RUNSC is not")
+		}
+		t.Skip("no gVisor set up: LOOM_WORKSPACE_GID and LOOM_RUNSC are not set")
 	}
 	d, err := definition.Parse([]byte(def))
 	if err != nil {

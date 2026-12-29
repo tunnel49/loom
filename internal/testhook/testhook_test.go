@@ -161,7 +161,7 @@ func TestLongOutput(t *testing.T) {
 	}
 }
 
-// Scenario: The hook called without a command (spec agent-sandbox): it does nothing and exits with 0.
+// Case: the hook called without a command: it does nothing and exits with 0.
 func TestNoCommand(t *testing.T) {
 	var out bytes.Buffer
 	if code := testhook.MainIn(t.TempDir(), nil, nil, &out); code != 0 || out.Len() != 0 {
