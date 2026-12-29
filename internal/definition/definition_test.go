@@ -385,7 +385,7 @@ func TestPullRequestTexts(t *testing.T) {
 	}
 }
 
-// Case (spec agent-sandbox, "The agent gets the tests' result after a change"): a definition names the folders whose tests run.
+// Case (spec agent-sandbox, "The Go tests run when the agent says that it is done"): a definition names the folders whose tests run.
 func TestTestFolders(t *testing.T) {
 	d, err := definition.Parse([]byte("test-folders: [\"/\", \"/build/\"]\n"))
 	if err != nil {

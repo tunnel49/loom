@@ -274,8 +274,3 @@ func limit(fs []failed) string {
 	}
 	return strings.TrimRight(b.String(), "\n") + note
 }
-
-// FailureForTest is the head of failure for a run that failed with out; for tests.
-func FailureForTest(folder, timeout string, out []byte) string {
-	return failure(folder, timeout, out, fmt.Errorf("exit status 1")).head
-}

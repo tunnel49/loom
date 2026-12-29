@@ -19,7 +19,7 @@ func TestNoHookWithoutFolders(t *testing.T) {
 	}
 }
 
-// Scenario: A change that keeps the tests passing (spec agent-sandbox), as far as the act job goes: with folders named, it
+// Scenario: All tests pass (spec agent-sandbox), as far as the act job goes: with folders named, it
 // has Claude Code call the hook at the start and when the agent says that it is done, with those folders.
 func TestHookIsGivenWithFolders(t *testing.T) {
 	j := runStep(t, implement(t), onGreetIssue(t), nil)

@@ -161,6 +161,14 @@ func TestLongOutput(t *testing.T) {
 	}
 }
 
+// Scenario: The hook called without a command (spec agent-sandbox): it does nothing and exits with 0.
+func TestNoCommand(t *testing.T) {
+	var out bytes.Buffer
+	if code := testhook.MainIn(t.TempDir(), nil, nil, &out); code != 0 || out.Len() != 0 {
+		t.Errorf("code %d, output %q", code, out.String())
+	}
+}
+
 // Scenario: A test that hangs (spec agent-sandbox). The limit is shortened to keep the test quick; TestTheLimitIsTwoMinutes
 // says it is 2 minutes where the hook runs.
 func TestTestThatHangs(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"github.com/tunnel49/loom/internal/definition"
 )
 
-// Case (spec agent-sandbox, "The agent gets the tests' result after a change"): the hook program is built on the runner
+// Case (spec agent-sandbox, "The Go tests run when the agent says that it is done"): the hook program is built on the runner
 // static, so that the agent's image needs none, and readable and runnable by every user, for the agent's own.
 func TestHookProgramIsStaticAndOpenToEveryUser(t *testing.T) {
 	dir, err := buildHook(filepath.Join("..", ".."), io.Discard)
