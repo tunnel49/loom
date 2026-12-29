@@ -61,6 +61,40 @@ RUN [ "$(uname -m)" = x86_64 ] || { echo "temporal is pinned for x86_64 only" >&
  && tar -xzf /temporal.tar.gz -C / temporal \
  && chmod 755 /temporal
 
+# Rust 1.100.0 from Rust's own archive, pinned by its SHA-256, with the components that the agent
+# uses: rustc, cargo, clippy and rustfmt. Not rustup, which would download others outside what is pinned.
+# Pinned for x86_64 alone, like jq. RUST_URL is an argument only so that a test can build with another
+# file in its place; the checksum stays.
+FROM docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc AS rust-dist
+ARG RUST_URL=https://static.rust-lang.org/dist/rust-1.100.0-x86_64-unknown-linux-gnu.tar.xz
+ARG RUST_SHA256=98ee6bec240e1cfe944f17e7092412dc5ef6e008484bb668c6936d35a7d15acd
+RUN [ "$(uname -m)" = x86_64 ] || { echo "Rust is pinned for x86_64 only" >&2; exit 1; } \
+ && mkdir -p /dl/src \
+ && curl --fail --silent --show-error --location --retry 3 --output /dl/rust.tar.xz "$RUST_URL" \
+ && echo "$RUST_SHA256  /dl/rust.tar.xz" | sha256sum --check - \
+ && tar -xJf /dl/rust.tar.xz -C /dl/src --strip-components=1 \
+ && /dl/src/install.sh --prefix=/usr/local/rust --disable-ldconfig \
+    --components=rustc,cargo,clippy-preview,rustfmt-preview,rust-std-x86_64-unknown-linux-gnu
+
+# The image for Rust: git, a C compiler and C library to link with, Rust, Claude Code, openspec and jq.
+# Cargo has no network: /.cargo/config.toml (found from any folder, unlike /home/agent, which is empty at
+# each start) takes crates.io's packages from the workspace's vendor/, and CARGO_TARGET_DIR keeps what
+# Cargo builds out of the workspace.
+FROM docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc AS rust
+COPY --from=openspec /opt/openspec /opt/openspec
+COPY --chmod=755 openspec.sh /usr/local/bin/openspec
+COPY --from=claude --chmod=755 /claude /usr/local/bin/claude
+COPY --from=jq --chmod=755 /jq /usr/local/bin/jq
+COPY --from=rust-dist /usr/local/rust /usr/local/rust
+RUN mkdir /.cargo \
+ && printf '%s\n' '[source.crates-io]' 'replace-with = "vendored-sources"' '' '[source.vendored-sources]' \
+    'directory = "/workspace/vendor"' > /.cargo/config.toml \
+ && chmod 755 /.cargo && chmod 644 /.cargo/config.toml
+ENV PATH=/usr/local/rust/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    CARGO_NET_OFFLINE=true \
+    CARGO_TARGET_DIR=/home/agent/target
+USER 64000:64000
+
 # Debian with git, which tests may run: the image that internal/patch makes the patch in.
 FROM docker.io/library/buildpack-deps:trixie-scm@sha256:89616a31658cb4824ce7265ae639c9240d91662ac28a88538e644b5ae277e02f
 COPY --from=openspec /opt/openspec /opt/openspec

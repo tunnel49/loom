@@ -72,3 +72,16 @@ func TestAgentImage(t *testing.T) {
 		t.Fatal("a failing build did not fail the test")
 	}
 }
+
+func TestRustImage(t *testing.T) {
+	fakePodman(t, `echo "$@" > "$(dirname "$0")/args"; `+writeIID)
+	if id := RustImage(t); id != "sha256:abc" {
+		t.Fatalf("got %q", id)
+	}
+	fakePodman(t, "exit 1")
+	r := &recorder{TB: t}
+	RustImage(r)
+	if r.failed == "" {
+		t.Fatal("a failing build did not fail the test")
+	}
+}
