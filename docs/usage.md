@@ -302,7 +302,34 @@ mean of the scores of its measured metrics, and one measured metric is enough. T
 measured metrics it rests on; when it is 1, a warning says that the score rests on one metric only. For an earlier week give the end of it, `go run ./cmd/pillars 2026-12-27T10:00:00Z`: the week is
 the seven days before that time. Anything else as the end is refused before GitHub is asked.
 
-It only reads, and needs `GH_TOKEN`, a token that can read the six repositories, and `GITHUB_API_URL`
+It needs `GH_TOKEN`, a token that can read the six repositories, and `GITHUB_API_URL`
 (`https://api.github.com`). When GitHub refuses a request or can't be reached it prints no numbers, says why on standard error
 and ends with the exit code 1. A week takes about a hundred requests, so a workflow's token, which has 1,000 an hour for each
-repository, is enough. The rules are in [`openspec/specs/pillar-scores/spec.md`](../openspec/specs/pillar-scores/spec.md).
+repository, is enough. 
+### Send the scores to Grafana
+
+`go run ./cmd/pillars --send` scores the week that ends now, prints it as above, and then sends it to Grafana in one request, as
+OpenTelemetry's JSON over HTTP to `<GRAFANA_OTLP_URL>/v1/metrics`. Without `--send` nothing is sent. It needs the settings
+`GRAFANA_OTLP_URL`, `GRAFANA_OTLP_USER` and `GRAFANA_KEY`, and when one is missing, or an end of the week is given, it is refused
+at once with the exit code 2, before GitHub is asked: only the week that ends now can be sent, since Grafana takes no old numbers
+after newer ones. The settings are not needed without `--send`.
+
+When Grafana refuses the numbers, takes only some of them, or can't be reached, the scores are printed all the same, the reason
+is on standard error, and the exit code is 1. The built command gives 2 for a wrong call and 1 for a refusal by GitHub or
+Grafana; `go run` prints `exit status 2` and exits 1 itself, so `go run ./cmd/pillars --send` ends with 1 on any failure. The request is sent once; run the command again. Neither the key nor the user and key
+as HTTP Basic encodes them are printed: `***` takes their place.
+
+The gauges, each with the end of the week as its time:
+
+| Gauge | Value | Attributes |
+|---|---|---|
+| `pillar_metric_good_cases` | the metric's good cases | `pillar`, `metric`, `counting` |
+| `pillar_metric_all_cases` | all its cases | `pillar`, `metric`, `counting` |
+| `pillar_metric_score` | its score, 1 to 5; none when it isn't measured | `pillar`, `metric`, `counting` |
+| `pillar_score` | the pillar's score as printed; none without one | `pillar` |
+
+`counting` is the mark of the way the metric is counted, a whole number beside the metric in `internal/pillars/score.go`
+(`metricDefs`). It goes up by one whenever a change makes the same week give other numbers for that metric, so that a jump in a
+score can be told from a better or worse week.
+
+The rules are in [`openspec/specs/pillar-scores/spec.md`](../openspec/specs/pillar-scores/spec.md).

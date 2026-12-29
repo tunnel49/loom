@@ -54,12 +54,13 @@ type world struct {
 	// graphQLError: every GraphQL request is answered with status 200 and this error.
 	graphQLError string
 	missing      map[string]bool // repositories that GitHub doesn't know
+	grafana      *grafanaStub
 	asked        atomic.Int64
 	lists        atomic.Int64 // how many lists of pull requests were asked for
 }
 
 func newWorld() *world {
-	return &world{issues: map[string]*testIssue{}, fresh: 100000, refuseAfter: -1, missing: map[string]bool{}}
+	return &world{issues: map[string]*testIssue{}, fresh: 100000, refuseAfter: -1, missing: map[string]bool{}, grafana: newGrafana()}
 }
 
 func splitKey(key string) (repo string, number int) {
@@ -347,11 +348,18 @@ type outcome struct {
 
 // run runs the command in-process against the stand-in, with the arguments.
 func (w *world) run(t *testing.T, now string, args ...string) outcome {
-	return runAt(t, w.serve(t), now, args...)
+	return runEnv(t, w.serve(t), w.grafana.env(t), now, args...)
 }
 
 func runAt(t *testing.T, url, now string, args ...string) outcome {
+	return runEnv(t, url, nil, now, args...)
+}
+
+func runEnv(t *testing.T, url string, grafana map[string]string, now string, args ...string) outcome {
 	env := map[string]string{"GITHUB_API_URL": url, "GH_TOKEN": token}
+	for k, v := range grafana {
+		env[k] = v
+	}
 	var out, errs bytes.Buffer
 	code := Main(args, func(k string) string { return env[k] }, func() time.Time { return mustTime(now) }, &out, &errs)
 	return outcome{code, out.String(), errs.String()}

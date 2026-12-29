@@ -12,16 +12,17 @@ import (
 )
 
 // TestSpec runs the spec pillar-scores, with the change score-the-pillars-from-pull-requests that adds it and the change
-// the-pillars-are-the-nine-principles.
+// the-pillars-are-the-nine-principles and the-pillar-scores-go-to-grafana.
 func TestSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/pillar-scores/spec.md", func() specrun.Steps { return steps(t) },
-		"score-the-pillars-from-pull-requests", "the-pillars-are-the-nine-principles")
+		"score-the-pillars-from-pull-requests", "the-pillars-are-the-nine-principles", "the-pillar-scores-go-to-grafana")
 }
 
 // steps are the definitions of the sentences about the pillars (openspec/specs/glossary.md).
 func steps(t *testing.T) specrun.Steps {
 	w := newWorld()
 	var out outcome
+	var sentAt string // the time of the run that sent
 	pull := func(key string) (*testPull, error) {
 		if p := w.pull(key); p != nil {
 			return p, nil
@@ -128,6 +129,86 @@ func steps(t *testing.T) specrun.Steps {
 		},
 		"the pillars are scored for the week that ends at {}": func(s specrun.Step) error {
 			out = w.run(t, "2027-01-01T00:00:00Z", s.Args[0])
+			return nil
+		},
+		"the pillars are scored and sent at {}": func(s specrun.Step) error {
+			sentAt = s.Args[0]
+			out = w.run(t, s.Args[0], "--send")
+			return nil
+		},
+		"the pillars are scored and sent for the week that ends at {}": func(s specrun.Step) error {
+			sentAt = "2027-01-01T00:00:00Z"
+			out = w.run(t, sentAt, "--send", s.Args[0])
+			return nil
+		},
+		"the metric {} is now counted in the way {}": func(s specrun.Step) error {
+			n, err := strconv.Atoi(s.Args[1])
+			if err != nil {
+				return err
+			}
+			for i := range metricDefs {
+				if metricDefs[i].Name == s.Args[0] {
+					old := metricDefs[i].Counting
+					metricDefs[i].Counting = n
+					t.Cleanup(func() { metricDefs[i].Counting = old })
+					return nil
+				}
+			}
+			return fmt.Errorf("no metric %q", s.Args[0])
+		},
+		"Grafana answers with the status {} and the body {}": func(s specrun.Step) error {
+			n, err := strconv.Atoi(s.Args[0])
+			w.grafana.status, w.grafana.body = n, s.Args[1]
+			return err
+		},
+		"Grafana can't be reached": func(s specrun.Step) error {
+			w.grafana.down = true
+			return nil
+		},
+		"the setting {} is missing": func(s specrun.Step) error {
+			w.grafana.missing = append(w.grafana.missing, s.Args[0])
+			return nil
+		},
+		"Grafana gets {} good cases of {} and the score {} for the metric {}": func(s specrun.Step) error {
+			return w.grafana.gets(s.Args[3], sentAt, map[string]string{"pillar_metric_good_cases": s.Args[0],
+				"pillar_metric_all_cases": s.Args[1], "pillar_metric_score": s.Args[2]})
+		},
+		"Grafana gets {} good cases of {} and no score for the metric {}": func(s specrun.Step) error {
+			return w.grafana.gets(s.Args[2], sentAt, map[string]string{"pillar_metric_good_cases": s.Args[0],
+				"pillar_metric_all_cases": s.Args[1], "pillar_metric_score": ""})
+		},
+		"Grafana gets the score {} for the pillar {}": func(s specrun.Step) error {
+			return w.grafana.pillarGets(s.Args[1], sentAt, s.Args[0])
+		},
+		"Grafana gets no score for the pillar {}": func(s specrun.Step) error {
+			return w.grafana.pillarGets(s.Args[0], sentAt, "")
+		},
+		"Grafana gets the way of counting {} for the metric {}": func(s specrun.Step) error {
+			return w.grafana.counting(s.Args[1], s.Args[0])
+		},
+		"Grafana gets nothing": func(s specrun.Step) error {
+			if n := len(w.grafana.requests()); n != 0 {
+				return fmt.Errorf("Grafana got %d requests", n)
+			}
+			return nil
+		},
+		"the sending fails and says {}": func(s specrun.Step) error {
+			plain := w.run(t, sentAt, sentAt)
+			if out.code != 1 || out.stdout != plain.stdout || plain.code != 0 || !strings.Contains(out.stderr, s.Args[0]) {
+				return fmt.Errorf("exit code %d, output %q, error %q; want 1, the printed scores %q, and %q", out.code, out.stdout, out.stderr, plain.stdout, s.Args[0])
+			}
+			return nil
+		},
+		"the scoring is refused and says {}": func(s specrun.Step) error {
+			if out.code != 2 || out.stdout != "" || !strings.Contains(out.stderr, s.Args[0]) {
+				return fmt.Errorf("exit code %d, output %q, error %q; want 2, none, and %q", out.code, out.stdout, out.stderr, s.Args[0])
+			}
+			return nil
+		},
+		"nothing that is printed holds {}": func(s specrun.Step) error {
+			if strings.Contains(out.stdout, s.Args[0]) || strings.Contains(out.stderr, s.Args[0]) {
+				return fmt.Errorf("the output or the error holds %q: %q", s.Args[0], out.stderr)
+			}
 			return nil
 		},
 		"the metric {} has {} good cases of {}, the share {} and the score {}": func(s specrun.Step) error {
@@ -327,12 +408,18 @@ func TestScores(t *testing.T) {
 	}
 }
 
+// exampleMetrics are the counts of the proposal's example, with the marks that stand beside the metrics in the code.
+func exampleMetrics() []metric {
+	metrics := slices.Clone(metricDefs)
+	for i, c := range [][2]int{{329, 375}, {4, 10}, {28, 70}, {0, 375}, {63, 204}} {
+		metrics[i].Good, metrics[i].All = c[0], c[1]
+	}
+	return metrics
+}
+
 // Scenario: Two measured metrics and one (spec pillar-scores), with the counts of the proposal's example.
 func TestPrintedAsTheProposalShowsIt(t *testing.T) {
-	metrics := []metric{
-		{pillarQuality, leadsToStory, 329, 375}, {pillarChecks, designsHold, 4, 10}, {pillarChecks, codeHolds, 28, 70},
-		{pillarHumans, noApproval, 0, 375}, {pillarNoReader, writesCode, 63, 204},
-	}
+	metrics := exampleMetrics()
 	got := render(mustTime("2026-12-20T10:00:00Z"), mustTime(weekEnd), metrics)
 	want := `The pillars from 2026-12-20 10:00 to 2026-12-27 10:00 UTC
 
