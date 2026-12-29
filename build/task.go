@@ -63,9 +63,9 @@ func WorkOnTask(ctx workflow.Context, c Change) (Built, error) {
 	return Built{Nothing: phase.Why}, nil
 }
 
-// changeNamed gives the name of the OpenSpec change that an issue's text names, on the first line under the
-// heading ## Change, and whether there is such a heading. It is a copy of the one in internal/prepare/change.go.
-func changeNamed(text string) (string, bool) {
+// namedUnder gives the first line under the heading, with or without backticks, and whether there is such a heading. The
+// heading is a line such as "## Change". It is a copy of the one in internal/prepare/change.go.
+func namedUnder(heading, text string) (string, bool) {
 	under := false
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
@@ -75,10 +75,14 @@ func changeNamed(text string) (string, bool) {
 			}
 			return strings.Trim(line, "`"), true
 		}
-		under = under || line == "## Change"
+		under = under || line == heading
 	}
 	return "", under
 }
+
+// changeNamed gives the name of the OpenSpec change that an issue's text names, under the heading ## Change, and whether
+// there is such a heading.
+func changeNamed(text string) (string, bool) { return namedUnder("## Change", text) }
 
 // changeName is how OpenSpec names a change. It is a copy of ChangeName in internal/definition/definition.go.
 var changeName = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
@@ -224,23 +228,6 @@ func (a *Activities) folders(ctx context.Context, path string) ([]string, error)
 	return names, nil
 }
 
-// sandboxNamed gives the name of the sandbox that an issue's text names, on the first line under the heading ## Sandbox,
-// with or without backticks, and whether there is such a heading.
-func sandboxNamed(text string) (string, bool) {
-	under := false
-	for line := range strings.Lines(text) {
-		line = strings.TrimSpace(line)
-		if under && line != "" {
-			if strings.HasPrefix(line, "#") {
-				break
-			}
-			return strings.Trim(line, "`"), true
-		}
-		under = under || line == "## Sandbox"
-	}
-	return "", under
-}
-
 // TaskSandbox gives the sandbox that the Task's issue names, empty when it names none. A name that has not the form
 // of a change's name fails for good, since the jobs would refuse it.
 func (a *Activities) TaskSandbox(ctx context.Context, c Change) (string, error) {
@@ -250,7 +237,7 @@ func (a *Activities) TaskSandbox(ctx context.Context, c Change) (string, error) 
 	if err := a.GitHub.call(ctx, "GET", fmt.Sprintf("/repos/tunnel49/%s/issues/%d", c.Repository, c.Issue), nil, &issue); err != nil {
 		return "", err
 	}
-	name, _ := sandboxNamed(issue.Body)
+	name, _ := namedUnder("## Sandbox", issue.Body)
 	if name != "" && !changeName.MatchString(name) {
 		return "", temporal.NewNonRetryableApplicationError(fmt.Sprintf("%q is not the name of a sandbox", name), "NoSandbox", nil)
 	}
