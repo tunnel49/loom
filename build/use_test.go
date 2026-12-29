@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -136,15 +135,16 @@ func TestTheWriterFindsAddressInUse(t *testing.T) {
 }
 
 // aBuild runs a stand-in for a build of loom-e2e to its end: a workflow with one Activity that
-// succeeds at the given try, one second apart. onTry is told of each try.
-func aBuild(t *testing.T, server *testsuite.DevServer, succeedsAt int32, onTry func(client.WorkflowRun, int32)) {
+// succeeds at the given try, one second apart. onTry is told of each try, and says how long after it the next one
+// comes when that isn't a second.
+func aBuild(t *testing.T, server *testsuite.DevServer, succeedsAt int32, onTry func(client.WorkflowRun, int32) time.Duration) {
 	t.Helper()
 	aBuildNamed(t, server, "loom-e2e", "loom-e2e", false, succeedsAt, onTry)
 }
 
 // aBuildNamed is aBuild under a Workflow ID, for the repository that is the Task Queue. A build that holds a lock does
 // so as the flows do.
-func aBuildNamed(t *testing.T, server *testsuite.DevServer, id, repository string, locking bool, succeedsAt int32, onTry func(client.WorkflowRun, int32)) {
+func aBuildNamed(t *testing.T, server *testsuite.DevServer, id, repository string, locking bool, succeedsAt int32, onTry func(client.WorkflowRun, int32) time.Duration) {
 	t.Helper()
 	c := server.Client()
 	w := worker.New(c, repository, worker.Options{})
@@ -162,13 +162,14 @@ func aBuildNamed(t *testing.T, server *testsuite.DevServer, id, repository strin
 	w.RegisterWorkflowWithOptions(build.Lock, workflow.RegisterOptions{Name: build.LockType})
 	w.RegisterActivityWithOptions(func(ctx context.Context) error {
 		n := activity.GetInfo(ctx).Attempt
+		var next time.Duration
 		if onTry != nil {
 			run := <-started
 			started <- run
-			onTry(run, n)
+			next = onTry(run, n)
 		}
 		if n < succeedsAt {
-			return errors.New("not yet")
+			return temporal.NewApplicationErrorWithOptions("not yet", "", temporal.ApplicationErrorOptions{NextRetryDelay: next})
 		}
 		return nil
 	}, activity.RegisterOptions{Name: "try"})
@@ -326,12 +327,22 @@ func TestBuildsWithTheOldAndTheNewName(t *testing.T) {
 // Scenario: A build that was cancelled between two tries (spec temporal-use).
 func TestABuildThatWasCancelledBetweenTwoTries(t *testing.T) {
 	server := temporalServer(t)
-	aBuild(t, server, 100, func(run client.WorkflowRun, try int32) {
-		if try == 3 {
-			time.AfterFunc(500*time.Millisecond, func() {
-				_ = server.Client().CancelWorkflow(context.Background(), run.GetID(), run.GetRunID())
-			})
+	c := server.Client()
+	aBuild(t, server, 100, func(run client.WorkflowRun, try int32) time.Duration {
+		if try < 3 {
+			return 0
 		}
+		// The fourth try is an hour away, so that however slow the machine is, the build is cancelled before it.
+		go func() {
+			for ; t.Context().Err() == nil; time.Sleep(50 * time.Millisecond) {
+				d, err := c.DescribeWorkflowExecution(t.Context(), run.GetID(), run.GetRunID())
+				if err == nil && len(d.GetPendingActivities()) == 1 && d.GetPendingActivities()[0].GetAttempt() == 4 {
+					_ = c.CancelWorkflow(t.Context(), run.GetID(), run.GetRunID())
+					return
+				}
+			}
+		}()
+		return time.Hour
 	})
 	_, out, _ := report(t, server.FrontendHostPort(), &fakeIssues{}, at(), nil)
 	if n, _ := row(t, out, "The last build of loom-e2e"); n != 4 {
