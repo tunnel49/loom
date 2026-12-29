@@ -40,7 +40,7 @@ rules:
       openspec/specs/glossary.md, and reword a scenario before you make up a sentence. Other specs stay in
       prose until there is a language to write them in (#284)
     - A requirement's own text, without its scenarios, has at most 500 characters. OpenSpec refuses a longer
-      one, and the factory's agent can't run that check
+      one
     - A new spec's delta begins with "## Purpose" and a sentence of at least 50 characters on what the spec is about.
       The pull request that builds the Change archives it, and ci refuses a spec without its purpose
     - Describe outcomes seen from outside (workflows, jobs, files, artifacts, requests, the pull

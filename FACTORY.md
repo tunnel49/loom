@@ -19,8 +19,9 @@ mistake here reaches all of them.
 
 ## Build and test
 
-`go test ./...`, `go vet ./...` and `gofmt -l .`. Tests that need gVisor or Podman skip themselves where
-those are missing.
+`go test ./...`, `go vet ./...` and `gofmt -l .`, `tests/run.sh` for the scripts in `scripts/`, and
+`openspec validate --all --strict` for the specs and changes in `openspec/`. Tests that need gVisor or Podman skip
+themselves where those are missing.
 
 ## Rules for the code
 

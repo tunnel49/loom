@@ -198,7 +198,7 @@ aren't commented as those of the reviewer that refused. The act job then fails, 
 nothing; a build goes on without that reviewer, with the warning it gives for any review that failed. The steps that hand
 back a patch start with no such setting.
 
-The findings stop nothing. They are public, in the act job's log and on the run page, so the step is only for the changes of loom, loom-e2e and dialekt
+The findings don't fail the step. They are public, in the act job's log and on the run page, so the step is only for the changes of loom, loom-e2e and dialekt
 until it is settled where other repos' findings go ([#169](https://github.com/tunnel49/loom/issues/169)).
 
 ## A step that discusses
@@ -228,8 +228,7 @@ until it is settled where other repos' findings go ([#169](https://github.com/tu
   `answer`, as it does for `review`. It isn't encrypted, since it holds only the checked
   answer, which is meant for a public comment, and a comment's address.
 - **Reviewers:** a build's reviewers are the steps whose result is `findings`, so a build doesn't run this one.
-- **Started by:** nothing yet; the flow of [#479](https://github.com/tunnel49/loom/issues/479) will run it, write the comment
-  (which has to begin with `<!-- loom:answer` and name `read_to`) and start the step again when a comment came after `read_to`.
+- **Started by:** the flow `discuss` ([factory-loop.md](factory-loop.md#the-flows)), which writes the comment.
 
 ## A step that splits a Story
 
@@ -306,7 +305,7 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
   settles, the agent leaves the files alone and its report, at the end of its output in the act job's log, says how to
   split the Task or what a person has to decide. Finalize then fails on a patch that changes nothing.
 
-The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has OpenSpec, so the agent can run `openspec validate --all --strict` itself (it is not told to).
+The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has OpenSpec, so the agent can run `openspec validate --all --strict` itself, as loom's `FACTORY.md` tells it.
 
 ## A step that records
 
@@ -330,7 +329,7 @@ pull request makes the decision. Its definition is `config/sandbox/record.yaml`,
 - **When the agent writes nothing:** if the issue doesn't settle the choice or settles more than one, the agent leaves
   the files alone and its report, at the end of its output in the act job's log, says what is open. Finalize then fails
   on a patch that changes nothing.
-- **Started by:** nothing yet; a Temporal flow will start it ([#537](https://github.com/tunnel49/loom/issues/537)).
+- **Started by:** the flow `record` ([factory-loop.md](factory-loop.md#the-flows)).
 
 ## A step that fixes
 
@@ -660,9 +659,12 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   the act job (`internal/act`) logs in with the organization secret `PACKAGES_READ_TOKEN`, which
   can only read packages; the login is for the check and the pull only and is then removed.
   It holds Claude Code, the Go toolchain (copied from the official `golang` image, pinned by
-  digest), git and `jq` 1.8.2 (the release's `jq-linux-amd64`, pinned by SHA-256; `tests/run.sh` needs it),
-  for tests that run it; its base is the image that `internal/patch` uses. The image is built on x86_64
-  only: on any other machine the build stops at `jq`. Go never
+  digest), git, `jq` 1.8.2 (the release's `jq-linux-amd64`, pinned by SHA-256; `tests/run.sh` needs it)
+  and Temporal's local server (the program `temporal` of Temporal's CLI, `/usr/local/bin/temporal`, which the image's
+  `LOOM_TEMPORAL` names for the tests in `build/`), for tests that run them; its base is the image that `internal/patch` uses. The image is built on x86_64
+  only: on any other machine the build stops at `jq` or `temporal`. Temporal's version and SHA-256 are those of the job
+  `build` in `.github/workflows/ci.yaml`; a newer version is taken in `images/agent/` and in ci in the same pull
+  request, and a Go test fails when they differ. Go never
   downloads another toolchain there (`GOTOOLCHAIN=local`). There is no C compiler, so no cgo and no
   `go test -race`.
   It also holds OpenSpec, as the command `openspec`, which runs as `scripts/openspec.sh` runs it in ci: the same Deno,
