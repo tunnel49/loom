@@ -305,7 +305,7 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
   settles, the agent leaves the files alone and its report, at the end of its output in the act job's log, says how to
   split the Task or what a person has to decide. Finalize then fails on a patch that changes nothing.
 
-The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has no OpenSpec.
+The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has OpenSpec, so the agent can run `openspec validate --all --strict` itself (it is not told to).
 
 ## A step that records
 
@@ -662,6 +662,12 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   digest) and git, for tests that run it: its base is the image that `internal/patch` uses. Go never
   downloads another toolchain there (`GOTOOLCHAIN=local`). There is no C compiler, so no cgo and no
   `go test -race`.
+  It also holds OpenSpec, as the command `openspec`, which runs as `scripts/openspec.sh` runs it in ci: the same Deno,
+  checked against its SHA-256 (`DENO_VERSION` and `DENO_SHA256` in `images/agent/Containerfile`), and the packages that
+  the copies of `deno.json` and `deno.lock` in `images/agent/` pin by hash; no npm or npx, no install script, and no network
+  at run time. The build fails on a download with another hash, and on another machine than x86_64. A newer Deno or OpenSpec
+  is taken in `images/agent/` and in `scripts/openspec.sh` or `config/openspec/` together, in the same pull request: a Go
+  test (`internal/container`) fails and names the files that differ when one is forgotten.
 - **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit, in
   the folder of every `go.mod` the definition opens (the root's, and `build/go.mod` when it opens that),
   and packs each `vendor/` folder with the rest (`internal/prepare`). Go checks each module against the

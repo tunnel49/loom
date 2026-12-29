@@ -1,6 +1,7 @@
 # The agent's image (docs/sandbox.md, "The agent's container"): Claude Code, Go and git, run by the
 # agent as uid 64000 in its container under gVisor. Bases pinned by digest; Claude Code pinned by
-# package-lock.json, whose integrity hashes npm checks.
+# package-lock.json, whose integrity hashes npm checks. OpenSpec runs on Deno, pinned like ci's
+# scripts/openspec.sh pins it; deno.json and deno.lock here are copies of config/openspec/.
 
 # Claude Code from the lockfile. No install script runs (--ignore-scripts): the wrapper package's
 # postinstall would only copy the native binary of the platform package over its placeholder, so
@@ -14,8 +15,30 @@ RUN npm ci --ignore-scripts --no-audit --no-fund \
 
 FROM docker.io/library/golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS go
 
+# Deno and the packages of OpenSpec, fetched here and checked against hashes: Deno against the SHA-256
+# below, the packages against deno.lock, which --frozen only reads. No npm or npx, and no install
+# script. The result is read-only at run time, under /opt/openspec.
+FROM docker.io/library/buildpack-deps:trixie-scm@sha256:89616a31658cb4824ce7265ae639c9240d91662ac28a88538e644b5ae277e02f AS openspec
+ARG DENO_VERSION=2.9.9
+ARG DENO_SHA256=96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909
+RUN [ "$(uname -m)" = x86_64 ] || { echo "Deno is pinned for x86_64 only" >&2; exit 1; }
+RUN mkdir -p /opt/openspec /dl \
+ && curl -fsSL --retry 3 -o /dl/deno.zip \
+    "https://github.com/denoland/deno/releases/download/v$DENO_VERSION/deno-x86_64-unknown-linux-gnu.zip" \
+ && echo "$DENO_SHA256  /dl/deno.zip" | sha256sum --check --quiet \
+ && python3 -m zipfile -e /dl/deno.zip /opt/openspec \
+ && chmod 755 /opt/openspec/deno
+COPY deno.json deno.lock /opt/openspec/
+RUN spec="$(sed -n 's/.*"openspec": "\(npm:[^"]*\)".*/\1/p' /opt/openspec/deno.json)" \
+ && cd /opt/openspec \
+ && DENO_DIR=/opt/openspec/packages DENO_NO_PACKAGE_JSON=1 DENO_NO_UPDATE_CHECK=1 \
+    ./deno install --quiet --frozen --config deno.json --lock deno.lock --entrypoint "$spec/openspec" \
+ && chmod -R a+rX /opt/openspec
+
 # Debian with git, which tests may run: the image that internal/patch makes the patch in.
 FROM docker.io/library/buildpack-deps:trixie-scm@sha256:89616a31658cb4824ce7265ae639c9240d91662ac28a88538e644b5ae277e02f
+COPY --from=openspec /opt/openspec /opt/openspec
+COPY --chmod=755 openspec.sh /usr/local/bin/openspec
 COPY --from=claude --chmod=755 /claude /usr/local/bin/claude
 # Go for the tests, which run in this image with no network: so never download the toolchain a
 # go.mod suggests.
