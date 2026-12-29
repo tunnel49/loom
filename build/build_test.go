@@ -79,7 +79,7 @@ type fakeGitHub struct {
 	commentRefuse  string                 // refuses to make a comment, with this message
 	commentFails   int                    // how many times it answers 502 before a comment is made
 	title          string                 // the title of the issue of loom-e2e#41; "Tally counts words too" if empty
-	titleAsk       int                    // which ask for the issue of loom-e2e#41, counted from 1, is the one for its title; titleRefuse and titleHangs hold for that ask only
+	titleAsk       int                    // from which ask for the issue of loom-e2e#41, counted from 1, titleRefuse and titleHangs hold; they hold for that ask and every later one
 	titleRefuse    string                 // refuses that ask with 403, with this message
 	titleHangs     bool                   // never answers that ask
 	asks           int                    // how often GitHub was asked for the issue of loom-e2e#41; a flow asks for its sandbox first
@@ -525,7 +525,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(w, 403, map[string]any{"message": f.sandboxRefuse})
 			return
 		}
-		if f.asks == f.titleAsk {
+		if f.titleAsk > 0 && f.asks >= f.titleAsk {
 			if f.titleRefuse != "" {
 				answer(w, 403, map[string]any{"message": f.titleRefuse})
 				return
