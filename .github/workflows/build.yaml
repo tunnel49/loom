@@ -86,6 +86,14 @@ jobs:
       - name: This organization's settings
         uses: ./.github/actions/settings
 
+      # Without them the flow runs as well, and warns that Grafana gets no runs.
+      - name: Grafana's address and user, which other repositories use too
+        continue-on-error: true
+        uses: ./.github/actions/settings
+        with:
+          from: weave
+          names: GRAFANA_OTLP_URL GRAFANA_OTLP_USER
+
       - name: Sign in to Google Cloud
         id: google
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
@@ -124,7 +132,7 @@ jobs:
           echo "::add-mask::$key"
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
-      # Grafana's address and user are among the settings: GRAFANA_OTLP_URL and GRAFANA_OTLP_USER.
+      # Grafana's address and user are among weave's settings: GRAFANA_OTLP_URL and GRAFANA_OTLP_USER.
       - name: Run the flow
         working-directory: build
         env:

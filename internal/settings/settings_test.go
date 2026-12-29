@@ -191,6 +191,37 @@ func TestTheAppsThatTrustAWorkflow(t *testing.T) {
 	}
 }
 
+// Not a scenario: weave#120 moves settings and changes no Behaviour. A build goes on without Grafana, so weave's settings
+// can't stop it.
+func TestWhoSendsToGrafanaTakesItsAddressFromWeave(t *testing.T) {
+	for _, name := range []string{"build", "score-pillars"} {
+		var w struct {
+			Jobs map[string]struct {
+				Steps []struct {
+					step            `yaml:",inline"`
+					ContinueOnError bool `yaml:"continue-on-error"`
+				}
+			}
+		}
+		read(t, "workflows/"+name+".yaml", &w)
+		found := 0
+		for _, job := range w.Jobs {
+			for _, s := range job.Steps {
+				if !settings(s.step) || s.With["from"] != "weave" {
+					continue
+				}
+				found++
+				if s.With["names"] != "GRAFANA_OTLP_URL GRAFANA_OTLP_USER" || s.ContinueOnError != (name == "build") {
+					t.Errorf("%s takes %v from weave, and goes on without them: %v", name, s.With, s.ContinueOnError)
+				}
+			}
+		}
+		if found != 1 {
+			t.Errorf("%s reads weave's settings %d times, want once", name, found)
+		}
+	}
+}
+
 // Scenario: The token for the comment (spec step-result).
 func TestTheTokenForTheComment(t *testing.T) {
 	var w workflow

@@ -217,8 +217,8 @@ it holds no secret. To change a setting, open a pull request to that branch; the
 [decision 0011 in weave](https://github.com/tunnel49/weave/blob/main/docs/decisions/README.md).
 
 What other repositories use is in [weave's branch `environment`](https://github.com/tunnel49/weave/tree/environment)
-instead, such as the client ID of temple's audit. A job takes each of those by name, through the inputs of
-`.github/actions/settings`.
+instead, such as the client ID of temple's audit, and Grafana's address and user. A job takes each of those by name,
+through the inputs of `.github/actions/settings`.
 
 ## Plan
 
