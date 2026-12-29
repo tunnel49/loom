@@ -55,7 +55,7 @@ func saveSession(ctx workflow.Context, s Step, id int64, unended bool) {
 		HeartbeatTimeout:    4 * heartbeat(),
 		Summary:             s.title() + ": the session of the run " + fmt.Sprint(id),
 		// Only a lost job makes it try again: the Activity gives no error of its own.
-		RetryPolicy: &temporal.RetryPolicy{InitialInterval: 15 * time.Second, BackoffCoefficient: 1},
+		RetryPolicy: &temporal.RetryPolicy{InitialInterval: shorter(15 * time.Second), BackoffCoefficient: 1},
 	}
 	err := workflow.ExecuteActivity(workflow.WithActivityOptions(uncancelled, options), saveType,
 		Session{Step: s, Run: id, Unended: unended}).Get(uncancelled, nil)

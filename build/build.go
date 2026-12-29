@@ -570,15 +570,18 @@ func stop(ctx workflow.Context, s Step, id int64) error {
 // heartbeat is how often an Activity that waits tells Temporal that it lives. Temporal bills each one that reaches it.
 const heartbeatEvery = 30 * time.Second
 
-// heartbeatDivisor divides heartbeatEvery. Only tests that run against Temporal's server set it (see ShortenHeartbeat), so
-// that the wait for a lost job, 4 heartbeats, doesn't take two real minutes in each of them. It is atomic because the
-// Activities and the flows read it while tests run at once.
-var heartbeatDivisor atomic.Int64
+// waitDivisor divides the waits that a test against Temporal's server would otherwise sit through: the heartbeat, the
+// pause before a lost job's Activity is tried again, and the interval and limit of `every`. Only those tests set it (see
+// ShortenWaits). It is atomic because the Activities and the flows read it while tests run at once.
+var waitDivisor atomic.Int64
+
+// shorter gives d divided by waitDivisor: d itself in production.
+func shorter(d time.Duration) time.Duration {
+	return d / time.Duration(max(waitDivisor.Load(), 1))
+}
 
 // heartbeat is how often an Activity that waits tells Temporal that it lives: 30 seconds.
-func heartbeat() time.Duration {
-	return heartbeatEvery / time.Duration(max(heartbeatDivisor.Load(), 1))
-}
+func heartbeat() time.Duration { return shorter(heartbeatEvery) }
 
 // single has an Activity that waits last up to limit within one try. It is tried again only when its job is lost.
 func single(ctx workflow.Context, limit time.Duration) workflow.Context {
@@ -586,7 +589,7 @@ func single(ctx workflow.Context, limit time.Duration) workflow.Context {
 		StartToCloseTimeout:    limit,
 		ScheduleToCloseTimeout: limit,
 		HeartbeatTimeout:       4 * heartbeat(),
-		RetryPolicy: &temporal.RetryPolicy{InitialInterval: 15 * time.Second, BackoffCoefficient: 1,
+		RetryPolicy: &temporal.RetryPolicy{InitialInterval: shorter(15 * time.Second), BackoffCoefficient: 1,
 			MaximumAttempts: 100, NonRetryableErrorTypes: []string{stepFailed}}, // unset, Temporal's test environment stops at 10
 	})
 }
@@ -596,8 +599,8 @@ func single(ctx workflow.Context, limit time.Duration) workflow.Context {
 func every(ctx workflow.Context, interval, limit time.Duration) workflow.Context {
 	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout:    30 * time.Second,
-		ScheduleToCloseTimeout: limit,
-		RetryPolicy: &temporal.RetryPolicy{InitialInterval: interval, BackoffCoefficient: 1,
+		ScheduleToCloseTimeout: shorter(limit),
+		RetryPolicy: &temporal.RetryPolicy{InitialInterval: shorter(interval), BackoffCoefficient: 1,
 			MaximumAttempts: int32(limit/interval) + 1}, // unset, Temporal's test environment stops at 10
 	})
 }
