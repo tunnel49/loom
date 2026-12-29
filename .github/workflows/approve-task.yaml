@@ -1,0 +1,146 @@
+# approve-task — a person approves a Task, and a copy of exactly what they saw is signed (loom#839).
+#
+# Someone with Write in loom names a repo and an issue in the form. The job `show` reads the Task once and puts its title and
+# text on the run's page. Then the run waits in the environment `approve-task`, where only its reviewers can let it go on, in a
+# browser or in GitHub's app. The job `sign` signs the copy that was shown, so an edit of the Task in between changes nothing.
+# GitHub's attestations sign it: nobody holds a key, and the certificate names this file on main.
+#
+# The copy is in the signed statement, filed under the Task's address, such as `tunnel49/dialekt#60`. Whoever needs it asks for
+# the newest one under that address, as the job `find` does. No build asks for it yet: this is the trial of the approval.
+#
+# GitHub makes an environment that doesn't exist, without any reviewer, and then the run would not wait. So `sign` asks GitHub
+# who approved, and signs only for an operator (ADR 0007). How to set the environment: docs/setup.md.
+name: "Agent · Approve a Task"
+run-name: "approve ${{ inputs.repository }}#${{ inputs.issue }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: The Task's repo, by its name in tunnel49
+        required: true
+      issue:
+        description: The Task's number there
+        required: true
+
+permissions: {}
+
+# One approval waits for each Task: a newer run takes the place of the one that waits.
+concurrency:
+  group: approve-task-${{ inputs.repository }}-${{ inputs.issue }}
+  cancel-in-progress: true
+
+env:
+  TASK: ${{ github.repository_owner }}/${{ inputs.repository }}#${{ inputs.issue }}
+  TYPE: https://github.com/tunnel49/loom/task-approval/v1
+
+jobs:
+  show:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+    outputs:
+      sha256: ${{ steps.show.outputs.sha256 }}
+    steps:
+      - name: Read the Task and show it
+        id: show
+        shell: bash # so that a pipe fails when any part of it does
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY_URL: ${{ github.server_url }}/${{ github.repository_owner }}/${{ inputs.repository }}/issues/${{ inputs.issue }}
+        run: |
+          [[ "$TASK" =~ ^[a-z0-9-]+/[A-Za-z0-9._-]+#[1-9][0-9]*$ ]] || { echo "::error::Not a Task's address: $TASK"; exit 1; }
+          gh api "repos/${TASK%#*}/issues/${TASK#*#}" > issue.json
+          jq -e '.type.name == "Task" and .state == "open"' issue.json > /dev/null ||
+            { echo "::error::$TASK isn't an open Task."; exit 1; }
+          jq --arg task "$TASK" '{task: $task, title, text: (.body // "")}' issue.json > copy.json
+          echo "sha256=$(sha256sum copy.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          {
+            echo "By approving this run you approve [$TASK]($SUMMARY_URL) as it is below. A copy of it is signed."
+            echo
+            echo "---"
+            echo
+            jq -r '"# \(.title)\n\n\(.text)"' copy.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: copy
+          path: copy.json
+
+  sign:
+    needs: show
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: approve-task
+    permissions:
+      actions: read # who approved this run
+      contents: read
+      id-token: write # Sigstore's certificate for the signature
+      attestations: write # keep the signature with GitHub
+    steps:
+      - name: Find who approved
+        id: who
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          who=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" |
+            jq -r '[.[] | select(.state == "approved" and .user.type == "User" and any(.environments[]; .name == "approve-task"))]
+              | last | .user.login // empty')
+          [ -n "$who" ] ||
+            { echo "::error::Nobody approved this run. Does the environment approve-task have a reviewer?"; exit 1; }
+          echo "who=$who" >> "$GITHUB_OUTPUT"
+
+      - uses: tunnel49/loom/.github/actions/operator@main
+        with:
+          user: ${{ steps.who.outputs.who }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: copy
+
+      - name: Write down what was approved, and by whom
+        id: statement
+        shell: bash
+        env:
+          SHA256: ${{ needs.show.outputs.sha256 }}
+          WHO: ${{ steps.who.outputs.who }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          echo "$SHA256  copy.json" | sha256sum --check
+          jq --arg who "$WHO" --arg run "$RUN" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '. + {approvedBy: $who, approvedAt: $at, run: $run}' copy.json > statement.json
+          echo "digest=sha256:$(printf '%s' "$TASK" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.TASK }}
+          subject-digest: ${{ steps.statement.outputs.digest }}
+          predicate-type: ${{ env.TYPE }}
+          predicate-path: statement.json
+
+  # Knows only the Task's address and what was shown, as a build would.
+  find:
+    needs: [show, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      attestations: read
+      contents: read
+    steps:
+      - name: Find the signed copy
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA256: ${{ needs.show.outputs.sha256 }}
+        run: |
+          printf '%s' "$TASK" > address
+          gh attestation verify address --repo "$GITHUB_REPOSITORY" --predicate-type "$TYPE" --source-ref refs/heads/main \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/approve-task.yaml" --format json |
+            jq '[.[].verificationResult.statement.predicate] | max_by(.approvedAt)' > newest.json
+          jq '{task, title, text}' newest.json | sha256sum | grep -q "^$SHA256 " ||
+            { echo "::error::The newest signed copy isn't the one that was shown."; exit 1; }
+          jq -r '"Signed: \(.task), approved by \(.approvedBy) at \(.approvedAt)."' newest.json | tee -a "$GITHUB_STEP_SUMMARY"
