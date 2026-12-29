@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/github"
 )
 
@@ -59,8 +61,13 @@ func Main(args []string, getenv func(string) string, now func() time.Time, stdou
 		fmt.Fprintln(stderr, "pillars: GH_TOKEN and GITHUB_API_URL are needed")
 		return 2
 	}
+	allowed, err := factoryMayChange()
+	if err != nil {
+		fmt.Fprintln(stderr, "pillars:", err)
+		return 2
+	}
 	start := end.AddDate(0, 0, -7)
-	metrics, err := count(getenv, start, end)
+	metrics, err := count(getenv, allowed, start, end)
 	if err != nil {
 		var unreachable *github.NotReached
 		if errors.As(err, &unreachable) {
@@ -80,8 +87,28 @@ func Main(args []string, getenv func(string) string, now func() time.Time, stdou
 	return 0
 }
 
-// count reads the pull requests of the week and counts the five metrics.
-func count(getenv func(string) string, start, end time.Time) ([]metric, error) {
+// definitionPath is the factory's implement step, from the folder that the command is started in.
+const definitionPath = "config/sandbox/implement.yaml"
+
+// factoryMayChange reads which files the factory may change from definitionPath, with the patterns of policy.allow as the
+// factory checks a patch with them.
+func factoryMayChange() (func(string) bool, error) {
+	data, err := os.ReadFile(definitionPath)
+	if err != nil {
+		return nil, fmt.Errorf("%s is needed, and the command is started in the checkout's root: %w", definitionPath, err)
+	}
+	d, err := definition.Parse(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s is not a valid definition: %w", definitionPath, err)
+	}
+	if len(d.Policy.Allow) == 0 {
+		return nil, fmt.Errorf("%s allows no file, policy.allow is empty", definitionPath)
+	}
+	return d.Allowed, nil
+}
+
+// count reads the pull requests of the week and counts the metrics.
+func count(getenv func(string) string, allowed func(string) bool, start, end time.Time) ([]metric, error) {
 	var pulls []*pull
 	for _, repo := range repositories {
 		list, err := listPulls(getenv, repo, start, end)
@@ -109,10 +136,10 @@ func count(getenv func(string) string, start, end time.Time) ([]metric, error) {
 		byFactory := p.Author.rest() == factory
 		design := byFactory && strings.HasPrefix(p.HeadRefName, "propose/")
 		implement := byFactory && strings.HasPrefix(p.HeadRefName, "implement/")
-		var code bool
+		var code, may bool
 		if p.merged() || implement {
 			var err error
-			if code, err = changesCode(getenv, p); err != nil {
+			if code, may, err = readFiles(getenv, p, allowed, p.merged()); err != nil {
 				return nil, err
 			}
 		}
@@ -125,6 +152,7 @@ func count(getenv func(string) string, start, end time.Time) ([]metric, error) {
 			add(noApproval, !approved)
 			if code {
 				add(writesCode, byFactory)
+				add(mayChange, may)
 			}
 		}
 		if design || (implement && code) {
