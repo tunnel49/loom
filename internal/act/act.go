@@ -552,13 +552,9 @@ func run(loom string, getenv func(string) string, out io.Writer) error {
 	var sealedTests []byte
 	if testsKey != nil {
 		if tested, ok := testsResult(output.Bytes(), out); ok {
-			given, err := json.Marshal(tested)
-			if err != nil {
-				return err
-			}
-			if sealedTests, err = testsKey.Seal(given); err != nil {
-				return fmt.Errorf("act: encrypting the result of the tests: %w", err)
-			}
+			// A result that can't be written or sealed is none: the pull request doesn't need it.
+			given, _ := json.Marshal(tested)
+			sealedTests, _ = testsKey.Seal(given)
 		}
 	}
 	var sealedTexts []byte

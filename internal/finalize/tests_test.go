@@ -2,6 +2,8 @@ package finalize_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -160,5 +162,90 @@ func TestUnreadableResultLeavesTheTitleAlone(t *testing.T) {
 				t.Errorf("the log doesn't say that the result couldn't be read:\n%s", second.log)
 			}
 		})
+	}
+}
+
+// Scenario: The result can't be read (spec step-result): a tests.sealed that can't be opened leaves the title alone, the job goes on and
+// its log says why.
+func TestUndecryptableResultLeavesTheTitleAlone(t *testing.T) {
+	first, g, second, _ := builtChange.runBothSealing(t, "not sealed", false, "")
+	if first.code != 0 || second.code != 0 || len(g.opened) != 1 {
+		t.Fatalf("exit codes %d and %d, %d pull requests:\n%s\n%s", first.code, second.code, len(g.opened), first.log, second.log)
+	}
+	if text, _ := message(t, g); text != g.opened[0].Title {
+		t.Errorf("the message is %q, want the title alone", text)
+	}
+	if !strings.Contains(second.log, "the result of the tests couldn't be read") || !strings.Contains(second.log, "decrypting the tests") {
+		t.Errorf("the log doesn't say why the result couldn't be read:\n%s", second.log)
+	}
+}
+
+// Scenario: The result can't be read (spec step-result): what the first run left in RUNNER_TEMP is a folder, not JSON, or a result that
+// couldn't be decrypted, and what the first run couldn't keep or remove fails the job. The commit's message is the title alone, with the reason.
+func TestKeptResultThatCantBeRead(t *testing.T) {
+	for name, kept := range map[string]func(t *testing.T, path string){
+		"a folder": func(t *testing.T, path string) { os.Mkdir(path, 0o755) },
+		"not JSON": func(t *testing.T, path string) { os.WriteFile(path, []byte("not json"), 0o644) },
+		"unreadable": func(t *testing.T, path string) {
+			os.WriteFile(path, []byte(`{"unreadable":"Cloud KMS says no"}`), 0o644)
+		},
+		"not a result": func(t *testing.T, path string) { os.WriteFile(path, []byte(`{"result":"x"}`), 0o644) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			temp := t.TempDir()
+			kept(t, filepath.Join(temp, finalize.TestsFile))
+			env := map[string]string{"STEP": "implement", "RUNNER_TEMP": temp}
+			got, err := finalize.CommitMessage(func(n string) string { return env[n] }, "feat: a title", tree)
+			if got != "feat: a title" || err == nil || !strings.Contains(err.Error(), "the result of the tests couldn't be read") {
+				t.Errorf("got %q, %v", got, err)
+			}
+		})
+	}
+	// A kept result whose folders had no tests holds nothing for the message.
+	temp := t.TempDir()
+	os.WriteFile(filepath.Join(temp, finalize.TestsFile), []byte(`{"result":"{\"folders\":[{\"folder\":\".\",\"status\":\"none\"}]}"}`), 0o644)
+	env := map[string]string{"STEP": "implement", "RUNNER_TEMP": temp}
+	if got, err := finalize.CommitMessage(func(n string) string { return env[n] }, "feat: a title", tree); got != "feat: a title" || err != nil {
+		t.Errorf("got %q, %v", got, err)
+	}
+}
+
+const tree = "0123456789abcdef0123456789abcdef01234567"
+
+// Scenario: The result can't be read (spec step-result): a commit whose tree can't be read has the title alone, and the job goes on.
+func TestMessageWithoutATree(t *testing.T) {
+	env := map[string]string{"STEP": "implement", "COMMIT_DIR": t.TempDir(), "RUNNER_TEMP": t.TempDir()}
+	got, warnings := finalize.BuiltMessage(func(n string) string { return env[n] }, "feat: a title")
+	if got != "feat: a title" || len(warnings) != 1 || !strings.Contains(warnings[0].Error(), "the commit's tree couldn't be read") {
+		t.Errorf("got %q, %v", got, warnings)
+	}
+}
+
+// Scenario: The result can't be read (spec step-result): what the first run can't remove or write fails it, since a stale result could
+// be taken for this one.
+func TestResultThatCantBeKept(t *testing.T) {
+	artifact := t.TempDir()
+	os.WriteFile(filepath.Join(artifact, "tests.sealed"), []byte("x"), 0o644)
+	env := map[string]string{"STEP": "implement", "ARTIFACT_DIR": artifact}
+	getenv := func(n string) string { return env[n] }
+	// The folder isn't there, so nothing can be written in it.
+	env["RUNNER_TEMP"] = filepath.Join(t.TempDir(), "missing")
+	if err := finalize.KeepTests(getenv, false); err == nil {
+		t.Error("no error for a folder that isn't there")
+	}
+	// What an earlier use left can't be removed.
+	env["RUNNER_TEMP"] = t.TempDir()
+	stale := filepath.Join(env["RUNNER_TEMP"], finalize.TestsFile)
+	os.MkdirAll(filepath.Join(stale, "inside"), 0o755)
+	if err := finalize.KeepTests(getenv, false); err == nil {
+		t.Error("no error for a stale result that can't be removed")
+	}
+}
+
+// Scenario: The result can't be read (spec step-result): a job that can't keep the result for its second run fails, and says so.
+func TestJobThatCantKeepTheResultFails(t *testing.T) {
+	first, _, _, _ := builtChange.runBothSealing(t, handed(t, rootPassed), true, filepath.Join(t.TempDir(), "missing"))
+	if first.code == 0 {
+		t.Errorf("the job succeeded:\n%s", first.log)
 	}
 }

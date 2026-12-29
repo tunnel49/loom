@@ -130,15 +130,9 @@ func (h Hook) snapshot() string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-// Result runs the tests in folders that hold a go.mod, and gives the line for the log and what the agent is told. When all
-// pass, the line says so and the text is empty; otherwise the line names what fails, and the text has the names and the
-// output, in at most Limit characters. Both are empty when no folder has a go.mod.
-func (h Hook) Result(folders []string) (line, text string) {
-	line, text, _ = h.run(folders)
-	return line, text
-}
-
-// run is Result with what each folder came to, which is empty when no folder has a go.mod.
+// run runs the tests in folders that hold a go.mod, and gives the line for the log and what the agent is told, and what each folder came
+// to. When all pass, the line says so and the text is empty; otherwise the line names what fails, and the text has the names and the
+// output, in at most Limit characters. All are empty when no folder has a go.mod.
 func (h Hook) run(folders []string) (line, text string, res Result) {
 	var failures []failed
 	var passed, none, lines []string
@@ -180,10 +174,10 @@ func (h Hook) run(folders []string) (line, text string, res Result) {
 }
 
 // hasTests says whether the output of a run of go test that passed shows a package that has tests: go test prints
-// "ok" for it, and "?" for one without.
+// "ok" for it, and "?" for one without. An "ok" with "[no tests to run]" is a package without tests too.
 func hasTests(out []byte) bool {
 	for _, line := range strings.SplitAfter(string(out), "\n") {
-		if strings.HasPrefix(line, "ok  \t") {
+		if strings.HasPrefix(line, "ok  \t") && !strings.Contains(line, "[no tests to run]") {
 			return true
 		}
 	}

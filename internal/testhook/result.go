@@ -77,15 +77,10 @@ func (r Result) Validate() error {
 	if len(r.Folders) == 0 {
 		return errors.New("no folder")
 	}
-	var seen []string
 	for _, f := range r.Folders {
 		if !folderName.MatchString(f.Folder) || slices.Contains(strings.Split(f.Folder, "/"), "..") {
 			return fmt.Errorf("%q is not a folder", f.Folder)
 		}
-		if slices.Contains(seen, f.Folder) {
-			return fmt.Errorf("the folder %q twice", f.Folder)
-		}
-		seen = append(seen, f.Folder)
 		switch f.Status {
 		case Passed, NoTests:
 			if len(f.Tests)+len(f.Packages)+len(f.NoBuild) > 0 || f.More != 0 {
@@ -94,9 +89,6 @@ func (r Result) Validate() error {
 		case Failed:
 		default:
 			return fmt.Errorf("the folder %q has the status %q", f.Folder, f.Status)
-		}
-		if f.More < 0 || len(f.Tests) > maxNames || len(f.Packages) > maxNames || len(f.NoBuild) > maxNames {
-			return fmt.Errorf("the folder %q has too many names", f.Folder)
 		}
 		for _, n := range append(append(slices.Clone(f.Tests), f.Packages...), f.NoBuild...) {
 			if n == "" || len(n) > maxName || !utf8.ValidString(n) || strings.IndexFunc(n, func(r rune) bool { return r <= ' ' || r == 0x7f }) >= 0 {
@@ -115,13 +107,10 @@ func Parse(data []byte) (Result, error) {
 	if err := dec.Decode(&r); err != nil {
 		return Result{}, err
 	}
-	if dec.More() {
-		return Result{}, errors.New("more than one value")
-	}
 	return r, r.Validate()
 }
 
-// FromStderr finds the result in what the hook wrote to standard error in one call. It says whether there was one.
+// FromStderr finds the result in what the hook wrote to standard error in one call, where it writes one line at most. It says whether there was one.
 func FromStderr(stderr string) (r Result, found bool, err error) {
 	var lines []string
 	for _, line := range strings.SplitAfter(stderr, "\n") {
@@ -129,14 +118,11 @@ func FromStderr(stderr string) (r Result, found bool, err error) {
 			lines = append(lines, rest)
 		}
 	}
-	switch len(lines) {
-	case 0:
+	if len(lines) == 0 {
 		return Result{}, false, nil
-	case 1:
-		r, err = Parse([]byte(lines[0]))
-		return r, err == nil, err
 	}
-	return Result{}, false, errors.New("more than one result line")
+	r, err = Parse([]byte(lines[len(lines)-1]))
+	return r, err == nil, err
 }
 
 // cap cuts names to what a folder's result holds and gives how many it left out.

@@ -137,3 +137,33 @@ func TestStepWithoutTestFoldersHandsOnNoResult(t *testing.T) {
 		t.Errorf("the job hands on a result: %v", err)
 	}
 }
+
+// Scenario: Cloud KMS refuses to encrypt (spec step-artifacts), for the key of the tests' result: the job fails with Cloud KMS's own message
+// and hands on nothing. The call that is refused is found by letting more calls through each time.
+func TestCloudKMSRefusesTheKeyForTheResult(t *testing.T) {
+	const refusal = "Permission 'cloudkms.cryptoKeyVersions.useToEncrypt' denied on resource"
+	t.Setenv("EARLIER_LINES", hookResponse("hook_response", "success", ran(rootPassed)))
+	for allowed := int32(0); allowed < 12; allowed++ {
+		j := runStep(t, implement(t), onGreetIssue(t), map[string]string{"CLOUDKMS_API_URL": envelopetest.CloudKMS(t, refusal, allowed).URL})
+		if j.code == 0 {
+			break
+		}
+		if strings.Contains(j.log, "preparing the key for the result of the tests") && strings.Contains(j.log, refusal) {
+			return
+		}
+	}
+	t.Error("no run failed at the key for the result of the tests")
+}
+
+// Scenario: The tests' result is handed on (spec step-artifacts): when the result can't be written, the job fails and says so.
+func TestResultThatCantBeWrittenFailsTheJob(t *testing.T) {
+	upload := t.TempDir()
+	if err := os.Mkdir(filepath.Join(upload, "tests.sealed"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("EARLIER_LINES", hookResponse("hook_response", "success", ran(rootPassed)))
+	j := runStep(t, implement(t), onGreetIssue(t), map[string]string{"UPLOAD_DIR": upload})
+	if j.code == 0 {
+		t.Errorf("the job succeeded:\n%s", j.log)
+	}
+}

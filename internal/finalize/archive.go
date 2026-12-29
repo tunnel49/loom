@@ -100,30 +100,30 @@ func readRegular(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// archiveBuilt archives the change that the step built, if there is one, in the index of the checkout. It says whether it did,
-// and gives why it isn't archived, when it isn't: empty when it is, or when there is nothing to archive. Only an error that
+// archiveBuilt archives the change that the step built, if there is one, in the index of the checkout. It sets archived
+// when it did, and gives why it isn't archived, when it isn't: empty when it is, or when there is nothing to archive. Only an error that
 // has nothing to do with the change fails the job.
-func archiveBuilt(getenv func(string) string) (archived bool, notArchived string, err error) {
+func archiveBuilt(getenv func(string) string, archived *bool) (notArchived string, err error) {
 	name, err := changeBuilt(getenv)
 	if err != nil || name == "" || getenv("STEP") == definition.Propose || getenv("STEP") == definition.Record {
-		return false, "", err
+		return "", err
 	}
 	if !changeName.MatchString(name) {
-		return false, "The change's name isn't a name that a change has, so it isn't archived.", nil
+		return "The change's name isn't a name that a change has, so it isn't archived.", nil
 	}
 	checkout := getenv("COMMIT_DIR")
 	tasks := "openspec/changes/" + name + "/tasks.md"
 	listed, err := gitOut(checkout, nil, "ls-files", "-z", "--", "openspec/changes/"+name)
 	if err != nil {
-		return false, "", err
+		return "", err
 	}
 	if len(listed) == 0 {
 		// The commit holds the change in the archive, or not at all: it stays as it is.
-		return false, "", nil
+		return "", nil
 	}
 	data, err := gitOut(checkout, nil, "cat-file", "blob", ":"+tasks)
 	if err != nil {
-		return false, fmt.Sprintf("The change %s isn't archived: it has no task list.", name), nil
+		return fmt.Sprintf("The change %s isn't archived: it has no task list.", name), nil
 	}
 	var open []string
 	for line := range strings.Lines(string(data)) {
@@ -132,32 +132,33 @@ func archiveBuilt(getenv func(string) string) (archived bool, notArchived string
 		}
 	}
 	if len(open) > 0 {
-		return false, fmt.Sprintf("The change %s isn't archived: %d of its tasks aren't ticked:\n%s", name, len(open), strings.Join(open, "\n")), nil
+		return fmt.Sprintf("The change %s isn't archived: %d of its tasks aren't ticked:\n%s", name, len(open), strings.Join(open, "\n")), nil
 	}
 	work, err := os.MkdirTemp("", "archive-")
 	if err != nil {
-		return false, "", err
+		return "", err
 	}
 	defer os.RemoveAll(work)
 	// The index holds the patch's changes; the working tree doesn't.
 	files, err := gitOut(checkout, nil, "ls-files", "-z", "--", "openspec")
 	if err != nil {
-		return false, "", err
+		return "", err
 	}
 	if _, err := gitOut(checkout, files, "checkout-index", "-z", "--stdin", "--prefix="+work+string(filepath.Separator)); err != nil {
-		return false, "", err
+		return "", err
 	}
 	if err := mergeAndArchive(work, name, today()); err != nil {
 		var refused refusal
 		if errors.As(err, &refused) {
-			return false, fmt.Sprintf("The change %s isn't archived: %v", name, err), nil
+			return fmt.Sprintf("The change %s isn't archived: %v", name, err), nil
 		}
-		return false, "", err
+		return "", err
 	}
 	if _, err := gitOut(checkout, nil, "--work-tree="+work, "add", "--all", "--", "openspec"); err != nil {
-		return false, "", err
+		return "", err
 	}
-	return true, "", nil
+	*archived = true
+	return "", nil
 }
 
 // changeBuilt gives the name of the change that the step's issue names, which prepare handed on, or empty.

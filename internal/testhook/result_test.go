@@ -166,6 +166,15 @@ func TestToldWhichTestsFailed(t *testing.T) {
 	if want := "These packages failed: `example.com/loomed/build`. These packages didn't build: `example.com/loomed/build/cmd/run`."; !strings.Contains(got, want) {
 		t.Errorf("told %q, want %q in it", got, want)
 	}
+	// Names with backticks are shown as code that they can't close, and packages alone are told as such.
+	r.Folders[1] = testhook.Folder{Folder: "build", Status: testhook.Failed, Tests: []string{"Test`a", "Test``b`c"}}
+	if got := testhook.Told(r, false); !strings.Contains(got, "`` Test`a ``, ``` Test``b`c ```.") {
+		t.Errorf("told %q", got)
+	}
+	r.Folders[1] = testhook.Folder{Folder: "build", Status: testhook.Failed, Packages: []string{"example.com/m/b"}}
+	if got := testhook.Told(r, false); !strings.Contains(got, "In `build/` these packages failed: `example.com/m/b`.") {
+		t.Errorf("told %q", got)
+	}
 	r.Folders[1] = testhook.Folder{Folder: "build", Status: testhook.Failed}
 	if got := testhook.Told(r, false); !strings.Contains(got, "In `build/` the tests failed.") {
 		t.Errorf("told %q", got)
@@ -189,17 +198,69 @@ func TestMessageRoundTrip(t *testing.T) {
 		t.Errorf("no result: found %v, error %v", found, err)
 	}
 	for name, garbled := range map[string]string{
-		"a folder":   strings.Replace(msg, "build failed", "build", 1),
-		"a status":   strings.Replace(msg, " failed ", " fine ", 1),
-		"a name":     strings.Replace(msg, "TestFlowName", "Test Flow", 1),
-		"an escape":  strings.Replace(msg, "TestFlowName", "Test%2", 1),
-		"a count":    strings.Replace(msg, "more=3", "more=x", 1),
-		"archived":   strings.Replace(msg, "Tests-Archived: yes\n", "", 1),
-		"an unknown": msg + "Tests-Other: 1\n",
-		"twice":      msg + "Tests-Tree: " + tree + "\n",
+		"a folder":      strings.Replace(msg, "build failed", "build", 1),
+		"a status":      strings.Replace(msg, " failed ", " fine ", 1),
+		"a name":        strings.Replace(msg, "TestFlowName", "Test Flow", 1),
+		"an escape":     strings.Replace(msg, "TestFlowName", "Test%2", 1),
+		"a count":       strings.Replace(msg, "more=3", "more=x", 1),
+		"archived":      strings.Replace(msg, "Tests-Archived: yes\n", "", 1),
+		"an unknown":    msg + "Tests-Other: 1\n",
+		"twice":         msg + "Tests-Tree: " + tree + "\n",
+		"a dash":        strings.Replace(msg, "TestFlowName", "Test-Flow", 1),
+		"a hex":         strings.Replace(msg, "TestFlowName", "Test%zz", 1),
+		"lower hex":     strings.Replace(msg, "TestFlowName", "Test%2f", 1),
+		"two answers":   msg + "Tests-Archived: no\n",
+		"an answer":     strings.Replace(msg, "Tests-Archived: yes", "Tests-Archived: maybe", 1),
+		"no tests":      msg + "Tests-Folder: x none\n",
+		"no status":     msg + "Tests-Folder: x\n",
+		"a folder name": msg + "Tests-Folder: %zz passed\n",
+		"a key":         strings.Replace(msg, "tests=", "other=", 1),
+		"a list":        strings.Replace(msg, "tests=TestFlowName", "tests=", 1),
 	} {
 		if _, _, found, err := testhook.FromMessage(garbled, tree); !found || err == nil {
 			t.Errorf("%s: found %v, error %v", name, found, err)
 		}
+	}
+}
+
+// Case: a message that names a tree that isn't an ID is garbled.
+func TestMessageNamesATreeThatIsNoID(t *testing.T) {
+	if _, _, found, err := testhook.FromMessage("feat: a title\n\nTests-Tree: abc\n", "abc"); !found || err == nil {
+		t.Errorf("found %v, error %v", found, err)
+	}
+}
+
+// Case: a folder's names are cut to what a result holds.
+func TestNamesAreCut(t *testing.T) {
+	long := strings.Repeat("a", 499) + "é" // the second byte of é is at 500, which is no start of a character
+	many := make([]string, 101)
+	for i := range many {
+		many[i] = "T"
+	}
+	many[0] = long
+	got, more := testhook.CapNames(many)
+	if len(got) != 100 || more != 1 || got[0] != strings.Repeat("a", 499) {
+		t.Errorf("got %d names, %d more, first %d bytes", len(got), more, len(got[0]))
+	}
+}
+
+// Case: a package that go test says has no tests to run is a package without tests, and a cached "ok" is one with tests.
+func TestPackageWithoutTestsToRun(t *testing.T) {
+	for out, want := range map[string]bool{
+		"ok  \texample.com/m/a\t0.004s [no tests to run]\n":                                  false,
+		"?   \texample.com/m/b\t[no test files]\n":                                           false,
+		"ok  \texample.com/m/a\t0.004s [no tests to run]\nok  \texample.com/m/c\t(cached)\n": true,
+		"ok  \texample.com/m/c\t(cached)\n":                                                  true,
+	} {
+		if got := testhook.HasTests([]byte(out)); got != want {
+			t.Errorf("%q: %v", out, got)
+		}
+	}
+	// A folder whose only package has a test file without a test.
+	h := repo(t, map[string]string{"go.mod": goMod, "a/a.go": "package a\n", "a/a_test.go": "package a\n\nimport \"testing\"\n\nvar _ = testing.Short\n"})
+	write(t, h.Root, map[string]string{"a/a.go": "package a\n\n// more\n"})
+	after(t, h, ".")
+	if r := resultOf(t); len(r.Folders) != 1 || r.Folders[0].Status != testhook.NoTests {
+		t.Errorf("the result is %+v (%q)", r, last)
 	}
 }

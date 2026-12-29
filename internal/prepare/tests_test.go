@@ -191,3 +191,53 @@ func TestGarbledResultIsLeftOut(t *testing.T) {
 		}
 	}
 }
+
+// Scenarios: A commit without a result, A result that is garbled (spec agent-sandbox): a checkout without git, and one whose commit can't be
+// read, tell nothing, and the log says so for the second.
+func TestToldNothingWhenTheCommitCantBeRead(t *testing.T) {
+	var log strings.Builder
+	if got := prepare.TestsTold(t.TempDir(), &log); got != "" || log.Len() != 0 {
+		t.Errorf("told %q, logged %q", got, log.String())
+	}
+	broken := t.TempDir()
+	if err := os.Mkdir(filepath.Join(broken, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := prepare.TestsTold(broken, &log); got != "" || !strings.Contains(log.String(), "reading the commit") {
+		t.Errorf("told %q, logged %q", got, log.String())
+	}
+}
+
+// Case: changeDiff fails when the checkout isn't a commit, when GitHub doesn't say where the commit left main, and when that commit can't be had.
+func TestReviewDiffFailures(t *testing.T) {
+	loom := tree(t, map[string]string{"config/sandbox/r.yaml": "instructions: Review it.\nresult: findings\npermissions:\n  readable: [\"/\"]\n"})
+	origin := t.TempDir()
+	git(t, origin, "init", "--quiet", "-b", "main")
+	commitFile(t, origin, "base.txt", "base\n")
+	commitFile(t, origin, "next.txt", "next\n")
+	for name, c := range map[string]struct {
+		checkout  func(t *testing.T) string
+		mergeBase string
+		want      string
+	}{
+		"no commit":       {func(t *testing.T) string { return t.TempDir() }, "x", "reading the commit's ID"},
+		"no merge base":   {func(t *testing.T) string { return cloneOf(t, origin) }, "", "doesn't say where"},
+		"merge base gone": {func(t *testing.T) string { return cloneOf(t, origin) }, strings.Repeat("1", 40), "getting the commit where"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := map[string]string{"REPOSITORY": "tunnel49/loom-e2e", "GH_TOKEN": githubtest.Token, "GITHUB_API_URL": githubtest.GitHub(t,
+				githubtest.Issue{Compare: &githubtest.Compare{MergeBase: func(string) string { return c.mergeBase }}}, nil)}
+			_, err := prepare.Run(loom, "r", c.checkout(t), t.TempDir(), "", func(name string) string { return env[name] })
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("the error is %v, want %q in it", err, c.want)
+			}
+		})
+	}
+}
+
+func cloneOf(t *testing.T, origin string) string {
+	t.Helper()
+	checkout := filepath.Join(t.TempDir(), "checkout")
+	git(t, origin, "clone", "--quiet", "--depth=1", "file://"+origin, checkout)
+	return checkout
+}
