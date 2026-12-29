@@ -278,10 +278,11 @@ func TestACancelledBuildInTemporalWaitsForItsRun(t *testing.T) {
 		}
 	}
 	temporal, github := servers(t, f)
-	first, _ := opens(t, f, temporal, github)
+	first, release := opens(t, f, temporal, github)
 	if err := dial(t, temporal).CancelWorkflow(t.Context(), "loom-e2e#41", ""); err != nil {
 		t.Fatal(err)
 	}
+	release()
 	code, out := job(t.Context(), temporal, github, "42")
 	ends(t, code, 0, out, "The step's run: "+runURL(102))
 	if c := <-first; c != 1 {
