@@ -44,6 +44,7 @@ func url(i int) string {
 var commitFiles = map[string]string{"internal/run.go": "package run\n"}
 
 // Scenario: A Task with a discussion (spec agent-sandbox).
+// Scenario: Any change to files (spec agent-sandbox): the line before the issue says "which the Change above was written for".
 func TestATaskWithADiscussion(t *testing.T) {
 	issue := naming("count-words")
 	issue.Comments = []githubtest.Text{say("wren", "Not with -w.", 1), say("ada", "Fine, as wc does.", 2)}
@@ -52,7 +53,7 @@ func TestATaskWithADiscussion(t *testing.T) {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
 	got := string(open(t, kms, j, "issue.md.sealed"))
-	order := []string{"The OpenSpec change to build, count-words", "proposal.md", "tasks.md", "# Count words", "Seen in #3.", "wren wrote this comment (" + url(0) + "):\n\nNot with -w.", "ada wrote this comment (" + url(1) + "):\n\nFine, as wc does."}
+	order := []string{"The OpenSpec Change to build, count-words", "proposal.md", "tasks.md", "which the Change above was written for:\n\n# Count words", "Seen in #3.", "wren wrote this comment (" + url(0) + "):\n\nNot with -w.", "ada wrote this comment (" + url(1) + "):\n\nFine, as wc does."}
 	at := 0
 	for _, part := range order {
 		i := strings.Index(got[at:], part)

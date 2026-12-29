@@ -19,8 +19,8 @@ instructions: |
   - assumes: each thing that the Task takes as settled and the Story leaves open, with why you settled it so. Empty if there is none
   - must_hold: what has to be true of the result, and not how to get there. Every limit that the Story sets is in each Task that it holds for
   - done_when: what someone can look at to see that it is done
-  - change: a name for its OpenSpec change, in lower case with hyphens, that no sub-issue and nothing in `openspec/changes/` has yet
-  - after: the names of the changes that have to be done before it, from your list or the sub-issues
+  - change: a name for its OpenSpec Change, in lower case with hyphens, that no sub-issue and nothing in `openspec/changes/` has yet
+  - after: the names of the Changes that have to be done before it, from your list or the sub-issues
 
   A filed Task starts nothing by itself: a person looks at it first and can correct or close it. So where the Story leaves something open, also a choice that nobody has made yet, settle it as you would suggest, build the Task on that, and say so in each Task that rests on it.
 

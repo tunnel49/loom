@@ -45,7 +45,7 @@ func TestTheFixAgentIsToldHowToAnswer(t *testing.T) {
 	}
 	for _, want := range []string{
 		"wrote this in thread 5058081001 on internal/greet/greet.go, line 3:", "wrote this in thread 5058081002 on tests/greet_test.go, line 1:",
-		"`fixed`: your change puts right", "`person`: a person has to decide", "asks for something other than the change that was approved",
+		"`fixed`: your change puts right", "`person`: a person has to decide", "asks for something other than the Change that was approved",
 		"form: " + answers.Schema,
 	} {
 		if !strings.Contains(j.log, want) {

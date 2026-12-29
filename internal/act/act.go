@@ -213,7 +213,7 @@ func switchSentence(s switched) string {
 }
 
 // conventionsIntro introduces loom's conventions on issues in what the agent is told.
-const conventionsIntro = "What a Story, a Task and a change are, from the conventions of loom, the factory's own repository. They hold for this work, whichever repository it is in:"
+const conventionsIntro = "What a Story, a Task and a Change are, from the conventions of loom, the factory's own repository. They hold for this work, whichever repository it is in:"
 
 // issueConventions gives the section "Issues" of docs/conventions.md in loom, a checkout of loom's main, from its heading to
 // before the next heading of that level, or an error that says what is missing.

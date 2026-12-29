@@ -9,7 +9,7 @@ import (
 	"github.com/tunnel49/loom/internal/prepare/githubtest"
 )
 
-const conventionsIntroText = "What a Story, a Task and a change are, from the conventions of loom, the factory's own repository. " +
+const conventionsIntroText = "What a Story, a Task and a Change are, from the conventions of loom, the factory's own repository. " +
 	"They hold for this work, whichever repository it is in:"
 
 // asking is the step trial, with loom's conventions on issues asked for and FACTORY.md open.
