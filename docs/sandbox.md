@@ -26,7 +26,7 @@ the change its issue names (`openspec/changes/<change>/specs/*/spec.md`), which 
 hands on. It can also change that change's task list (`tasks.md`), to tick what it did: finalize fails the step when
 the patch does anything to a `tasks.md` but turn `[ ]` into `[x]` ([the check](#checks-what-the-result-must-show)). A task
 that stays unticked wasn't done, or the agent couldn't tell, and nothing in the factory ticks it later. The step
-`review` changes nothing and [hands back findings](#a-step-that-reviews). The step `discuss` changes nothing either and
+`review` can write anywhere in its copy, which is thrown away, and [hands back findings](#a-step-that-reviews). The step `discuss` changes nothing either and
 [hands back an answer](#a-step-that-discusses). The step `split` changes nothing and
 [hands back Tasks](#a-step-that-splits-a-story). The step
 `propose` [writes the OpenSpec change](#a-step-that-proposes) that an issue names.
@@ -65,8 +65,9 @@ sandbox definition then adds only the openings it needs, each one named:
 | Limits | a longer timeout or more memory for a heavy build |
 | Checks: what the result must show (see [Checks](#checks-what-the-result-must-show)) | the old tests' killed mutants are still killed, for a test refactor |
 
-There is no general loosening: no "network on", no "write anything", no extra capabilities, no
-credential inside the container. An Activity that needs something new gets a new named proxy,
+There is no general loosening: no "network on", no extra capabilities, no
+credential inside the container. Only a definition whose result is findings may make every path writable
+(`writable: ["/"]`, as the reviewers do); one with another result is refused, and so is a `policy.allow` that allows every path. An Activity that needs something new gets a new named proxy,
 reviewed like any other trusted code. Finalize checks the returned workspace against the same
 definition, so what a step may write is stated once.
 
@@ -168,7 +169,7 @@ the repo and the commit.
 - **What the agent sees:** the whole commit, and `change.diff` in the root, which prepare makes: what the pull request
   changes from `main`: from the commit where it left `main` to this one, as GitHub's compare API names it, which prepare
   fetches (`git fetch --depth=1`) when the checkout lacks it. For a commit on `main` it is what that commit changed from
-  its parent. When GitHub doesn't say where the commit left `main`, prepare fails. It can write only in `/tmp`.
+  its parent. When GitHub doesn't say where the commit left `main`, prepare fails. It can write anywhere in its copy and in `/tmp`; only its findings are handed back.
 - **What it hands back:** a list of findings, each with a weight (`block`, `soon` or `note`), a place and the
   problem. Claude Code holds the model to that form (`--json-schema`, the schema is in `internal/findings`). There is no
   verdict: in the trial it said "merge" for more than half of the changes that later failed.
@@ -305,7 +306,7 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
   settles, the agent leaves the files alone and its report, at the end of its output in the act job's log, says how to
   split the Task or what a person has to decide. Finalize then fails on a patch that changes nothing.
 
-The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has no OpenSpec.
+The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has OpenSpec, so the agent can run `openspec validate --all --strict` itself (it is not told to).
 
 ## A step that records
 
@@ -667,6 +668,12 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   request, and a Go test fails when they differ. Go never
   downloads another toolchain there (`GOTOOLCHAIN=local`). There is no C compiler, so no cgo and no
   `go test -race`.
+  It also holds OpenSpec, as the command `openspec`, which runs as `scripts/openspec.sh` runs it in ci: the same Deno,
+  checked against its SHA-256 (`DENO_VERSION` and `DENO_SHA256` in `images/agent/Containerfile`), and the packages that
+  the copies of `deno.json` and `deno.lock` in `images/agent/` pin by hash; no npm or npx, no install script, and no network
+  at run time. The build fails on a download with another hash, and on another machine than x86_64. A newer Deno or OpenSpec
+  is taken in `images/agent/` and in `scripts/openspec.sh` or `config/openspec/` together, in the same pull request: a Go
+  test (`internal/container`) fails and names the files that differ when one is forgotten.
 - **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit, in
   the folder of every `go.mod` the definition opens (the root's, and `build/go.mod` when it opens that),
   and packs each `vendor/` folder with the rest (`internal/prepare`). Go checks each module against the
@@ -702,15 +709,22 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   as the last `rate_limit_event` line of its output gives them, also when it failed. When there is none, the log says so.
   A command that passes its time limit is stopped (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`); otherwise
   Claude Code moves it to the background and waits for it, up to 10 minutes, before it exits.
-- **The tests run by themselves:** a definition can name folders in `test-folders`, as `["/", "/build/"]`. After each turn in
-  which the agent changed a file, however it did (Bash included: a hook compares the files with those after the turn
-  before), `go test -timeout 5m ./...` runs in each of them that has a `go.mod`; the others are passed over without a word.
-  The agent gets the result with that turn's results, and no turn is spent: one line when all pass, otherwise the names of
-  what fails and then the output, in at most 8,000 characters, with a note when the rest is left out. A test that hangs is
-  stopped after 5 minutes (the limit holds for a whole package) and named. The result never holds the agent back or keeps it from ending, and ci still tests the
-  pull request. The hook is `cmd/testhook`: the act job builds it on the runner (static, `CGO_ENABLED=0`) and mounts it
-  read-only in the container, and passes it to Claude Code with `--settings` (`SessionStart` and `PostToolBatch`, the latter with a `timeout` of 900 seconds). It always tests `/workspace`, wherever the agent's `cd` has gone; the names of what fails, for all folders, come before any output. Only
-  `implement` names folders, the root and `build/`; with none named, nothing runs.
+- **The tests run by themselves:** a definition can name folders in `test-folders`, as `["/", "/build/"]`. When the agent says
+  that it is done, and only then, `go test -timeout 5m ./...` runs in each of them that has a `go.mod`; the others are passed
+  over without a word. It runs only if a file has changed (Bash included: a hook compares the files) since the last run or,
+  before the first, since the agent started; what the tests leave behind doesn't count. When all pass, the agent ends and is
+  told nothing. When some fail, or the code doesn't build, it gets the names of what fails and then the output, in at most
+  8,000 characters with a note when the rest is left out, and is asked for its whole report again, with what still fails: only
+  its last message becomes the report. It can go on or say again that it is done; without a changed file it then ends as if
+  nothing had failed. Nothing else limits how often the tests run. A test that hangs is stopped after 5 minutes (the limit
+  holds for a whole package) and named. Ci still tests the pull request. The log of the act job has a line for each run, also
+  when all passed: `testhook: the Go tests passed in …`, or the names of the failing tests and packages (Claude Code is run with
+  `--include-hook-events`, which puts the hook's standard error in its output). The agent doesn't get that line. What the agent
+  does get, the tests' output included, is in the log as well, as the result of every command it runs is.
+  The hook is `cmd/testhook`: the act job builds it on the runner (static, `CGO_ENABLED=0`) and mounts it read-only in the
+  container, and passes it to Claude Code with `--settings` (`SessionStart` and `Stop`, the latter with a `timeout` of 900
+  seconds). It always tests `/workspace`, wherever the agent's `cd` has gone, and only checks: it changes no file of the
+  repository. Only `implement` names folders, the root and `build/`; with none named, nothing runs.
 - **Environment:** no secrets. The model credential stays with the model proxy.
   A test in `internal/act` (`credentials_test.go`) checks it from inside the container, in the containers for real: with the
   act job's `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `PACKAGES_READ_TOKEN`, `GOOGLE_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` and

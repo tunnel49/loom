@@ -486,14 +486,14 @@ SHALL be writable.
 
 ### Requirement: Only a patch leaves the sandbox
 Of the files in the workspace, the step SHALL hand back only a patch of the agent's changes, with links recorded as links,
-never their targets' content.
+never their targets' content. A step whose result isn't a patch SHALL hand back none of them.
 
 #### Scenario: A link to a secret file
 - **WHEN** the agent creates `notes.txt -> /proxy/env`
 - **THEN** the patch holds the link and its target as text, and none of the target's content
 
 #### Scenario: A .git folder made by the agent
-- **WHEN** the agent creates a `.git` folder or file in a folder it owns
+- **WHEN** the agent of a step whose result is a patch creates a `.git` folder or file in a folder it owns
 - **THEN** the step fails before a patch is made
 
 ### Requirement: The agent's image comes only from loom's main
@@ -645,44 +645,6 @@ name of a workflow's own token, was the last to write: there, every workflow is 
 - **WHEN** GitHub refuses the sub-issues
 - **THEN** the prepare job fails, its log holds GitHub's own message, and nothing is uploaded
 
-### Requirement: The agent gets the tests' result after a change
-A step's definition SHALL be able to name folders whose Go tests run by themselves after each turn in which the agent
-changed a file. The agent SHALL get the result with that turn's results: one line when all pass, otherwise the names of the
-failing tests and then their output, in at most 8,000 characters. A folder without a `go.mod` SHALL be passed over. The
-result SHALL NOT keep the agent from going on or from ending.
-
-#### Scenario: A change that keeps the tests passing
-- **WHEN** a step's definition names the root, and its agent changes a file there with Bash and the tests pass
-- **THEN** the model's next request holds one line that says that the tests pass, and the agent has used no turn for it
-
-#### Scenario: A change that breaks a test
-- **WHEN** the agent changes a function so that a test fails
-- **THEN** the model's next request holds the test's name and its output
-
-#### Scenario: Code that doesn't build
-- **WHEN** the agent leaves a package with code that doesn't build
-- **THEN** the model's next request holds the package's name and the compiler's message
-
-#### Scenario: A turn that changes nothing
-- **WHEN** the agent only reads files in a turn
-- **THEN** no tests run, and the model's next request holds nothing about them
-
-#### Scenario: A long output
-- **WHEN** the output of the failing tests is longer than 8,000 characters
-- **THEN** the model gets at most 8,000 characters, with the names first, and is told that something is left out
-
-#### Scenario: A test that hangs
-- **WHEN** the agent adds a test that never ends
-- **THEN** the test is stopped after 5 minutes, and the model's next request holds its name and that it ran out of time
-
-#### Scenario: The agent ends while a test fails
-- **WHEN** a test fails after the agent's last change, and the agent ends
-- **THEN** the job succeeds and hands back the patch, as it does without the hook
-
-#### Scenario: A definition that names no folders
-- **WHEN** a step runs whose definition names no such folders
-- **THEN** no tests run by themselves
-
 ### Requirement: A step can be given loom's conventions on issues
 A step's definition SHALL be able to ask for loom's conventions on issues. Its agent SHALL then get, right after the step's
 instructions, the section "Issues" of `docs/conventions.md` on loom's `main`, whole and word for word, and no other section
@@ -719,6 +681,78 @@ registry's or Google's. No process there SHALL have the variables with which a j
 - **WHEN** the act job has the four tokens and both variables in its environment, and its agent runs a program that searches the environment of every process, the agent's home folder and every other file, as far as it can read them
 - **THEN** the program finds none of the tokens, neither variable and neither one's value, and the only `CLAUDE_CODE_OAUTH_TOKEN` it finds in an environment is the placeholder
 
+### Requirement: The Go tests run when the agent says that it is done
+A Step's definition SHALL be able to name folders whose Go tests run by themselves when the agent says that it is done, and at no
+other time. They SHALL run only if a file has changed since their last run or, before the first, since the agent started. What the
+tests themselves leave behind SHALL NOT count as a change. A folder without a `go.mod` SHALL be passed over. When all tests pass or
+none run, the agent SHALL end and be told nothing.
+
+#### Scenario: The agent changes files over several turns
+- **WHEN** a Step's definition names the root, and its agent changes files there in three turns, one of them with Bash, and then says that it is done
+- **THEN** no tests run by themselves before it says so, and then they run once
+
+#### Scenario: All tests pass
+- **WHEN** the agent has changed a file, says that it is done, and all tests pass
+- **THEN** the model gets no further request, and the job succeeds and hands back the patch
+
+#### Scenario: The agent changed no file
+- **WHEN** the agent only reads files, and says that it is done
+- **THEN** no tests run, and the model gets no further request
+
+#### Scenario: The tests leave a file behind
+- **WHEN** a run in which a test fails also writes a new file in the repository, and the agent says again that it is done without having changed a file
+- **THEN** the tests don't run again, and the agent ends
+
+#### Scenario: A named folder without a Go module
+- **WHEN** the definition names the root and `build/`, only the root has a `go.mod`, and the agent has changed a file and says that it is done
+- **THEN** the root's tests run and give the result alone
+
+#### Scenario: A definition that names no folders
+- **WHEN** a Step runs whose definition names no such folders
+- **THEN** no tests run by themselves
+
+### Requirement: The agent hears of tests that fail
+When tests that ran by themselves fail, or the code doesn't build, the agent SHALL get the names of what fails and then the output, in
+at most 8,000 characters. It SHALL then be asked for its whole report again, with what still fails. It SHALL be able to go on, or to say
+again that it is done. An agent that says so without having changed a file SHALL end as if no test had failed. Nothing else SHALL limit how
+often the tests run or the agent goes on.
+
+#### Scenario: A test fails
+- **WHEN** the agent has changed a function so that a test fails, and says that it is done
+- **THEN** the model's next request holds the test's name and its output, and asks for the whole report again, with what still fails
+
+#### Scenario: Code that doesn't build
+- **WHEN** the agent leaves a package with code that doesn't build, and says that it is done
+- **THEN** the model's next request holds the package's name and the compiler's message, and asks for the whole report again
+
+#### Scenario: A long output
+- **WHEN** the output of the failing tests is longer than 8,000 characters
+- **THEN** the model gets at most 8,000 characters of the result, with the names first, is told that something is left out, and is still asked for the whole report again
+
+#### Scenario: A test that hangs
+- **WHEN** the agent has added a test that never ends, and says that it is done
+- **THEN** the test is stopped after 5 minutes, and the model's next request holds its name and that it ran out of time
+
+#### Scenario: The agent needs several tries
+- **WHEN** the agent changes a file after a run in which a test fails, a test fails in the next run too, and it changes a file again so that all pass
+- **THEN** the tests have run three times, the agent has heard of the first two runs alone, and the job succeeds
+
+#### Scenario: The agent says again that it is done
+- **WHEN** a test fails, and the agent says again that it is done without having changed a file
+- **THEN** the tests have run once, and the job succeeds and hands back the patch, with the agent's last message as its report
+
+### Requirement: The log shows each run of the tests
+The act job's log SHALL have a line for each run of the tests that ran by themselves. The line SHALL say that all passed, or name the tests
+that failed and the packages that didn't build. The agent SHALL NOT get that line.
+
+#### Scenario: A run that fails and one that passes
+- **WHEN** a test fails when the agent first says that it is done, and all pass when it says so again after a change
+- **THEN** the log has a line that names the failing test and a later one that says that the tests passed, and no request to the model holds the later one
+
+#### Scenario: A run in which the code doesn't build
+- **WHEN** a package doesn't build when the agent says that it is done
+- **THEN** the log has a line for that run that names the package
+
 ### Requirement: What loom tells an agent has our terms as the glossary has them
 What loom itself tells a Step's agent SHALL write loom's terms as `docs/glossary.md` does: the prompt, the Step's instructions, the lines around the
 issue, and what a form says of its parts. A word that is also a term SHALL have a capital only where the term is meant. OpenSpec's own words, and
@@ -735,6 +769,31 @@ names that code reads, SHALL stay as they are.
 #### Scenario: A name that code reads
 - **WHEN** the Step `split` runs for a Story
 - **THEN** its agent is told `change: a name for its OpenSpec Change`, and its form still names that part `change`
+
+### Requirement: Every Step's agent can check OpenSpec files
+The agent's image SHALL have the command `openspec` on its `PATH`. In the agent's container, with no network, nothing writable but the workspace,
+`/tmp` and the home folder, and the last two empty at the start, `openspec validate --all --strict` SHALL accept and refuse the same as
+`scripts/openspec.sh validate --all --strict` does in loom's ci on the same files.
+
+#### Scenario: Loom's own specs and Changes
+- **WHEN** `openspec validate --all --strict` runs in the agent's container under gVisor, with all of loom's `openspec/` folder in the workspace
+- **THEN** it succeeds
+
+#### Scenario: A requirement that is too long
+- **WHEN** the same runs on the same files and one more spec, which is valid but for a requirement with a text of 600 characters
+- **THEN** it fails, and its output names that spec and has OpenSpec's message that the text is longer than 500 characters
+
+### Requirement: The image has the OpenSpec that ci runs
+Deno, OpenSpec and every package below it SHALL have the same versions and hashes in the agent's image as in loom's ci. When the image is built,
+everything that is fetched for them SHALL be checked against those hashes, and neither npm nor npx SHALL be used for it.
+
+#### Scenario: The image and ci differ
+- **WHEN** a commit pins another version or hash of Deno in `scripts/openspec.sh` than in `images/agent/`, or another version or hash of OpenSpec or of a package below it in `config/openspec/`
+- **THEN** loom's Go tests fail, and the failure names the files that differ
+
+#### Scenario: A download that isn't the pinned one
+- **WHEN** the image is built, and Deno's download or a package's has another hash than the one pinned in `images/agent/`
+- **THEN** the build fails
 
 ### Requirement: The agent's image has jq
 `jq` SHALL be on the `PATH` in the agent's container for every Step, as part of the agent's image. The image SHALL be built only
@@ -769,3 +828,21 @@ with a download that has that SHA-256.
 #### Scenario: Another file in the place of Temporal's server
 - **WHEN** the agent's image is built, and the download of Temporal's server has another SHA-256 than the pinned one
 - **THEN** the build fails, and there is no image
+
+### Requirement: A reviewer can write anywhere in its copy
+The agents of the Steps `review`, `review-general` and `review-with-history` SHALL be able to change, add and delete files
+and folders anywhere in their copy of the repository, also in its root and in folders that hold only folders. They SHALL be
+told so, and that the copy is thrown away. Only their findings SHALL leave the sandbox. They SHALL find the files that they
+would find if the copy were only readable.
+
+#### Scenario: A review that writes in its copy
+- **WHEN** the agent of the Step `review` changes a file, deletes another file and a folder, adds a file in the root, and adds a folder with a file in a folder that holds only folders
+- **THEN** none of it is refused, and the Step hands back its findings and nothing else
+
+#### Scenario: The three reviewers' definitions
+- **WHEN** the definition of each of the three on loom's `main` is used to review a commit that holds files at several depths, a link, an `.env` file and a key
+- **THEN** it is accepted, the workspace holds `change.diff` and every file of the commit but the link, the `.env` file and the key, and every file and folder there is writable
+
+#### Scenario: What a reviewer is told about its copy
+- **WHEN** a Step whose result is findings starts its agent with the prompt on loom's `main`
+- **THEN** the agent is told that it can write anywhere in its copy and that the copy is thrown away, and not that it can't change the copy

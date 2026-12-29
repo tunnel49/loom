@@ -99,6 +99,12 @@ func TestImplementAScenario(t *testing.T) {
 
 func Greeting(name string) string { return "hello " + name }
 `
+	const main = `package main
+
+import "example.com/greet/internal/greet"
+
+func main() { println(greet.Greeting("weft")) }
+`
 	const test = `package greet_test
 
 import (
@@ -118,22 +124,23 @@ func TestNameIsGiven(t *testing.T) {
 		modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/internal/greet/greet.go"}},
 		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/greet/greet.go", "content": code}},
 		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/greet/greet_test.go", "content": test}},
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/cmd/greet/main.go", "content": main}},
 		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "go test ./internal/..."}},
 	))
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
 	got := a.Requests()
-	if len(got) != 6 {
-		t.Fatalf("the model got %d requests, want 6:\n%s", len(got), j.log)
+	if len(got) != 7 {
+		t.Fatalf("the model got %d requests, want 7:\n%s", len(got), j.log)
 	}
 	if !strings.Contains(got[1].Text, "Permission denied") {
 		t.Errorf("the change to the spec wasn't refused:\n%s", j.log)
 	}
-	if !strings.Contains(got[5].Text, `ok  \texample.com/greet/internal/greet`) {
+	if !strings.Contains(got[6].Text, `ok  \texample.com/greet/internal/greet`) {
 		t.Errorf("the agent didn't get the passing tests:\n%s", j.log)
 	}
-	if got, want := changed(handedBack(t, j)), []string{"internal/greet/greet.go", "internal/greet/greet_test.go"}; !slices.Equal(got, want) {
+	if got, want := changed(handedBack(t, j)), []string{"cmd/greet/main.go", "internal/greet/greet.go", "internal/greet/greet_test.go"}; !slices.Equal(got, want) {
 		t.Errorf("the patch changes %q, want %q", got, want)
 	}
 }

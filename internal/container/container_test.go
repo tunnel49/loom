@@ -355,7 +355,7 @@ func TestFolderOpenedInPartRefusesDeleteAndRename(t *testing.T) {
 	}
 }
 
-// Case (spec agent-sandbox, "The agent gets the tests' result after a change"): a program mounted for the agent can't be changed by it.
+// Case (spec agent-sandbox, "The Go tests run when the agent says that it is done"): a program mounted for the agent can't be changed by it.
 func TestReadOnlyMount(t *testing.T) {
 	a := container.Agent{Runtime: "runsc", Image: "image", Workspace: "/w", ReadOnly: []container.Mount{{Host: "/h/testhook", Path: "/opt/loom/testhook"}}}
 	if got := strings.Join(a.Args("true"), " "); !strings.Contains(got, "--mount type=bind,src=/h/testhook,dst=/opt/loom/testhook,ro image true") {

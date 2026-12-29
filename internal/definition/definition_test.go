@@ -87,10 +87,6 @@ func TestGeneralLooseningIsRejected(t *testing.T) {
 		"added capability":      "capabilities: [NET_ADMIN]\n",
 		"credential":            "env:\n  GITHUB_TOKEN: x\n",
 		"unknown permission":    "permissions:\n  executable: [\"/run.sh\"]\n",
-		"any writable path /":   "permissions:\n  writable: [\"/\"]\n",
-		"any writable path **":  "permissions:\n  writable: [\"**\"]\n",
-		"any writable path /*":  "permissions:\n  writable: [\"/*\"]\n",
-		"any writable path *":   "permissions:\n  writable: [\"*\"]\n",
 		"any allowed path /**/": "policy:\n  allow: [\"/**/\"]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -98,6 +94,42 @@ func TestGeneralLooseningIsRejected(t *testing.T) {
 				t.Fatalf("definition accepted:\n%s", def)
 			}
 		})
+	}
+}
+
+// Scenario: Every path writable in a review (spec sandbox-definition).
+func TestEveryPathWritableInAReview(t *testing.T) {
+	for _, p := range []string{"/", "**", "/*", "*"} {
+		d, err := definition.Parse([]byte("result: findings\npermissions:\n  writable: [" + strconv.Quote(p) + "]\n"))
+		if err != nil {
+			t.Errorf("%s: %v", p, err)
+			continue
+		}
+		if !d.Writable("docs/b.md") {
+			t.Errorf("%s: a file isn't writable", p)
+		}
+	}
+}
+
+// Scenario: Every path writable with another result (spec sandbox-definition).
+func TestEveryPathWritableWithAnotherResult(t *testing.T) {
+	for _, result := range []string{"", "result: answer\n", "result: tasks\n"} {
+		for _, p := range []string{"/", "**", "/*", "*"} {
+			_, err := definition.Parse([]byte(result + "permissions:\n  writable: [" + strconv.Quote(p) + "]\n"))
+			if err == nil || !strings.Contains(err.Error(), strconv.Quote(p)) {
+				t.Errorf("%q, %s: err = %v; want a refusal naming the pattern", result, p, err)
+			}
+		}
+	}
+}
+
+// Scenario: Every path allowed (spec sandbox-definition).
+func TestEveryPathAllowedIsRefused(t *testing.T) {
+	for _, result := range []string{"", "result: findings\n"} {
+		_, err := definition.Parse([]byte(result + "policy:\n  allow: [\"/**/\"]\n"))
+		if err == nil || !strings.Contains(err.Error(), `"/**/"`) {
+			t.Errorf("%q: err = %v; want a refusal naming the pattern", result, err)
+		}
 	}
 }
 
@@ -385,7 +417,7 @@ func TestPullRequestTexts(t *testing.T) {
 	}
 }
 
-// Case (spec agent-sandbox, "The agent gets the tests' result after a change"): a definition names the folders whose tests run.
+// Case (spec agent-sandbox, "The Go tests run when the agent says that it is done"): a definition names the folders whose tests run.
 func TestTestFolders(t *testing.T) {
 	d, err := definition.Parse([]byte("test-folders: [\"/\", \"/build/\"]\n"))
 	if err != nil {
