@@ -34,7 +34,7 @@ func TestSplitSpec(t *testing.T) {
 // TestReviewSpec runs the spec review-step, with the change that rewrites its scenarios.
 func TestReviewSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/review-step/spec.md", func() specrun.Steps { return stepSteps(t) },
-		"review-the-whole-change")
+		"review-the-whole-change", "reviewers-write-in-their-copy")
 }
 
 // stepSteps are the step definitions for the scenarios of a step that runs on an issue: they run the prepare and the

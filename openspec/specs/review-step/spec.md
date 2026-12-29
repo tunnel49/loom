@@ -9,8 +9,8 @@ Says what the agent of the review step is asked for, what it can see, and what i
 ### Requirement: The review step reads one commit and what it changed
 The review step's agent SHALL get the issue the change is for, every file of the commit that a sandbox hands on, and what
 changed from the commit where it left `main`. For a commit on `main` that SHALL be what it changed from its parent. When
-GitHub doesn't say where the commit left `main`, the step SHALL fail. The agent SHALL be able to change none of the
-repository's files.
+GitHub doesn't say where the commit left `main`, the step SHALL fail. The agent SHALL be able to write anywhere in
+its copy of the repository.
 
 #### Scenario: What the review agent finds
 - **GIVEN** the commit holds only the files:
@@ -34,7 +34,10 @@ repository's files.
   internal/greet/greet.go
   ```
 - **AND** the agent finds in `change.diff` what the commit changed
-- **AND** the agent changed no file
+- **AND** the step hands back these findings and nothing else:
+  ```json
+  []
+  ```
 
 #### Scenario: A pull request of two commits
 - **GIVEN** the commit changed only the file `internal/greet/greet.go`
@@ -145,7 +148,7 @@ gets. The step `review` SHALL NOT be told those facts.
 
 #### Scenario: What a general review is given
 - **WHEN** `review-general` runs for an issue and a commit that changed one file
-- **THEN** its agent is told the issue, finds the repository as it is in that commit and the change to that one file, and can write to none of it
+- **THEN** its agent is told the issue, finds the repository as it is in that commit and the change to that one file, and can write to all of it
 
 ### Requirement: A second reviewer is given the discussion
 The step `review-with-history` SHALL be given the discussion, and be asked what the step `review` is asked, on the same

@@ -184,6 +184,9 @@ func Parse(data []byte) (Definition, error) {
 			if err := checkPattern(p); err != nil {
 				return Definition{}, fmt.Errorf("sandbox definition: %s: pattern %q %s", l.name, p, err)
 			}
+			if l.name == "permissions.writable" && d.Result == Findings {
+				continue
+			}
 			if l.name != "permissions.readable" && matchesEverything(p) {
 				return Definition{}, fmt.Errorf("sandbox definition: %s: pattern %q opens every path; name the paths instead", l.name, p)
 			}
