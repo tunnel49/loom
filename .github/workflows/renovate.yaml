@@ -1,0 +1,69 @@
+# renovate — opens pull requests that update dependencies in our repositories, once a week, with Renovate
+# (tunnel49/weave, decision 0022). What it updates, and in which repositories: config/renovate.json5.
+#
+# It merges nothing: its App isn't on any bypass list, so each pull request needs an approval like any other.
+#
+# Renovate is a large Node program (tunnel49/weave, decision 0029). So it runs in its own container, which its makers build
+# with pnpm from a lock file, without install scripts, and which holds no npm. It is pinned by digest, and
+# all it is given is the App's token: for the repositories in the configuration alone, and gone after an hour. No other
+# step runs in this job after it.
+#
+# To see what it would do: Run workflow, with "Only show" ticked. Nothing is then written anywhere.
+#
+# No step checks who started it: GitHub lets only Write start a workflow, and no agent runs here.
+name: "Update · Dependencies"
+
+on:
+  schedule:
+    # Not on the hour, when GitHub delays schedules most.
+    - cron: "37 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only show what it would do
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    if: github.ref == 'refs/heads/main' # the only branch that the App trusts
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write # sign in as the App, which has no private key
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: This organization's settings
+        uses: ./.github/actions/settings
+
+      # The repositories are those in config/renovate.json5.
+      - name: Sign in to GitHub as the App
+        id: token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ env.RENOVATE_CLIENT_ID }}
+          owner: ${{ github.repository_owner }}
+          repositories: loom,tackler,temple,weave,dialekt
+
+      - name: Run Renovate
+        env:
+          RENOVATE_TOKEN: ${{ steps.token.outputs.token }}
+          RENOVATE_USERNAME: ${{ steps.token.outputs.app-slug }}[bot]
+          RENOVATE_DRY_RUN: ${{ inputs.dry-run && 'full' || '' }}
+          # 45.47.3 of 2026-12-21
+          IMAGE: docker.io/renovate/renovate@sha256:e7d8d757b5638921e429fb76f7e4bb36ce6b34b7ff737ab028cac272997405a5
+        run: |
+          [ -n "$RENOVATE_DRY_RUN" ] || unset RENOVATE_DRY_RUN
+          docker run --rm --env RENOVATE_TOKEN --env RENOVATE_USERNAME --env RENOVATE_DRY_RUN \
+            --env RENOVATE_CONFIG_FILE=/config/renovate.json5 \
+            --volume "$PWD/config/renovate.json5:/config/renovate.json5:ro" "$IMAGE"

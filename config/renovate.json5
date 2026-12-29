@@ -1,0 +1,92 @@
+// What Renovate updates, in all our repositories (.github/workflows/renovate.yaml). The repositories have no
+// configuration of their own. Options: https://docs.renovatebot.com/configuration-options/
+{
+  repositories: ["tunnel49/loom", "tunnel49/tackler", "tunnel49/temple", "tunnel49/weave", "tunnel49/dialekt"],
+  onboarding: false,
+  requireConfig: "optional",
+  // Commits are made through GitHub's API, so they are signed and carry the App's name.
+  platformCommit: "enabled",
+
+  extends: ["config:recommended", ":disableDependencyDashboard", "helpers:pinGitHubActionDigests"],
+
+  // npm is left out: nothing of ours runs it (tunnel49/weave, decision 0029).
+  enabledManagers: ["cargo", "custom.regex", "deno", "dockerfile", "github-actions", "gomod", "rust-toolchain", "terraform"],
+
+  ignoreDeps: [
+    // OpenTofu's required_version, which Renovate reads as Terraform's.
+    "hashicorp/terraform",
+    // Both in the agent image's Node stage, which goes away (loom#837). finalize reads the first one's digest until then.
+    "docker.io/library/node",
+    "@anthropic-ai/claude-code",
+  ],
+
+  // A new version waits 7 days, unless it fixes a known security hole.
+  minimumReleaseAge: "7 days",
+  internalChecksFilter: "strict",
+  osvVulnerabilityAlerts: true,
+
+  postUpdateOptions: ["gomodTidy"],
+
+  // Few pull requests: small updates come together in one, and a repository never has more than three open.
+  prConcurrentLimit: 3,
+  prHourlyLimit: 0,
+  // Security fixes come at once, together, and don't count towards the three.
+  vulnerabilityAlerts: { groupName: "security fixes", commitMessageSuffix: "" },
+  packageRules: [
+    { matchUpdateTypes: ["minor", "patch", "pin", "pinDigest", "digest"], groupName: "dependencies" },
+    { matchManagers: ["github-actions"], groupName: "GitHub Actions", separateMajorMinor: false },
+    { matchDatasources: ["terraform-provider"], registryUrls: ["https://registry.opentofu.org"] },
+    // Apart from the rest, since they change what Tackler's Plan runs with.
+    { matchDepNames: ["opentofu/opentofu"], groupName: "OpenTofu" },
+    { matchManagers: ["terraform"], groupName: "OpenTofu" },
+
+    // Ours: used from main, and Tackler's own provider.
+    { matchPackageNames: ["tunnel49/**", "tackler/github"], enabled: false },
+  ],
+
+  // Tools pinned by hand: a version, and the SHA-256 of the file on that release's page on the next line.
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/.+\\.yaml$/", "/^images/.+/Containerfile$/", "/^scripts/.+\\.sh$/"],
+      matchStrings: ['DENO_VERSION[=:] *"?(?<currentValue>[0-9.]+)"?\\s+(ARG )?DENO_SHA256[=:] *"?(?<currentDigest>[0-9a-f]{64})'],
+      depNameTemplate: "denoland/deno",
+      datasourceTemplate: "github-release-attachments",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/.+\\.yaml$/"],
+      matchStrings: ['TOFU_VERSION: *"?(?<currentValue>[0-9.]+)"?\\s+TOFU_SHA256: *"?(?<currentDigest>[0-9a-f]{64})'],
+      depNameTemplate: "opentofu/opentofu",
+      datasourceTemplate: "github-release-attachments",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/.+\\.yaml$/"],
+      matchStrings: ['ACTIONLINT_VERSION: *"?(?<currentValue>[0-9.]+)"?\\s+ACTIONLINT_SHA256: *"?(?<currentDigest>[0-9a-f]{64})'],
+      depNameTemplate: "rhysd/actionlint",
+      datasourceTemplate: "github-release-attachments",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/.+\\.yaml$/"],
+      matchStrings: ['TEMPORAL_VERSION: *"?(?<currentValue>[0-9.]+)"?\\s+TEMPORAL_SHA256: *"?(?<currentDigest>[0-9a-f]{64})'],
+      depNameTemplate: "temporalio/cli",
+      datasourceTemplate: "github-release-attachments",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+  ],
+
+  // Titles and descriptions as docs/conventions.md has them. A title may have 60 characters, so it has no verb, and a
+  // package's name loses its host. No release notes: the description becomes the commit's message.
+  semanticCommits: "enabled",
+  semanticCommitType: "chore",
+  semanticCommitScope: "deps",
+  commitMessageAction: "",
+  commitMessageTopic: "{{{replace '^[a-z0-9-]+(\\.[a-z0-9-]+)+/' '' depName}}}",
+  fetchChangeLogs: "off",
+  prBodyTemplate: "## What\n\n{{{table}}}{{{warnings}}}{{{notes}}}\n\n## Why\n\nOld versions miss fixes, security fixes among them. Part of tunnel49/weave#68.\n\n## How\n\nMade by Renovate with `config/renovate.json5` in tunnel49/loom. Each version is at least 7 days old, unless it fixes a known security hole.\n\n{{{controls}}}\n\n## Testing\n\nThis repository's own checks.\n\nRefs: tunnel49/weave#68",
+}

@@ -291,6 +291,18 @@ as "docs: designs can be heard (#632)". The title is the fourth argument. Withou
 as the repository and the number, such as `loom#632`. The address has to be that of a pull request on github.com,
 or the command stops before it starts a program.
 
+## Update dependencies
+
+"Update · Dependencies" (`renovate.yaml`) runs Renovate every Monday. It opens a few pull requests in each repository
+in `config/renovate.json5`: one with the small updates, one for GitHub's actions, one per new major version, and one with security
+fixes. A new version waits 7 days, a security fix doesn't. It merges nothing.
+
+**Run workflow** with "Only show what it would do" ticked writes nothing: the run's log says what it would open.
+
+A tool pinned by hand is updated when its version and its SHA-256 are on two lines after each other, as `DENO_VERSION` and
+`DENO_SHA256` are, and it has an entry under `customManagers`. Not updated: jq in the agent's image, the images named in Go code,
+Go in tackler's `install-toolchain`, and what comes from npm.
+
 ## Score the pillars
 
 `go run ./cmd/pillars` reads the pull requests that were merged, or closed without a merge, in the last seven days in

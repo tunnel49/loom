@@ -178,13 +178,14 @@ only**, and of no other ruleset. For another repository, install it there and ad
 
 ### An App that trusts a workflow
 
-intake, audit-dispatch, sessions and temple's audit have no private key either. Each App trusts one workflow file on `main`:
+intake, audit-dispatch, sessions, renovate and temple's audit have no private key either. Each App trusts one workflow file on `main`:
 
 | App | Repository | Workflow file | Events |
 |---|---|---|---|
 | `tunnel49-loom-intake` | `tunnel49/loom` | `.github/workflows/intake.yaml` | `issues`, `workflow_run`, `schedule`, `workflow_dispatch` |
 | `tunnel49-loom-audit-dispatch` | `tunnel49/loom` | `.github/workflows/audit-dispatch.yaml` | `workflow_run`, `schedule`, `workflow_dispatch` |
 | `tunnel49-loom-sessions` | `tunnel49/loom` | `.github/workflows/build.yaml` | `workflow_dispatch` |
+| `tunnel49-loom-renovate` | `tunnel49/loom` | `.github/workflows/renovate.yaml` | `schedule`, `workflow_dispatch` |
 | `tunnel49-temple-audit` | `tunnel49/temple` | `.github/workflows/audit.yaml` | `workflow_dispatch` |
 
 An App is named after what it may do, and each of its policies after the repository and the workflow that may use it,
@@ -202,6 +203,11 @@ and install the App on **All repositories**. Its client ID is the setting `SESSI
 with it, before it saves a session on an issue in another repository than loom. Without it, such a session is refused and
 warned about. Any job of `build.yaml` on `main` can write to issues in all our repositories through the App, so that file never
 runs an agent.
+
+For renovate, open [this filled-in form](https://github.com/organizations/tunnel49/settings/apps/new?name=tunnel49-loom-renovate&url=https%3A%2F%2Fgithub.com%2Ftunnel49%2Floom&description=Loom%20renovate%3A%20opens%20pull%20requests%20that%20update%20dependencies%20%28loom%23174%29&public=false&webhook_active=false&checks=read&contents=write&pull_requests=write&statuses=write&vulnerability_alerts=read&workflows=write)
+and install the App on **All repositories**. Its client ID is the setting `RENOVATE_CLIENT_ID`. It may change workflows, since
+the versions of actions are in them. Each run asks only for the repositories in `config/renovate.json5`, and what
+it opens needs an approval like any other pull request. To add a repository, name it there and in `renovate.yaml`.
 
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
@@ -243,6 +249,7 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-intake`, no private key: adds new issues to the Weave Project, with Status Backlog, and open pull requests (ADR 0013) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
 | App `tunnel49-loom-audit-dispatch`, no private key: starts audits in temple; installed on `temple` only (Proposal #110) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
 | App `tunnel49-loom-sessions`, no private key: saves each agent session on the issue it worked on, in the repositories other than loom; installed on all repositories ([loom#897](https://github.com/tunnel49/loom/issues/897)) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
+| App `tunnel49-loom-renovate`, no private key: opens pull requests that update dependencies; installed on all repositories ([loom#174](https://github.com/tunnel49/loom/issues/174)) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
 | App `tunnel49-temple-audit`, no private key: posts the `audit` check and comments its findings (Checks, Pull requests: read and write); installed on all repositories (Proposal #110) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
 | App `tunnel49-loom-finalize`, no private key: pushes a sandboxed step's patch and opens its pull request; installed on all repositories ([loom#358](https://github.com/tunnel49/loom/issues/358)) | org | manual, once: [The App of finalize](#the-app-of-finalize) | any |
 | App `tunnel49-loom-merge`, no private key: merges the factory's checked pull requests without an approval; installed on selected repositories only ([loom#428](https://github.com/tunnel49/loom/issues/428)) | org | manual, once: [The App that merges](#the-app-that-merges) | any |

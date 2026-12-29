@@ -1,0 +1,16 @@
+{
+  "name": "tunnel49-loom-renovate",
+  "url": "https://github.com/tunnel49/loom",
+  "description": "Loom renovate: opens pull requests that update dependencies (loom#174)",
+  "public": false,
+  "default_permissions": {
+    "checks": "read",
+    "contents": "write",
+    "metadata": "read",
+    "pull_requests": "write",
+    "statuses": "write",
+    "vulnerability_alerts": "read",
+    "workflows": "write"
+  },
+  "default_events": []
+}
