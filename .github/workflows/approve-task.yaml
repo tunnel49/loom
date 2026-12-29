@@ -228,6 +228,7 @@ jobs:
           SIGNED: ${{ needs.sign.result }}
         run: |
           checksum=$(jq -r .checksum task.json)
+          echo "The Task's checksum now: $checksum"
           echo '{}' > newest.json
           # GitHub answers 404 when nothing is signed under this address yet.
           if ! signatures=$(gh api "repos/$GITHUB_REPOSITORY/attestations/$DIGEST" --jq '.attestations | length' 2>&1); then
