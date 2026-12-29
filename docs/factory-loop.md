@@ -308,8 +308,9 @@ for its step, and doesn't wait for Claude's limit.
   finish or close what is half done: a Task without its link as a sub-issue, or without what blocks it. Then start the flow again.
   The step is told every sub-issue that is there, open and closed, so it hands back only what is missing. A Task that was
   filed but isn't a sub-issue is not told to it, so link it first or close it.
-- **Before a filed Task is worked on,** someone with Write in loom looks at it and changes its title or text. The factory wrote
-  it, and the steps refuse an issue that nobody with Write was the last to write.
+- **Before a filed Task is worked on,** nothing is needed: the steps work on a Task that the factory filed in loom, as
+  `github-actions[bot]`, and that nobody has changed or renamed since. Once someone without Write in loom, or a job, changes
+  it, the steps refuse it until someone with Write has written it.
 - **To start it,** give the form of `build.yaml` the flow `split`, the repository `loom` and the Story's number. The label does
   not start it yet: that is a change of `start-task.yaml` that is still to be made by hand.
 

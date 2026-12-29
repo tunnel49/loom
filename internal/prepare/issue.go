@@ -17,7 +17,7 @@ import (
 // of the issue: the OpenSpec change it names, from the checkout in COMMIT_DIR, or, when it names none, its
 // title and text, and the name of that change, empty when it names none. For the step propose it is always the title and text, with the name of the change, and an issue
 // that names none is refused. Both are empty when ISSUE is. It refuses an issue that someone without Write in loom was the last to write: that
-// one stands for all of it.
+// one stands for all of it. The exception is an issue of loom's that github-actions[bot] opened and nobody has written since (factoryFiled).
 //
 // With subIssues, it ends with the issue's sub-issues (subissues.go). With discussion, the text ends with the Task's discussion (discussion.go), and an ISSUE is needed. What is left out
 // of it is named in out. readTo is the address of the newest comment that the discussion holds, empty when it holds none.
@@ -50,7 +50,9 @@ func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues 
 	}
 	i := answer.Data.Repository.Issue
 	writer, at := i.last()
-	if err := checkWrite(getenv, writer.Login); err != nil {
+	if factoryFiled(getenv, i) {
+		// Loom's own workflows filed it and nobody has written it since: every workflow is loom's.
+	} else if err := checkWrite(getenv, writer.restLogin()); err != nil {
 		return "", "", "", "", fmt.Errorf("prepare: %s#%d was last written by %w", repo, number, err)
 	}
 	var said string
@@ -86,6 +88,13 @@ func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues 
 		return i.Title, fmt.Sprintf("The OpenSpec change to build, %s, for %s#%d:\n%s", change, repo, number, told) + taskOf(repo, number, i, discussion) + said, change, readTo, nil
 	}
 	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body) + said, "", readTo, nil
+}
+
+// factoryFiled says whether i is an issue of GITHUB_REPOSITORY, loom's own, where every workflow is loom's, that
+// github-actions[bot], which is what a workflow's own token writes as, opened and that nobody has changed or renamed since.
+func factoryFiled(getenv func(string) string, i issue) bool {
+	writer, at := i.last()
+	return getenv("REPOSITORY") == getenv("GITHUB_REPOSITORY") && writer.restLogin() == "github-actions[bot]" && at == i.CreatedAt && i.Author == writer
 }
 
 // taskOf gives the issue's title and text as the last of what the agent is told, when it is given the discussion and

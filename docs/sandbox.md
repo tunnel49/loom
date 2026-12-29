@@ -153,6 +153,10 @@ open it, change its text or rename it. A later change by anyone else stops the n
 counts is the one in loom, whichever repo the issue is in: the job's token can't read roles elsewhere.
 Write in loom is only given to those trusted with its code, the account loom's own Claude sessions use
 among them, so an issue one of them files can be worked on as it is.
+The one exception is an issue in loom that `github-actions[bot]`, the name of a workflow's own token, opened and that nobody
+has changed or renamed since: loom's own workflows filed it, so a Task the factory filed needs no edit. If anyone, that name
+included, changes it afterwards, the rule above applies to whoever did. An issue in another repository, or one that another App or an account
+named `github-actions` opened, is not an exception.
 
 ## A step that reviews
 

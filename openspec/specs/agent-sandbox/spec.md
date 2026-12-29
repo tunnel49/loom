@@ -206,8 +206,9 @@ can't be read, the run SHALL stop before the agent starts.
 
 ### Requirement: Only an issue from someone with Write in loom reaches the agent
 A step SHALL work on an issue only when the last one to write it, by opening it, changing its text or
-renaming it, has at least the role Write in loom. Otherwise the run SHALL stop before the agent
-starts.
+renaming it, has at least the role Write in loom. The only exception SHALL be an issue of loom's that
+`github-actions[bot]`, the name of a workflow's own token, opened and that nobody has changed or renamed
+since: there, every workflow is loom's. Otherwise the run SHALL stop before the agent starts.
 
 #### Scenario: An issue from someone with Write
 - **WHEN** a step runs for an issue opened by someone with the role Write, Maintain or Admin in loom, and unchanged since
@@ -228,6 +229,18 @@ starts.
 #### Scenario: A role that can't be read
 - **WHEN** GitHub refuses to say which role the issue's writer has
 - **THEN** the prepare job fails, its log holds GitHub's own message, and nothing is uploaded
+
+#### Scenario: An issue that the factory filed
+- **WHEN** a step runs for an issue in loom that `github-actions[bot]` opened, and nobody has changed its text or renamed it since
+- **THEN** the step works on it
+
+#### Scenario: A stranger's text that a job changed afterwards
+- **WHEN** someone without Write in loom has written the text of an issue in loom, and `github-actions[bot]` has then changed the text or renamed the issue
+- **THEN** the prepare job fails, its log names who wrote it last, and nothing is uploaded
+
+#### Scenario: A workflow's issue in another repository
+- **WHEN** a step runs for an issue in another repository than loom that `github-actions[bot]` opened, and nobody has changed since
+- **THEN** the prepare job fails, its log names who wrote it last, and nothing is uploaded
 
 ### Requirement: Every step's agent gets loom's prompt
 The act job SHALL give a step's agent the prompt on loom's `main` for the kind of result the step hands back, a patch,
