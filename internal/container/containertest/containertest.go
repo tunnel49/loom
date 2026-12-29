@@ -16,7 +16,7 @@ var AgentImageFolder = filepath.Join("..", "..", "images", "agent")
 
 // AgentImage builds the agent's image from its folder with rootless Podman, as the caller, and
 // gives its ID.
-func AgentImage(t *testing.T) string {
+func AgentImage(t testing.TB) string {
 	t.Helper()
 	id, out, err := BuildAgentImage()
 	if err != nil {
