@@ -305,7 +305,7 @@ Its definition is `config/sandbox/propose.yaml`, spec `propose-step`.
   settles, the agent leaves the files alone and its report, at the end of its output in the act job's log, says how to
   split the Task or what a person has to decide. Finalize then fails on a patch that changes nothing.
 
-The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has OpenSpec, so the agent can run `openspec validate --all --strict` itself (it is not told to).
+The repository's own ci runs OpenSpec's validation on the pull request. The agent's image has OpenSpec, so the agent can run `openspec validate --all --strict` itself, as loom's `FACTORY.md` tells it.
 
 ## A step that records
 
