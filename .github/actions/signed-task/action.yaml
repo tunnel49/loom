@@ -1,0 +1,53 @@
+# signed-task — gets the text of a Task as it was approved, for a job that builds or checks it.
+#
+# It gives the newest copy that approve-task.yaml on loom's main signed and whose approval counts. The rule on who counts
+# is in internal/signedtask, and only there. The Task itself isn't read, so an edit after the approval changes nothing. When
+# there is no such copy the step fails and says why.
+#
+#   - id: task
+#     uses: tunnel49/loom/.github/actions/signed-task@main
+#     with:
+#       number: "93"
+#   - run: cat "$TASK"
+#     env:
+#       TASK: ${{ steps.task.outputs.file }}
+#
+# The job needs `attestations: read` and `contents: read`. The step puts loom's version of Go first on the PATH, so set up
+# another one after it.
+name: signed-task
+description: Get the approved text of a Task
+
+inputs:
+  repository:
+    description: The Task's repository, such as tunnel49/dialekt
+    default: ${{ github.repository }}
+  number:
+    description: The Task's number
+    required: true
+  token:
+    description: Token that can read the repository's attestations
+    default: ${{ github.token }}
+
+outputs:
+  file:
+    description: Path of a file with the Task's text, exactly as it was approved
+    value: ${{ steps.get.outputs.file }}
+  title:
+    description: The Task's title, as it was approved
+    value: ${{ steps.get.outputs.title }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ github.action_path }}/../../../go.mod
+        cache: false
+
+    - id: get
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPOSITORY: ${{ inputs.repository }}
+        NUMBER: ${{ inputs.number }}
+      run: go -C "$GITHUB_ACTION_PATH/../../.." run ./cmd/signed-task

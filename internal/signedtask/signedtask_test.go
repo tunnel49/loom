@@ -1,0 +1,118 @@
+package signedtask_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/tunnel49/loom/internal/signedtask"
+)
+
+// ghStandIn knows the signed copies of acme/lamps#7, and that no other Task has one. Like gh, it verifies only when
+// the file holds the address and the flags name the repository, the kind of copy and who may have signed it.
+const ghStandIn = `#!/bin/sh
+refuse() { echo "$1" >&2; exit 1; }
+address=$(printf '%s' 'acme/lamps#7' | sha256sum | cut -d' ' -f1)
+if [ "$1" = api ]; then
+	[ -z "$GH_REFUSAL" ] || refuse "$GH_REFUSAL"
+	[ "$*" = "api repos/acme/lamps/attestations/sha256:$address" ] || refuse "gh: Not Found (HTTP 404)"
+	exit
+fi
+[ "$1 $2 $(cat "$3")" = "attestation verify acme/lamps#7" ] || refuse "unexpected call: $*"
+shift 3
+[ "$*" = "--repo acme/lamps --predicate-type https://github.com/tunnel49/loom/task-approval/v1 --cert-identity https://github.com/tunnel49/loom/.github/workflows/approve-task.yaml@refs/heads/main --limit 1000 --format json" ] ||
+	refuse "unexpected flags: $*"
+[ -z "$GH_UNVERIFIED" ] || refuse "$GH_UNVERIFIED"
+cat "$GH_COPIES"
+`
+
+type signed struct {
+	Task       string `json:"task"`
+	Title      string `json:"title"`
+	Text       string `json:"text"`
+	ApprovedBy string `json:"approvedBy"`
+	Role       string `json:"role"`
+	ApprovedAt string `json:"approvedAt"`
+}
+
+// get runs the action's command for acme/lamps#<number>, where #7 has the given copies.
+func get(t *testing.T, number string, copies ...signed) (text, outputs, log string, code int) {
+	t.Helper()
+	type result struct {
+		VerificationResult any `json:"verificationResult"`
+	}
+	results := []result{}
+	for _, c := range copies {
+		results = append(results, result{map[string]any{"statement": map[string]any{"predicate": c}}})
+	}
+	data, err := json.Marshal(results)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for name, content := range map[string][]byte{"gh": []byte(ghStandIn), "copies": data} {
+		if err := os.WriteFile(filepath.Join(dir, name), content, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GH_COPIES", filepath.Join(dir, "copies"))
+	env := map[string]string{
+		"REPOSITORY": "acme/lamps", "NUMBER": number,
+		"RUNNER_TEMP": dir, "GITHUB_OUTPUT": filepath.Join(dir, "outputs"),
+	}
+	var out bytes.Buffer
+	code = signedtask.Main(func(name string) string { return env[name] }, &out)
+	if written, err := os.ReadFile(env["GITHUB_OUTPUT"]); err == nil {
+		outputs = string(written)
+		path, _, _ := strings.Cut(strings.TrimPrefix(outputs, "file="), "\n")
+		file, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text = string(file)
+	}
+	return text, outputs, out.String(), code
+}
+
+func TestTheNewestCopyThatCountsIsGiven(t *testing.T) {
+	const task = "acme/lamps#7"
+	text, outputs, log, code := get(t, "7",
+		signed{task, "Dim a lamp", "Second.\r\n\n100 %\n", "ada", "maintain", "2026-12-29T12:00:00Z"},
+		signed{task, "Dim it", "Third, by somebody who doesn't count.", "bo", "write", "2026-12-29T13:00:00Z"},
+		signed{task, "Dim it", "Fourth, by an App.", "helper[bot]", "app", "2026-12-29T14:00:00Z"},
+		signed{task, "Dim", "First.", "ada", "admin", "2026-12-29T11:00:00Z"},
+		signed{"acme/lamps#8", "Another", "Another Task.", "ada", "admin", "2026-12-29T15:00:00Z"},
+	)
+	if code != 0 || text != "Second.\r\n\n100 %\n" || !strings.HasSuffix(outputs, "\ntitle=Dim a lamp\n") {
+		t.Errorf("exit %d, text %q, outputs %q, log:\n%s", code, text, outputs, log)
+	}
+	if !strings.Contains(log, "approved by ada (maintain) at 2026-12-29T12:00:00Z") {
+		t.Errorf("the log doesn't say who approved:\n%s", log)
+	}
+}
+
+func TestWithoutACopyThatCountsItFailsAndSaysWhy(t *testing.T) {
+	byWriter := signed{"acme/lamps#7", "Dim", "First.", "bo", "write", "2026-12-29T11:00:00Z"}
+	for name, c := range map[string]struct {
+		number, refusal, unverified, want string
+	}{
+		"nothing is signed":            {number: "9", want: "acme/lamps#9 isn't signed: nobody has approved it yet"},
+		"nobody who counts":            {number: "7", want: "acme/lamps#7 is signed, but nobody whose approval counts"},
+		"GitHub doesn't answer":        {number: "7", refusal: "gh: Bad gateway (HTTP 502)", want: "Bad gateway (HTTP 502)"},
+		"signed by something else":     {number: "7", unverified: "expected SAN value to match", want: "expected SAN value to match"},
+		"a number that isn't a Task's": {number: "7/../8", want: "aren't a repository and a Task's number"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("GH_REFUSAL", c.refusal)
+			t.Setenv("GH_UNVERIFIED", c.unverified)
+			_, outputs, log, code := get(t, c.number, byWriter)
+			if code != 1 || outputs != "" || !strings.HasPrefix(log, "::error::") || !strings.Contains(log, c.want) {
+				t.Errorf("exit %d, outputs %q, log %q; want an error with %q", code, outputs, log, c.want)
+			}
+		})
+	}
+}
