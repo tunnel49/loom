@@ -616,6 +616,7 @@ type Activities struct {
 
 	warned   grafanaWarned
 	themes   themeCache
+	pillars  pillarCache
 	untitled sync.Once // warns once that GitHub gave no title
 }
 

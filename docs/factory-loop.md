@@ -365,6 +365,25 @@ which answers 404 when there is none; it may be in another repository and have o
 token, so Temporal bills nothing more. Without Grafana's settings, GitHub isn't asked. When GitHub refuses, or takes longer
 than half a minute, the flow sends everything else, no span for a Theme, and the run page has one warning that says why.
 
+**Principles.** The graph also needs the principle each step worked for, and all nine in their order, so the same request holds
+spans of `service.name` `pillar` (the field in GitHub and the scores in Grafana call a principle a pillar), in a trace of their
+own for each flow. With each step's span the flow sends one with the step's name, start, end, failure, reason and link, and the
+attributes `pillar` (the principle) and `position` (1 to 9), `change` and `title`. When no principle is found, the span has
+neither `pillar` nor `position`. When the flow ends, however it ends, it sends a span `idle` without length, at the flow's end and
+without link, for each of the nine, with `pillar` and `position`, so that a principle without work has a row too. A metrics query
+over these spans sorts its rows by the attributes it groups by: grouped by `position` and then `pillar`, the principles come in
+their order, and those without work have the spans without length. (A search for traces comes back empty in our Grafana Cloud,
+metrics queries work.) The names are those of `pillar_score`: the field's eighth value, `Humans spend their time on problems, not
+reviewing`, is sent as `Humans spend their time on problems, not on reviewing`. A value that is none of the nine is sent as it
+stands, without `position`, and has no span without length.
+
+The principle is the field Pillar of the flow's issue or, when it is empty there, of the nearest issue above that has it, up to 20
+levels (`GET /repos/{owner}/{repo}/issues/{number}/issue-field-values`; the issue above is found as for the Themes). It is read
+with the job's token, so Temporal bills nothing more, and it is kept for the rest of the job. Without Grafana's settings, GitHub
+isn't asked. When GitHub refuses, or takes longer than a quarter of the Activity's time left, no step gets a span for a principle
+or for none, the spans without length and everything else are sent, the next step asks again, and the run page has one warning
+about the principles with the status and the text. The principles and the Themes don't depend on each other.
+
 **Title.** Every span that names a change also has the attribute `title`, the title of the change's issue, so that Grafana
 can show what the work was and not only its number; the spans for Themes have it too, those without length included. The
 first request of a flow asks GitHub (`GET /repos/{owner}/{repo}/issues/{number}`), with the job's token, so Temporal bills
