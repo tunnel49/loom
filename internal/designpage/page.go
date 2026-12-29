@@ -24,8 +24,6 @@ html{color-scheme:light dark}
 body{font:1.1rem/1.5 system-ui,sans-serif;max-width:40rem;margin:0 auto;padding:1rem;overflow-wrap:anywhere}
 #play{display:block;width:100%;min-height:4.5rem;font-size:1.6rem;border:0;border-radius:1rem;background:#2457c5;color:#fff}
 #bar{display:block;width:100%;margin:1.2rem 0;height:2rem}
-.who{font-weight:bold;margin-right:.4em}
-h2{font-size:1.2rem;margin:1.6rem 0 .4rem}
 p{margin:.4rem 0}
 </style>
 </head>
@@ -37,9 +35,8 @@ p{margin:.4rem 0}
 <noscript><p>Open this page in a browser to play it: scripts don't run here.</p></noscript>
 <p id="problem" role="alert" hidden></p>
 <main>
-{{range .Items}}{{if .Heading}}<h2><span class="who">{{.Actor}}</span> {{index .Sentences 0}}</h2>
-{{else}}<p><span class="who">{{.Actor}}</span> {{range $i, $s := .Sentences}}{{if $i}} {{end}}{{$s}}{{end}}</p>
-{{end}}{{end}}</main>
+{{range .Items}}<p>{{range $i, $s := .Sentences}}{{if $i}} {{end}}{{$s}}{{end}}</p>
+{{end}}</main>
 <script>
 var a=document.getElementById("audio"),b=document.getElementById("play"),r=document.getElementById("bar");
 function problem(e){var p=document.getElementById("problem");p.hidden=false;p.textContent="The recording can't be played: "+(e&&e.message||"the browser gives no reason");}

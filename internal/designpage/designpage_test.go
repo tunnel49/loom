@@ -17,11 +17,7 @@ const (
 	soundSamples = 2400 // each stand-in sentence is 0.1 s
 )
 
-const defaultSettings = `
-others:
-  - {voice: am_michael}
-  - {voice: bm_george}
-`
+const defaultSettings = "narrator: {voice: af_heart}\n"
 
 type call struct {
 	sid, scale, text string
@@ -161,20 +157,30 @@ Second summary paragraph.
 ## Script
 The setting is a build.
 
-- Narrator
-- Reviewer
-
 ### Scene 1: The reviewer finds a fault
 **Narrator:** The build has ended.
 
 **Reviewer:** No.
 
-### Scene 2: It is fixed
-**Narrator:** Done.
-
 ## Decisions
 Not heard.
 `
+
+const plainDesign = "## Summary\nS.\n"
+
+// Scenario: A design with only a summary (spec design-page).
+func TestADesignWithOnlyASummary(t *testing.T) {
+	e := newEnv(t, defaultSettings)
+	if err := e.run("## Summary\nFirst summary paragraph.\n\nSecond summary paragraph.\n"); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, e.texts(), []string{"First summary paragraph.", "Second summary paragraph."})
+	for _, c := range e.calls() {
+		if c.sid != "3" {
+			t.Errorf("%s: voice %s, want 3", c.text, c.sid)
+		}
+	}
+}
 
 // Scenario: A whole design (spec design-page).
 func TestAWholeDesign(t *testing.T) {
@@ -182,45 +188,52 @@ func TestAWholeDesign(t *testing.T) {
 	if err := e.run(wholeDesign); err != nil {
 		t.Fatal(err)
 	}
-	eq(t, e.texts(), []string{"First summary paragraph.", "Second summary paragraph.",
-		"Scene 1: The reviewer finds a fault", "The build has ended.", "No.", "Scene 2: It is fixed", "Done."})
+	eq(t, e.texts(), []string{"First summary paragraph.", "Second summary paragraph."})
 }
 
 // Scenario: Parts that aren't heard (spec design-page).
 func TestPartsThatArentHeard(t *testing.T) {
 	e := newEnv(t, defaultSettings)
-	design := "## Summary\nSum.\n\n## Script\n### Scene 1: Parts\n" +
-		"**Narrator:** Some *slanted* words and `code()` and _under_ here.\n\n" +
+	design := "## Summary\nSome *slanted* words and `code()` and _under_ here.\n\n" +
 		"```mermaid\ngraph TD\n## not a heading\n```\n\n" +
-		"Plain words.\n\n*Only italics here.*\n\n_Also italics._\n\n**Narrator:** `just code`.\n\n## Decisions\n"
+		"Plain words.\n\n*Only italics here.*\n\n_Also italics._\n\n## Decisions\n"
 	if err := e.run(design); err != nil {
 		t.Fatal(err)
 	}
-	eq(t, e.texts(), []string{"Sum.", "Scene 1: Parts", "Some words and and here.", "Plain words."})
+	eq(t, e.texts(), []string{"Some words and and here.", "Plain words."})
 }
 
 // Scenario: Parts that aren't heard (spec design-page): a sentence with only punctuation left isn't spoken.
 func TestPunctuationOnlyIsNotSpoken(t *testing.T) {
 	e := newEnv(t, defaultSettings)
-	if err := e.run("## Summary\nSum. `x`. Again.\n\n## Script\n### Scene 1: A\nWord. ... Next.\n"); err != nil {
+	if err := e.run("## Summary\nSum. `x`. Again. ... Next.\n"); err != nil {
 		t.Fatal(err)
 	}
-	eq(t, e.texts(), []string{"Sum.", "Again.", "Scene 1: A", "Word.", "Next."})
+	eq(t, e.texts(), []string{"Sum.", "Again.", "Next."})
+}
+
+// Scenario: Parts that aren't heard (spec design-page): italics that start or end with code.
+func TestCodeInItalicsIsNotHeard(t *testing.T) {
+	e := newEnv(t, defaultSettings)
+	if err := e.run("## Summary\nSum.\n\n*A review that uses `gh`*\n\n_`gh` and more_\n"); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, e.texts(), []string{"Sum."})
 }
 
 // Scenario: Words with other markup (spec design-page).
 func TestWordsWithOtherMarkup(t *testing.T) {
 	e := newEnv(t, defaultSettings)
-	if err := e.run("## Summary\nA **bold** [link words](https://example.com/x) and snake_case_name here.\n\n## Script\n### Scene 1: A\nB.\n"); err != nil {
+	if err := e.run("## Summary\nA **bold** [link words](https://example.com/x) and snake_case_name here.\n"); err != nil {
 		t.Fatal(err)
 	}
-	eq(t, e.texts()[:1], []string{"A bold link words and snake_case_name here."})
+	eq(t, e.texts(), []string{"A bold link words and snake_case_name here."})
 }
 
 // Scenario: A sentence that looks like an option (spec design-page).
 func TestASentenceThatLooksLikeAnOption(t *testing.T) {
 	e := newEnv(t, defaultSettings)
-	if err := e.run("## Summary\n--output-filename=elsewhere.wav\n\n## Script\n### Scene 1: A\nB.\n"); err != nil {
+	if err := e.run("## Summary\n--output-filename=elsewhere.wav\n"); err != nil {
 		t.Fatal(err)
 	}
 	c := e.calls()[0]
@@ -238,157 +251,48 @@ func TestASentenceThatLooksLikeAnOption(t *testing.T) {
 	}
 }
 
-// Case (spec design-page, "A sentence that looks like an option"): in a list.
+// Scenario: A sentence that looks like an option (spec design-page): in a list.
 func TestAnOptionInAList(t *testing.T) {
 	e := newEnv(t, defaultSettings)
-	if err := e.run("## Summary\n- --output-filename=elsewhere.wav\n\n## Script\n### Scene 1: A\nB.\n"); err != nil {
+	if err := e.run("## Summary\n- --output-filename=elsewhere.wav\n"); err != nil {
 		t.Fatal(err)
 	}
-	eq(t, e.texts()[:1], []string{"output-filename=elsewhere.wav"})
-}
-
-// Case (spec design-page, "Parts that aren't heard"): italics that start or end with code.
-func TestCodeInItalicsIsNotHeard(t *testing.T) {
-	e := newEnv(t, defaultSettings)
-	if err := e.run("## Summary\nSum.\n\n## Script\n### Scene 1: A\nB.\n\n*A review that uses `gh`*\n\n_`gh` and more_\n"); err != nil {
-		t.Fatal(err)
-	}
-	eq(t, e.texts(), []string{"Sum.", "Scene 1: A", "B."})
-}
-
-// Case (spec design-page, "A whole design"): a part of the script that is no scene comes after one.
-func TestAPartThatIsNoScene(t *testing.T) {
-	e := newEnv(t, defaultSettings)
-	if err := e.run("## Summary\nSum.\n\n## Script\n### Scene 1: A\nB.\n\n#### Later\nC.\n\n### Notes\nNot heard.\n"); err != nil {
-		t.Fatal(err)
-	}
-	eq(t, e.texts(), []string{"Sum.", "Scene 1: A", "B.", "C."})
-}
-
-// Case (spec design-page, "A design without a summary or script"): a scene's heading in another form.
-func TestASceneWithAnotherHeading(t *testing.T) {
-	e := newEnv(t, defaultSettings)
-	err := e.run("## Summary\nSum.\n\n## Script\n### Scene 1: A\nB.\n\n### Scene 2 - C\nD.\n")
-	if err == nil || !strings.Contains(err.Error(), "Scene 2 - C") || len(e.calls()) > 0 {
-		t.Errorf("error %v, %d calls; want none and the heading named", err, len(e.calls()))
-	}
-}
-
-// Case (spec design-page, "A setting that can't be used"): the narrator among the actors.
-func TestTheNarratorAmongTheActors(t *testing.T) {
-	e := newEnv(t, "actors:\n  Narrator: {voice: bf_emma}\nothers:\n  - {voice: am_michael}\n")
-	if err := e.run(wholeDesign); err == nil || !strings.Contains(err.Error(), "actors.Narrator") {
-		t.Errorf("error %v, want one that names actors.Narrator", err)
-	}
-}
-
-// Case (spec design-page, "Actors in two scenes"): two actors without an empty line between them.
-func TestActorsOnLinesNextToEachOther(t *testing.T) {
-	e := newEnv(t, defaultSettings)
-	if err := e.run("## Summary\nSum.\n\n## Script\n### Scene 1: A\n**Agent:** One\nand more.\n**Reviewer:** Two.\n"); err != nil {
-		t.Fatal(err)
-	}
-	c := e.calls()
-	eq(t, e.texts()[2:], []string{"One and more.", "Two."})
-	if c[2].sid != "16" || c[3].sid != "26" {
-		t.Errorf("voices %s and %s, want 16 and 26", c[2].sid, c[3].sid)
-	}
+	eq(t, e.texts(), []string{"output-filename=elsewhere.wav"})
 }
 
 // Scenario: Two short sentences (spec design-page): and 0.7 seconds before the next paragraph.
 func TestTwoShortSentences(t *testing.T) {
 	e := newEnv(t, defaultSettings)
-	design := "## Summary\nNo. A second run took 2.5 minutes, e.g. this one.\n\n## Script\n### Scene 1: A\nOk.\n"
-	if err := e.run(design); err != nil {
+	if err := e.run("## Summary\nNo. A second run took 2.5 minutes, e.g. this one.\n\nOk.\n"); err != nil {
 		t.Fatal(err)
 	}
-	eq(t, e.texts(), []string{"No.", "A second run took 2.5 minutes, e.g. this one.", "Scene 1: A", "Ok."})
-	want := 4*soundSamples + 7200 + 2*16800
+	eq(t, e.texts(), []string{"No.", "A second run took 2.5 minutes, e.g. this one.", "Ok."})
+	want := 3*soundSamples + 7200 + 16800
 	if got := e.samples(); got != want {
 		t.Errorf("samples = %d, want %d", got, want)
 	}
 }
 
-const twoScenes = `## Summary
-S.
-
-## Script
-### Scene 1: One
-**Narrator:** N1.
-
-**Agent:** A1.
-
-**Reviewer:** R1.
-
-### Scene 2: Two
-**Reviewer:** R2.
-
-**Agent:** A2.
-
-**Narrator:** N2.
-
-Unnamed.
-`
-
-// Scenario: Actors in two scenes (spec design-page); A paragraph without a name (spec design-page).
-func TestActorsInTwoScenes(t *testing.T) {
-	e := newEnv(t, defaultSettings)
-	if err := e.run(twoScenes); err != nil {
+// Scenario: A voice and a pace in the settings (spec design-page).
+func TestAVoiceAndAPaceInTheSettings(t *testing.T) {
+	e := newEnv(t, "narrator: {voice: bf_emma, pace: 1.25}\n")
+	if err := e.run("## Summary\nOne. Two.\n\nThree.\n"); err != nil {
 		t.Fatal(err)
 	}
-	sid := map[string]string{}
-	for _, c := range e.calls() {
-		sid[c.text] = c.sid
-	}
-	// am_michael 16, bm_george 26, af_heart 3
-	want := map[string]string{"S.": "3", "Scene 1: One": "3", "Scene 2: Two": "3", "N1.": "3", "N2.": "3", "Unnamed.": "3",
-		"A1.": "16", "A2.": "16", "R1.": "26", "R2.": "26"}
-	for k, v := range want {
-		if sid[k] != v {
-			t.Errorf("%s: voice %q, want %q", k, sid[k], v)
-		}
-	}
-}
-
-// Scenario: More actors than voices (spec design-page).
-func TestMoreActorsThanVoices(t *testing.T) {
-	e := newEnv(t, defaultSettings)
-	if err := e.run("## Summary\nS.\n\n## Script\n### Scene 1: A\n**X:** x.\n\n**Y:** y.\n\n**Z:** z.\n"); err != nil {
-		t.Fatal(err)
-	}
-	sid := map[string]string{}
-	for _, c := range e.calls() {
-		sid[c.text] = c.sid
-	}
-	if sid["z."] != sid["x."] || sid["x."] == sid["y."] {
-		t.Errorf("voices %v", sid)
-	}
-}
-
-// Scenario: An actor in the settings (spec design-page).
-func TestAnActorInTheSettings(t *testing.T) {
-	e := newEnv(t, "actors:\n  Reviewer: {voice: bf_emma, pace: 1.25}\nothers:\n  - {voice: am_michael}\n")
-	if err := e.run("## Summary\nS.\n\n## Script\n### Scene 1: A\n**Reviewer:** One. Two.\n\n**Agent:** Three.\n\n**Reviewer:** Four.\n"); err != nil {
-		t.Fatal(err)
+	if len(e.calls()) != 3 {
+		t.Fatalf("%d calls", len(e.calls()))
 	}
 	for _, c := range e.calls() {
-		switch c.text {
-		case "One.", "Two.", "Four.":
-			if c.sid != "21" || c.scale != "0.8" {
-				t.Errorf("%s: sid %s scale %s", c.text, c.sid, c.scale)
-			}
-		case "Three.":
-			if c.sid != "16" || c.scale != "1" {
-				t.Errorf("%s: sid %s scale %s", c.text, c.sid, c.scale)
-			}
+		if c.sid != "21" || c.scale != "0.8" {
+			t.Errorf("%s: sid %s scale %s", c.text, c.sid, c.scale)
 		}
 	}
 }
 
 // Scenario: Nothing about the narrator (spec design-page).
 func TestNothingAboutTheNarrator(t *testing.T) {
-	e := newEnv(t, defaultSettings)
-	if err := e.run(wholeDesign); err != nil {
+	e := newEnv(t, "")
+	if err := e.run(plainDesign); err != nil {
 		t.Fatal(err)
 	}
 	if c := e.calls()[0]; c.sid != "3" || c.scale != "1" {
@@ -398,41 +302,28 @@ func TestNothingAboutTheNarrator(t *testing.T) {
 
 // Scenario: Loom's own settings (spec design-page).
 func TestLoomsOwnSettings(t *testing.T) {
-	e := newEnv(t, "")
 	own, err := os.ReadFile("../../config/design-page.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.settings = string(own)
-	if err := e.run("## Summary\nS.\n\n## Script\n### Scene 1: A\n**A:** a.\n\n**B:** b.\n\n**C:** c.\n\n**D:** d.\n\n**E:** e.\n"); err != nil {
+	e := newEnv(t, string(own))
+	if err := e.run(plainDesign); err != nil {
 		t.Fatal(err)
 	}
-	sid := map[string]string{}
-	for _, c := range e.calls() {
-		sid[c.text] = c.sid
-	}
-	if sid["S."] != "3" {
-		t.Errorf("narrator %s", sid["S."])
-	}
-	seen := map[string]bool{"3": true}
-	for _, k := range []string{"a.", "b.", "c.", "d.", "e."} {
-		if seen[sid[k]] {
-			t.Errorf("%s repeats voice %s", k, sid[k])
-		}
-		seen[sid[k]] = true
+	if c := e.calls()[0]; c.sid != "3" || c.scale != "1" {
+		t.Errorf("sid %s scale %s", c.sid, c.scale)
 	}
 }
 
 // Scenario: A setting that can't be used (spec design-page).
 func TestASettingThatCantBeUsed(t *testing.T) {
 	for name, c := range map[string]struct{ yaml, mention string }{
-		"foreign voice": {"narrator: {voice: zf_xiaobei}\nothers: [{voice: am_michael}]\n", "zf_xiaobei"},
-		"other voice":   {"others: [{voice: nobody}]\n", "others[0]"},
-		"pace zero":     {"narrator: {pace: 0}\nothers: [{voice: am_michael}]\n", "narrator"},
-		"pace negative": {"actors: {Rev: {voice: bf_emma, pace: -1}}\nothers: [{voice: am_michael}]\n", "actors.Rev"},
-		"unknown":       {"narrater: {voice: af_heart}\nothers: [{voice: am_michael}]\n", "narrater"},
-		"no others":     {"narrator: {voice: af_heart}\n", "others"},
-		"empty others":  {"others: []\n", "others"},
+		"foreign voice": {"narrator: {voice: zf_xiaobei}\n", "zf_xiaobei"},
+		"pace zero":     {"narrator: {pace: 0}\n", "narrator"},
+		"pace negative": {"narrator: {pace: -1}\n", "narrator"},
+		"unknown":       {"narrater: {voice: af_heart}\n", "narrater"},
+		"actors":        {"actors: {}\n", "actors"},
+		"others":        {"others: [{voice: am_michael}]\n", "others"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, c.yaml)
@@ -480,7 +371,7 @@ func TestAPageForAPullRequest(t *testing.T) {
 	if regexp.MustCompile(`(?i)https?:|//[a-z]`).MatchString(rest) {
 		t.Errorf("the page leads somewhere else: %q", regexp.MustCompile(`(?i)https?:|//[a-z]`).FindString(rest))
 	}
-	order := []string{"<button", `type="range"`, `<a href="` + prURL + `">loom#632</a>`, "First summary paragraph.", "Scene 1: The reviewer finds a fault", "The build has ended.", "Reviewer</span> No.", "Scene 2: It is fixed"}
+	order := []string{"<button", `type="range"`, `<a href="` + prURL + `">loom#632</a>`, "First summary paragraph.", "Second summary paragraph."}
 	pos := 0
 	for _, o := range order {
 		i := strings.Index(page[pos:], o)
@@ -489,18 +380,20 @@ func TestAPageForAPullRequest(t *testing.T) {
 		}
 		pos += i
 	}
-	if strings.Contains(page, "Not heard") {
-		t.Error("text of Decisions is in the page")
+	for _, no := range []string{"Not heard", "Narrator", "Reviewer", "Scene 1", "The build has ended"} {
+		if strings.Contains(page, no) {
+			t.Errorf("%q is in the page", no)
+		}
 	}
 }
 
 // Scenario: A design that holds HTML (spec design-page).
 func TestADesignThatHoldsHTML(t *testing.T) {
 	h := hostile
-	design := "## Summary\n" + h + "\n\n## Script\n### Scene 1: " + h + "\n**" + h + ":** " + h + "\n\n" + h + "\n"
+	design := "## Summary\n" + h + "\n\n" + h + "\n"
 	page := pageFor(t, design)
-	plain := pageFor(t, "## Summary\nS.\n\n## Script\n### Scene 1: A\n**B:** c.\n")
-	if got := strings.Count(page, "&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;"); got < 4 {
+	plain := pageFor(t, plainDesign)
+	if got := strings.Count(page, "&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;"); got < 2 {
 		t.Errorf("escaped text found %d times", got)
 	}
 	strip := regexp.MustCompile(`data:audio/mpeg;base64,[A-Za-z0-9+/=]*`)
@@ -511,15 +404,14 @@ func TestADesignThatHoldsHTML(t *testing.T) {
 	}
 }
 
-// Scenario: A design without a summary or script (spec design-page).
-func TestADesignWithoutASummaryOrScript(t *testing.T) {
+// Scenario: A design without a summary (spec design-page).
+func TestADesignWithoutASummary(t *testing.T) {
 	for name, c := range map[string]struct{ design, mention string }{
-		"no summary":      {"## Script\n### Scene 1: A\nB.\n", "Summary"},
-		"no script":       {"## Summary\nS.\n", "Script"},
-		"empty summary":   {"## Summary\n*Only italics.*\n\n## Script\n### Scene 1: A\nB.\n", "summary"},
-		"no scene":        {"## Summary\nS.\n\n## Script\nJust a setting.\n", "script"},
-		"scene is silent": {"## Summary\nS.\n\n## Script\n### Scene 1: A\n*Silent.*\n", "script"},
-		"fenced heading":  {"## Summary\nS.\n\n```\n## Script\n### Scene 1: A\nB.\n```\n", "Script"},
+		"no summary":            {"## Decisions\nD.\n", "no \"## Summary\""},
+		"no summary, a script":  {"## Script\n### Scene 1: A\nB.\n", "no \"## Summary\""},
+		"empty summary":         {"## Summary\n*Only italics.*\n", "nothing to be heard"},
+		"empty summary, script": {"## Summary\n*Only italics.*\n\n## Script\n### Scene 1: A\nB.\n", "nothing to be heard"},
+		"fenced heading":        {"## Decisions\nS.\n\n```\n## Summary\nB.\n```\n", "no \"## Summary\""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, defaultSettings)
@@ -547,7 +439,7 @@ for a; do case "$a" in --output-filename=*) out="${a#--output-filename=}";; esac
 cp '`+e.dir+`/fixture.wav' "$out"
 `)
 	os.WriteFile(e.page, []byte("old page"), 0o644)
-	err := e.run(wholeDesign)
+	err := e.run("## Summary\nOne.\n\nTwo.\n\nThree.\n")
 	if err == nil || !strings.Contains(err.Error(), "voices.bin does not exist") {
 		t.Fatalf("error %v", err)
 	}
@@ -633,8 +525,6 @@ func speechOnly(t *testing.T, e *env) string {
 	}
 	return d
 }
-
-const plainDesign = "## Summary\nS.\n\n## Script\n### Scene 1: A\n**B:** c.\n"
 
 // named runs the command with the given arguments after the page to write, and gives the page.
 func named(t *testing.T, args ...string) string {

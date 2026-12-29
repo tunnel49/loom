@@ -27,8 +27,8 @@ failed, and the page SHALL stay as it was.
 - **THEN** the page at the same address plays the newer design
 
 #### Scenario: A design that can't be recorded
-- **WHEN** a design has a page, and a recording is asked for with a commit whose design has no script
-- **THEN** the run fails and says that the script is missing, and the page still plays the earlier design
+- **WHEN** a design has a page, and a recording is asked for with a commit whose design has no summary
+- **THEN** the run fails and says that the summary is missing, and the page still plays the earlier design
 
 ### Requirement: The site's other pages stay
 Each publishing of the site SHALL hold every page that was recorded before, whatever started it.
