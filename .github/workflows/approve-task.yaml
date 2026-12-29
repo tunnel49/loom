@@ -17,6 +17,9 @@
 # Anyone with Write can sign, and so can an App. Whether an approval counts is decided where the copy is used, by the role in
 # it. Nothing uses it yet: this is the trial.
 #
+# The label `needs-approval` puts a Task in the board's view of what waits. A signature takes it off, and an edit after one
+# sets it again.
+#
 # Others with Write can edit both comments. So a comment that was edited approves nothing, and neither does one that is older
 # than the Task's last edit, even if the checksum fits.
 #
@@ -235,6 +238,18 @@ jobs:
           if jq -e '.pin == null' shown.json > /dev/null; then
             gh api -X PUT "repos/$REPOSITORY/issues/comments/$(jq .id shown.json)/pin" --jq '"Pinned at \(.pin.pinned_at)"' ||
               echo "::warning::The comment couldn't be pinned to the top."
+          fi
+
+          # For the board's view of what waits for approval. A Task that was never signed keeps what it has: only the writer
+          # knows when its text is ready.
+          label=needs-approval
+          labels="repos/$REPOSITORY/issues/$NUMBER/labels"
+          if ! jq -e .comment newest.json > /dev/null; then
+            echo "Not signed yet, so the label $label is left as it is."
+          elif ! jq -e --arg checksum "$checksum" '.checksum == $checksum' newest.json > /dev/null; then
+            gh api "$labels" -f "labels[]=$label" --jq '"Labels: \([.[].name] | join(", "))"'
+          elif gh api "$labels?per_page=100" | jq -e --arg label "$label" 'any(.name == $label)' > /dev/null; then
+            gh api -X DELETE "$labels/$label" --jq '"Labels: \([.[].name] | join(", "))"'
           fi
 
           [ -n "$COMMENT" ] || exit 0
