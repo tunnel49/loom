@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Says how a change's `design.md` becomes a web page that plays its summary and its script.
+Says how a change's `design.md` becomes a web page that plays its summary.
 
 ## Requirements
 
