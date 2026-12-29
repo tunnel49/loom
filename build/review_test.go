@@ -168,7 +168,7 @@ func TestTemporalsPageOfABuild(t *testing.T) {
 		named = append(named, event.GetActivityTaskScheduledEventAttributes().GetActivityType().GetName()+" • "+summary)
 	}
 	pull := "[review loom-e2e PR 8](" + pullRequest + ")"
-	want := "Start the GitHub run • [implement loom-e2e#41](https://github.com/tunnel49/loom-e2e/issues/41), " +
+	want := "Find the build workflow of the Task • Find the build workflow of loom-e2e#41, Start the GitHub run • [implement loom-e2e#41](https://github.com/tunnel49/loom-e2e/issues/41), " +
 		"Implement • [loom-e2e#41, GitHub run](" + runURL(101) + "), Save the session • implement loom-e2e#41: the session of the run 101, Find the pull request • , " +
 		"Send it to Grafana • Send loom-e2e#41 to Grafana, Find the reviewers • , Start the GitHub run • " + pull + ", Review • [loom-e2e#41, GitHub run](" + runURL(102) + "), Save the session • review loom-e2e#41: the session of the run 102, " +
 		"Count the review's findings • "

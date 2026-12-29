@@ -27,19 +27,34 @@ type Output struct {
 // sha1 or sha256, for the act job to make its patch in that format.
 const ObjectFormat = "object-format"
 
-// Run reads step's definition from loom, a checkout of loom's main, never from commit, the
+// Run reads step's definition from loom (in the sandbox that getenv gives as SANDBOX, if any), a checkout of loom's main, never from commit, the
 // checkout of the commit the step works on, and writes it to out as definition.yaml, beside
 // workspace.tar and object-format, the commit packed by workspace.Pack with the Go modules it needs, which come from
 // proxy (modules), and for a step that reviews, what the commit changed (changeDiff, for which getenv gives REPOSITORY, GITHUB_API_URL and GH_TOKEN). A malformed definition, or one with no instructions, or a module that can't be had,
 // stops it before anything is written.
 func Run(loom, step, commit, out, proxy string, getenv func(string) string) (Output, error) {
-	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", step+".yaml"))
+	sandbox := ""
+	if getenv != nil {
+		sandbox = getenv("SANDBOX")
+	}
+	file, err := definition.File(step, sandbox)
+	if err != nil {
+		return Output{}, fmt.Errorf("prepare: step %q: %w", step, err)
+	}
+	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", file))
 	if err != nil {
 		return Output{}, fmt.Errorf("prepare: step %q: %w", step, err)
 	}
 	d, err := definition.Parse(data)
 	if err != nil {
-		return Output{}, fmt.Errorf("prepare: step %q: %w", step, err)
+		return Output{}, fmt.Errorf("prepare: step %q: %s: %w", step, file, err)
+	}
+	// The default image is the act job's to find; a named one is looked for here, so that nothing is uploaded for a step
+	// that can't run.
+	if d.Image != "" {
+		if _, err := os.Stat(filepath.Join(loom, "config", "sandbox", d.Image)); err != nil {
+			return Output{}, fmt.Errorf("prepare: step %q: the image that %s names: %w", step, file, err)
+		}
 	}
 	if strings.TrimSpace(d.Instructions) == "" {
 		return Output{}, fmt.Errorf("prepare: step %q: the definition has no instructions for the agent", step)

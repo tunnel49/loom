@@ -76,13 +76,13 @@ name loom, its `main` and its image workflow.
 - **THEN** no agent starts, and the job's log holds the reason given
 
 ### Requirement: The act job gets the image pinned on loom's main
-The act job SHALL pull the agent's image by the digest recorded on loom's `main`. It SHALL log in
+The act job SHALL pull the image that its step's definition names by the digest recorded on loom's `main`. It SHALL log in
 to the registry only to check and pull that image, and SHALL leave no login on its machine
 afterwards, whether the pull succeeded or not.
 
 #### Scenario: The pinned image
 - **WHEN** the act job runs
-- **THEN** it checks and pulls the image whose digest is recorded on loom's `main`, and no login to the registry is left on its machine
+- **THEN** it checks and pulls the image whose digest is recorded on loom's `main` for its step's definition, and no login to the registry is left on its machine
 
 #### Scenario: The registry refuses the login
 - **WHEN** the registry refuses the act job's token

@@ -81,7 +81,10 @@ type fakeGitHub struct {
 	title          string                 // the title of the issue of loom-e2e#41; "Tally counts words too" if empty
 	titleRefuse    string                 // refuses to give it with 403, with this message
 	titleHangs     bool                   // never answers when it is asked for
-	titleAsks      int                    // how often GitHub was asked for it
+	titleFrom      int                    // the ask for the issue, counting from 1, from which on titleRefuse and titleHangs hold; 1 if 0. In a flow the first ask is the build workflow's, so the title is the second; where an Activity is called alone it is the first
+	issueBody      string                 // the text of the Task's issue; "## Change" naming count-words if empty
+	issueRefuse    string                 // refuses to give that issue with 403, with this message, at every ask
+	issueAsks      int                    // how often GitHub was asked for a Task's issue
 	author         string                 // who filed the Tasks in loom; github-actions[bot] if empty
 	filed          string                 // when it was filed, RFC 3339; 2026-12-30T00:00:00Z if empty
 	authorRefuse   string                 // refuses to give the Task with 403, with this message
@@ -504,30 +507,35 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.comments = append(f.comments, body.Body)
 		answer(w, 201, map[string]any{"id": 1})
-	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/loom/issues/") && strings.Count(path, "/") == 5:
-		if f.authorRefuse != "" {
+	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/") && strings.Contains(path, "/issues/") && strings.Count(path, "/") == 5:
+		// Every answer for a Task's issue holds its title and its text, whoever asks and whenever.
+		if f.authorRefuse != "" && strings.HasPrefix(path, "/repos/tunnel49/loom/") {
 			answer(w, 403, map[string]any{"message": f.authorRefuse})
 			return
 		}
+		f.issueAsks++
+		if f.issueRefuse != "" {
+			answer(w, 403, map[string]any{"message": f.issueRefuse})
+			return
+		}
+		if f.issueAsks >= cmp.Or(f.titleFrom, 1) {
+			if f.titleRefuse != "" {
+				answer(w, 403, map[string]any{"message": f.titleRefuse})
+				return
+			}
+			if f.titleHangs {
+				io.Copy(io.Discard, r.Body) // else the server doesn't notice that the client has gone
+				<-r.Context().Done()
+				return
+			}
+		}
 		issue := map[string]any{"number": 41, "state": "open", "type": map[string]any{"name": "Task"},
-			"labels": []any{map[string]any{"name": "loom:active"}}, "body": "## Change\n\n`count-words`\n",
-			"created_at": cmp.Or(f.filed, "2026-12-30T00:00:00Z")}
+			"labels": []any{map[string]any{"name": "loom:active"}}, "title": cmp.Or(f.title, "Tally counts words too"),
+			"body": cmp.Or(f.issueBody, "## Change\n\n`count-words`\n"), "created_at": cmp.Or(f.filed, "2026-12-30T00:00:00Z")}
 		if !f.noAuthor {
 			issue["user"] = map[string]any{"login": cmp.Or(f.author, "github-actions[bot]")}
 		}
 		answer(w, 200, issue)
-	case r.Method == "GET" && strings.HasPrefix(path, "/repos/tunnel49/loom-e2e/issues/") && strings.Count(path, "/") == 5:
-		f.titleAsks++
-		if f.titleRefuse != "" {
-			answer(w, 403, map[string]any{"message": f.titleRefuse})
-			return
-		}
-		if f.titleHangs {
-			io.Copy(io.Discard, r.Body) // else the server doesn't notice that the client has gone
-			<-r.Context().Done()
-			return
-		}
-		answer(w, 200, map[string]any{"number": 41, "title": cmp.Or(f.title, "Tally counts words too")})
 	default:
 		if r.Method != "GET" {
 			f.writes = append(f.writes, r.Method+" "+path)

@@ -32,7 +32,7 @@ func TestTheBarsOfABuild(t *testing.T) {
 	if _, err := runSeen(t, &fakeGitHub{endsAfter: 2}, &seen, new(virtualClock)); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"Start the GitHub run", "Implement", "Save the session", "Find the pull request", "Send it to Grafana",
+	want := []string{"Find the build workflow of the Task", "Start the GitHub run", "Implement", "Save the session", "Find the pull request", "Send it to Grafana",
 		"Find the reviewers", "Start the GitHub run", "Review", "Save the session", "Count the review's findings"}
 	if !slices.Equal(seen.started, want) {
 		t.Errorf("the timeline has %q, want %q", seen.started, want)
@@ -161,7 +161,7 @@ func TestAStepThatFailed(t *testing.T) {
 	}
 	// Without Grafana's settings, what it does after that is saving the session and the one send that finds there is
 	// nothing to send to.
-	if want := []string{"Start the GitHub run", "Implement", "Save the session", "Send it to Grafana"}; !slices.Equal(seen.started, want) {
+	if want := []string{"Find the build workflow of the Task", "Start the GitHub run", "Implement", "Save the session", "Send it to Grafana"}; !slices.Equal(seen.started, want) {
 		t.Errorf("the build did %q after its step failed, want %q", seen.started, want)
 	}
 }
