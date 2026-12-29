@@ -2,8 +2,23 @@
 # IDs), as environment variables, from settings.env on the branch `environment`. That branch holds only
 # settings and has main's protection; it is public, so it holds no secret. Use it before the first step that needs a
 # setting: from loom's checkout, or by its full name in a job that runs in another repository (temple's audit).
+#
+# What several repositories use is in weave's branch `environment`. Take it from there by name:
+#
+#   uses: tunnel49/loom/.github/actions/settings@main
+#   with:
+#     from: weave
+#     names: AUDIT_CLIENT_ID
 name: settings
 description: Read this organization's settings from the branch environment
+
+inputs:
+  from:
+    description: The repository whose branch environment is read, loom or weave
+    default: loom
+  names:
+    description: The settings to hand on, with spaces between them. Without it, all of them
+    default: ""
 
 runs:
   using: composite
@@ -11,11 +26,24 @@ runs:
     - name: Get the branch environment
       uses: actions/checkout@v6
       with:
-        repository: tunnel49/loom
+        repository: tunnel49/${{ inputs.from }}
         ref: refs/heads/environment
         path: environment
         persist-credentials: false
 
     - name: Hand on its settings
       shell: bash
-      run: cat "environment/settings.env" >> "$GITHUB_ENV"
+      env:
+        FROM: ${{ inputs.from }}
+        NAMES: ${{ inputs.names }}
+      run: |
+        file=environment/settings.env
+        if [ -z "$NAMES" ]; then
+          cat "$file" >> "$GITHUB_ENV"
+          exit
+        fi
+        for name in $NAMES; do
+          line=$(grep -m1 "^$name=." "$file") ||
+            { echo "::error::$name is missing: it belongs in settings.env on the branch environment of tunnel49/$FROM"; exit 1; }
+          echo "$line" >> "$GITHUB_ENV"
+        done
