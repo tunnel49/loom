@@ -1,7 +1,7 @@
 # settings — hands the later steps the values that belong to this organization (project, key, client
 # IDs), as environment variables, from settings.env on the branch `environment`. That branch holds only
-# settings and has main's protection; it is public, so it holds no secret. Use it after the checkout of
-# loom, before the first step that needs a setting.
+# settings and has main's protection; it is public, so it holds no secret. Use it before the first step that needs a
+# setting: from loom's checkout, or by its full name in a job that runs in another repository (temple's audit).
 name: settings
 description: Read this organization's settings from the branch environment
 
@@ -11,6 +11,7 @@ runs:
     - name: Get the branch environment
       uses: actions/checkout@v6
       with:
+        repository: tunnel49/loom
         ref: refs/heads/environment
         path: environment
         persist-credentials: false

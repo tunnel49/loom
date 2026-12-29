@@ -4,7 +4,7 @@
 still private pulls it with a token that can only read packages. Google Artifact Registry, set up by Tackler,
 is the later way ([tackler#227](https://github.com/tunnel49/tackler/issues/227)).
 
-**For your change**
+**For your Change**
 - The images are meant to be public, so put nothing private in them.
 - Pull by digest and check the attestation, as the act job does.
 - A new package starts out private, and GitHub has no API to change that.

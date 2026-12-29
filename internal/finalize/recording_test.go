@@ -52,7 +52,7 @@ func TestProposalWithDesignIsRecorded(t *testing.T) {
 		t.Fatalf("the pushed commit %q is no SHA-1", pushed)
 	}
 	want := map[string]any{"event_type": "record-a-design", "client_payload": map[string]any{
-		"repository": "loom-e2e", "issue": 652.0, "pull_request": 8.0, "commit": pushed, "change": "publish-the-recording",
+		"repository": "loom-e2e", "issue": 652.0, "pull_request": 8.0, "title": "docs: words in a file are counted", "commit": pushed, "change": "publish-the-recording",
 	}}
 	if len(g.dispatches) != 1 || !reflect.DeepEqual(g.dispatches[0], want) {
 		t.Errorf("GitHub got %v, want once %v", g.dispatches, want)

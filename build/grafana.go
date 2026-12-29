@@ -58,11 +58,15 @@ type Span struct {
 	Reason   string `json:",omitempty"` // why it failed
 	Link     string `json:",omitempty"`
 	Change   string
+	Title    *string `json:",omitempty"` // the title of the change's issue: nil before GitHub was asked, empty when it gave none
 	Findings *Count  `json:",omitempty"` // of a review
 	Theme    *string `json:",omitempty"` // of a span of service serviceTheme: the Theme's title; nil for work in no Theme
 	At       int64   `json:",omitempty"` // of such a span: the step's start in milliseconds since 1970
+	Pillar   *string `json:",omitempty"` // of a span of service servicePillar: the principle; nil for work for none
+	Position int     `json:",omitempty"` // of such a span: 1 to 9 when Pillar is one of the nine
 
-	run int64 // the GitHub run of a step's span
+	run  int64 // the GitHub run of a step's span
+	held bool  // a review's span that waits for its findings to be counted, and isn't sent before
 }
 
 // digest gives the first n bytes of the hash of parts as hexadecimal digits. The same parts always give the same ID, so
@@ -81,8 +85,10 @@ type tracker struct {
 	flow    string
 	id      string
 	spans   []*Span
-	n       int  // steps that have no run, so far
-	stopped bool // Grafana can't be used: no more is sent
+	n       int     // steps that have no run, so far
+	stopped bool    // Grafana can't be used: no more is sent
+	title   *string // of the issue, as the first request found it; nil before that
+	sending bool    // a request is on its way: the next waits for it, so that they don't race for the title
 }
 
 type trackerKey struct{}
@@ -105,6 +111,7 @@ func traced(flow Flow, name string) Flow {
 		if err != nil {
 			span.Failed, span.Reason = true, Reason(err)
 		}
+		t.settle(0)
 		t.spans = append(t.spans, span)
 		t.flush(ctx)
 		return built, err
@@ -117,7 +124,7 @@ func (t *tracker) step(s Step, id int64, began, ended time.Time, err error) {
 		return
 	}
 	span := &Span{Service: serviceStep, Name: s.Name, Trace: traceOf(t.change), Parent: t.id,
-		Start: began, End: ended, Change: t.change.String(), run: id}
+		Start: began, End: ended, Change: t.change.String(), run: id, held: s.counted && id != 0 && err == nil}
 	if id != 0 {
 		span.ID, span.Link = digest(8, "step ", id), runURL(id)
 	} else {
@@ -153,32 +160,64 @@ func (t *tracker) found(run int64, c Count) {
 	for _, s := range t.spans {
 		if s.run == run && s.Service == serviceStep {
 			s.Findings = &c
+			s.held = false
 		}
 	}
 }
 
-// flush sends the spans that are new since the last request. It goes on when the flow is cancelled, and it never fails:
-// when Grafana can't be used, the Activity says so on the run page, and nothing more is sent.
+// settle lets the spans of a review's run go out, with the findings they have. A run of 0 settles all.
+func (t *tracker) settle(run int64) {
+	if t == nil {
+		return
+	}
+	for _, s := range t.spans {
+		if run == 0 || s.run == run {
+			s.held = false
+		}
+	}
+}
+
+// flush sends the spans that are new since the last request, except those of reviews whose findings aren't counted yet.
+// Flows that run reviews side by side call it at any time: each span goes out once, and a request waits for the one before
+// it. It goes on when the flow is cancelled, and it never fails: when Grafana can't be used, the Activity says so on the
+// run page, and nothing more is sent.
 func (t *tracker) flush(ctx workflow.Context) {
-	if t == nil || t.stopped || len(t.spans) == 0 {
+	if t == nil {
 		return
 	}
 	uncancelled, done := workflow.NewDisconnectedContext(ctx)
 	defer done()
+	_ = workflow.Await(uncancelled, func() bool { return !t.sending })
+	if t.stopped {
+		return
+	}
+	var sending []Span
+	var kept []*Span
+	for _, s := range t.spans {
+		if s.held {
+			kept = append(kept, s)
+			continue
+		}
+		c := *s
+		c.Title = t.title
+		sending = append(sending, c)
+	}
+	if len(sending) == 0 {
+		return
+	}
+	t.spans = kept // what comes meanwhile is added to these
+	t.sending = true
+	defer func() { t.sending = false }()
 	once := workflow.WithActivityOptions(uncancelled, workflow.ActivityOptions{
 		StartToCloseTimeout: 2 * time.Minute, // the Activity gives up after one
 		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 1},
 	})
-	sending := make([]Span, len(t.spans))
-	for i, s := range t.spans {
-		sending[i] = *s
-	}
-	var sent bool
+	var sent Sent
 	err := workflow.ExecuteActivity(labelled(once, "Send "+t.change.String()+" to Grafana"), grafanaType, sending).Get(uncancelled, &sent)
-	if err != nil || !sent {
+	if err != nil || !sent.OK {
 		t.stopped = true
 	}
-	t.spans = nil
+	t.title = sent.Title // kept in the flow, so that another job that goes on with it has the same
 }
 
 // grafanaWarned makes the warning appear once.
@@ -202,9 +241,15 @@ func (g Grafana) redact(text string) string {
 	return text
 }
 
+// Sent is what became of a request.
+type Sent struct {
+	OK    bool    // Grafana has the spans
+	Title *string `json:",omitempty"` // the title they had, for the flow's next request
+}
+
 // SendToGrafana sends spans in one request and says whether Grafana has them. It never fails: without all the settings
 // it sends nothing, and when Grafana refuses the request or can't be reached for a minute, it says so as a warning.
-func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (bool, error) {
+func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (Sent, error) {
 	g := a.Grafana
 	var missing []string
 	for _, s := range []struct{ name, value string }{
@@ -214,16 +259,17 @@ func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (bool, err
 		}
 	}
 	if len(missing) == 3 {
-		return false, nil
+		return Sent{}, nil
 	}
 	if len(missing) > 0 {
 		a.warn("Grafana gets no runs: the setting " + strings.Join(missing, " and ") + " is missing")
-		return false, nil
+		return Sent{}, nil
 	}
-	body, err := json.Marshal(otlp(a.withThemes(ctx, spans)))
+	spans, title := a.withTitle(ctx, spans)
+	body, err := json.Marshal(otlp(a.withPillars(ctx, a.withThemes(ctx, spans))))
 	if err != nil {
 		a.warn("Grafana gets no runs: " + err.Error())
-		return false, nil
+		return Sent{}, nil
 	}
 	deadline := a.Clock.now().Add(grafanaLimit)
 	var last string
@@ -234,7 +280,7 @@ func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (bool, err
 		case err != nil:
 			last = "it can't be reached: " + err.Error()
 		case status/100 == 2:
-			return true, nil
+			return Sent{OK: true, Title: title}, nil
 		default:
 			last = fmt.Sprintf("it answered %d: %s", status, text)
 			retry = status >= 500 || status == http.StatusTooManyRequests || status == http.StatusRequestTimeout
@@ -244,7 +290,7 @@ func (a *Activities) SendToGrafana(ctx context.Context, spans []Span) (bool, err
 		}
 	}
 	a.warn("Grafana didn't take the runs: " + last)
-	return false, nil
+	return Sent{}, nil
 }
 
 // post sends the request once and gives the status and the start of the answer.
@@ -322,7 +368,7 @@ func number(key string, n int) otlpAttribute {
 // otlp gives spans as one request, with a resource for each service.
 func otlp(spans []Span) otlpRequest {
 	var req otlpRequest
-	for _, service := range []string{serviceFlow, serviceStep, servicePull, serviceTheme} {
+	for _, service := range []string{serviceFlow, serviceStep, servicePull, serviceTheme, servicePillar} {
 		var out []otlpSpan
 		for _, s := range spans {
 			if s.Service != service {
@@ -331,6 +377,9 @@ func otlp(spans []Span) otlpRequest {
 			o := otlpSpan{Trace: s.Trace, ID: s.ID, Parent: s.Parent, Name: s.Name, Kind: 1,
 				Start: strconv.FormatInt(s.Start.UnixNano(), 10), End: strconv.FormatInt(s.End.UnixNano(), 10),
 				Attributes: []otlpAttribute{text("change", s.Change)}}
+			if s.Title != nil && *s.Title != "" {
+				o.Attributes = append(o.Attributes, text("title", *s.Title))
+			}
 			if s.Link != "" {
 				o.Attributes = append(o.Attributes, text("link", s.Link))
 			}
@@ -339,6 +388,14 @@ func otlp(spans []Span) otlpRequest {
 					o.Attributes = append(o.Attributes, text("theme", *s.Theme))
 				}
 				o.Attributes = append(o.Attributes, otlpAttribute{"at", otlpValue{Int: ptr(strconv.FormatInt(s.At, 10))}})
+			}
+			if s.Service == servicePillar {
+				if s.Pillar != nil {
+					o.Attributes = append(o.Attributes, text("pillar", *s.Pillar))
+				}
+				if s.Position > 0 {
+					o.Attributes = append(o.Attributes, number("position", s.Position))
+				}
 			}
 			if s.Findings != nil {
 				o.Attributes = append(o.Attributes, number("findings.block", s.Findings.Block), number("findings.soon", s.Findings.Soon))

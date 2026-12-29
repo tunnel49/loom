@@ -1,0 +1,10 @@
+# Checks a repo's OpenSpec specs and changes, without npm, npx or Node (scripts/openspec.sh says how).
+# Run after actions/checkout, from the repo root. loom's ci uses it; another repo's ci can call
+# tunnel49/loom/.github/actions/openspec@main the same way.
+name: Loom OpenSpec
+description: Fail when an OpenSpec spec or change isn't valid
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/../../../scripts/openspec.sh" validate --all --strict --no-interactive'

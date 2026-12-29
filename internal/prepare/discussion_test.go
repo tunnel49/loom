@@ -44,6 +44,7 @@ func url(i int) string {
 var commitFiles = map[string]string{"internal/run.go": "package run\n"}
 
 // Scenario: A Task with a discussion (spec agent-sandbox).
+// Scenario: Any change to files (spec agent-sandbox): the line before the issue says "which the Change above was written for".
 func TestATaskWithADiscussion(t *testing.T) {
 	issue := naming("count-words")
 	issue.Comments = []githubtest.Text{say("wren", "Not with -w.", 1), say("ada", "Fine, as wc does.", 2)}
@@ -52,7 +53,7 @@ func TestATaskWithADiscussion(t *testing.T) {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
 	got := string(open(t, kms, j, "issue.md.sealed"))
-	order := []string{"The OpenSpec change to build, count-words", "proposal.md", "tasks.md", "# Count words", "Seen in #3.", "wren wrote this comment (" + url(0) + "):\n\nNot with -w.", "ada wrote this comment (" + url(1) + "):\n\nFine, as wc does."}
+	order := []string{"The OpenSpec Change to build, count-words", "proposal.md", "tasks.md", "which the Change above was written for:\n\n# Count words", "Seen in #3.", "wren wrote this comment (" + url(0) + "):\n\nNot with -w.", "ada wrote this comment (" + url(1) + "):\n\nFine, as wc does."}
 	at := 0
 	for _, part := range order {
 		i := strings.Index(got[at:], part)
@@ -108,6 +109,28 @@ func TestNobodyHasWrittenAnything(t *testing.T) {
 	got := string(open(t, kms, j, "issue.md.sealed"))
 	if j.code != 0 || !strings.Contains(got, "there are no comments") {
 		t.Errorf("exit code %d, handed on %q; want it to say there are none", j.code, got)
+	}
+}
+
+// Scenario: What was written last (spec agent-sandbox), with the text and with the title changed after the comments.
+func TestWhatWasWrittenLast(t *testing.T) {
+	edited := say("wren", "Not with -w.", 1)
+	edited.Editor, edited.EditedAt = "ada", "2026-12-03T05:00:00Z"
+	for name, issue := range map[string]githubtest.Issue{
+		"text":  {Title: "Count words", Author: "ada", EditedOn: "2026-12-04", Editor: "ada"},
+		"title": {Title: "Count words", Author: "ada", RenamedOn: "2026-12-04", Renamer: "ada"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			issue.InLoom = true
+			issue.Comments = []githubtest.Text{edited, say("github-actions[bot]", factoryText, 2)}
+			j, kms := discussOn(t, "tunnel49/loom", commitFiles, issue)
+			got := string(open(t, kms, j, "issue.md.sealed"))
+			for _, want := range []string{"were last written 2026-12-04T12:00:00Z.", "[2026-12-03T05:00:00Z] ada wrote this comment", "[2026-12-03T02:00:00Z] The factory wrote this answer"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("exit code %d, %q is missing in:\n%s", j.code, want, got)
+				}
+			}
+		})
 	}
 }
 
@@ -201,6 +224,7 @@ func TestTheTwoReviewersDefinitions(t *testing.T) {
 func TestTheSameCommitWithAndWithoutTheHistory(t *testing.T) {
 	issue := naming("count-words")
 	issue.Comments = []githubtest.Text{say("wren", "Not with -w.", 1)}
+	issue.Compare = &githubtest.Compare{MergeBase: func(commit string) string { return commit }} // the commit is on main
 	checkout := t.TempDir()
 	gittest.Commit(t, checkout, nil)
 	gittest.Commit(t, checkout, countWords)

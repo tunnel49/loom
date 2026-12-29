@@ -53,18 +53,18 @@ the flow is cancelled, and SHALL go on where it was when the job that runs it is
 - **THEN** the step's run is cancelled, and the flow ends as cancelled once it has ended
 
 ### Requirement: A fixed pull request is reviewed
-When the step `fix` has pushed a commit in loom or loom-e2e, the flow SHALL have that commit reviewed as a build has the commit
-of its step `implement` reviewed: by the same reviewers, with the same limits and the same lines on the run page. Other
-repositories' fixes SHALL NOT be reviewed. No finding, and no review that fails or takes too long, SHALL make the flow fail
+When the step `fix` has pushed a commit in loom, loom-e2e or dialekt, the flow SHALL have that commit reviewed as a build has
+the commit of its step `implement` reviewed: by the same reviewers, all at once, with the same limits and lines on the run
+page. Other repositories' fixes SHALL NOT be reviewed. No finding, and no review that fails or takes too long, SHALL make the flow fail
 or stop another review.
 
 #### Scenario: A fix is reviewed
 - **WHEN** the step `fix` has worked on the commit `c0ff33` of pull request 8 in loom-e2e and pushed the commit `beef42`, loom has two reviewers, and the first finds one `block`
-- **THEN** both reviewers were started, one after the other, for issue 7 and the commit `beef42`, and the flow succeeds with links to the pull request, the fix's run and each review's run with its number of `block` and `soon` findings
+- **THEN** both reviewers were started for issue 7 and the commit `beef42` before either had ended, and the flow succeeds with links to the pull request, the fix's run and each review's run with its number of `block` and `soon` findings
 
 #### Scenario: A review of the fix fails
 - **WHEN** the first of two reviews of the pushed commit fails
-- **THEN** the second is run all the same, and the flow succeeds with a warning that names the first and says why it has no result
+- **THEN** the second's run goes on to its end, and the flow succeeds with a warning that names the first and says why it has no result
 
 #### Scenario: The pushed commit can't be read
 - **WHEN** the step `fix` has succeeded, and the flow can't read which commit it pushed

@@ -19,13 +19,15 @@ import (
 	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/result"
+	"github.com/tunnel49/loom/internal/tasks"
 )
 
 // Main runs the job from loom, a checkout of loom's main, and gives its exit code. For a step whose result is
 // a patch, it checks the one in ARTIFACT_DIR on COMMIT_DIR, a checkout of the commit that step STEP worked on,
 // and leaves its changes in the index there. For one whose result is findings, it checks their form and leaves
 // how many there are in UPLOAD_DIR as review.json, for a later workflow. For one whose result is an answer, it checks the
-// form and leaves the answer in UPLOAD_DIR as answer.json, and writes nothing to GitHub. The job output result says which it was.
+// form and leaves the answer in UPLOAD_DIR as answer.json, and writes nothing to GitHub. For one whose result is Tasks, it
+// checks them and leaves them in UPLOAD_DIR as tasks.json, and writes nothing to GitHub either. The job output result says which it was.
 // What it found goes to out as one annotation, which GitHub shows on the run page.
 func Main(loom string, getenv func(string) string, out io.Writer) int {
 	shown, err := check(loom, getenv)
@@ -59,6 +61,8 @@ func check(loom string, getenv func(string) string) (string, error) {
 		kind = "findings"
 	case definition.Answer:
 		kind = "answer"
+	case definition.Tasks:
+		kind = "tasks"
 	}
 	handed, err := open(getenv, kind)
 	if err != nil {
@@ -72,12 +76,17 @@ func check(loom string, getenv func(string) string) (string, error) {
 		if err := keepReason(getenv); err != nil {
 			return "", err
 		}
+		if err := keepAnswers(getenv, d); err != nil {
+			return "", err
+		}
 	}
 	switch d.Result {
 	case definition.Findings:
 		shown, err = checkFindings(getenv, handed, d.Discussion)
 	case definition.Answer:
 		shown, err = checkAnswer(getenv, handed)
+	case definition.Tasks:
+		shown, err = checkTasks(getenv, handed)
 	default:
 		shown, err = checkPatch(d, getenv, handed)
 	}
@@ -85,7 +94,10 @@ func check(loom string, getenv func(string) string) (string, error) {
 		return "", err
 	}
 	if d.Result == "" {
-		why, err := archiveBuilt(loom, getenv)
+		if err := keepTexts(getenv, d); err != nil {
+			return "", fmt.Errorf("the pull request can't be opened: %w", err)
+		}
+		why, err := archiveBuilt(getenv)
 		if err != nil {
 			return "", err
 		}
@@ -190,7 +202,40 @@ func checkPatch(d definition.Definition, getenv func(string) string, patch []byt
 	case len(r.Outside) > 0:
 		return "", fmt.Errorf("the patch is rejected: the policy of step %s doesn't allow a change to:\n%s", getenv("STEP"), list(r.Outside))
 	}
+	if err := handOnReason(getenv); err != nil {
+		return "", err
+	}
 	return "", errors.New("the patch changes nothing: the agent's report, at the end of its output in the act job's log, may say why")
+}
+
+// NoChangeFile is what the job leaves in UPLOAD_DIR when the step propose changes nothing and its agent left a report: the
+// reason, for the flow that ran the step. It isn't encrypted: the text is meant for a public comment.
+const NoChangeFile = "no-change.json"
+
+// handOnReason leaves the agent's report in UPLOAD_DIR as NoChangeFile, word for word, if the step is propose and
+// there is one. A file from an earlier use of the folder is removed.
+func handOnReason(getenv func(string) string) error {
+	dir := getenv("UPLOAD_DIR")
+	if dir == "" || getenv("STEP") != definition.Propose {
+		return nil
+	}
+	path := filepath.Join(dir, NoChangeFile)
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	report, err := os.ReadFile(filepath.Join(getenv("RUNNER_TEMP"), ReportFile))
+	if errors.Is(err, os.ErrNotExist) || strings.TrimSpace(string(report)) == "" {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	data, err := json.Marshal(struct {
+		Reason string `json:"reason"`
+	}{string(report)})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o644)
 }
 
 // runChecks evaluates the rules of the step's checks over the lines of the changed files, after the policy has
@@ -301,6 +346,23 @@ func checkAnswer(getenv func(string) string, handed []byte) (string, error) {
 		return "", err
 	}
 	return answer.Text(a), nil
+}
+
+// checkTasks gives the Tasks and what is unclear, in words, if they are in their form, and leaves them in UPLOAD_DIR as
+// tasks.json.
+func checkTasks(getenv func(string) string, handed []byte) (string, error) {
+	r, err := tasks.Parse(handed)
+	if err != nil {
+		return "", err
+	}
+	handOn, err := tasks.HandOn(r)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "tasks.json"), handOn, 0o644); err != nil {
+		return "", err
+	}
+	return tasks.Text(r), nil
 }
 
 // list gives the paths, one per line and quoted: the agent chose them.

@@ -7,14 +7,15 @@
 - [ ] 1.3 Scenario "The agent lints Rust code"
 - [ ] 1.4 Scenario "The agent checks the format of Rust code", both cases
 - [ ] 1.5 Scenario "A workspace that names another Rust"
-- [ ] 1.6 Scenario "A build where the agent can write"
+- [ ] 1.6 Scenario "The other tools in the image for Rust"
+- [ ] 1.7 Scenario "A build where the agent can write"
+- [ ] 1.8 Scenario "Another file in the place of Rust"
 
 ## 2. The image for Go
 
-- [ ] 2.1 The tests of the image for Go stay as they are, and the ones for git and Claude Code run on the image for Rust too
+- [ ] 2.1 The tests of the image for Go stay as they are
 
 ## 3. Documentation
 
-- [ ] 3.1 `docs/sandbox.md` says, under "The agent's container", what the image for Rust holds and is built on, and where
-  Cargo takes packages from; and, where it says what `/tmp` and the home folder are for, that what Cargo builds goes in the
-  home folder
+- [ ] 3.1 `docs/sandbox.md` says, under "The agent's container", what the image for Rust holds, what it is built on, where
+  Cargo takes packages from and where it puts what it builds

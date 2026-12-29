@@ -3,7 +3,7 @@
 **Decided:** every container in the sandbox runs under gVisor with `directfs=false`. That stays, also when
 the known flaw is fixed.
 
-**For your change**
+**For your Change**
 - A new container gets the same flag as those in `internal/container` and `internal/runtests`.
 - Work with many files is about 2.4 times slower. A build barely notices.
 - Keep gVisor on a release that has every known fix.

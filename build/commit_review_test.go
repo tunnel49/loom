@@ -5,7 +5,7 @@ import (
 	"context"
 	"maps"
 	"net/http/httptest"
-	"slices"
+	"reflect"
 	"testing"
 
 	"go.temporal.io/sdk/temporal"
@@ -53,8 +53,8 @@ func TestACommitWithKnownFaults(t *testing.T) {
 		t.Errorf("started %v, want one %v", f.starts, reviewStarted("c0ff33"))
 	}
 	got, err := runReview(t, "loom-e2e", "c0ff33", &fakeGitHub{review: &fakeReview{counts: `{"block":2,"soon":1}`}})
-	want := []build.Review{{Name: "review", Run: runURL(101), Findings: build.Count{Block: 2, Soon: 1}}}
-	if err != nil || got.Run != runURL(101) || !slices.Equal(got.Reviews, want) {
+	want := build.Built{Run: runURL(101), Reviews: []build.Review{{Name: "review", Run: runURL(101), Findings: build.Count{Block: 2, Soon: 1}}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, %v; want %+v", got, err, want)
 	}
 }

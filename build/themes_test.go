@@ -235,8 +235,14 @@ func TestGitHubRefusesTheThemes(t *testing.T) {
 			if spans := g.themeSpans(); len(spans) != 0 {
 				t.Errorf("Grafana has the Theme spans %+v, want none", spans)
 			}
-			if len(g.warnings) != 1 || !strings.Contains(g.warnings[0], "403") || !strings.Contains(g.warnings[0], "Resource not accessible by integration") {
-				t.Errorf("the warnings are %q, want one with the status and the text", g.warnings)
+			var about []string // the principles are asked for the same way, and may be refused too
+			for _, w := range g.warnings {
+				if strings.Contains(w, "Themes") {
+					about = append(about, w)
+				}
+			}
+			if len(about) != 1 || !strings.Contains(about[0], "403") || !strings.Contains(about[0], "Resource not accessible by integration") {
+				t.Errorf("the warnings about Themes are %q, want one with the status and the text", about)
 			}
 		})
 	}
@@ -252,7 +258,7 @@ func TestGitHubHangsWhenAskedForTheThemes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
 	sent, err := a.SendToGrafana(ctx, []build.Span{{Service: "step", Name: "implement", Change: "loom-e2e#41"}})
-	if !sent || err != nil {
+	if !sent.OK || err != nil {
 		t.Fatalf("sent %v, %v; want the step sent", sent, err)
 	}
 	if got := g.names(); !slices.Equal(got, []string{"implement"}) || len(g.themeSpans()) != 0 {
@@ -272,7 +278,7 @@ func TestGitHubGivesTheThemesLater(t *testing.T) {
 	a := activities(server)
 	a.Grafana = g.settings()
 	send := func(name string) {
-		if sent, err := a.SendToGrafana(t.Context(), []build.Span{{Service: "step", Name: name, Change: "loom-e2e#41"}}); !sent || err != nil {
+		if sent, err := a.SendToGrafana(t.Context(), []build.Span{{Service: "step", Name: name, Change: "loom-e2e#41"}}); !sent.OK || err != nil {
 			t.Fatalf("sent %v, %v; want the step sent", sent, err)
 		}
 	}
@@ -303,7 +309,7 @@ func TestWithoutSettingsGitHubIsNotAskedForThemes(t *testing.T) {
 	a := activities(server)
 	a.Grafana = build.Grafana{Warn: func(text string) { warnings = append(warnings, text) }}
 	for _, s := range []build.Span{{Service: "step", Name: "implement", Change: "loom-e2e#41"}, {Service: "flow", Name: "build", Change: "loom-e2e#41"}} {
-		if sent, err := a.SendToGrafana(t.Context(), []build.Span{s}); sent || err != nil {
+		if sent, err := a.SendToGrafana(t.Context(), []build.Span{s}); sent.OK || err != nil {
 			t.Fatalf("sent %v, %v", sent, err)
 		}
 	}

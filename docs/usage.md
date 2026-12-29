@@ -1,7 +1,7 @@
 # Using Loom
 
-How to set a repo up for Loom and how to work with the agents day to day. For how it works
-inside, see [design.md](design.md); for each agent's details, [agents.md](agents.md).
+How to set a repo up for the agents that work without Temporal, and how to work with them day to day. For each agent's
+details, see [agents.md](agents.md); for the factory's Flows, [design.md](design.md).
 
 ## Set up a product repo
 
@@ -226,10 +226,46 @@ intake also adds). Most also plan a second time and expect no changes.
 - What the fake can't show: GitHub's own permission checks and validation beyond what it
   copies (see the top of `tests/fake-gh/gh`). A real run still has the last word.
 
+## Name the changed lines that no test runs
+
+`cmd/untested-lines` reads the profiles of `go test -coverprofile` and the diff of a pull request, and
+names each changed line of Go code that no test runs, handling of errors included. It fails when there is
+one. It runs neither the tests nor git. Spec: [untested-lines](../openspec/specs/untested-lines/spec.md).
+
+Measure a module with `-coverpkg=./...`, so that a package that only others test counts, and run the
+command for each module. The diff is the one of the whole repository, between `main` and the commit that
+the tests ran on:
+
+```sh
+go test -coverpkg=./... -coverprofile=root.out ./...
+(cd build && go test -coverpkg=./... -coverprofile=../build.out ./...)
+git diff --text origin/main...HEAD > change.diff
+go run ./cmd/untested-lines -diff change.diff -measured-by-itself build root.out   # the root
+go run ./cmd/untested-lines -diff change.diff -module build -measured-by-itself . build.out   # build/
+```
+
+Make the diff with `--text`: a Go file that `.gitattributes` marks `-diff` or `binary` is otherwise written
+as `Binary files … differ`, without its lines, and the command then fails and names the file.
+
+Flags: `-root` (the repository's root, default `.`), `-module` (the module's folder, default `.`),
+`-measured-by-itself` (the folder of another module that has its own run, with a `go.mod` of its own and not the measured module's folder; any number) and `-diff`. Every
+other argument is a profile; give several when several jobs test the module.
+
+- **What counts:** each changed line that holds code of a statement in a function. Comments, blank lines,
+  lines that only open or close a block, signatures, declarations outside functions, `case` lines and
+  `_test.go` files don't. A `main` that only calls `Main` of another package, alone or in `os.Exit`, doesn't.
+- **No exemptions:** no list, setting or comment leaves code out. Write a test that runs the line. If none
+  can, change the code so that the line goes, for example by moving what is there into a package that is tested.
+- **`(not measured)`:** no profile has the line. Look for a build tag, the folder's name, a `go.mod` of its
+  own or a `//line` comment.
+- **What it doesn't see:** that a test runs a line doesn't mean that it checks anything there.
+- **Where tests skip:** a test that needs gVisor, Podman or Temporal's server skips itself where that is
+  missing, and its lines then show as untested.
+
 ## Hear a change's design
 
-`go run ./cmd/design-page` turns the summary and script of a change's `design.md` into one web page that
-plays them, with a voice for each actor and the text underneath. It is for a person at their own machine;
+`go run ./cmd/design-page` turns the summary of a change's `design.md` into one web page that
+plays it in one voice, with the text underneath. It is for a person at their own machine;
 no step runs it, and it publishes nothing.
 
 Install two programs on the `PATH`:
@@ -243,10 +279,64 @@ Install two programs on the `PATH`:
 Start it from a checkout of loom:
 
 ```
-KOKORO_MODEL=<the model's folder> go run ./cmd/design-page <design.md> <the pull request's address> <the page to write>
+KOKORO_MODEL=<the model's folder> go run ./cmd/design-page <design.md> <the pull request's address> <the page to write> [<the pull request's title>]
 ```
 
 It speaks one sentence at a time (the model loads each time, so a long design takes minutes), and writes
 the page only when the whole recording is made. `config/design-page.yaml` sets the narrator's voice and
-pace, those of actors by name, and the voices `others` get in the order they first speak. A pace above 1 is
-faster. Voices are the model's English ones, by name (`af_heart`, `bm_lewis`, …).
+pace (`narrator: {voice, pace}`; Heart and 1 when left out). A pace above 1 is faster. Voices are the model's English ones, by name (`af_heart`, `bm_lewis`, …).
+
+The page's link to the pull request, and the page's own title, read as the pull request's title and number, such
+as "docs: designs can be heard (#632)". The title is the fourth argument. Without it, or with an empty one, they read
+as the repository and the number, such as `loom#632`. The address has to be that of a pull request on github.com,
+or the command stops before it starts a program.
+
+## Score the pillars
+
+`go run ./cmd/pillars` reads the pull requests that were merged, or closed without a merge, in the last seven days in
+`loom`, `tackler`, `weave`, `temple`, `loom-e2e` and `dialekt`, and prints six metrics and the scores of the pillars. The
+pillars are the nine principles of [hyper-agentic engineering](https://hyperagentic.org/#principles), in their order. All nine
+are always shown, but four have no metric yet: such a pillar has no score, and says so. A pillar's score is the harmonic
+mean of the scores of its measured metrics, and one measured metric is enough. The number beside the score is how many
+measured metrics it rests on; when it is 1, a warning says that the score rests on one metric only. For an earlier week give the end of it, `go run ./cmd/pillars 2026-12-27T10:00:00Z`: the week is
+the seven days before that time. Anything else as the end is refused before GitHub is asked.
+
+The metric `The factory may change every file of it`, under `Expand span and batch by improving the machinery`, counts the merged
+pull requests that change code: one is good when `policy.allow` in `config/sandbox/implement.yaml` matches every file it changes,
+those in `openspec/` left out. The patterns mean what they mean when the factory checks a patch. The list is read from the
+folder that the command is started in, which has to be the checkout's root, and it is today's list for an earlier week too, so
+the score of a past week can differ from the one it had then. Without the file, or when it isn't a valid definition or allows no
+file, the command is refused with the exit code 2, before GitHub is asked, and names the file. A change of the list doesn't move the
+metric's mark of how it is counted.
+
+It needs `GH_TOKEN`, a token that can read the six repositories, and `GITHUB_API_URL`
+(`https://api.github.com`). When GitHub refuses a request or can't be reached it prints no numbers, says why on standard error
+and ends with the exit code 1. A week takes about a hundred requests, so a workflow's token, which has 1,000 an hour for each
+repository, is enough. 
+### Send the scores to Grafana
+
+`go run ./cmd/pillars --send` scores the week that ends now, prints it as above, and then sends it to Grafana in one request, as
+OpenTelemetry's JSON over HTTP to `<GRAFANA_OTLP_URL>/v1/metrics`. Without `--send` nothing is sent. It needs the settings
+`GRAFANA_OTLP_URL`, `GRAFANA_OTLP_USER` and `GRAFANA_KEY`, and when one is missing, or an end of the week is given, it is refused
+at once with the exit code 2, before GitHub is asked: only the week that ends now can be sent, since Grafana takes no old numbers
+after newer ones. The settings are not needed without `--send`.
+
+When Grafana refuses the numbers, takes only some of them, or can't be reached, the scores are printed all the same, the reason
+is on standard error, and the exit code is 1. The built command gives 2 for a wrong call and 1 for a refusal by GitHub or
+Grafana; `go run` prints `exit status 2` and exits 1 itself, so `go run ./cmd/pillars --send` ends with 1 on any failure. The request is sent once; run the command again. Neither the key nor the user and key
+as HTTP Basic encodes them are printed: `***` takes their place.
+
+The gauges, each with the end of the week as its time:
+
+| Gauge | Value | Attributes |
+|---|---|---|
+| `pillar_metric_good_cases` | the metric's good cases | `pillar`, `metric`, `counting` |
+| `pillar_metric_all_cases` | all its cases | `pillar`, `metric`, `counting` |
+| `pillar_metric_score` | its score, 1 to 5; none when it isn't measured | `pillar`, `metric`, `counting` |
+| `pillar_score` | the pillar's score as printed; none without one | `pillar` |
+
+`counting` is the mark of the way the metric is counted, a whole number beside the metric in `internal/pillars/score.go`
+(`metricDefs`). It goes up by one whenever a change makes the same week give other numbers for that metric, so that a jump in a
+score can be told from a better or worse week.
+
+The rules are in [`openspec/specs/pillar-scores/spec.md`](../openspec/specs/pillar-scores/spec.md).

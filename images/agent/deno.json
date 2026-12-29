@@ -1,0 +1,5 @@
+{
+  "imports": { "openspec": "npm:@fission-ai/openspec@2.3.0" },
+  "nodeModulesDir": "none",
+  "minimumDependencyAge": "P7D"
+}

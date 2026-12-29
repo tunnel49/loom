@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -38,6 +39,16 @@ func (g GitHub) start(ctx context.Context, inputs map[string]string) (int64, err
 		ID int64 `json:"workflow_run_id"`
 	}
 	err := g.call(ctx, "POST", g.actions()+"workflows/sandbox.yaml/dispatches",
+		map[string]any{"ref": g.Ref, "inputs": inputs, "return_run_details": true}, &answer)
+	return answer.ID, err
+}
+
+// startBuild starts a run of build.yaml and gives its ID.
+func (g GitHub) startBuild(ctx context.Context, inputs map[string]string) (int64, error) {
+	var answer struct {
+		ID int64 `json:"workflow_run_id"`
+	}
+	err := g.call(ctx, "POST", g.actions()+"workflows/build.yaml/dispatches",
 		map[string]any{"ref": g.Ref, "inputs": inputs, "return_run_details": true}, &answer)
 	return answer.ID, err
 }
@@ -81,7 +92,7 @@ func (g GitHub) artifact(ctx context.Context, id int64, name, file string) ([]by
 		return nil, err
 	}
 	if len(answer.Artifacts) == 0 {
-		return nil, fmt.Errorf("run %d has no artifact %s", id, name)
+		return nil, &noArtifact{id, name}
 	}
 	// GitHub sends on to where the file is, and Go leaves the token out there.
 	packed, err := g.send(ctx, "GET", g.actions()+fmt.Sprintf("artifacts/%d/zip", answer.Artifacts[0].ID), nil)
@@ -100,10 +111,19 @@ func (g GitHub) artifact(ctx context.Context, id int64, name, file string) ([]by
 	return io.ReadAll(f)
 }
 
+// noArtifact is the error when a run has no artifact of the name.
+type noArtifact struct {
+	run  int64
+	name string
+}
+
+func (e *noArtifact) Error() string { return fmt.Sprintf("run %d has no artifact %s", e.run, e.name) }
+
 // badAnswer is an answer other than 2xx, with GitHub's own message.
 type badAnswer struct {
-	status  int
-	message string
+	status     int
+	message    string
+	retryAfter time.Duration // GitHub's Retry-After, when it gave one
 }
 
 func (e *badAnswer) Error() string { return fmt.Sprintf("GitHub answered %d: %s", e.status, e.message) }
@@ -126,12 +146,17 @@ func (g GitHub) send(ctx context.Context, method, path string, body any) ([]byte
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, g.URL+path, bytes.NewReader(data))
+	return fetch(ctx, method, g.URL+path, g.Token, data)
+}
+
+// fetch asks an address with a bearer token and gives the body of a 2xx answer, or a badAnswer.
+func fetch(ctx context.Context, method, address, token string, data []byte) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("Authorization", "Bearer "+g.Token)
+	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err
@@ -141,7 +166,8 @@ func (g GitHub) send(ctx context.Context, method, path string, body any) ([]byte
 		return nil, err
 	}
 	if resp.StatusCode/100 != 2 {
-		return nil, &badAnswer{resp.StatusCode, string(data)}
+		wait, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		return nil, &badAnswer{resp.StatusCode, string(data), time.Duration(max(wait, 0)) * time.Second}
 	}
 	return data, nil
 }

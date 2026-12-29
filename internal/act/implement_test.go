@@ -55,9 +55,12 @@ var toldGreetIssue = "The issue to work on, tunnel49/loom-e2e#7:\n\n# Greet by n
 // onGreetIssue gives the environment of the prepare job for greetIssue.
 func onGreetIssue(t *testing.T) map[string]string {
 	t.Helper()
+	// The commit is on main.
+	issue := greetIssue
+	issue.Compare = &githubtest.Compare{MergeBase: func(commit string) string { return commit }}
 	return map[string]string{
 		"REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
-		"GITHUB_API_URL": githubtest.GitHub(t, greetIssue, map[string]string{"ada": "admin"}),
+		"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin"}),
 	}
 }
 
@@ -96,6 +99,12 @@ func TestImplementAScenario(t *testing.T) {
 
 func Greeting(name string) string { return "hello " + name }
 `
+	const main = `package main
+
+import "example.com/greet/internal/greet"
+
+func main() { println(greet.Greeting("weft")) }
+`
 	const test = `package greet_test
 
 import (
@@ -115,22 +124,23 @@ func TestNameIsGiven(t *testing.T) {
 		modelproxytest.ToolCall{Name: "Read", Input: map[string]any{"file_path": "/workspace/internal/greet/greet.go"}},
 		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/greet/greet.go", "content": code}},
 		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/greet/greet_test.go", "content": test}},
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/cmd/greet/main.go", "content": main}},
 		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "go test ./internal/..."}},
 	))
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
 	got := a.Requests()
-	if len(got) != 6 {
-		t.Fatalf("the model got %d requests, want 6:\n%s", len(got), j.log)
+	if len(got) != 7 {
+		t.Fatalf("the model got %d requests, want 7:\n%s", len(got), j.log)
 	}
 	if !strings.Contains(got[1].Text, "Permission denied") {
 		t.Errorf("the change to the spec wasn't refused:\n%s", j.log)
 	}
-	if !strings.Contains(got[5].Text, `ok  \texample.com/greet/internal/greet`) {
+	if !strings.Contains(got[6].Text, `ok  \texample.com/greet/internal/greet`) {
 		t.Errorf("the agent didn't get the passing tests:\n%s", j.log)
 	}
-	if got, want := changed(handedBack(t, j)), []string{"internal/greet/greet.go", "internal/greet/greet_test.go"}; !slices.Equal(got, want) {
+	if got, want := changed(handedBack(t, j)), []string{"cmd/greet/main.go", "internal/greet/greet.go", "internal/greet/greet_test.go"}; !slices.Equal(got, want) {
 		t.Errorf("the patch changes %q, want %q", got, want)
 	}
 }
@@ -211,6 +221,32 @@ func TestImplementInTheBuildModule(t *testing.T) {
 	}
 }
 
+// Scenario: The agent changes the module's test data (spec implement-step), in the containers for real.
+func TestImplementChangesTheTestDataOfBuild(t *testing.T) {
+	s := implement(t)
+	env := buildModule(t, s)
+	s.commit["build/testdata/colour.txt"] = "blue\n"
+	j, a := stepInContainers(t, s, env, modelproxytest.Model("Done.",
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/build/testdata/colour.txt", "content": "red\n"}},
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/build/testdata/more/other.txt", "content": "x\n"}},
+		modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/build/data_test.go", "content": "package build_test\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestData(t *testing.T) {\n\tb, err := os.ReadFile(\"testdata/colour.txt\")\n\tif err != nil || string(b) != \"red\\n\" {\n\t\tt.Error(string(b), err)\n\t}\n}\n"}},
+		modelproxytest.ToolCall{Name: "Bash", Input: map[string]any{"command": "cd build && go test ./..."}},
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	got := a.Requests()
+	if len(got) != 5 {
+		t.Fatalf("the model got %d requests, want 5:\n%s", len(got), j.log)
+	}
+	if !strings.Contains(got[4].Text, `ok  \texample.com/loomed/build`) {
+		t.Errorf("the agent didn't get the passing test:\n%s", j.log)
+	}
+	if got, want := changed(handedBack(t, j)), []string{"build/data_test.go", "build/testdata/colour.txt", "build/testdata/more/other.txt"}; !slices.Equal(got, want) {
+		t.Errorf("the patch changes %q, want %q", got, want)
+	}
+}
+
 // Scenario: The agent changes a dependency (spec implement-step), in the containers for real.
 func TestImplementCannotChangeADependency(t *testing.T) {
 	s := implement(t)
@@ -244,6 +280,7 @@ func TestImplementDefinitionOfBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, writable := range map[string]bool{"build/flow.go": true, "build/cmd/flow/main.go": true, "build/cmd/flow/x/y.go": true,
+		"build/testdata/one-reviewer/a.yaml": true, "build/testdata/new/b.txt": true,
 		"build/go.mod": false, "build/go.sum": false, "build/vendor/example.com/thread/thread.go": false, "build/vendor/modules.txt": false,
 		"build/internal/x.go": false} {
 		if d.Writable(name) != writable || d.Allowed(name) != writable {

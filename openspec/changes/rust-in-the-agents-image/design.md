@@ -8,47 +8,19 @@ change. So what could go wrong? The image is large, so an agent that works in Ru
 notice, because its image stays the same. If you say yes, the factory gets one more image to keep up to date. No agent
 works in it until the sandbox for Rust is there, which is the next change.
 
-## Script
-
-Setting: a step in the sandbox for Rust, once there is one. Its agent works in this image, without a network.
-
-Actors: Narrator; Agent, which makes the change; Cargo, Rust's own build tool.
-
-### Scene 1: The agent runs the tests
-
-**Agent:** I have changed the code. Cargo, run the tests.
-
-**Cargo:** The code uses a package from outside. I find it in the folder beside the code, and I build both. The tests pass.
-
-**Narrator:** What Cargo builds goes in the agent's home folder and not beside the code. So it can't end up in the pull request.
-
-*A Rust workspace with packages in vendor/, A build where the agent can write*
-
-### Scene 2: The repository asks for another version of Rust
-
-**Narrator:** The repository has a file that asks for a newer Rust than the image has.
-
-**Cargo:** I can't download it, so I run the tests with the version I have.
-
-**Narrator:** If the code needs something that only the newer version has, the build fails and says so. Then a person updates
-the image.
-
-*A workspace that names another Rust*
-
 ## Decisions
 
-What the Task had already decided is in the proposal, with its reasons. This was left open:
+What the Task had already decided is in the proposal. This was left open:
 
-- **The C compiler comes with what the image is built on.** `buildpack-deps:trixie` is a larger image than Rust needs, 238 MB
-  packed more than `trixie-scm`, but it is pinned by one digest. Turned down: `apt-get install gcc` on `trixie-scm`, which
-  is smaller and would take whatever version is there on the day.
-- **No scenario for an archive with another hash.** `sha256sum -c` in the build stops it, as npm's hashes and the images'
-  digests do for the other parts, which have no scenario either. A test would download the archive once more in each ci run.
+- **The tools that aren't for Go come along:** Claude Code, git, `openspec` and `jq`, from the same stages as today's image.
+  dialekt still has specs that OpenSpec checks. Temporal's server doesn't come along, since only loom's own tests need it.
+- **x86_64 only,** as for Deno, jq and Temporal's server: the factory and ci run on nothing else. The Task has a hash for
+  aarch64 too, which nothing would try.
+- **The C compiler comes with what the image is built on.** `buildpack-deps:trixie` is 238 MB larger, packed, than
+  `trixie-scm`, but it is pinned by one digest. Turned down: `apt-get install gcc`, which takes whatever version is there
+  on the day.
 
 ## Risks
 
 - A step in the sandbox `rust` waits for a download that is about 440 MB larger. → Only there, and once for each step.
-- ci builds one more image in a job that may take 15 minutes. → The pull request shows whether that is still enough. A person
-  raises the limit if not.
-- The agent that builds this can't run the image. → The proposal gives it the hashes, the digest and the settings that were
-  tried, and ci runs the tests on its pull request.
+- ci builds one more image. → The pull request shows whether the job's time limit is still enough. A person raises it if not.

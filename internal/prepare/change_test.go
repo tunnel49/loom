@@ -30,7 +30,7 @@ func naming(change string) githubtest.Issue {
 
 // Scenario: An issue that names a change (spec agent-sandbox): what the job hands on.
 func TestIssueThatNamesAChange(t *testing.T) {
-	const want = "The OpenSpec change to build, count-words, for tunnel49/loom-e2e#7:\n\n" +
+	const want = "The OpenSpec Change to build, count-words, for tunnel49/loom-e2e#7:\n\n" +
 		"openspec/changes/count-words/proposal.md\n\n## Why\nTo count words.\n\n" +
 		"openspec/changes/count-words/specs/lines/spec.md\n\n#### Scenario: Two lines\n\n" +
 		"openspec/changes/count-words/specs/words/spec.md\n\n#### Scenario: Two words\n\n" +

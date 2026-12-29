@@ -49,7 +49,7 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 			return err
 		}
 	}
-	packed, err := Run(loom, getenv("STEP"), getenv("COMMIT_DIR"), plain, getenv("GOPROXY"))
+	packed, err := Run(loom, getenv("STEP"), getenv("COMMIT_DIR"), plain, getenv("GOPROXY"), getenv)
 	if err != nil {
 		return err
 	}
@@ -61,7 +61,7 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	title, issue, change, readTo, err := readIssue(getenv, out, asked.Discussion)
+	title, issue, change, readTo, err := readIssue(getenv, out, asked.Discussion, asked.SubIssues)
 	if err != nil {
 		return err
 	}

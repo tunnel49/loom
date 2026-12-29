@@ -98,13 +98,13 @@ type ToolCall struct {
 }
 
 // Model is a handler that answers as the model does, streamed: with the calls, one per request, and
-// then with text.
+// then with text. A call without a name is the model saying the text, where the client may take it as done.
 func Model(text string, calls ...ToolCall) http.HandlerFunc {
 	var requests atomic.Int32
 	return func(w http.ResponseWriter, _ *http.Request) {
 		n := int(requests.Add(1))
 		block, delta, stop := map[string]any{"type": "text", "text": ""}, map[string]any{"type": "text_delta", "text": text}, "end_turn"
-		if n <= len(calls) {
+		if n <= len(calls) && calls[n-1].Name != "" {
 			call := calls[n-1]
 			input, _ := json.Marshal(call.Input)
 			block = map[string]any{"type": "tool_use", "id": fmt.Sprintf("call%d", n), "name": call.Name, "input": map[string]any{}}

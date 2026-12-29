@@ -205,11 +205,17 @@ func TestABuildThatHasEnded(t *testing.T) {
 			if name := e.GetActivityTaskScheduledEventAttributes().GetActivityType().GetName(); name != "Find the reviewers" {
 				bars = append(bars, name)
 			}
+			// Scenario: The job is lost between two parts (spec agent-sessions): a job that takes the flow up hours later
+			// still saves the session. The limit is then the flow's own, 48 hours.
+			if a := e.GetActivityTaskScheduledEventAttributes(); a.GetActivityType().GetName() == "Save the session" &&
+				a.GetScheduleToCloseTimeout().AsDuration() < 24*time.Hour {
+				t.Errorf("the session is given up after %v, also while no job runs", a.GetScheduleToCloseTimeout().AsDuration())
+			}
 		}
 	}
-	want := []string{"Lock the repository", "Start the GitHub run", "Implement", "Find the pull request",
+	want := []string{"Lock the repository", "Start the GitHub run", "Implement", "Save the session", "Find the pull request",
 		"Send it to Grafana", // once: it finds no settings, so no more is sent
-		"Start the GitHub run", "Review", "Count the review's findings"}
+		"Start the GitHub run", "Review", "Save the session", "Count the review's findings"}
 	if !slices.Equal(bars, want) {
 		t.Errorf("the timeline has %q, want %q", bars, want)
 	}
@@ -228,25 +234,31 @@ func startOther(t *testing.T, c client.Client, issue int) client.WorkflowRun {
 	return run
 }
 
-// opens runs the job of a build of issue 41, which gives a moment to act while its step runs.
-func opens(t *testing.T, f *fakeGitHub, temporal, github string) (reading chan struct{}, ended chan int) {
+// opens runs the job of a build of issue 41, which gives a moment to act while its step runs. The run ends only after
+// release is called, which the test does when it has acted, so that the time between two reads doesn't matter.
+func opens(t *testing.T, f *fakeGitHub, temporal, github string) (ended chan int, release func()) {
 	t.Helper()
-	reading, ended = make(chan struct{}), make(chan int, 1)
+	reading, ended := make(chan struct{}), make(chan int, 1)
+	held := make(chan struct{})
+	release = sync.OnceFunc(func() { close(held) })
+	t.Cleanup(release)
+	f.hold = held
 	f.onRead = sync.OnceFunc(func() { close(reading) })
 	go func() {
 		code, _ := job(t.Context(), temporal, github, "41")
 		ended <- code
 	}()
 	<-reading
-	return reading, ended
+	return ended, release
 }
 
 // Scenario: A build is started without the form (spec change-build).
 func TestABuildStartedWithoutTheForm(t *testing.T) {
 	f := &fakeGitHub{endsAfter: 1}
 	temporal, github := servers(t, f)
-	_, first := opens(t, f, temporal, github)
+	first, release := opens(t, f, temporal, github)
 	err := startOther(t, dial(t, temporal), 42).Get(t.Context(), nil)
+	release()
 	failsWith(t, err, "another flow is open for loom-e2e")
 	if code := <-first; code != 0 {
 		t.Errorf("the first build's job ended with %d", code)
@@ -266,10 +278,11 @@ func TestACancelledBuildInTemporalWaitsForItsRun(t *testing.T) {
 		}
 	}
 	temporal, github := servers(t, f)
-	_, first := opens(t, f, temporal, github)
+	first, release := opens(t, f, temporal, github)
 	if err := dial(t, temporal).CancelWorkflow(t.Context(), "loom-e2e#41", ""); err != nil {
 		t.Fatal(err)
 	}
+	release()
 	code, out := job(t.Context(), temporal, github, "42")
 	ends(t, code, 0, out, "The step's run: "+runURL(102))
 	if c := <-first; c != 1 {
@@ -284,10 +297,11 @@ func TestACancelledBuildInTemporalWaitsForItsRun(t *testing.T) {
 func TestATerminatedBuild(t *testing.T) {
 	f := &fakeGitHub{endsAfter: 1}
 	temporal, github := servers(t, f)
-	_, first := opens(t, f, temporal, github)
+	first, release := opens(t, f, temporal, github)
 	if err := dial(t, temporal).TerminateWorkflow(t.Context(), "loom-e2e#41", "", "a test", nil); err != nil {
 		t.Fatal(err)
 	}
+	release()
 	code, out := job(t.Context(), temporal, github, "42")
 	ends(t, code, 0, out, "::notice::")
 	if built := f.startsOf("implement"); len(built) != 2 || built[1]["issue"] != "42" {

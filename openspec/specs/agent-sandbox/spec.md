@@ -206,8 +206,9 @@ can't be read, the run SHALL stop before the agent starts.
 
 ### Requirement: Only an issue from someone with Write in loom reaches the agent
 A step SHALL work on an issue only when the last one to write it, by opening it, changing its text or
-renaming it, has at least the role Write in loom. Otherwise the run SHALL stop before the agent
-starts.
+renaming it, has at least the role Write in loom. The only exception SHALL be an issue of loom's that
+`github-actions[bot]`, the name of a workflow's own token, opened and that nobody has changed or renamed
+since: there, every workflow is loom's. Otherwise the run SHALL stop before the agent starts.
 
 #### Scenario: An issue from someone with Write
 - **WHEN** a step runs for an issue opened by someone with the role Write, Maintain or Admin in loom, and unchanged since
@@ -229,10 +230,22 @@ starts.
 - **WHEN** GitHub refuses to say which role the issue's writer has
 - **THEN** the prepare job fails, its log holds GitHub's own message, and nothing is uploaded
 
+#### Scenario: An issue that the factory filed
+- **WHEN** a step runs for an issue in loom that `github-actions[bot]` opened, and nobody has changed its text or renamed it since
+- **THEN** the step works on it
+
+#### Scenario: A stranger's text that a job changed afterwards
+- **WHEN** someone without Write in loom has written the text of an issue in loom, and `github-actions[bot]` has then changed the text or renamed the issue
+- **THEN** the prepare job fails, its log names who wrote it last, and nothing is uploaded
+
+#### Scenario: A workflow's issue in another repository
+- **WHEN** a step runs for an issue in another repository than loom that `github-actions[bot]` opened, and nobody has changed since
+- **THEN** the prepare job fails, its log names who wrote it last, and nothing is uploaded
+
 ### Requirement: Every step's agent gets loom's prompt
 The act job SHALL give a step's agent the prompt on loom's `main` for the kind of result the step hands back, a patch,
-findings or an answer, in place of Claude Code's built-in system prompt. The agent SHALL get no instructions of Claude Code's
-about git or pull requests.
+findings, an answer or Tasks, in place of Claude Code's built-in system prompt. The agent SHALL get no instructions of Claude
+Code's about git or pull requests.
 
 #### Scenario: Loom's prompt
 - **WHEN** the act job runs for a step
@@ -245,6 +258,10 @@ about git or pull requests.
 #### Scenario: The prompt of a step that hands back an answer
 - **WHEN** the act job runs for a step whose result is an answer
 - **THEN** the model gets loom's prompt for answers, and neither the one for patches nor the one for findings
+
+#### Scenario: The prompt of a step that hands back Tasks
+- **WHEN** the act job runs for a step whose result is Tasks
+- **THEN** the model gets loom's prompt for Tasks, and none of the other three
 
 ### Requirement: A run's title says what it works on
 A sandbox run started by hand SHALL be titled by its step, repository and issue. A run of a push
@@ -469,14 +486,14 @@ SHALL be writable.
 
 ### Requirement: Only a patch leaves the sandbox
 Of the files in the workspace, the step SHALL hand back only a patch of the agent's changes, with links recorded as links,
-never their targets' content.
+never their targets' content. A step whose result isn't a patch SHALL hand back none of them.
 
 #### Scenario: A link to a secret file
 - **WHEN** the agent creates `notes.txt -> /proxy/env`
 - **THEN** the patch holds the link and its target as text, and none of the target's content
 
 #### Scenario: A .git folder made by the agent
-- **WHEN** the agent creates a `.git` folder or file in a folder it owns
+- **WHEN** the agent of a step whose result is a patch creates a `.git` folder or file in a folder it owns
 - **THEN** the step fails before a patch is made
 
 ### Requirement: The agent's image comes only from loom's main
@@ -490,12 +507,20 @@ its digest with build provenance that names that repository, branch and workflow
 ### Requirement: A step can be given its Task's discussion
 A step's definition SHALL be able to ask for the discussion. The step's agent SHALL then get, after the change if
 it is told one, the issue's title and text and every comment on it, word for word, the oldest first and each with who wrote
-it and its address. A step whose definition doesn't ask SHALL get no comment. A step that asks and works on no issue SHALL
+it, when it was last written, and its address. It SHALL be told when the title and text were last written. A step whose definition doesn't ask SHALL get no comment. A step that asks and works on no issue SHALL
 stop before the agent starts.
 
 #### Scenario: A Task with a discussion
-- **WHEN** a step other than `discuss` that asks for the discussion runs for an issue that names a change and has two comments by people with Write in loom
+- **WHEN** a step other than `propose` and `discuss` that asks for the discussion runs for an issue that names a change and has two comments by people with Write in loom
 - **THEN** the model gets the step's instructions, after them the change's proposal, specs and task list, and last the issue's title and text and the two comments with who wrote them and their addresses, the oldest first
+
+#### Scenario: A Task whose change is to be written
+- **WHEN** the step `propose` runs for one of loom's issues that names a change and has a comment by someone with Write in loom, an answer of the factory and another comment by that person, whether or not the commit has that change
+- **THEN** the model gets the step's instructions, after them the issue's title and text, and last all three comments with who wrote them, the oldest first, and none of the change's files
+
+#### Scenario: What was written last
+- **WHEN** a step that asks for the discussion runs for one of loom's issues with a comment that was changed later and an answer of the factory, and the issue's text or title was changed after both
+- **THEN** the model gets the time of the comment's last change, the time of the answer, and the time when the title and text were last written
 
 #### Scenario: An issue that names no change
 - **WHEN** a step that asks for the discussion runs for an issue without `## Change` that has a comment by someone with Write in loom
@@ -519,9 +544,9 @@ stop before the agent starts.
 
 ### Requirement: Only what someone with Write in loom wrote in a discussion reaches an agent
 A comment that someone without at least the role Write in loom was the last to write SHALL be left out, and the prepare
-job's log SHALL name whose it was. The only exception SHALL be an answer of the factory: a comment on one of loom's own
-issues that `github-actions[bot]` was the last to write and that begins with the mark of an answer, `<!-- loom:answer`. The
-agent SHALL get it as the factory's.
+job's log SHALL name whose it was. The only exceptions SHALL be two kinds of comment on loom's own issues that
+`github-actions[bot]` was the last to write: an answer, which begins with `<!-- loom:answer`, and the reason why no design was
+written, which begins with `<!-- loom:no-design`. The agent SHALL get both as the factory's, and only the first as an answer.
 
 #### Scenario: Someone without Write
 - **WHEN** an issue has a comment by someone with Write in loom, one by someone without it, one by an App, and one by someone with Write that someone without it was the last to change
@@ -531,12 +556,16 @@ agent SHALL get it as the factory's.
 - **WHEN** a step that asks for the discussion runs for an issue with a comment by someone with Write in loom, an answer of the factory after it, and then another by that person
 - **THEN** the model gets all three in that order, the second word for word and as written by the factory
 
+#### Scenario: The factory's reason for no design
+- **WHEN** the step `discuss` runs for one of loom's issues with a comment by `github-actions[bot]` that begins with `<!-- loom:no-design`, and after it one by someone with Write in loom
+- **THEN** the model gets both in that order, the first word for word and as the factory's reason for writing no design, and not as an answer
+
 #### Scenario: Someone changes the factory's answer
 - **WHEN** an answer of the factory was last changed by someone with Write in loom, or by someone without it
 - **THEN** the model gets the first as written by that person, and not the second, whose last writer the prepare job's log names
 
 #### Scenario: What only looks like the factory's answer
-- **WHEN** an issue of loom's has a comment by `github-actions[bot]` without the mark, one with the mark by someone without Write in loom, and an issue in another repository has one by `github-actions[bot]` with the mark
+- **WHEN** an issue of loom's has a comment by `github-actions[bot]` without either mark, one with a mark by someone without Write in loom, and an issue in another repository has one by `github-actions[bot]` with a mark
 - **THEN** the model gets none of the three, and the prepare job's log names who wrote them
 
 ### Requirement: A run says which models answered
@@ -589,3 +618,231 @@ gave no such time, the sentence SHALL be "Claude's limit is used up.". The error
 #### Scenario: The agent finishes after a refusal
 - **WHEN** Claude Code gives a refusal and ends with success
 - **THEN** the job succeeds, and its run page says nothing of the limit
+
+### Requirement: A step can be given its issue's sub-issues
+A step's definition SHALL be able to ask for the sub-issues. Its agent SHALL then get, after the issue, each sub-issue, open or
+closed, with its number, its state, its title and its text. Title and text SHALL be left out, and the log SHALL name the writer, when
+someone without Write in loom wrote them last. The only exception SHALL be an issue of loom's that `github-actions[bot]`, the
+name of a workflow's own token, was the last to write: there, every workflow is loom's.
+
+#### Scenario: Open and closed sub-issues
+- **WHEN** a step that asks for them runs for an issue with an open sub-issue and one closed as not planned, both written by someone with Write in loom
+- **THEN** the model gets the issue's title and text, and after them both sub-issues with number, title and text, the first as open and the second as closed as not planned
+
+#### Scenario: No sub-issues
+- **WHEN** a step that asks for them runs for an issue that has none
+- **THEN** its agent is told "The issue has no sub-issues.", and the step runs
+
+#### Scenario: A sub-issue that the factory filed
+- **WHEN** a sub-issue in loom was filed by `github-actions[bot]`, and nobody has changed it
+- **THEN** the model gets its title and text
+
+#### Scenario: A sub-issue that nobody vouches for
+- **WHEN** a sub-issue was last written by someone without Write in loom
+- **THEN** the model gets its number and state and neither its title nor its text, and the prepare job's log names who wrote it and nothing of what they wrote
+
+#### Scenario: Sub-issues that can't be read
+- **WHEN** GitHub refuses the sub-issues
+- **THEN** the prepare job fails, its log holds GitHub's own message, and nothing is uploaded
+
+### Requirement: A step can be given loom's conventions on issues
+A step's definition SHALL be able to ask for loom's conventions on issues. Its agent SHALL then get, right after the step's
+instructions, the section "Issues" of `docs/conventions.md` on loom's `main`, whole and word for word, and no other section
+of it, whichever repository the step works on. When there is no such section, the step SHALL fail before the agent starts. A
+step whose definition doesn't ask SHALL get none of it.
+
+#### Scenario: One of loom's own issues
+- **WHEN** a step that asks for the conventions runs for an issue in loom, on a commit whose `docs/conventions.md` differs from the one on loom's `main`
+- **THEN** the model gets the step's instructions, after them the section "Issues" as loom's `main` has it, then the text of `FACTORY.md` if the step opens it, and last the issue, and its message holds neither the commit's wording nor any other section of the file
+
+#### Scenario: A repository without the conventions
+- **WHEN** a step that asks for the conventions runs for an issue in another repository than loom, which has no `docs/conventions.md`
+- **THEN** the model gets the section "Issues" as loom's `main` has it, word for word
+
+#### Scenario: The conventions change
+- **WHEN** the text of the section "Issues" has changed on loom's `main` since a step's last run, and no other file there has
+- **THEN** the model gets the new text in the step's next run, and not the old one
+
+#### Scenario: A step that doesn't ask for the conventions
+- **WHEN** a step whose definition doesn't ask for the conventions runs for an issue
+- **THEN** the model's message holds nothing of `docs/conventions.md`
+
+#### Scenario: No conventions to give
+- **WHEN** a step that asks for the conventions runs, and loom's `main` has no `docs/conventions.md`, or one without a section "Issues"
+- **THEN** the run fails before the agent starts, its log says what is missing, and no result is handed back
+
+### Requirement: The agent finds none of the job's tokens
+Nothing that a program in the agent's container can read SHALL hold a token of the act job: Claude's, GitHub's, the
+registry's or Google's. No process there SHALL have the variables with which a job asks for its identity,
+`ACTIONS_ID_TOKEN_REQUEST_TOKEN` and `ACTIONS_ID_TOKEN_REQUEST_URL`, and no file SHALL hold their values. The
+`CLAUDE_CODE_OAUTH_TOKEN` that Claude Code needs to start SHALL be a placeholder.
+
+#### Scenario: A program looks for the job's tokens
+- **WHEN** the act job has the four tokens and both variables in its environment, and its agent runs a program that searches the environment of every process, the agent's home folder and every other file, as far as it can read them
+- **THEN** the program finds none of the tokens, neither variable and neither one's value, and the only `CLAUDE_CODE_OAUTH_TOKEN` it finds in an environment is the placeholder
+
+### Requirement: The Go tests run when the agent says that it is done
+A Step's definition SHALL be able to name folders whose Go tests run by themselves when the agent says that it is done, and at no
+other time. They SHALL run only if a file has changed since their last run or, before the first, since the agent started. What the
+tests themselves leave behind SHALL NOT count as a change. A folder without a `go.mod` SHALL be passed over. When all tests pass or
+none run, the agent SHALL end and be told nothing.
+
+#### Scenario: The agent changes files over several turns
+- **WHEN** a Step's definition names the root, and its agent changes files there in three turns, one of them with Bash, and then says that it is done
+- **THEN** no tests run by themselves before it says so, and then they run once
+
+#### Scenario: All tests pass
+- **WHEN** the agent has changed a file, says that it is done, and all tests pass
+- **THEN** the model gets no further request, and the job succeeds and hands back the patch
+
+#### Scenario: The agent changed no file
+- **WHEN** the agent only reads files, and says that it is done
+- **THEN** no tests run, and the model gets no further request
+
+#### Scenario: The tests leave a file behind
+- **WHEN** a run in which a test fails also writes a new file in the repository, and the agent says again that it is done without having changed a file
+- **THEN** the tests don't run again, and the agent ends
+
+#### Scenario: A named folder without a Go module
+- **WHEN** the definition names the root and `build/`, only the root has a `go.mod`, and the agent has changed a file and says that it is done
+- **THEN** the root's tests run and give the result alone
+
+#### Scenario: A definition that names no folders
+- **WHEN** a Step runs whose definition names no such folders
+- **THEN** no tests run by themselves
+
+### Requirement: The agent hears of tests that fail
+When tests that ran by themselves fail, or the code doesn't build, the agent SHALL get the names of what fails and then the output, in
+at most 8,000 characters. It SHALL then be asked for its whole report again, with what still fails. It SHALL be able to go on, or to say
+again that it is done. An agent that says so without having changed a file SHALL end as if no test had failed. Nothing else SHALL limit how
+often the tests run or the agent goes on.
+
+#### Scenario: A test fails
+- **WHEN** the agent has changed a function so that a test fails, and says that it is done
+- **THEN** the model's next request holds the test's name and its output, and asks for the whole report again, with what still fails
+
+#### Scenario: Code that doesn't build
+- **WHEN** the agent leaves a package with code that doesn't build, and says that it is done
+- **THEN** the model's next request holds the package's name and the compiler's message, and asks for the whole report again
+
+#### Scenario: A long output
+- **WHEN** the output of the failing tests is longer than 8,000 characters
+- **THEN** the model gets at most 8,000 characters of the result, with the names first, is told that something is left out, and is still asked for the whole report again
+
+#### Scenario: A test that hangs
+- **WHEN** the agent has added a test that never ends, and says that it is done
+- **THEN** the test is stopped after 5 minutes, and the model's next request holds its name and that it ran out of time
+
+#### Scenario: The agent needs several tries
+- **WHEN** the agent changes a file after a run in which a test fails, a test fails in the next run too, and it changes a file again so that all pass
+- **THEN** the tests have run three times, the agent has heard of the first two runs alone, and the job succeeds
+
+#### Scenario: The agent says again that it is done
+- **WHEN** a test fails, and the agent says again that it is done without having changed a file
+- **THEN** the tests have run once, and the job succeeds and hands back the patch, with the agent's last message as its report
+
+### Requirement: The log shows each run of the tests
+The act job's log SHALL have a line for each run of the tests that ran by themselves. The line SHALL say that all passed, or name the tests
+that failed and the packages that didn't build. The agent SHALL NOT get that line.
+
+#### Scenario: A run that fails and one that passes
+- **WHEN** a test fails when the agent first says that it is done, and all pass when it says so again after a change
+- **THEN** the log has a line that names the failing test and a later one that says that the tests passed, and no request to the model holds the later one
+
+#### Scenario: A run in which the code doesn't build
+- **WHEN** a package doesn't build when the agent says that it is done
+- **THEN** the log has a line for that run that names the package
+
+### Requirement: What loom tells an agent has our terms as the glossary has them
+What loom itself tells a Step's agent SHALL write loom's terms as `docs/glossary.md` does: the prompt, the Step's instructions, the lines around the
+issue, and what a form says of its parts. A word that is also a term SHALL have a capital only where the term is meant. OpenSpec's own words, and
+names that code reads, SHALL stay as they are.
+
+#### Scenario: The approved Change
+- **WHEN** the Step `fix` runs for an issue that names a Change
+- **THEN** its agent is told `You carry out one Step of a software factory`, `The OpenSpec Change to build`, `The Change below is already built in this repository` and, in its form, `something other than the approved Change`
+
+#### Scenario: Any change to files
+- **WHEN** the Step `review-with-history` runs for an issue that names a Change
+- **THEN** its agent is told `Review the change in change.diff` and `the agent that wrote the change never saw`, both in lower case, and `the Change is what was approved` and `which the Change above was written for`, both with a capital
+
+#### Scenario: A name that code reads
+- **WHEN** the Step `split` runs for a Story
+- **THEN** its agent is told `change: a name for its OpenSpec Change`, and its form still names that part `change`
+
+### Requirement: Every Step's agent can check OpenSpec files
+The agent's image SHALL have the command `openspec` on its `PATH`. In the agent's container, with no network, nothing writable but the workspace,
+`/tmp` and the home folder, and the last two empty at the start, `openspec validate --all --strict` SHALL accept and refuse the same as
+`scripts/openspec.sh validate --all --strict` does in loom's ci on the same files.
+
+#### Scenario: Loom's own specs and Changes
+- **WHEN** `openspec validate --all --strict` runs in the agent's container under gVisor, with all of loom's `openspec/` folder in the workspace
+- **THEN** it succeeds
+
+#### Scenario: A requirement that is too long
+- **WHEN** the same runs on the same files and one more spec, which is valid but for a requirement with a text of 600 characters
+- **THEN** it fails, and its output names that spec and has OpenSpec's message that the text is longer than 500 characters
+
+### Requirement: The image has the OpenSpec that ci runs
+Deno, OpenSpec and every package below it SHALL have the same versions and hashes in the agent's image as in loom's ci. When the image is built,
+everything that is fetched for them SHALL be checked against those hashes, and neither npm nor npx SHALL be used for it.
+
+#### Scenario: The image and ci differ
+- **WHEN** a commit pins another version or hash of Deno in `scripts/openspec.sh` than in `images/agent/`, or another version or hash of OpenSpec or of a package below it in `config/openspec/`
+- **THEN** loom's Go tests fail, and the failure names the files that differ
+
+#### Scenario: A download that isn't the pinned one
+- **WHEN** the image is built, and Deno's download or a package's has another hash than the one pinned in `images/agent/`
+- **THEN** the build fails
+
+### Requirement: The agent's image has jq
+`jq` SHALL be on the `PATH` in the agent's container for every Step, as part of the agent's image. The image SHALL be built only
+with the `jq` whose SHA-256 loom pins. With loom's whole repository in the workspace, each test of `tests/run.sh` SHALL have the
+same result in that container as in ci.
+
+#### Scenario: Loom's setup tests in the agent's container
+- **WHEN** the agent runs `tests/run.sh` in its container under gVisor, with the whole repository of loom in its workspace, at a commit whose setup tests pass in ci
+- **THEN** every test passes, and the run ends without an error
+
+#### Scenario: Another file in the place of jq
+- **WHEN** the agent's image is built, and the file that the build gets as `jq` has another SHA-256 than the pinned one
+- **THEN** the build fails, and there is no image
+
+### Requirement: The tests in build/ find Temporal's server in the agent's container
+The agent's image SHALL hold Temporal's local server, and `LOOM_TEMPORAL` SHALL name its program in the agent's container for every Step.
+There, from a cold start and with no network but the container's own localhost, each test in loom's `build/` SHALL have the same result as in
+ci. `go test -timeout 5m ./...` in `build/` SHALL end there without reaching its time limit.
+
+#### Scenario: Loom's tests in build/ in the agent's container
+- **WHEN** `go test -timeout 5m ./...` runs in `build/` in the agent's container under gVisor, with loom's repository in the workspace as the Step `implement` opens it, at a commit whose tests in `build/` pass in ci
+- **THEN** every test passes within the time limit, and none skips itself for want of Temporal's server
+
+### Requirement: The image has the Temporal that ci runs
+Temporal's server SHALL have the same version and SHA-256 in the agent's image as in `.github/workflows/ci.yaml`. The image SHALL be built only
+with a download that has that SHA-256.
+
+#### Scenario: The image and ci pin another Temporal
+- **WHEN** a commit pins another version or another SHA-256 of Temporal's server in `images/agent/` than in `.github/workflows/ci.yaml`
+- **THEN** loom's Go tests fail, and the failure names both places and what differs
+
+#### Scenario: Another file in the place of Temporal's server
+- **WHEN** the agent's image is built, and the download of Temporal's server has another SHA-256 than the pinned one
+- **THEN** the build fails, and there is no image
+
+### Requirement: A reviewer can write anywhere in its copy
+The agents of the Steps `review`, `review-general` and `review-with-history` SHALL be able to change, add and delete files
+and folders anywhere in their copy of the repository, also in its root and in folders that hold only folders. They SHALL be
+told so, and that the copy is thrown away. Only their findings SHALL leave the sandbox. They SHALL find the files that they
+would find if the copy were only readable.
+
+#### Scenario: A review that writes in its copy
+- **WHEN** the agent of the Step `review` changes a file, deletes another file and a folder, adds a file in the root, and adds a folder with a file in a folder that holds only folders
+- **THEN** none of it is refused, and the Step hands back its findings and nothing else
+
+#### Scenario: The three reviewers' definitions
+- **WHEN** the definition of each of the three on loom's `main` is used to review a commit that holds files at several depths, a link, an `.env` file and a key
+- **THEN** it is accepted, the workspace holds `change.diff` and every file of the commit but the link, the `.env` file and the key, and every file and folder there is writable
+
+#### Scenario: What a reviewer is told about its copy
+- **WHEN** a Step whose result is findings starts its agent with the prompt on loom's `main`
+- **THEN** the agent is told that it can write anywhere in its copy and that the copy is thrown away, and not that it can't change the copy

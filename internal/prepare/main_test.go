@@ -327,10 +327,61 @@ func TestDefinitionsOnMain(t *testing.T) {
 	commit := t.TempDir()
 	gittest.Commit(t, commit, nil)
 	gittest.Commit(t, commit, nil)
+	env := map[string]string{"REPOSITORY": "tunnel49/loom-e2e", "GH_TOKEN": githubtest.Token, "GITHUB_API_URL": githubtest.GitHub(t,
+		githubtest.Issue{Compare: &githubtest.Compare{MergeBase: func(commit string) string { return commit }}}, nil)}
 	for _, path := range steps {
 		step := strings.TrimSuffix(filepath.Base(path), ".yaml")
-		if _, err := prepare.Run(loom, step, commit, t.TempDir(), ""); err != nil {
+		if _, err := prepare.Run(loom, step, commit, t.TempDir(), "", func(name string) string { return env[name] }); err != nil {
 			t.Error(err)
 		}
 	}
+}
+
+// onLoomIssue runs the prepare job on tunnel49/loom#7, the repository of the run, with the shared roles.
+func onLoomIssue(t *testing.T, issue githubtest.Issue) job {
+	t.Helper()
+	issue.InLoom = true
+	kms := envelopetest.CloudKMS(t, "", 0)
+	return runOn(t, kms, stepsFile, map[string]string{"internal/run.go": "package run\n"}, map[string]string{
+		"REPOSITORY": "tunnel49/loom", "ISSUE": "7", "GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
+		"GITHUB_API_URL": githubtest.GitHub(t, issue, roles),
+	})
+}
+
+// Scenario: An issue that the factory filed (spec agent-sandbox).
+func TestIssueTheFactoryFiled(t *testing.T) {
+	j := onLoomIssue(t, githubtest.Issue{Title: "Count words", Author: "github-actions[bot]"})
+	if j.code != 0 || len(j.upload) != 4 {
+		t.Errorf("exit code %d, %d files to upload; want the issue handed on:\n%s", j.code, len(j.upload), j.log)
+	}
+}
+
+// Scenarios: A stranger's text that a job changed afterwards, A workflow's issue in another repository (spec
+// agent-sandbox), and case 1.4: another App, or a user named github-actions, is refused.
+func TestIssueTheFactoryDidNotFile(t *testing.T) {
+	roles["github-actions"] = "none"
+	defer delete(roles, "github-actions")
+	for name, c := range map[string]struct {
+		issue   githubtest.Issue
+		refused string
+	}{
+		"the stranger opened it, the job edited it": {
+			githubtest.Issue{Author: "eve", Editor: "github-actions[bot]", EditedOn: "2026-12-02"}, "github-actions[bot], who lacks Write"},
+		"the job renamed the stranger's issue": {
+			githubtest.Issue{Author: "eve", Renamer: "github-actions[bot]", RenamedOn: "2026-12-02"}, "github-actions[bot], who lacks Write"},
+		"the job opened it and a stranger edited it": {
+			githubtest.Issue{Author: "github-actions[bot]", Editor: "eve", EditedOn: "2026-12-02"}, "eve, who lacks Write"},
+		"the job opened it and edited it": {
+			githubtest.Issue{Author: "github-actions[bot]", Editor: "github-actions[bot]", EditedOn: "2026-12-02"}, "github-actions[bot], who lacks Write"},
+		"another App":                 {githubtest.Issue{Author: "tunnel49-bot[bot]"}, "tunnel49-bot[bot], who lacks Write"},
+		"a user named github-actions": {githubtest.Issue{Author: "github-actions"}, "github-actions, who lacks Write"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantRefused(t, onLoomIssue(t, c.issue), "tunnel49/loom#7 was last written by "+c.refused)
+		})
+	}
+	t.Run("in another repository", func(t *testing.T) {
+		j, _ := onIssue(t, "7", githubtest.Issue{Title: "Count words", Author: "github-actions[bot]"})
+		wantRefused(t, j, "tunnel49/loom-e2e#7 was last written by github-actions[bot]")
+	})
 }

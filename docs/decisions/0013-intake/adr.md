@@ -4,7 +4,7 @@
 issue without a Status gets Backlog, and one that an open pull request closes is In progress. A pull request is In
 progress as a draft and In review once it is ready. Nobody approves its runs.
 
-**For your change**
+**For your Change**
 - An issue in loom is added when it is opened. Issues in other repos wait for the sweep, which GitHub starts
   only a few times a day.
 - Pull requests of all repos are handled in the sweep and whenever the title check finishes on one in loom.

@@ -2,7 +2,7 @@
 
 **Decided:** every YAML file in loom's repos ends in `.yaml`: workflows, actions, configuration, test data.
 
-**For your change**
+**For your Change**
 - A file whose tool documents only `.yml` keeps that name. The list is in
   [conventions.md](../../conventions.md), and ci fails on any other.
 - To add an exception, change the list and the pattern in `.github/actions/yaml-ext` together.
