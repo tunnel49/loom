@@ -193,9 +193,10 @@ func TestGeneralReviewIsGiven(t *testing.T) {
 	if err != nil || !strings.Contains(string(diff), `+const Name = "weft"`) || strings.Contains(string(diff), "notes.md") {
 		t.Errorf("change.diff = %q, %v; want only the one file's change", diff, err)
 	}
+	// The reviewer can write to all of it: what the stand-in agent wrote is there.
 	for name, content := range s.commit {
-		if got, err := os.ReadFile(filepath.Join(j.workspace, name)); err != nil || string(got) != content {
-			t.Errorf("%s = %q, %v; want it as it was", name, got, err)
+		if got, err := os.ReadFile(filepath.Join(j.workspace, name)); err != nil || string(got) != content+"Changed in the sandbox.\n" {
+			t.Errorf("%s = %q, %v; want it as it was, with what the agent wrote", name, got, err)
 		}
 	}
 }
@@ -231,5 +232,31 @@ func TestPatchStepToldNothingOfRefusals(t *testing.T) {
 	j := run(t, nil)
 	if strings.Contains(j.log, "settings:") {
 		t.Errorf("want Claude Code told nothing about refusals:\n%s", j.log)
+	}
+}
+
+// Scenario: The three reviewers' definitions (spec agent-sandbox): each is accepted, reads what a readable one would and
+// makes every path writable.
+func TestReviewersDefinitionsAreWritable(t *testing.T) {
+	for _, name := range []string{"review", "review-general", "review-with-history"} {
+		d, err := definition.Parse([]byte(sandboxStep(t, name)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if d.Result != definition.Findings || !d.Writable("a/b/c.go") || !d.Writable("change.diff") || !d.WritableFolder("a") {
+			t.Errorf("%s: result %q; want findings and everything writable", name, d.Result)
+		}
+	}
+}
+
+// Scenario: What a reviewer is told about its copy (spec agent-sandbox).
+func TestReviewersPromptSaysTheCopyIsWritable(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "config", "sandbox", "prompt-findings.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "You work in a copy of the repository. You can run things there, and write anywhere in it and in `/tmp`. When you finish, the factory takes the list of findings you hand back, and throws away the copy and all else that you wrote. Nobody can answer questions while you work."
+	if !strings.Contains(string(b), want) || strings.Contains(string(b), "not change") {
+		t.Errorf("the prompt lacks the paragraph, or says the copy can't be changed:\n%s", b)
 	}
 }

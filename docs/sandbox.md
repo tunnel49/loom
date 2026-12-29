@@ -26,7 +26,7 @@ the change its issue names (`openspec/changes/<change>/specs/*/spec.md`), which 
 hands on. It can also change that change's task list (`tasks.md`), to tick what it did: finalize fails the step when
 the patch does anything to a `tasks.md` but turn `[ ]` into `[x]` ([the check](#checks-what-the-result-must-show)). A task
 that stays unticked wasn't done, or the agent couldn't tell, and nothing in the factory ticks it later. The step
-`review` changes nothing and [hands back findings](#a-step-that-reviews). The step `discuss` changes nothing either and
+`review` can write anywhere in its copy, which is thrown away, and [hands back findings](#a-step-that-reviews). The step `discuss` changes nothing either and
 [hands back an answer](#a-step-that-discusses). The step `split` changes nothing and
 [hands back Tasks](#a-step-that-splits-a-story). The step
 `propose` [writes the OpenSpec change](#a-step-that-proposes) that an issue names.
@@ -65,8 +65,9 @@ sandbox definition then adds only the openings it needs, each one named:
 | Limits | a longer timeout or more memory for a heavy build |
 | Checks: what the result must show (see [Checks](#checks-what-the-result-must-show)) | the old tests' killed mutants are still killed, for a test refactor |
 
-There is no general loosening: no "network on", no "write anything", no extra capabilities, no
-credential inside the container. An Activity that needs something new gets a new named proxy,
+There is no general loosening: no "network on", no extra capabilities, no
+credential inside the container. Only a definition whose result is findings may make every path writable
+(`writable: ["/"]`, as the reviewers do); one with another result is refused, and so is a `policy.allow` that allows every path. An Activity that needs something new gets a new named proxy,
 reviewed like any other trusted code. Finalize checks the returned workspace against the same
 definition, so what a step may write is stated once.
 
@@ -168,7 +169,7 @@ the repo and the commit.
 - **What the agent sees:** the whole commit, and `change.diff` in the root, which prepare makes: what the pull request
   changes from `main`: from the commit where it left `main` to this one, as GitHub's compare API names it, which prepare
   fetches (`git fetch --depth=1`) when the checkout lacks it. For a commit on `main` it is what that commit changed from
-  its parent. When GitHub doesn't say where the commit left `main`, prepare fails. It can write only in `/tmp`.
+  its parent. When GitHub doesn't say where the commit left `main`, prepare fails. It can write anywhere in its copy and in `/tmp`; only its findings are handed back.
 - **What it hands back:** a list of findings, each with a weight (`block`, `soon` or `note`), a place and the
   problem. Claude Code holds the model to that form (`--json-schema`, the schema is in `internal/findings`). There is no
   verdict: in the trial it said "merge" for more than half of the changes that later failed.

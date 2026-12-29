@@ -22,4 +22,4 @@ effort: high
 discussion: true
 result: findings
 permissions:
-  readable: ["/"]
+  writable: ["/"]
