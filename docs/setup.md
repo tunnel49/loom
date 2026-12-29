@@ -206,22 +206,6 @@ runs an agent.
 If a key may have leaked: the App's page → Private keys → delete it, generate a new one and
 replace the secret. App keys don't expire; the tokens they mint last an hour.
 
-### The environment that approves a Task
-
-[`approve-task.yaml`](../.github/workflows/approve-task.yaml) shows a Task, waits for a person and signs a copy of what
-was shown. What makes it wait is an environment, set by hand until Tackler can do it
-([tackler#324](https://github.com/tunnel49/tackler/issues/324)). It needs an admin of loom:
-
-1. Open [New environment](https://github.com/tunnel49/loom/settings/environments/new), name it `approve-task` and choose
-   **Configure environment**.
-2. **Required reviewers:** tick it and add the people who may approve Tasks. No bot, and not the account that Claude's
-   sessions use. Leave **Prevent self-review** unticked, or whoever starts a run can't approve it.
-3. **Allow administrators to bypass configured protection rules:** untick it.
-4. **Save protection rules.**
-5. **Deployment branches and tags:** choose "Selected branches and tags" and add the branch `main`.
-
-It holds no secret. Without a reviewer the run doesn't wait, but it doesn't sign either.
-
 ### Settings
 
 What belongs to one organization is in `settings.env` on the branch
@@ -256,7 +240,6 @@ Current plan: **TODO, check** Org → Settings → Billing and licensing.
 | App `tunnel49-loom-repo-setup` + environment `repo-setup` (ADR 0006) | org + `loom` | `app-setup` from `apps/repo-setup.json` (ADR 0009) | any |
 | App `tunnel49-loom-planning` + environment `planning` (ADR 0008) | org + `loom` | `app-setup` from `apps/planning.json` (ADR 0009) | any |
 | App `tunnel49-loom-readonly` + environment `readonly`, no reviewer: read-only token for the Plan step (ADR 0012) | org + `loom` | `app-setup` from `apps/readonly.json` (ADR 0009) | any |
-| Environment `approve-task`: who may approve a Task ([loom#839](https://github.com/tunnel49/loom/issues/839)) | `loom` | manual: [The environment that approves a Task](#the-environment-that-approves-a-task) | any |
 | App `tunnel49-loom-intake`, no private key: adds new issues to the Weave Project, with Status Backlog, and open pull requests (ADR 0013) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
 | App `tunnel49-loom-audit-dispatch`, no private key: starts audits in temple; installed on `temple` only (Proposal #110) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
 | App `tunnel49-loom-sessions`, no private key: saves each agent session on the issue it worked on, in the repositories other than loom; installed on all repositories ([loom#897](https://github.com/tunnel49/loom/issues/897)) | org | manual, once: [An App that trusts a workflow](#an-app-that-trusts-a-workflow) | any |
