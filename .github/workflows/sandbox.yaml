@@ -67,7 +67,7 @@ on:
         description: The commit of that repo the step works on (empty, its main's latest)
         required: false
       sandbox:
-        description: The sandbox the Task names, with the definition config/sandbox/<step>-<sandbox>.yaml (empty, the step's own)
+        description: The sandbox of the workflow that builds the Task, with the definition config/sandbox/<step>-<sandbox>.yaml (empty, the step's own)
         required: false
 
 permissions: {}
