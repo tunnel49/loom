@@ -659,9 +659,12 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   the act job (`internal/act`) logs in with the organization secret `PACKAGES_READ_TOKEN`, which
   can only read packages; the login is for the check and the pull only and is then removed.
   It holds Claude Code, the Go toolchain (copied from the official `golang` image, pinned by
-  digest), git and `jq` 1.8.2 (the release's `jq-linux-amd64`, pinned by SHA-256; `tests/run.sh` needs it),
-  for tests that run it; its base is the image that `internal/patch` uses. The image is built on x86_64
-  only: on any other machine the build stops at `jq`. Go never
+  digest), git, `jq` 1.8.2 (the release's `jq-linux-amd64`, pinned by SHA-256; `tests/run.sh` needs it)
+  and Temporal's local server (the program `temporal` of Temporal's CLI, `/usr/local/bin/temporal`, which the image's
+  `LOOM_TEMPORAL` names for the tests in `build/`), for tests that run them; its base is the image that `internal/patch` uses. The image is built on x86_64
+  only: on any other machine the build stops at `jq` or `temporal`. Temporal's version and SHA-256 are those of the job
+  `build` in `.github/workflows/ci.yaml`; a newer version is taken in `images/agent/` and in ci in the same pull
+  request, and a Go test fails when they differ. Go never
   downloads another toolchain there (`GOTOOLCHAIN=local`). There is no C compiler, so no cgo and no
   `go test -race`.
 - **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit, in
