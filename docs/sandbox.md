@@ -253,7 +253,7 @@ until it is settled where other repos' findings go ([#169](https://github.com/tu
 - **What it hands back:** an object with `cases` (a list of texts), `turned_down` (a text) and the lists `tasks` and `unclear`, all required and
   each list possibly empty. `cases` may be empty only when the Story is turned down; `turned_down` is empty unless it is, and then `tasks` and
   `unclear` are empty. A text of white space alone counts as empty. A Task has
-  a `title`, what it `gives` the Story, what it `assumes` (each thing it takes as settled that the Story leaves open, with why;
+  a `title`, what it `gives` the Story, what it `assumes` (each thing it takes as settled that the Story leaves open, with why, and what the Story knows of things outside the repository;
   the list may be empty), what `must_hold`, when it is `done_when`, its `change` (the name of its OpenSpec change)
   and the changes it comes `after`, which may be none. `unclear` holds the questions that a person has to answer, each with a `suggestion`. No text in them is
   empty and no other name is taken. Claude Code holds the model to that form (`--json-schema`, the schema is in
