@@ -175,6 +175,11 @@ func TestToldWhichTestsFailed(t *testing.T) {
 	if got := testhook.Told(r, false); !strings.Contains(got, "In `build/` these packages failed: `example.com/m/b`.") {
 		t.Errorf("told %q", got)
 	}
+	// A package that didn't build and is missing from the failing packages is added, with its mark.
+	r.Folders[1] = testhook.Folder{Folder: "build", Status: testhook.Failed, Packages: []string{"example.com/m/a"}, NoBuild: []string{"example.com/m/b"}}
+	if got := testhook.Told(r, false); !strings.Contains(got, "In `build/` these packages failed: `example.com/m/a`, `example.com/m/b` (didn't build).") {
+		t.Errorf("told %q", got)
+	}
 	r.Folders[1] = testhook.Folder{Folder: "build", Status: testhook.Failed}
 	if got := testhook.Told(r, false); !strings.Contains(got, "In `build/` the tests failed.") {
 		t.Errorf("told %q", got)
