@@ -685,7 +685,9 @@ func handedBackAs(t *testing.T, j job, name string) string {
 		t.Fatal(err)
 	}
 	if name == "patch.sealed" {
-		files = slices.DeleteFunc(files, func(f os.DirEntry) bool { return f.Name() == "report.sealed" || f.Name() == "texts.sealed" })
+		files = slices.DeleteFunc(files, func(f os.DirEntry) bool {
+			return f.Name() == "report.sealed" || f.Name() == "texts.sealed" || f.Name() == "tests.sealed"
+		})
 	}
 	if len(files) != 1 || files[0].Name() != name {
 		t.Fatalf("the job uploads %v, want %s alone", files, name)

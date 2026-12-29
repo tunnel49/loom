@@ -72,7 +72,12 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 		}
 		issue += said
 	}
-	if err := os.WriteFile(filepath.Join(plain, "issue.md"), []byte(issue), 0o600); err != nil {
+	// A reviewer of a commit that was built is told the result of its tests, after the instructions and before the Change or issue.
+	told := issue
+	if asked.Result == definition.Findings && !packed.OnMain {
+		told = testsTold(getenv("COMMIT_DIR"), out) + issue
+	}
+	if err := os.WriteFile(filepath.Join(plain, "issue.md"), []byte(told), 0o600); err != nil {
 		return err
 	}
 	names := []string{"definition.yaml", "issue.md", "object-format", "workspace.tar"}

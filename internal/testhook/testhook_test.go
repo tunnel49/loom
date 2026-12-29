@@ -37,15 +37,18 @@ func write(t *testing.T, root string, files map[string]string) {
 	}
 }
 
-// last is the line that the last call of stop wrote to the log.
-var last string
+// last is the line that the last call of stop wrote to the log, and lastResult the line after it with the result, if any.
+var last, lastResult string
 
 // after has the hook run as the agent says that it is done, and gives what the agent is told, empty if it ends.
 func after(t *testing.T, h testhook.Hook, folders ...string) string {
 	t.Helper()
 	var out, log bytes.Buffer
 	h.Stop(folders, &out, &log)
-	last = log.String()
+	last, lastResult, _ = strings.Cut(log.String(), testhook.ResultPrefix)
+	if lastResult != "" {
+		lastResult = testhook.ResultPrefix + lastResult
+	}
 	if out.Len() == 0 {
 		return ""
 	}
@@ -65,6 +68,7 @@ func after(t *testing.T, h testhook.Hook, folders ...string) string {
 var passing = map[string]string{
 	"go.mod":      goMod,
 	"a/a.go":      "package a\n\nfunc One() int { return 1 }\n",
+	"a/extra.go":  "package a\n",
 	"a/a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestOne(t *testing.T) {\n\tif One() != 1 {\n\t\tt.Error(\"one is not one\")\n\t}\n}\n",
 }
 
@@ -76,7 +80,7 @@ func TestChangeKeepsTestsPassing(t *testing.T) {
 			write(t, r, map[string]string{"a/a.go": "package a\n\n// more\nfunc One() int { return 1 }\n"})
 		},
 		"added":   func(r string) { write(t, r, map[string]string{"b/b.go": "package b\n"}) },
-		"deleted": func(r string) { os.Remove(filepath.Join(r, "a", "a_test.go")) },
+		"deleted": func(r string) { os.Remove(filepath.Join(r, "a", "extra.go")) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := repo(t, passing)
@@ -226,7 +230,7 @@ func TestNoFolders(t *testing.T) {
 func TestFolderWithoutGoMod(t *testing.T) {
 	h := repo(t, passing)
 	write(t, h.Root, map[string]string{"docs/x.md": "x\n"})
-	if got := after(t, h, "docs", "missing"); got != "" || last != "" {
+	if got := after(t, h, "docs", "missing"); got != "" || last != "" || lastResult != "" {
 		t.Errorf("the agent is told %q of folders without a go.mod", got)
 	}
 	// With another that has one, it is the only one named.

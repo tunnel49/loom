@@ -48,6 +48,12 @@ const allowOpenSpec = "instructions: Build.\npolicy:\n  allow: [\"/internal/**/*
 // the second's job and the commit that the pull request's branch holds as files by path.
 func (b building) runBoth(t *testing.T) (first job, g *gitHub, second job, pushed map[string]string) {
 	t.Helper()
+	return b.runBothWith(t, "")
+}
+
+// runBothWith is runBoth when the act job handed on tests, the result of the tests as it wrote it; empty: none.
+func (b building) runBothWith(t *testing.T, tests string) (first job, g *gitHub, second job, pushed map[string]string) {
+	t.Helper()
 	kms := envelopetest.CloudKMS(t, "", 3)
 	seal := func(data string) string {
 		sealed, err := envelope.Seal(context.Background(), kms, []byte(data))
@@ -80,6 +86,9 @@ func (b building) runBoth(t *testing.T) (first job, g *gitHub, second job, pushe
 	}
 	if b.name != "" {
 		sealed["change.md.sealed"] = seal(b.name)
+	}
+	if tests != "" {
+		sealed["tests.sealed"] = seal(tests)
 	}
 	write(t, artifact, sealed)
 	write(t, loom, map[string]string{"config/sandbox/" + b.step + ".yaml": policy})

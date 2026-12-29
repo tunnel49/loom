@@ -721,6 +721,28 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   container, and passes it to Claude Code with `--settings` (`SessionStart` and `Stop`, the latter with a `timeout` of 900
   seconds). It always tests `/workspace`, wherever the agent's `cd` has gone, and only checks: it changes no file of the
   repository. Only `implement` names folders, the root and `build/`; with none named, nothing runs.
+  The log's line for a run names every folder with a `go.mod` that the run covered: the folders whose tests all passed
+  (`passed in …`), for each that failed the tests, the packages that failed and those of them that didn't build, or just that
+  the tests failed when `go test` names neither, and a folder that has no tests (`no tests in …`, not "passed").
+  **The result goes on to the reviewers.** After that line the hook writes a second one, `testhook-result: ` and the run as JSON
+  (`internal/testhook`, `result.go`), in the same call. Standard error is the hook's only way out of the container. The act job takes
+  the last result from what Claude Code reports of the hook: the lines of the type `system` and the subtype `hook_response` for the
+  event `Stop`, not what a command printed or the agent said, and not `hook_progress`. A call that ran no tests has an empty
+  `stderr`, and the run before it stays the last. A call whose outcome isn't `success`, such as `cancelled` at the time limit,
+  leaves no result, also when an earlier run had one. The act job wraps the key for it before the agent starts, as for the report,
+  since the sign-in to Google Cloud may run out, and hands it on encrypted as `tests.sealed`. When finalize pushes the commit of
+  `implement`, it writes the result after the title, with the ID of the commit's git tree (known before the commit is made) and
+  whether it archived the Change after the run: lines `Tests-Tree`, `Tests-Archived` and `Tests-Folder`. Names are written with
+  everything but letters, digits and `_` as `%XX`, so that no name of a test can be a reference, mention or address that GitHub acts on.
+  A folder without tests isn't written, and when none had tests, or the result can't be read (the finalize log says so), the message is
+  the title alone. No other step's commit has a result. The prepare job of a review reads it from the commit it has checked out, if
+  the message names that commit's own tree, so a commit changed under the same message, a later commit and a commit on `main` have none
+  (a message that names the tree and can't be read is logged, and the review goes on). The three reviewers are then told, after
+  the instructions and `FACTORY.md` and before the Change or issue (it is put first in `issue.md`): that all Go tests passed in the
+  folders that had tests, or for each folder what passed and which tests and packages failed and didn't build; that the tests ran in
+  the building agent's sandbox, where tests that lack something skip themselves; and, when finalize archived the Change, that it
+  changed `openspec/specs/` and `openspec/changes/archive/` after the run. Their instructions and prompt are unchanged. Anyone who can push to
+  the branch could write such a message by hand; ci still decides.
 - **Environment:** no secrets. The model credential stays with the model proxy.
   A test in `internal/act` (`credentials_test.go`) checks it from inside the container, in the containers for real: with the
   act job's `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `PACKAGES_READ_TOKEN`, `GOOGLE_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
