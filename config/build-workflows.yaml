@@ -3,3 +3,6 @@
 # with the definitions config/sandbox/<step>.yaml; one with a sandbox, in config/sandbox/<step>-<sandbox>.yaml.
 go:
   takes: {code: [go]}
+rust:
+  takes: {code: [rust]}
+  sandbox: rust

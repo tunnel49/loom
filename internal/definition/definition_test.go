@@ -328,33 +328,88 @@ func TestUnknownEffort(t *testing.T) {
 	}
 }
 
-// Scenario: The two definitions (spec fix-step).
+// Scenario: The two definitions (spec fix-step), in each sandbox.
 func TestFixAndImplementDefinitions(t *testing.T) {
-	read := func(step string) definition.Definition {
-		data, err := os.ReadFile("../../config/sandbox/" + step + ".yaml")
-		if err != nil {
-			t.Fatal(err)
+	for _, sandbox := range []string{"", "rust"} {
+		read := func(step string) definition.Definition {
+			file, err := definition.File(step, sandbox)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile("../../config/sandbox/" + file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, err := definition.Parse(data)
+			if err != nil {
+				t.Fatalf("%s: %v", file, err)
+			}
+			return d
 		}
-		d, err := definition.Parse(data)
-		if err != nil {
-			t.Fatal(err)
+		fix, implement := read(definition.Fix), read(definition.Implement)
+		if fix.Instructions == "" || fix.Instructions == implement.Instructions {
+			t.Errorf("sandbox %q: fix's instructions are %q, want its own", sandbox, fix.Instructions)
 		}
-		return d
+		if !fix.Answers {
+			t.Errorf("sandbox %q: fix doesn't ask for answers to the threads", sandbox)
+		}
+		// Only implement's agent gets the tests' result by itself (spec implement-step), and in the sandbox rust it gets none.
+		if len(fix.TestFolders) != 0 || (len(implement.TestFolders) == 0) != (sandbox == "rust") {
+			t.Errorf("sandbox %q: fix's test folders are %q and implement's %q", sandbox, fix.TestFolders, implement.TestFolders)
+		}
+		fix.Instructions, implement.Instructions, fix.Answers, implement.TestFolders = "", "", false, nil
+		if !reflect.DeepEqual(fix, implement) {
+			t.Errorf("sandbox %q: fix is %+v, implement is %+v; want the same openings, policy, image, packages and the rest", sandbox, fix, implement)
+		}
 	}
-	fix, implement := read(definition.Fix), read(definition.Implement)
-	if fix.Instructions == "" || fix.Instructions == implement.Instructions {
-		t.Errorf("fix's instructions are %q, want its own", fix.Instructions)
+}
+
+// Case (spec implement-step, "The sandbox rust opens a Rust repository's files"): what the definition opens for reading and
+// for change, and that the policy allows what the agent can change.
+func TestTheRustSandboxOpensARustRepositorysFiles(t *testing.T) {
+	data, err := os.ReadFile("../../config/sandbox/implement-rust.yaml")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !fix.Answers {
-		t.Error("fix doesn't ask for answers to the threads")
+	d, err := definition.Parse(data)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// Only implement's agent gets the tests' result by itself (spec implement-step).
-	if len(fix.TestFolders) != 0 || len(implement.TestFolders) == 0 {
-		t.Errorf("fix's test folders are %q and implement's %q, want none and some", fix.TestFolders, implement.TestFolders)
+	if d.ImageFile() != "agent-image-rust" || d.Packages != definition.Cargo {
+		t.Errorf("image %q, packages %q", d.ImageFile(), d.Packages)
 	}
-	fix.Instructions, implement.Instructions, fix.Answers, implement.TestFolders = "", "", false, nil
-	if !reflect.DeepEqual(fix, implement) {
-		t.Errorf("fix is %+v, implement is %+v; want the same openings, policy and the rest", fix, implement)
+	change := []string{"crates/app/Cargo.toml", "crates/app/src/lib.rs", "dialekt/src/lib.rs", "tests/a.rs", "README.md", "release/version", "docs/a.md"}
+	read := []string{"FACTORY.md", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml", ".cargo/config.toml", "vendor/a/Cargo.toml",
+		"openspec/specs/a/spec.md", ".github/workflows/ci.yaml"}
+	none := []string{"CLAUDE.md", "deny.toml", "release/main.go", "docs/a/b.md", "scripts/a.sh", "internal/a.go", "go.mod"}
+	for _, f := range change {
+		if !d.Writable(f) || !d.Allowed(f) {
+			t.Errorf("%s: writable %t, allowed %t, want both", f, d.Writable(f), d.Allowed(f))
+		}
+	}
+	for _, f := range read {
+		if !d.Readable(f) || d.Writable(f) || d.Allowed(f) {
+			t.Errorf("%s: readable %t, writable %t, allowed %t, want readable only", f, d.Readable(f), d.Writable(f), d.Allowed(f))
+		}
+	}
+	for _, f := range none {
+		if d.Readable(f) || d.Writable(f) || d.Allowed(f) {
+			t.Errorf("%s is open", f)
+		}
+	}
+}
+
+// Case (spec step-artifacts, "The Rust packages a commit needs come with it"): a definition asks for Cargo's packages with
+// packages: cargo, and for no other kind.
+func TestADefinitionAsksForCargoPackages(t *testing.T) {
+	if d, err := definition.Parse([]byte("instructions: x\npackages: cargo\n")); err != nil || d.Packages != definition.Cargo {
+		t.Errorf("got %q, %v", d.Packages, err)
+	}
+	if d, err := definition.Parse([]byte("instructions: x\n")); err != nil || d.Packages != "" {
+		t.Errorf("a definition that doesn't ask got %q, %v", d.Packages, err)
+	}
+	if _, err := definition.Parse([]byte("instructions: x\npackages: npm\n")); err == nil {
+		t.Error("packages: npm was accepted")
 	}
 }
 

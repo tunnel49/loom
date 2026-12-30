@@ -1,0 +1,26 @@
+# The factory's implement step in the sandbox rust: an agent builds the OpenSpec change its issue names, or what the issue
+# itself asks for, in a Rust repository (loom#845). It has the specs to read and can't change them. Where it differs from
+# implement.yaml: the image, the packages, the files it opens and no test-folders, which run Go's tests.
+instructions: |
+  Build what is asked for below, and write tests that show its scenarios.
+  When a task list comes with it, turn `[ ]` into `[x]` in that tasks.md for each task you did. Use the Edit tool: sed -i fails in its folder.
+image: agent-image-rust
+# The prepare job hands on the packages of crates.io that Cargo.lock names, in vendor/, in place of Go's modules.
+packages: cargo
+permissions:
+  # vendor/ is what prepare adds. dialekt's tests read openspec/specs/.
+  readable: ["/FACTORY.md", "/Cargo.toml", "/Cargo.lock", "/rust-toolchain.toml", "/rustfmt.toml", "/.cargo/", "/vendor/", "/openspec/specs/", "/.github/"]
+  writable: ["/crates/", "/dialekt/", "/tests/", "/README.md", "/release/version", "/docs/*.md"]
+policy:
+  # Finalize isn't told which change was built, so the policy allows every task list, and the check holds for each of
+  # them. Prepare opens only the task list of the change the issue names, for change, because the policy allows it.
+  allow: ["/crates/", "/dialekt/", "/tests/", "/README.md", "/release/version", "/docs/*.md", "/openspec/changes/*/tasks.md"]
+checks:
+  collect:
+    lines: {of: ["/openspec/changes/*/tasks.md"]}
+  rules:
+    - rule: >-
+        before.lines.all(path, old, path in after.lines && after.lines[path].size() == old.size()
+        && old.all(i, line, after.lines[path][i] in [line, line.replace("- [ ] ", "- [x] ", 1)]))
+        && after.lines.all(path, path in before.lines)
+      message: in a task list, only ticking a box is allowed
