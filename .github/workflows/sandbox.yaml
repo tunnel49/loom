@@ -28,6 +28,7 @@ on:
     paths:
       - config/sandbox/**
       - cmd/act/**
+      - cmd/api-credits/**
       - cmd/finalize/**
       - cmd/needs-signature/**
       - cmd/prepare/**
@@ -35,6 +36,7 @@ on:
       - internal/act/**
       - internal/answer/**
       - internal/answers/**
+      - internal/apicredits/**
       - internal/container/**
       - internal/definition/**
       - internal/envelope/**
@@ -190,7 +192,7 @@ jobs:
       deployment: false
     permissions:
       contents: read
-      id-token: write # Google Cloud's sign-in
+      id-token: write # Google Cloud's sign-in, and Claude's API for the monthly credits
       attestations: read # the image's build provenance
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -224,6 +226,13 @@ jobs:
           create_credentials_file: false
           export_environment_variables: false
 
+      # Off as long as the settings lack CLAUDE_FEDERATION_RULE. When the credits can't pay, it gives no token and the
+      # subscription pays, as for every other step (docs/decisions/0045-provisional-reviewers-use-the-api-credits).
+      - name: Sign in to Claude with the monthly API credits
+        id: credits
+        if: startsWith(inputs.step, 'review') && env.CLAUDE_FEDERATION_RULE != ''
+        run: go run ./cmd/api-credits
+
       - name: Run the agent on the step's instructions and issue
         env:
           ARTIFACT_DIR: ${{ runner.temp }}/artifact
@@ -237,9 +246,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # Organization secret, can only read packages: the image's package is private.
           PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
-          # Organization secret, the subscription's token (ADR 0003): for the model proxy, which
-          # keeps it out of the agent's container.
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The API credits' token, or the organization secret with the subscription's (ADR 0003): for the model
+          # proxy, which keeps it out of the agent's container.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ steps.credits.outputs.token || secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         # In the workspace group, and without sudo and Docker from here on, for the rest of the job
         # (how: .github/actions/sandbox-setup).
         run: |

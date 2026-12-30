@@ -89,7 +89,7 @@ into a pull request, and findings into comments on one. The Flow writes the answ
 
 **The agent is taken to be untrusted.** It is Claude Code in a container under gVisor, without a network. It finds only the
 files that the definition opens. Its one way out is a proxy to the model, which holds the credential, so the agent never
-does. A patch that touches anything else than the definition allows is refused whole. Nothing that the agent made runs
+does. That is the subscription's, or for the reviewers, once it is set up, one that the plan's monthly API credits pay for. A patch that touches anything else than the definition allows is refused whole. Nothing that the agent made runs
 in finalize, the job that can push.
 
 **It is told little:** the Step's instructions, the repository's `FACTORY.md`, and the issue or the Change that it names.

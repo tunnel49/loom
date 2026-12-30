@@ -1004,6 +1004,12 @@ filter, not a program of ours. The credential is the subscription's OAuth token
 (`CLAUDE_CODE_OAUTH_TOKEN`, ADR 0003), which Envoy reads from a file only it can read and sends
 as `Authorization: Bearer …`, only to a server whose certificate is for `api.anthropic.com`.
 
+For the reviewers it can be another one, which the plan's monthly API credits pay for ([record
+0045](decisions/0045-provisional-reviewers-use-the-api-credits/adr.md)): `cmd/api-credits` exchanges GitHub's token of the
+job act for one of Claude's API, which lasts an hour, and asks with a request of one token whether the credits can pay. If
+not, the subscription's token is used, and the run page says why. It is on when the settings on the branch `environment`
+have `CLAUDE_FEDERATION_RULE`, `CLAUDE_ORGANIZATION` and `CLAUDE_WORKSPACE`, and off without the first.
+
 Built so far (`internal/modelproxy`): Envoy's official image, pinned by digest, with the credential
 and the two endpoints below. It runs in plain rootless Podman, not under gVisor: it is trusted
 code, needs the network and makes a socket on the host. Its container has no capabilities, a
