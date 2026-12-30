@@ -54,8 +54,8 @@ None.
 
 ## New sentences
 
-No sentence of the glossary speaks of review threads or comments. These six are new, for the section "Sentences about the pillars", under "Before
-the run". A thread's name, such as `A`, is only the scenario's.
+No sentence of the glossary speaks of review threads or comments. These six are new. The pull request of this proposal adds them to
+`openspec/specs/glossary.md`, in the section "Sentences about the pillars", under "Before the run". A thread's name, such as `A`, is only the scenario's.
 
 - `{} began the thread {} on the pull request {} with {}`: GitHub lists that review thread there. It is on a line and isn't resolved, and that
   login wrote its first comment, with that text.
@@ -72,9 +72,6 @@ the run". A thread's name, such as `A`, is only the scenario's.
 - `internal/pillars` and the section "Score the pillars" in `docs/usage.md`.
 - `TestSpec` in `internal/pillars` names this Change too, beside those it names today. The code of the new sentences goes beside that of the others.
 - A finding counts as dealt with when the factory says that it is fixed. Whether it is, the metric doesn't check.
-
-By hand, before the build: the six sentences are added to `openspec/specs/glossary.md`, which neither the agent that wrote this proposal nor the one that
-builds it can change.
 
 By hand, after the merge:
 
