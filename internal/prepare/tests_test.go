@@ -62,7 +62,7 @@ func reviewed(t *testing.T, h history, onMain bool) (told map[string]string, log
 		env := map[string]string{
 			"STEP": step, "COMMIT_DIR": checkout, "UPLOAD_DIR": upload, "GOOGLE_TOKEN": kms.Token, "ARTIFACT_KEY": kms.Key,
 			"CLOUDKMS_API_URL": kms.URL, "GITHUB_OUTPUT": outputs, "REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7",
-			"GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
+			"GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token, "SIGNATURE_NEEDED": "false",
 			"GITHUB_API_URL": githubtest.GitHub(t, issue, map[string]string{"ada": "admin"}),
 		}
 		var log strings.Builder
