@@ -136,8 +136,8 @@ and end at once, and the job that started it SHALL start it again once the other
 
 ### Requirement: A build survives the job that runs it
 When the job that runs a build is lost, the build SHALL stay open, and the next job for that repository
-SHALL go on with it where it was, whichever issue or flow that job is for. Only a job for the flow `discuss` SHALL leave
-it as it is.
+SHALL go on with it where it was, whichever issue or flow that job is for. Only a job for the flow `discuss`, and one that
+fails before its flow because its Task isn't signed (spec signed-builds), SHALL leave it as it is.
 
 #### Scenario: The job is run again
 - **WHEN** the job is lost while the build's step runs, and is run again for the same issue
@@ -158,6 +158,10 @@ it as it is.
 #### Scenario: The next job is for a discussion
 - **WHEN** the job is lost while the step of a build of issue 41 in loom runs, the next job there is for the flow `discuss`, and the one after it for a build of issue 42
 - **THEN** the job for `discuss` runs its own flow and leaves the build of issue 41 open, and the last job finishes that build first and then builds issue 42
+
+#### Scenario: The next job is for a Task that isn't signed
+- **WHEN** the job is lost while the step of a build of dialekt#93 runs, the next job there is for a build of dialekt#94, which nobody has approved, and the one after it for a build of dialekt#95, which is approved
+- **THEN** the job for dialekt#94 fails and leaves the build of dialekt#93 open, and the last job finishes that build first and then builds dialekt#95
 
 ### Requirement: A build has its change reviewed
 When the step `implement` has opened a pull request in loom, loom-e2e or dialekt, the build SHALL start every step whose

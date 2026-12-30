@@ -12,7 +12,9 @@
 # an issue there, or, when the code that runs it changes, for the step `trial` and that push's commit of loom.
 # Google Cloud refuses a run that a person starts here. For a trial, run the latest push's run again. prepare stops at an
 # issue that someone without Write in loom was the last to write, unless the factory filed it in loom and nobody has changed
-# it since (internal/prepare/issue.go). Never on a pull request, since act holds a
+# it since (internal/prepare/issue.go). In a repository that isn't on config/unsigned-repositories.yaml it also stops at a Task
+# without a signed approval, for every step but those that work on what nobody has approved yet, such as propose
+# (internal/signedbuilds). Never on a pull request, since act holds a
 # secret. Google Cloud refuses a token from any other branch (tunnel49/tackler,
 # config/gcp/project-factory/folders/weave/loom.yaml). Each job's environment names it in that
 # token and holds no secret.
@@ -28,6 +30,7 @@ on:
       - config/sandbox/**
       - cmd/act/**
       - cmd/finalize/**
+      - cmd/needs-signature/**
       - cmd/prepare/**
       - cmd/testhook/**
       - internal/act/**
@@ -43,6 +46,7 @@ on:
       - internal/patch/**
       - internal/prepare/**
       - internal/result/**
+      - internal/signedbuilds/**
       - internal/tasks/**
       - internal/testhook/**
       - internal/workspace/**
@@ -92,6 +96,7 @@ jobs:
     permissions:
       contents: read
       issues: read # the step's issue, when it is one of loom's
+      attestations: read # the signed copy of the Task
       id-token: write # Google Cloud's sign-in
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
@@ -118,6 +123,24 @@ jobs:
         with:
           go-version-file: loom/go.mod
           cache-dependency-path: loom/go.sum
+
+      - name: See whether the Task has to be signed
+        id: signature
+        working-directory: loom
+        env:
+          WORK: ${{ inputs.step || 'trial' }}
+          REPOSITORY: ${{ inputs.repository || 'loom' }}
+        run: go run ./cmd/needs-signature
+
+      # Later steps have its outputs: `file`, `change` and `title`. They are empty when no copy is needed. It sets up the Go
+      # version that this job has already.
+      - name: Get the signed copy of the Task
+        id: signed
+        if: steps.signature.outputs.needed == 'true'
+        uses: ./loom/.github/actions/signed-task
+        with:
+          repository: tunnel49/${{ inputs.repository }}
+          number: ${{ inputs.issue }}
 
       - name: This organization's settings
         uses: ./loom/.github/actions/settings

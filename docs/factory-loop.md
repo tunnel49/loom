@@ -57,6 +57,12 @@ when it takes too long (`build/`, spec [change-build](../openspec/specs/change-b
 starts it with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
 what Temporal billed.
 
+**A Task that isn't signed.** In a repository that isn't on `config/unsigned-repositories.yaml`, the flows `build`, `fix` and
+`review` start only when an admin or a maintainer has approved the Task (spec
+[signed-builds](../openspec/specs/signed-builds/spec.md)). Otherwise the run fails before anything starts, and its page says
+why. Approve the Task by quoting the comment pinned to it, and start the flow again. The flow `task` starts all the same, since
+the design may be due, and its page then shows the same message in red. When a build is due, its step stops in the job `prepare`.
+
 **Every reviewer after it.** In loom, loom-e2e and dialekt, the build then runs every step whose definition in
 `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), all at
 once, each on the commit that finalize pushed and for up to 30 minutes, and ends when the last has ended. A new

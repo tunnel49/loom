@@ -10,8 +10,12 @@
 # No step checks who started it: GitHub lets only Write start a workflow, and that is enough for a step
 # in the sandbox (ADR 0007).
 #
+# In a repo that isn't on config/unsigned-repositories.yaml, the flows build, fix and review start only for a Task that an
+# admin or a maintainer approved and that is signed (.github/actions/signed-task). The flow task starts without that, and
+# finds out whether a design or a build is due; a build's step then stops in sandbox.yaml.
+#
 # A job that is lost leaves its flow open in Temporal: run it again, or start another for the same
-# repo, and it goes on where it was. Cancelling this run doesn't stop the step; cancel the step's own
+# repo, and it goes on where it was, unless that one stops because its Task isn't signed. Cancelling this run doesn't stop the step; cancel the step's own
 # run for that.
 #
 # Runs on main only: Google gives Temporal's key only to a run on main in the environment `build`
@@ -63,6 +67,7 @@ jobs:
       deployment: false
     permissions:
       contents: read
+      attestations: read # the signed copy of the Task
       actions: write # start, read and cancel sandbox runs, and read their artifacts
       issues: write # warn of Temporal's cost
       checks: read # why a job of a step failed
@@ -78,6 +83,29 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: See whether the Task has to be signed
+        id: signature
+        env:
+          WORK: ${{ inputs.flow }}
+        run: go run ./cmd/needs-signature
+
+      # Later steps have its outputs: `file`, `change` and `title`. They are empty when no copy is needed. The flow task goes on
+      # without a copy, since a design may be due, which needs none. When a build is due, its Step stops.
+      - name: Get the signed copy of the Task
+        id: signed
+        if: steps.signature.outputs.needed == 'true'
+        continue-on-error: ${{ inputs.flow == 'task' }}
+        uses: ./.github/actions/signed-task
+        with:
+          repository: tunnel49/${{ inputs.repository }}
+          number: ${{ inputs.issue }}
+
+      # After the action, which sets up the Go version of loom's go.mod.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: build/go.mod
