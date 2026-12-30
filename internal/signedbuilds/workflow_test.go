@@ -308,7 +308,7 @@ func TestTheCommentOnAnApprovedTask(t *testing.T) {
 // Scenario: The comment after an edit (spec signed-builds).
 func TestTheCommentAfterAnEdit(t *testing.T) {
 	got := comment(t, "a2", signedCopy)
-	for _, want := range []string{"[The last approval](https://example.com/approval)", goesBy, "To approve this Task as it is now, quote this comment.", "/approve a2"} {
+	for _, want := range []string{"[The last approval](https://example.com/approval)", goesBy, "To approve this Task, quote this comment", "/approve a2"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the comment lacks %q:\n%s", want, got)
 		}

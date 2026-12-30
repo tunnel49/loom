@@ -45,7 +45,8 @@ any other, but nobody has checked that it is the best one.
 ## What agents are told, and how we choose
 - **Changing an agent's system prompt or harness:** our own prompt, in Claude Code. [0016](0016-own-prompt-in-claude-code/adr.md)
 - **Telling the factory's agents something about a repository:** in its `FACTORY.md`; they never get `CLAUDE.md`. [0024](0024-factory-agents-get-factory-md/adr.md)
-- **Provisional: giving an agent its task, or something more to know about it:** its issue names the OpenSpec Change, and the agent gets that Change's text, and its specs as files to run. [0029](0029-provisional-the-agent-can-run-its-scenarios/adr.md)
+- **Giving an agent its Task where Tasks are signed:** the title, the text and the Change come from the signed copy, and nothing from the issue. [0044](0044-a-signed-task-is-built-from-its-copy/adr.md)
+- **Provisional: giving an agent its task, or something more to know about it, where Tasks aren't signed:** its issue names the OpenSpec Change, and the agent gets that Change's text, and its specs as files to run. [0029](0029-provisional-the-agent-can-run-its-scenarios/adr.md)
 - **Writing instructions for an agent:** start from a specification of the outcome, and write as little as does the job. [0017](0017-instructions-from-a-specification/adr.md)
 - **Adding or changing an agent's instructions, or checking that they work:** behaviour cases say what they must achieve, and golden cases show what a change to them changed. [0032](0032-instructions-are-tested-on-cases/adr.md)
 - **Provisional. Adding a reviewer, or choosing the model of a Step:** a review fails when its model refuses, and the other Steps go on with an older one. [0038](0038-provisional-a-review-keeps-its-model/adr.md)
