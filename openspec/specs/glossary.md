@@ -92,6 +92,7 @@ also when the command isn't asked to send, and the key is `a-grafana-key`.
 - `the pull request {} was merged at {}`: it was merged at that time. Unless another sentence says otherwise, the person `ada` opened
   it from the branch `fix-typo` with one commit of her own, it changed only `README.md`, nobody reviewed it, and its text names no issue.
 - `the pull request {} was closed without a merge at {}`: the same, but it was closed at that time and never merged.
+- `the pull request {} was opened at {}`: it was opened at that time. Without this sentence it was opened a day before it was merged or closed.
 - `{} opened the pull request {} from the branch {}`: that login opened it, and wrote its first commit.
 - `the pull request {} changed the files:`: exactly these, one path on each line.
 - `the pull request {} also has a commit by {}`: one with one parent, by that login, beside the commits it has.
@@ -105,10 +106,6 @@ also when the command isn't asked to send, and the key is `a-grafana-key`.
   scenario has described that one so far. If its text names an issue, each names one of its own, with the same type and under the same issue.
 - `GitHub refuses every request after the first {} and says {}`: it answers so many requests, and then each with status 403 and that message.
 - `the metric {} is now counted in the way {}`: the mark beside that metric is this one, and the other metrics keep theirs.
-- `Grafana answers with the status {} and the body {}`: it answers every request so. Without this sentence it takes everything, with the
-  status 200 and the body `{}`.
-- `Grafana can't be reached`: nothing answers at its address.
-- `the setting {} is missing`: the environment has no setting of that name, and has the others.
 - `the run {} was created at {} and ended as {} at {}`: GitHub lists a run of loom's `build.yaml` with that title, that conclusion and these
   times. A week has no other runs than those that the scenario describes.
 - `the run {} was created at {} and hasn't ended`: the same, but it is in progress and has no conclusion. It was last updated when it was created.
@@ -116,8 +113,10 @@ also when the command isn't asked to send, and the key is `a-grafana-key`.
 - `there are {} more runs like {}`: so many more with the same flow, repository, times and conclusion, each for an issue of its own that has no
   pull request.
 - `the pull request {} was opened at {} and is still open`: in all else it is as one that was merged, until another sentence says otherwise.
-- `the pull request {} was opened at {}`: said of one that was merged or closed. Without this sentence it was opened a day before it was merged
-  or closed.
+- `Grafana answers with the status {} and the body {}`: it answers every request so. Without this sentence it takes everything, with the
+  status 200 and the body `{}`.
+- `Grafana can't be reached`: nothing answers at its address.
+- `the setting {} is missing`: the environment has no setting of that name, and has the others.
 
 ### The run
 - `the pillars are scored for the week that ends at {}`: the command runs with that time as its `end`.
