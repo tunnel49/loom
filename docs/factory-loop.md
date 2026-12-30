@@ -5,6 +5,11 @@ What each Flow does, what its agent is told, and what happens when something goe
 Terms are in [glossary.md](glossary.md).
 
 ## What the agent is told
+**A signed Task.** In a repository whose Tasks are signed, `implement`, `fix` and every reviewer are told the Task as it was approved:
+the title, text and change of the signed copy, and nothing of the issue as it is now, so an edit after the approval reaches nobody and
+who wrote the issue last doesn't matter. A copy without a change says that the Task changes no specification, and an OpenSpec change
+that the approved text names is only text. Without a copy the Step stops. What follows holds for the other Steps.
+
 The step's instructions, for a step that asks for them (`split` and `propose` do) loom's conventions on issues
 ([sandbox.md](sandbox.md#the-issue-a-step-works-on)), the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
 change ([ADR 0029](decisions/0029-provisional-the-agent-can-run-its-scenarios/adr.md)):
@@ -56,6 +61,12 @@ pull request, with the agent's report as a comment; no new pull request is opene
 when it takes too long (`build/`, spec [change-build](../openspec/specs/change-build/spec.md)). Anyone with Write in loom
 starts it with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
 what Temporal billed.
+
+**A Task that isn't signed.** In a repository that isn't on `config/unsigned-repositories.yaml`, the flows `build`, `fix` and
+`review` start only when an admin or a maintainer has approved the Task (spec
+[signed-builds](../openspec/specs/signed-builds/spec.md)). Otherwise the run fails before anything starts, and its page says
+why. Approve the Task by quoting the comment pinned to it, and start the flow again. The flow `task` starts all the same, since
+the design may be due, and its page then shows the same message in red. When a build is due, its step stops in the job `prepare`.
 
 **Every reviewer after it.** In loom, loom-e2e and dialekt, the build then runs every step whose definition in
 `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), all at

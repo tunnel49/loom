@@ -190,7 +190,8 @@ SHALL fail for a step whose definition holds none, and hand nothing on.
 ### Requirement: A step can work on an issue
 A step SHALL be able to work on an issue in a repository of loom's organization. Its agent SHALL then
 get the issue's repository, number, title and text beside the step's instructions. When the issue
-can't be read, the run SHALL stop before the agent starts.
+can't be read, the run SHALL stop before the agent starts. For a step that needs a signed copy of its Task, the title and
+text SHALL come from that copy and not from the issue (spec signed-builds).
 
 #### Scenario: A step on an issue in another repo
 - **WHEN** a step runs for an issue in another repository than loom, last written by someone with the role Write in loom
@@ -205,9 +206,9 @@ can't be read, the run SHALL stop before the agent starts.
 - **THEN** the prepare job fails, its log holds GitHub's own message, and nothing is uploaded
 
 ### Requirement: Only an issue from someone with Write in loom reaches the agent
-A step SHALL work on an issue only when the last one to write it, by opening it, changing its text or
-renaming it, has at least the role Write in loom. The only exception SHALL be an issue of loom's that
-`github-actions[bot]`, the name of a workflow's own token, opened and that nobody has changed or renamed
+A step that needs no signed copy of its Task (spec signed-builds) SHALL work on an issue only when the last one to write it,
+by opening it, changing its text or renaming it, has at least the role Write in loom. The only exception SHALL be an issue of
+loom's that `github-actions[bot]`, the name of a workflow's own token, opened and that nobody has changed or renamed
 since: there, every workflow is loom's. Otherwise the run SHALL stop before the agent starts.
 
 #### Scenario: An issue from someone with Write
@@ -301,10 +302,10 @@ repository SHALL be given to the agent, whatever the step's definition opens.
 - **THEN** the model gets the text of neither
 
 ### Requirement: An issue can name the change to build
-When an issue's text has a heading `## Change`, the first line under it SHALL name an OpenSpec change. Every step's
-agent but those of `propose` and `discuss` SHALL then get its proposal, specs and task list from the step's commit, word
-for word and each with its path, in place of the issue unless the step is given the discussion. When the commit lacks any
-of them, the run SHALL stop before the agent starts. Without the heading, those agents get the issue as it is.
+The first line under a heading `## Change` in an issue's text SHALL name an OpenSpec change, unless the step needs a signed
+copy (spec signed-builds). Every step's agent but those of `propose` and `discuss` SHALL then get its proposal, specs and task
+list from the step's commit, word for word and each with its path, in place of the issue unless the step is given the
+discussion. When the commit lacks any, the run SHALL stop before the agent starts. Without the heading, they get the issue.
 
 #### Scenario: An issue that names a change
 - **WHEN** a step that isn't given the discussion runs for an issue that names a change, and the commit holds that change and others
@@ -505,10 +506,11 @@ its digest with build provenance that names that repository, branch and workflow
 - **THEN** the image is in the registry by its digest, with build provenance that names loom, `main` and the image workflow, which checks out against them
 
 ### Requirement: A step can be given its Task's discussion
-A step's definition SHALL be able to ask for the discussion. The step's agent SHALL then get, after the change if
-it is told one, the issue's title and text and every comment on it, word for word, the oldest first and each with who wrote
-it, when it was last written, and its address. It SHALL be told when the title and text were last written. A step whose definition doesn't ask SHALL get no comment. A step that asks and works on no issue SHALL
-stop before the agent starts.
+A step's definition SHALL be able to ask for the discussion. Its agent SHALL then get, after the change if it is told one,
+the issue's title and text and every comment, word for word, the oldest first and each with who wrote it, when it was
+last written, and its address. It SHALL be told when the title and text were last written, unless they are a signed copy's
+(spec signed-builds). A step that doesn't ask SHALL get no comment. One that asks and has no issue SHALL stop before the
+agent starts.
 
 #### Scenario: A Task with a discussion
 - **WHEN** a step other than `propose` and `discuss` that asks for the discussion runs for an issue that names a change and has two comments by people with Write in loom
@@ -541,6 +543,10 @@ stop before the agent starts.
 #### Scenario: No issue to read
 - **WHEN** a step that asks for the discussion is started without an issue
 - **THEN** the prepare job fails and says so, and nothing is uploaded
+
+#### Scenario: A signed Task with a discussion
+- **WHEN** the step `review-with-history` runs for an approved dialekt Task that was edited after its approval and has a comment by someone with Write in loom
+- **THEN** the model gets the approved title, text and change, each once, and last the comment, is told that the title and text are the approved ones, and is told nothing of when the Task was last written
 
 ### Requirement: Only what someone with Write in loom wrote in a discussion reaches an agent
 A comment that someone without at least the role Write in loom was the last to write SHALL be left out, and the prepare
@@ -742,8 +748,9 @@ often the tests run or the agent goes on.
 - **THEN** the tests have run once, and the job succeeds and hands back the patch, with the agent's last message as its report
 
 ### Requirement: The log shows each run of the tests
-The act job's log SHALL have a line for each run of the tests that ran by themselves. The line SHALL say that all passed, or name the tests
-that failed and the packages that didn't build. The agent SHALL NOT get that line.
+The act job's log SHALL have a line for each run of the tests that ran by themselves. The line SHALL name each folder with a `go.mod` that the
+run covered, and say that all its tests passed or that it has none, or name the tests that failed, the packages that failed and which of
+those didn't build. The agent SHALL NOT get that line.
 
 #### Scenario: A run that fails and one that passes
 - **WHEN** a test fails when the agent first says that it is done, and all pass when it says so again after a change
@@ -752,6 +759,14 @@ that failed and the packages that didn't build. The agent SHALL NOT get that lin
 #### Scenario: A run in which the code doesn't build
 - **WHEN** a package doesn't build when the agent says that it is done
 - **THEN** the log has a line for that run that names the package
+
+#### Scenario: One of two folders fails
+- **WHEN** all tests pass in the root, and in `build/` a test fails in one package and another package doesn't build
+- **THEN** the log has one line for that run, which says that the tests passed in the root, and names for `build/` the test, both packages, and only the second as one that didn't build
+
+#### Scenario: A folder without tests
+- **WHEN** the root has a `go.mod`, its packages build, and none of them has a test
+- **THEN** the log's line for that run says that the root has no tests, and not that they passed
 
 ### Requirement: What loom tells an agent has our terms as the glossary has them
 What loom itself tells a Step's agent SHALL write loom's terms as `docs/glossary.md` does: the prompt, the Step's instructions, the lines around the
@@ -846,6 +861,44 @@ would find if the copy were only readable.
 #### Scenario: What a reviewer is told about its copy
 - **WHEN** a Step whose result is findings starts its agent with the prompt on loom's `main`
 - **THEN** the agent is told that it can write anywhere in its copy and that the copy is thrown away, and not that it can't change the copy
+
+### Requirement: A reviewer is told the result of the commit's tests
+When the reviewed commit's message holds the result of its tests with the ID of the commit's own tree, the agent of each Step whose result is
+findings SHALL be told it before the Change or issue: the folders tested, and what passed and failed there. It SHALL also be told where the
+tests ran, that some skip themselves there, and what the factory changed afterwards. In any other case, and for a commit on `main`, it SHALL
+be told nothing about a test run, and the review SHALL go on.
+
+#### Scenario: The tests passed
+- **WHEN** `review`, `review-general` and `review-with-history` each run for a commit that `implement` built, whose tests passed in the root and in `build/`, and whose Change finalize archived
+- **THEN** all three agents are told the same, before the Change: that all tests passed in both folders, that they ran in the building agent's sandbox, where tests that lack something such as gVisor skip themselves, and that the factory changed `openspec/specs/` and `openspec/changes/archive/` after the run
+
+#### Scenario: Some tests failed
+- **WHEN** a review runs for a commit whose message says that all tests passed in the root, and that in `build/` the test `TestFlowName` failed and a package didn't build
+- **THEN** the agent is told both names, that they are in `build/`, that the package didn't build, and that all passed in the root
+
+#### Scenario: The Change wasn't archived
+- **WHEN** a review runs for a commit with a result whose Change finalize didn't archive
+- **THEN** the agent is told the result, and not that the factory changed anything after the run
+
+#### Scenario: A commit without a result
+- **WHEN** a review runs for a commit whose message holds no result, such as one that a person wrote
+- **THEN** the agent is told the Step's instructions, `FACTORY.md` if there is one, and the Change or issue, and nothing about a test run
+
+#### Scenario: A later commit
+- **WHEN** a review runs for a commit without a result, whose parent is a commit that `implement` built and that has one
+- **THEN** the agent is told nothing about a test run
+
+#### Scenario: A commit that was changed under the same message
+- **WHEN** someone has changed a file in the commit that `implement` built and kept its message, and a review runs for the new commit
+- **THEN** the agent is told nothing about a test run
+
+#### Scenario: A commit on main that carries a result
+- **WHEN** a review runs for a commit on `main` whose message holds a result with the ID of the commit's own tree
+- **THEN** the agent is told nothing about a test run
+
+#### Scenario: A result that is garbled
+- **WHEN** a review runs for a commit whose message names the commit's own tree, and the result there can't be read
+- **THEN** the agent is told nothing about a test run, the review hands back its findings, and the log of the job `prepare` says that the result couldn't be read
 
 ### Requirement: The agent builds and tests Rust itself
 In the image for Rust, the agent SHALL be able to build, test, lint and format a Rust workspace in its own container with `cargo`, from a cold

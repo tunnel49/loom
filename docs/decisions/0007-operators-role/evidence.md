@@ -9,7 +9,9 @@ loom is enough, both to start a step and for the text of the issue it works on. 
 with loom's code get Write there, the account Loom's own Claude sessions use among them. implement,
 fix, chat and merge still ask for Admin or Maintain. Amended 2026-12-21
 ([tackler#118](https://github.com/tunnel49/tackler/issues/118)): the organization's ruleset for `main`
-has no bypass list, so point 5 is about `loom-main` alone, which now only adds the required checks
+has no bypass list, so point 5 is about `loom-main` alone, which now only adds the required checks.
+Amended 2026-12-30 ([#1111](https://github.com/tunnel49/loom/issues/1111)): where Tasks are signed, the sandbox's steps that
+build, correct or review one also need the approval of an Admin or a Maintainer of the Task's repository
 
 ## Context
 Authority in Loom is one person: the org variable `LOOM_OPERATOR` holds a GitHub login, every

@@ -31,6 +31,7 @@ import (
 	"github.com/tunnel49/loom/internal/patch"
 	"github.com/tunnel49/loom/internal/prtext"
 	"github.com/tunnel49/loom/internal/tasks"
+	"github.com/tunnel49/loom/internal/testhook"
 	"github.com/tunnel49/loom/internal/workspace"
 )
 
@@ -154,6 +155,40 @@ func handedBack(output []byte, what string) ([]byte, error) {
 		return nil, fmt.Errorf("act: the agent stopped without handing back %s: its output is above in the log", what)
 	}
 	return last.Output, nil
+}
+
+// testsResult gives the result of the last run of the tests that ran by themselves, from output, what Claude Code printed: only from
+// what it reports of the hook, a line of the type system and the subtype hook_response for the event Stop. What a command the agent ran
+// printed is inside another line, and counts for nothing. A call that ran no tests has no result of its own: the run before it is still
+// the last. A call that Claude Code stopped at the hook's time limit, or that ended in another way than success, leaves none, and
+// the agent ends then. It says in out when a result can't be read.
+func testsResult(output []byte, out io.Writer) (testhook.Result, bool) {
+	var last testhook.Result
+	var ok bool
+	for line := range bytes.Lines(output) {
+		var e struct {
+			Type      string `json:"type"`
+			Subtype   string `json:"subtype"`
+			HookEvent string `json:"hook_event"`
+			Outcome   string `json:"outcome"`
+			Stderr    string `json:"stderr"`
+		}
+		if json.Unmarshal(line, &e) != nil || e.Type != "system" || e.Subtype != "hook_response" || e.HookEvent != "Stop" {
+			continue
+		}
+		if e.Outcome != "success" {
+			last, ok = testhook.Result{}, false
+			continue
+		}
+		r, found, err := testhook.FromStderr(e.Stderr)
+		if err != nil {
+			fmt.Fprintf(out, "act: the result of the tests that the hook wrote can't be read: %v\n", err)
+			last, ok = testhook.Result{}, false
+		} else if found {
+			last, ok = r, true
+		}
+	}
+	return last, ok
 }
 
 // report gives the agent's report in output, what Claude Code printed: the result in its last line, if it
@@ -325,6 +360,13 @@ func run(loom string, getenv func(string) string, out io.Writer) error { //nolin
 	if d.PullRequest {
 		if textsKey, err = envelope.NewKey(context.Background(), kms); err != nil {
 			return fmt.Errorf("act: preparing the key for the texts of the pull request: %w", err)
+		}
+	}
+	// The result of the tests, for a step whose agent has them run.
+	var testsKey *envelope.Key
+	if d.Result == "" && len(d.TestDirs()) > 0 {
+		if testsKey, err = envelope.NewKey(context.Background(), kms); err != nil {
+			return fmt.Errorf("act: preparing the key for the result of the tests: %w", err)
 		}
 	}
 	gid, err := buildWorkspace(d, getenv)
@@ -507,6 +549,14 @@ func run(loom string, getenv func(string) string, out io.Writer) error { //nolin
 			return fmt.Errorf("act: encrypting the answers: %w", err)
 		}
 	}
+	var sealedTests []byte
+	if testsKey != nil {
+		if tested, ok := testsResult(output.Bytes(), out); ok {
+			// A result that can't be written or sealed is none: the pull request doesn't need it.
+			given, _ := json.Marshal(tested)
+			sealedTests, _ = testsKey.Seal(given)
+		}
+	}
 	var sealedTexts []byte
 	if d.PullRequest {
 		said = nil
@@ -533,6 +583,11 @@ func run(loom string, getenv func(string) string, out io.Writer) error { //nolin
 	}
 	if sealedReport != nil {
 		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "report.sealed"), sealedReport, 0o644); err != nil {
+			return err
+		}
+	}
+	if sealedTests != nil {
+		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "tests.sealed"), sealedTests, 0o644); err != nil {
 			return err
 		}
 	}

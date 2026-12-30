@@ -110,6 +110,15 @@ also when the command isn't asked to send, and the key is `a-grafana-key`.
 - `Grafana can't be reached`: nothing answers at its address.
 - `the setting {} is missing`: the environment has no setting of that name, and has the others.
 
+A review thread's name, such as `A`, is only the scenario's.
+- `{} began the thread {} on the pull request {} with {}`: GitHub lists that review thread there. It is on a line and isn't resolved, and that
+  login wrote its first comment, with that text.
+- `{} answered in the thread {} with {}`: the thread has one more comment, after those it has, by that login and with that text.
+- `the thread {} is resolved`: GitHub says so of it.
+- `the thread {} is on a whole file`: it is on a file, and on no line of it.
+- `there are {} more threads like {}`: so many more on the same pull request, in all else as the scenario has described that one so far.
+- `{} wrote the comment {} on the pull request {}`: an ordinary comment there, in no thread, by that login and with that text.
+
 ### The run
 - `the pillars are scored for the week that ends at {}`: the command runs with that time as its `end`.
 - `the pillars are scored and sent at {}`: the command runs with `--send` and no end, and that time is now.

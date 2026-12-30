@@ -63,7 +63,13 @@ type Definition struct {
 	Image string `yaml:"image"`
 	// Scratch is the size of the agent's scratch volume, as 512M or 4G; empty: none.
 	Scratch string `yaml:"scratch"`
+	// Packages names the kind of package that the prepare job hands on in vendor/: Cargo, for the packages that the
+	// Cargo.lock in the root names; empty: the Go modules of the go.mod files that the definition opens (spec step-artifacts).
+	Packages string `yaml:"packages"`
 }
+
+// Cargo is the Packages of a definition that asks for the Rust packages of the Cargo.lock in the repository's root.
+const Cargo = "cargo"
 
 // Rule is a rule in CEL over a step's facts, with the message that says what is wrong when it doesn't give true.
 type Rule struct {
@@ -176,6 +182,9 @@ func Parse(data []byte) (Definition, error) { //nolint:gocognit // older than th
 	}
 	if d.Image != "" && !ChangeName.MatchString(d.Image) {
 		return Definition{}, fmt.Errorf("sandbox definition: image %q isn't named like a change: lowercase letters, digits and single hyphens", d.Image)
+	}
+	if d.Packages != "" && d.Packages != Cargo {
+		return Definition{}, fmt.Errorf("sandbox definition: packages %q is not %s", d.Packages, Cargo)
 	}
 	if d.Effort != "" && !slices.Contains(Efforts, d.Effort) {
 		return Definition{}, fmt.Errorf("sandbox definition: effort %q is not one of %s", d.Effort, strings.Join(Efforts, ", "))

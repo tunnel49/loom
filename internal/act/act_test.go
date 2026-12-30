@@ -41,6 +41,7 @@ const (
 	model       = "the-subscription-token"
 	otherPinned = "ghcr.io/tunnel49/loom/agent-other@sha256:2222222222222222222222222222222222222222222222222222222222222222"
 	pinned      = "ghcr.io/tunnel49/loom/agent@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	rustPinned  = "ghcr.io/tunnel49/loom/agent-rust@sha256:3333333333333333333333333333333333333333333333333333333333333333"
 
 	prompt         = "You carry out one step."
 	findingsPrompt = "You carry out a review."
@@ -69,6 +70,14 @@ type step struct {
 	// conventions is loom's docs/conventions.md on main; empty: sampleConventions. noConventions: loom has none.
 	conventions   string
 	noConventions bool
+}
+
+// imageOf gives the pin of the image that the definition of s names, when it is the one for Rust, and else nothing.
+func imageOf(s step) string {
+	if strings.Contains(s.definition, "\nimage: agent-image-rust\n") {
+		return rustPinned
+	}
+	return ""
 }
 
 // sampleConventions is a docs/conventions.md with a section "Issues" among others.
@@ -321,6 +330,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	for path, content := range map[string]string{
 		filepath.Join(loom, "config", "sandbox", "agent-image"):        pinned + "\n",
 		filepath.Join(loom, "config", "sandbox", "agent-image-other"):  otherPinned + "\n",
+		filepath.Join(loom, "config", "sandbox", "agent-image-rust"):   rustPinned + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt.md"):          prompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt-findings.md"): findingsPrompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt-answer.md"):   answerPrompt + "\n",
@@ -353,7 +363,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	}
 	outputs := filepath.Join(t.TempDir(), "outputs")
 	prepared := map[string]string{
-		"STEP": "trial", "COMMIT_DIR": commit, "UPLOAD_DIR": artifact, "GITHUB_OUTPUT": outputs,
+		"STEP": "trial", "COMMIT_DIR": commit, "UPLOAD_DIR": artifact, "GITHUB_OUTPUT": outputs, "SIGNATURE_NEEDED": "false",
 		"ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}
 	maps.Copy(prepared, more)
@@ -377,7 +387,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("CALLS", record)
 	t.Setenv("TOKEN", token)
-	t.Setenv("IMAGE", pinned)
+	t.Setenv("IMAGE", cmp.Or(imageOf(s), pinned))
 	t.Setenv("SCRATCH", t.TempDir())
 	program, err := os.Executable()
 	if err != nil {
@@ -687,7 +697,9 @@ func handedBackAs(t *testing.T, j job, name string) string {
 		t.Fatal(err)
 	}
 	if name == "patch.sealed" {
-		files = slices.DeleteFunc(files, func(f os.DirEntry) bool { return f.Name() == "report.sealed" || f.Name() == "texts.sealed" })
+		files = slices.DeleteFunc(files, func(f os.DirEntry) bool {
+			return f.Name() == "report.sealed" || f.Name() == "texts.sealed" || f.Name() == "tests.sealed"
+		})
 	}
 	if len(files) != 1 || files[0].Name() != name {
 		t.Fatalf("the job uploads %v, want %s alone", files, name)
@@ -784,7 +796,11 @@ func stepInContainersWith(t *testing.T, s step, more, change map[string]string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("CONTAINER_IMAGE", containertest.AgentImage(t))
+	if imageOf(s) == rustPinned {
+		t.Setenv("CONTAINER_IMAGE", containertest.RustImage(t))
+	} else {
+		t.Setenv("CONTAINER_IMAGE", containertest.AgentImage(t))
+	}
 	t.Setenv("REAL_PODMAN", podman)
 	t.Setenv("REAL_HOME", os.Getenv("HOME"))
 	t.Setenv("REAL_XDG_RUNTIME_DIR", os.Getenv("XDG_RUNTIME_DIR"))

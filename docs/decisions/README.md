@@ -17,6 +17,7 @@ any other, but nobody has checked that it is the best one.
 - **Creating a GitHub App or changing its permissions:** its manifest in `apps/` is the source. [0009](0009-apps-from-manifests/adr.md)
 - **Letting an agent write a workflow, or a change that needs workflow lines:** no workflow of the factory's runs before a person has looked at it, so those lines are written by hand for now. [0031](0031-workflows-wait-for-a-person/adr.md)
 - **Provisional. Using the Claude credential:** the subscription's token, one organization secret. [0003](0003-claude-credential/adr.md)
+- **Provisional. Choosing what pays for a Step's agent:** the reviewers use the plan's monthly API credits while there are any, and all else the subscription. [0045](0045-provisional-reviewers-use-the-api-credits/adr.md)
 
 ## Issues, pull requests and names
 - **Merging a factory pull request:** the merge agent does it, once an operator approved the head commit and ci passed on it. [0005](0005-merge-approved-prs/adr.md)

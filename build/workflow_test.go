@@ -81,6 +81,17 @@ func TestATaskAboutRust(t *testing.T) {
 	}
 }
 
+// Scenario: A Task about Rust in loom's own settings (spec change-build). The file as it is in loom.
+func TestATaskAboutRustInLoomsOwnSettings(t *testing.T) {
+	f := &fakeGitHub{endsAfter: 1, issueBody: "## Code\n\nrust\n\n## Change\n\n`count-words`\n"}
+	if _, err := runConfigured(t, build.BuildChange, f, filepath.Join("..", "config")); err != nil {
+		t.Fatal(err)
+	}
+	if got := sandboxesOf(f); got["implement"] != "rust" {
+		t.Errorf("the runs were started in %v, want implement in rust", got)
+	}
+}
+
 // Scenario: A Task that says no kind (spec change-build).
 func TestATaskThatSaysNoKind(t *testing.T) {
 	for _, body := range []string{"", "## Change\n\n`count-words`\n"} {
