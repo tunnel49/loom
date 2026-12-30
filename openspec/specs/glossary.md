@@ -102,13 +102,18 @@ also when the command isn't asked to send, and the key is `a-grafana-key`.
   scenario doesn't name doesn't exist.
 - `the issue {} is under {}`: the second is the issue right above the first.
 - `there are {} more pull requests like {}`: so many more in the same repository, each with a number of its own, and in all else as the
-  scenario has described that one so far. If its text names an issue, each names one of its own, with the same type and under the same issue.
+  scenario has described that one so far. If its text names an issue, each names one of its own, with the same type, under the same issue
+  and filed at the same time. An issue that names the first pull request doesn't name the others.
 - `GitHub refuses every request after the first {} and says {}`: it answers so many requests, and then each with status 403 and that message.
 - `the metric {} is now counted in the way {}`: the mark beside that metric is this one, and the other metrics keep theirs.
 - `Grafana answers with the status {} and the body {}`: it answers every request so. Without this sentence it takes everything, with the
   status 200 and the body `{}`.
 - `Grafana can't be reached`: nothing answers at its address.
 - `the setting {} is missing`: the environment has no setting of that name, and has the others.
+- `the pull request {} was opened at {}`: it was opened at that time. Without this sentence it was opened a day before it was merged or closed.
+- `the issue {} was filed at {}`: that issue exists and was filed at that time. An issue without this sentence was filed on 2026-12-01.
+- `the title of the issue {} is {}`: that is its whole title. Without this sentence the title names no pull request.
+- `the text of the issue {} has the line {}`: that line is in its text, with other text above it. Without this sentence the text names no pull request.
 
 ### The run
 - `the pillars are scored for the week that ends at {}`: the command runs with that time as its `end`.

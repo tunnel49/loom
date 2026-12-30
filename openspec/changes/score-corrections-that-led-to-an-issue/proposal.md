@@ -50,8 +50,8 @@ None.
 
 ## New sentences
 
-No sentence of the glossary says when something was opened or filed, or what an issue says. These four are new, for the section "Sentences about the
-pillars", under "Before the run":
+No sentence of the glossary says when something was opened or filed, or what an issue says. These four are new. The pull request of this proposal
+adds them to `openspec/specs/glossary.md`, in the section "Sentences about the pillars", under "Before the run":
 
 - `the pull request {} was opened at {}`: it was opened at that time. Without this sentence it was opened a day before it was merged or closed.
 - `the issue {} was filed at {}`: that issue exists and was filed at that time. An issue without this sentence was filed on 2026-12-01.
@@ -66,8 +66,6 @@ issue that names the first pull request doesn't name the others.
 - `internal/pillars` and the section "Score the pillars" in `docs/usage.md`.
 - `TestSpec` in `internal/pillars` names this Change too, beside those it names today. The code of the new sentences goes where that of the
   others about the pillars is.
-
-By hand, before the build: the sentences above go into `openspec/specs/glossary.md`, which the agent that builds this can't change.
 
 By hand, after the merge:
 
