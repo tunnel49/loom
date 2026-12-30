@@ -708,6 +708,8 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   can't hold it). It puts what it builds in `/home/agent/target` (`CARGO_TARGET_DIR`), never in the workspace. Cargo writes
   `Cargo.lock` anew when it is missing or isn't what Cargo itself would write, and fails where the agent can't write the
   workspace's root; a package in `vendor/<name>/` needs a `.cargo-checksum.json` with the `checksum` of `Cargo.lock`.
+  It is published as `ghcr.io/tunnel49/loom/agent-rust`, with the same provenance, and pinned in
+  `config/sandbox/agent-image-rust`. No definition names it yet.
   The target for WebAssembly isn't in the image. The tests of the image build it and need a network, Podman and gVisor.
 - **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit, in
   the folder of every `go.mod` the definition opens (the root's, and `build/go.mod` when it opens that),
