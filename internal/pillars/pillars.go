@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -87,28 +88,46 @@ func Main(args []string, getenv func(string) string, now func() time.Time, stdou
 	return 0
 }
 
-// definitionPath is the factory's implement step, from the folder that the command is started in.
-const definitionPath = "config/sandbox/implement.yaml"
+// The factory's definitions of the step implement, from the folder that the command is started in: definitionPath and
+// config/sandbox/implement-<sandbox>.yaml in definitionsDir.
+const (
+	definitionPath = "config/sandbox/implement.yaml"
+	definitionsDir = "config/sandbox"
+)
 
-// factoryMayChange reads which files the factory may change from definitionPath, with the patterns of policy.allow as the
-// factory checks a patch with them.
-func factoryMayChange() (func(string) bool, error) {
-	data, err := os.ReadFile(definitionPath)
+// factoryMayChange reads which files the factory may change from every definition of the step implement, each as a function
+// that matches the patterns of policy.allow as the factory checks a patch with them.
+func factoryMayChange() ([]func(string) bool, error) {
+	paths := []string{definitionPath}
+	entries, err := os.ReadDir(definitionsDir)
 	if err != nil {
-		return nil, fmt.Errorf("%s is needed, and the command is started in the checkout's root: %w", definitionPath, err)
+		return nil, fmt.Errorf("%s is needed, and %s can't be listed, the command is started in the checkout's root: %w", definitionPath, definitionsDir, err)
 	}
-	d, err := definition.Parse(data)
-	if err != nil {
-		return nil, fmt.Errorf("%s is not a valid definition: %w", definitionPath, err)
+	for _, e := range entries {
+		if name := e.Name(); strings.HasPrefix(name, "implement-") && strings.HasSuffix(name, ".yaml") {
+			paths = append(paths, filepath.Join(definitionsDir, name))
+		}
 	}
-	if len(d.Policy.Allow) == 0 {
-		return nil, fmt.Errorf("%s allows no file, policy.allow is empty", definitionPath)
+	var allowed []func(string) bool
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("%s is needed, and the command is started in the checkout's root: %w", path, err)
+		}
+		d, err := definition.Parse(data)
+		if err != nil {
+			return nil, fmt.Errorf("%s is not a valid definition: %w", path, err)
+		}
+		if len(d.Policy.Allow) == 0 {
+			return nil, fmt.Errorf("%s allows no file, policy.allow is empty", path)
+		}
+		allowed = append(allowed, d.Allowed)
 	}
-	return d.Allowed, nil
+	return allowed, nil
 }
 
 // count reads the pull requests of the week and counts the metrics.
-func count(getenv func(string) string, allowed func(string) bool, start, end time.Time) ([]metric, error) {
+func count(getenv func(string) string, allowed []func(string) bool, start, end time.Time) ([]metric, error) {
 	var pulls []*pull
 	for _, repo := range repositories {
 		list, err := listPulls(getenv, repo, start, end)
