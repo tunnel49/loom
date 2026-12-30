@@ -45,7 +45,7 @@ func run(t *testing.T, github, exchange, message answer, change map[string]strin
 	}
 	env := map[string]string{
 		"ACTIONS_ID_TOKEN_REQUEST_URL": s.URL + "/github?v=1", "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "job",
-		"CLAUDE_FEDERATION_RULE": "fdrl_1", "CLAUDE_ORGANIZATION": "org", "GITHUB_OUTPUT": file,
+		"CLAUDE_FEDERATION_RULE": "fdrl_1", "CLAUDE_ORGANIZATION": "org", "CLAUDE_WORKSPACE": "wrkspc_1", "GITHUB_OUTPUT": file,
 	}
 	for k, v := range change {
 		env[k] = v
@@ -81,7 +81,7 @@ func TestTheCreditsPay(t *testing.T) {
 	if err := json.Unmarshal([]byte(exchange), &sent); err != nil {
 		t.Fatalf("%q: %v", exchange, err)
 	}
-	if sent["assertion"] != "jwt" || sent["federation_rule_id"] != "fdrl_1" || sent["organization_id"] != "org" ||
+	if sent["assertion"] != "jwt" || sent["federation_rule_id"] != "fdrl_1" || sent["organization_id"] != "org" || sent["workspace_id"] != "wrkspc_1" ||
 		sent["grant_type"] != "urn:ietf:params:oauth:grant-type:jwt-bearer" {
 		t.Errorf("the exchange got %v", sent)
 	}

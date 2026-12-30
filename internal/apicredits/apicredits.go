@@ -64,6 +64,7 @@ func signIn(api string, getenv func(string) string) (string, error) {
 		"assertion":          github.Value,
 		"federation_rule_id": getenv("CLAUDE_FEDERATION_RULE"),
 		"organization_id":    getenv("CLAUDE_ORGANIZATION"),
+		"workspace_id":       getenv("CLAUDE_WORKSPACE"),
 	})
 	var claude struct {
 		Token string `json:"access_token"`

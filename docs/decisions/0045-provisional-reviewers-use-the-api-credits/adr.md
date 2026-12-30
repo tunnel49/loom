@@ -4,8 +4,8 @@
 the credits can't pay, the subscription does, as for every other Step ([0003](../0003-claude-credential/adr.md)).
 
 **For your Change**
-- The settings `CLAUDE_FEDERATION_RULE` and `CLAUDE_ORGANIZATION` turn it on. Without them the subscription pays for all.
-- The workspace that the credits are used in has a spend limit, and holds nothing else.
+- The settings `CLAUDE_FEDERATION_RULE`, `CLAUDE_ORGANIZATION` and `CLAUDE_WORKSPACE` turn it on. Without them the subscription pays for all.
+- The credits are the cap on the spending: the organization in Claude's Console has no payment method. Keep it so.
 
 **Turned down**
 - A Console API key: it would have to be stored, and it doesn't expire by itself.
