@@ -1,0 +1,18 @@
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: tunnel49-loom-finalize
+  title: App tunnel49-loom-finalize
+  description: Pushes a sandboxed step's checked patch to a branch and opens its pull request.
+  labels:
+    tunnel49.net/integrity-tier: control
+    tunnel49.net/data-class: public
+  annotations:
+    backstage.io/view-url: https://github.com/tunnel49/loom/blob/main/apps/finalize.json
+    tunnel49.net/permission-ceiling: contents=write,pull_requests=write,metadata=read
+    tunnel49.net/repository-ceiling: all
+    tunnel49.net/key: none
+spec:
+  type: github-app
+  owner: group:maintainers
+  system: loom
