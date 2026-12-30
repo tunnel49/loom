@@ -5,6 +5,9 @@
 #
 # Labels on every entity: tunnel49.net/integrity-tier (control, product, sandbox) and
 # tunnel49.net/data-class (public, internal, confidential, restricted).
+# A label on a repository's own Location, in its catalog-info.yaml, says what holds for the whole repository:
+#   tunnel49.net/unsigned-tasks: allowed  the factory builds its Tasks without a signed approval (tunnel49/loom#1128).
+#     Without this label it needs one. A template never has it, since the repositories made from it would copy it.
 # GitHub App ceilings (tunnel49/tackler#110), as annotations on each App's Resource:
 #   tunnel49.net/permission-ceiling  the most permissions the App may ever hold, name=level, comma-separated
 #   tunnel49.net/repository-ceiling  the repositories it may be installed on: all, any (none needed), or names, comma-separated
@@ -17,6 +20,8 @@ kind: Location
 metadata:
   name: loom
   description: The entities that describe loom, one per file.
+  labels:
+    tunnel49.net/unsigned-tasks: allowed
 spec:
   targets:
     - ./catalog/*.yaml
