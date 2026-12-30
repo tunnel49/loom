@@ -1,0 +1,34 @@
+# The factory's fix step in the sandbox rust (loom#845): an agent puts right what people wrote about a pull request that the
+# step implement opened, on the pull request's newest commit (loom#459). It is fix.yaml but for the image, the packages and
+# the files, which are those of implement-rust.yaml.
+instructions: |
+  The Change below is already built in this repository, and something is wrong with it. Put right what is said about it after the Change, and have tests that show it.
+
+  You are told the open threads of the reviewers, each with an ID. Hand back, in the form you are asked for, your report and an answer for each of them, by its ID:
+
+  - `fixed`: your change puts right what the thread says, and a test shows it. Say what you changed.
+  - `person`: a person has to decide. Use it for a finding that you think is wrong, and for one that asks for something other than the Change that was approved: do not change code for either. Say why.
+
+  A thread is resolved when you say `fixed`, so say it only when it is. A fault that is still there comes back as a new thread. Answer every thread you were told, and none that you weren't.
+image: agent-image-rust
+# The prepare job hands on the packages of crates.io that Cargo.lock names, in vendor/, in place of Go's modules.
+packages: cargo
+permissions:
+  # vendor/ is what prepare adds. dialekt's tests read openspec/specs/.
+  readable: ["/FACTORY.md", "/Cargo.toml", "/Cargo.lock", "/rust-toolchain.toml", "/rustfmt.toml", "/.cargo/", "/vendor/", "/openspec/specs/", "/.github/"]
+  writable: ["/crates/", "/dialekt/", "/tests/", "/README.md", "/release/version", "/docs/*.md"]
+policy:
+  # Finalize isn't told which change was built, so the policy allows every task list, and the check holds for each of
+  # them. Prepare opens only the task list of the change the issue names, for change, because the policy allows it.
+  allow: ["/crates/", "/dialekt/", "/tests/", "/README.md", "/release/version", "/docs/*.md", "/openspec/changes/*/tasks.md"]
+# The agent hands back its report and an answer for each open thread of the reviewers (internal/answers).
+answers: true
+checks:
+  collect:
+    lines: {of: ["/openspec/changes/*/tasks.md"]}
+  rules:
+    - rule: >-
+        before.lines.all(path, old, path in after.lines && after.lines[path].size() == old.size()
+        && old.all(i, line, after.lines[path][i] in [line, line.replace("- [ ] ", "- [x] ", 1)]))
+        && after.lines.all(path, path in before.lines)
+      message: in a task list, only ticking a box is allowed

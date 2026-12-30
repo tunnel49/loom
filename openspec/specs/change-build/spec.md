@@ -323,3 +323,10 @@ started in no sandbox.
 #### Scenario: An issue that can't be read
 - **WHEN** GitHub keeps refusing to give the Task's issue
 - **THEN** no step is started, and the build fails with GitHub's own message
+
+### Requirement: Rust has a build workflow
+Loom's settings SHALL hold a build workflow that takes the kind of code `rust` and runs its steps in the sandbox `rust`.
+
+#### Scenario: A Task about Rust in loom's own settings
+- **WHEN** a build starts with the settings on loom's `main`, for a Task whose issue has `rust` under `## Code`
+- **THEN** the step `implement` is started in the sandbox `rust`
