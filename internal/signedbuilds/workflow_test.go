@@ -50,9 +50,9 @@ type started struct {
 }
 
 // start goes through the steps of a job as GitHub does, up to and with the last, the one that starts the work. It runs
-// needs-signature in-process with the list in dir, and takes for signed-task a stand-in that finds a copy when signed is true.
+// needs-signature in-process with the catalogues of c, and takes for signed-task a stand-in that finds a copy when signed is true.
 // Every other step succeeds.
-func start(t *testing.T, j job, dir string, inputs map[string]string, signed bool) (s started) {
+func start(t *testing.T, j job, c catalogs, inputs map[string]string, signed bool) (s started) {
 	t.Helper()
 	fill := func(text string) string {
 		return expression.ReplaceAllStringFunc(text, func(e string) string {
@@ -84,7 +84,7 @@ func start(t *testing.T, j job, dir string, inputs map[string]string, signed boo
 			if !ok {
 				repository = j.Env["REPOSITORY"]
 			}
-			got, _, code := decide(t, dir, fill(step.Env["WORK"]), fill(repository))
+			got, _, code := c.decide(t, fill(step.Env["WORK"]), fill(repository))
 			if code != 0 {
 				s.failed = true
 				return s
@@ -148,22 +148,22 @@ func TestAStepNeedsASignedTask(t *testing.T) {
 	prepare := readJob(t, "sandbox.yaml", "prepare")
 	for _, name := range append(reviewers(t), "implement", "fix", "review-two") {
 		inputs := map[string]string{"step": name, "repository": "dialekt", "issue": "94"}
-		got := start(t, prepare, loom, inputs, false)
+		got := start(t, prepare, world(t), inputs, false)
 		if !got.failed || slices.Contains(got.steps, "google") || slices.Contains(got.steps, "seal") {
 			t.Errorf("%s without a copy: %+v, want it to stop before it signs in to Google Cloud", name, got)
 		}
 		if got.asked["repository"] != "tunnel49/dialekt" || got.asked["number"] != "94" || len(got.asked) != 2 {
 			t.Errorf("%s: the action was asked for %v", name, got.asked)
 		}
-		if got := start(t, prepare, loom, inputs, true); got.failed || !slices.Contains(got.steps, "signed") || !slices.Contains(got.steps, "seal") {
+		if got := start(t, prepare, world(t), inputs, true); got.failed || !slices.Contains(got.steps, "signed") || !slices.Contains(got.steps, "seal") {
 			t.Errorf("%s with a copy: %+v, want it to go on with the copy", name, got)
 		}
 	}
 }
 
 // Scenario: A Step that needs no signature (spec signed-builds), and trial, which a push starts without any input.
-// Scenario: A repository on the list (spec signed-builds).
-// Scenario: No copy for a repository on the list (spec signed-builds), for the job prepare.
+// Scenario: The label allows it (spec signed-builds), for the job prepare.
+// Scenario: No copy where none is needed (spec signed-builds), for the job prepare.
 func TestAStepGoesOnWithoutACopy(t *testing.T) {
 	prepare := readJob(t, "sandbox.yaml", "prepare")
 	for _, inputs := range []map[string]string{
@@ -174,7 +174,7 @@ func TestAStepGoesOnWithoutACopy(t *testing.T) {
 		{},
 		{"step": "implement", "repository": "loom-e2e", "issue": "41"},
 	} {
-		got := start(t, prepare, loom, inputs, false)
+		got := start(t, prepare, world(t), inputs, false)
 		if got.failed || got.asked != nil || slices.Contains(got.steps, "signed") || !slices.Contains(got.steps, "seal") {
 			t.Errorf("%v: %+v, want it to go on and to look for no copy", inputs, got)
 		}
@@ -194,7 +194,7 @@ func TestAFlowNeedsASignedTask(t *testing.T) {
 		signed, starts bool
 	}{{"build", false, false}, {"fix", false, false}, {"review", false, false}, {"task", false, true},
 		{"build", true, true}, {"fix", true, true}, {"review", true, true}, {"task", true, true}} {
-		got := start(t, build, loom, map[string]string{"flow": c.flow, "repository": "dialekt", "issue": "94"}, c.signed)
+		got := start(t, build, world(t), map[string]string{"flow": c.flow, "repository": "dialekt", "issue": "94"}, c.signed)
 		if got.failed == c.starts || slices.Contains(got.steps, run) != c.starts || !c.starts && slices.Contains(got.steps, "google") {
 			t.Errorf("%s, signed %t: %+v", c.flow, c.signed, got)
 		}
@@ -210,21 +210,36 @@ func TestAFlowNeedsASignedTask(t *testing.T) {
 		{"flow": "build", "repository": "loom-e2e", "issue": "41"},
 		{"flow": "task", "repository": "loom-e2e", "issue": "41"},
 	} {
-		if got := start(t, build, loom, inputs, false); got.failed || got.asked != nil || !slices.Contains(got.steps, run) {
+		if got := start(t, build, world(t), inputs, false); got.failed || got.asked != nil || !slices.Contains(got.steps, run) {
 			t.Errorf("%v: %+v, want it to go on and to look for no copy", inputs, got)
 		}
 	}
 }
 
-// Scenario: The list can't be read (spec signed-builds), in both workflows.
-func TestNoAgentStartsWithoutTheList(t *testing.T) {
-	broken := withList(t, "repositories: loom-e2e\n")
-	if got := start(t, readJob(t, "build.yaml", "build"), broken, map[string]string{"flow": "build", "repository": "loom-e2e", "issue": "41"}, true); !got.failed {
-		t.Errorf("build.yaml goes on: %+v", got)
+// Scenario: Unreadable, and the Task is approved (spec signed-builds), in both workflows: the build goes on with the copy.
+// Scenario: Unreadable, and nobody approved the Task (spec signed-builds), in both workflows: no agent starts.
+func TestNoAgentStartsWithoutACopyWhenTheCatalogueIsUnreadable(t *testing.T) {
+	broken := newCatalogs(t, map[string]string{"loom-e2e": refused})
+	for _, c := range []struct {
+		j      job
+		inputs map[string]string
+	}{
+		{readJob(t, "build.yaml", "build"), map[string]string{"flow": "build", "repository": "loom-e2e", "issue": "41"}},
+		{readJob(t, "sandbox.yaml", "prepare"), map[string]string{"step": "implement", "repository": "loom-e2e", "issue": "41"}},
+	} {
+		if got := start(t, c.j, broken, c.inputs, false); !got.failed || slices.Contains(got.steps, "google") {
+			t.Errorf("%v without a copy: %+v", c.inputs, got)
+		}
+		if got := start(t, c.j, broken, c.inputs, true); got.failed || got.asked["number"] != "41" || !slices.Contains(got.steps, "signed") {
+			t.Errorf("%v with a copy: %+v", c.inputs, got)
+		}
 	}
-	if got := start(t, readJob(t, "sandbox.yaml", "prepare"), broken, map[string]string{"step": "implement", "repository": "loom-e2e", "issue": "41"}, true); !got.failed {
-		t.Errorf("sandbox.yaml goes on: %+v", got)
-	}
+}
+
+// world is the stand-in for GitHub with the catalogues of loom-e2e, which has the label, and of dialekt, which has none.
+func world(t *testing.T) catalogs {
+	t.Helper()
+	return newCatalogs(t, map[string]string{"loom-e2e": labelled("loom-e2e"), "dialekt": catalog("dialekt", "")})
 }
 
 // The jobs get the right to read signatures, and the rest of each runs with the Go version that it sets up for itself, since

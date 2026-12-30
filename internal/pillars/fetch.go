@@ -184,19 +184,28 @@ func isCode(path string) bool {
 }
 
 // readFiles says whether the pull request changes a file of code and, when wantAllowed, whether every file it changes, those in
-// openspec/ left out, is one that allowed matches. It reads more of the files only until that is known.
-func readFiles(getenv func(string) string, p *pull, allowed func(string) bool, wantAllowed bool) (code, mayChange bool, err error) {
-	mayChange = true
+// openspec/ left out, is one that one of the definitions in allowed matches. It reads more of the files only until that is known.
+func readFiles(getenv func(string) string, p *pull, allowed []func(string) bool, wantAllowed bool) (code, mayChange bool, err error) {
+	holds := make([]bool, len(allowed)) // whether each definition has allowed every file so far
+	for i := range holds {
+		holds[i] = true
+	}
 	files := p.Files
 	for {
 		for _, f := range files.Nodes {
 			if isCode(f.Path) {
 				code = true
 			}
-			if !strings.HasPrefix(f.Path, "openspec/") && !allowed(f.Path) {
-				mayChange = false
+			if strings.HasPrefix(f.Path, "openspec/") {
+				continue
+			}
+			for i, a := range allowed {
+				if holds[i] && !a(f.Path) {
+					holds[i] = false
+				}
 			}
 		}
+		mayChange = slices.Contains(holds, true)
 		if (code && (!mayChange || !wantAllowed)) || !files.PageInfo.HasNextPage {
 			return code, mayChange, nil
 		}

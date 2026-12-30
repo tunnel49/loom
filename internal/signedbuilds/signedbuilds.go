@@ -3,12 +3,11 @@
 package signedbuilds
 
 import (
-	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,10 +15,14 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tunnel49/loom/internal/definition"
+	"github.com/tunnel49/loom/internal/github"
 )
 
-// listFile is the list in loom's config of the repositories that are built without a signature.
-const listFile = "unsigned-repositories.yaml"
+// label is the label on a repository's catalogue that says that its Tasks need no signature, and allowed its value.
+const (
+	label   = "tunnel49.net/unsigned-tasks"
+	allowed = "allowed"
+)
 
 // unsigned are the Steps, and the Flows of the same names, that work on what nobody has approved yet. They are named here, and
 // not those that need a signature, so that a new Step needs one without anybody thinking of it. trial works on no Task.
@@ -31,56 +34,78 @@ var name = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 var annotation = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
 
 // Main writes needed=true or needed=false to GITHUB_OUTPUT: whether WORK, a Step or a Flow, needs the signed copy of a Task in
-// REPOSITORY, a name in tunnel49. It reads the list in loom, a checkout of loom's main, and gives the job's exit code.
-func Main(loom string, getenv func(string) string, out io.Writer) int {
-	needed, err := Needed(loom, getenv("WORK"), getenv("REPOSITORY"))
-	if err == nil {
-		err = output(getenv("GITHUB_OUTPUT"), fmt.Sprintf("needed=%t\n", needed))
+// REPOSITORY, a name in tunnel49. It reads the repository's catalog-info.yaml on main with GH_TOKEN, and says on the run's page
+// why a signature is needed. It fails only when it can't write its output.
+func Main(getenv func(string) string, out io.Writer) int {
+	needed, reason, warn := Needed(getenv, getenv("WORK"), getenv("REPOSITORY"))
+	if reason != "" {
+		level := "notice"
+		if warn {
+			level = "warning"
+		}
+		fmt.Fprintf(out, "::%s::%s\n", level, annotation.Replace(reason))
 	}
-	if err != nil {
+	if err := output(getenv("GITHUB_OUTPUT"), fmt.Sprintf("needed=%t\n", needed)); err != nil {
 		fmt.Fprintf(out, "::error::%s\n", annotation.Replace(err.Error()))
 		return 1
 	}
 	return 0
 }
 
-// Needed says whether the Step or Flow work needs the signed copy of a Task in repository. It fails when the list has to be
-// read for that and can't be used.
-func Needed(loom, work, repository string) (bool, error) {
+// Needed says whether the Step or Flow work needs the signed copy of a Task in repository, and if so why. warn is true when
+// the reason is that the catalogue couldn't be read. No catalogue is read for a work that needs no signature.
+func Needed(getenv func(string) string, work, repository string) (needed bool, reason string, warn bool) {
 	if slices.Contains(unsigned, work) {
-		return false, nil
+		return false, "", false
 	}
-	list, err := read(loom)
+	prefix := fmt.Sprintf("Tasks in tunnel49/%s need a signed approval: ", repository)
+	if !name.MatchString(repository) || repository == "." || repository == ".." {
+		return true, prefix + "its catalog-info.yaml on main couldn't be read: it isn't a repository's name", true
+	}
+	data, err := fetch(getenv, repository)
 	if err != nil {
-		return false, fmt.Errorf("config/%s can't be used, so it isn't known whether the Task has to be signed: %w", listFile, err)
+		if strings.HasPrefix(err.Error(), "GitHub answered 404 ") {
+			return true, prefix + "it has no catalog-info.yaml on main", false
+		}
+		return true, prefix + "its catalog-info.yaml on main couldn't be read: " + err.Error(), true
 	}
-	return !slices.Contains(list, repository), nil
+	var entity struct {
+		Kind     string `yaml:"kind"`
+		Metadata struct {
+			Name   string            `yaml:"name"`
+			Labels map[string]string `yaml:"labels"`
+		} `yaml:"metadata"`
+	}
+	if err := yaml.Unmarshal(data, &entity); err != nil {
+		return true, prefix + "its catalog-info.yaml on main couldn't be read: " + err.Error(), true
+	}
+	if entity.Kind != "Location" || entity.Metadata.Name != repository {
+		return true, prefix + fmt.Sprintf("its catalog-info.yaml on main isn't a Location named %s", repository), false
+	}
+	value, ok := entity.Metadata.Labels[label]
+	switch {
+	case !ok:
+		return true, prefix + "its catalog-info.yaml on main has no label " + label, false
+	case value != allowed:
+		return true, prefix + fmt.Sprintf("the label %s in its catalog-info.yaml on main is %q and not %q", label, value, allowed), false
+	}
+	return false, "", false
 }
 
-func read(loom string) ([]string, error) {
-	data, err := os.ReadFile(filepath.Join(loom, "config", listFile))
-	if err != nil {
+// fetch gives catalog-info.yaml in the root of main of tunnel49/repository.
+func fetch(getenv func(string) string, repository string) ([]byte, error) {
+	var file struct {
+		Type     string `json:"type"`
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+	}
+	if err := github.Call(getenv, "GET", "/repos/tunnel49/"+repository+"/contents/catalog-info.yaml?ref=main", nil, &file); err != nil {
 		return nil, err
 	}
-	var list struct {
-		Repositories *[]yaml.Node `yaml:"repositories"`
+	if file.Type != "file" || file.Encoding != "base64" {
+		return nil, errors.New("GitHub didn't give a file")
 	}
-	decoder := yaml.NewDecoder(bytes.NewReader(data))
-	decoder.KnownFields(true)
-	if err := decoder.Decode(&list); err != nil {
-		return nil, err
-	}
-	if list.Repositories == nil {
-		return nil, errors.New("it has no list `repositories`")
-	}
-	var names []string
-	for _, n := range *list.Repositories {
-		if n.Tag != "!!str" || !name.MatchString(n.Value) {
-			return nil, fmt.Errorf("line %d isn't a repository's name", n.Line)
-		}
-		names = append(names, n.Value)
-	}
-	return names, nil
+	return base64.StdEncoding.DecodeString(strings.ReplaceAll(file.Content, "\n", ""))
 }
 
 func output(path, line string) error {
