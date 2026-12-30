@@ -215,9 +215,15 @@ func TestAReviewThatHasEndedIsInGrafanaWhileTheOtherRuns(t *testing.T) {
 	f := &fakeGitHub{definitions: two(t), grafana: g, review: &fakeReview{counts: `{"block":1,"soon":2}`},
 		reviews: map[string]*fakeReview{"review-two": {endsAfter: 40}}}
 	var during []string
+	limit := time.Now().Add(10 * time.Second)
 	f.onReadRun = func(id int) {
-		if id == 103 && slices.Contains(f.ended, 102) && len(during) == 0 && f.state[103].endsAfter == 1 {
-			during = g.names()
+		if id != 103 || f.state[103].endsAfter != 1 {
+			return
+		}
+		// The second review's time is the test's, and Grafana gets the first one in real time. So the second goes on until then.
+		if during = g.names(); !slices.Contains(during, "review") && time.Now().Before(limit) {
+			f.state[103].endsAfter++
+			time.Sleep(10 * time.Millisecond)
 		}
 	}
 	if _, err := run(t, f); err != nil {
