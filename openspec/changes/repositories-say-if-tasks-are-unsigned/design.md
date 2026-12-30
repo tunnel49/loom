@@ -31,8 +31,6 @@ The flow `task` goes on without a copy, as before, since a design may be due. It
 
 ## Choices
 
-- **Git, and not GitHub's API.** The step that decides has no token, and giving it one means changing two workflow files. Without one, the
-  API soon refuses shared runners, and each refusal would stop a build that is allowed. The price is that a whole commit is fetched for one file.
 - **A label on another repository's `Location` doesn't count.** So a file that was copied lets nothing through.
 - **One try, for at most a minute.** Starting the run again is enough when GitHub was away, until it shows that this happens often.
 - **A notice, and a warning when the file can't be read.** The Flow gives a failed Step's errors as the reason, so an error here would mix with
