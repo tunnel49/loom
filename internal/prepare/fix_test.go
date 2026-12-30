@@ -2,6 +2,7 @@ package prepare_test
 
 import (
 	"fmt"
+	"maps"
 	"os/exec"
 	"strings"
 	"testing"
@@ -28,6 +29,12 @@ var fixRoles = map[string]string{"ada": "admin", "wren": "write", "tim": "triage
 // job, a way to read what it handed on, and the commit's ID.
 func fixing(t *testing.T, files map[string]string, issue string, tell githubtest.Issue, change func(p *githubtest.Pull)) (job, func(string) string, string) {
 	t.Helper()
+	return fixingWith(t, files, issue, tell, change, nil)
+}
+
+// fixingWith is fixing with more in the job's environment.
+func fixingWith(t *testing.T, files map[string]string, issue string, tell githubtest.Issue, change func(p *githubtest.Pull), more map[string]string) (job, func(string) string, string) {
+	t.Helper()
 	commit := t.TempDir()
 	gittest.Commit(t, commit, files)
 	out, err := exec.Command("git", "-C", commit, "rev-parse", "HEAD").Output()
@@ -39,10 +46,12 @@ func fixing(t *testing.T, files map[string]string, issue string, tell githubtest
 		Head: sha, CommittedAt: made}
 	change(p)
 	kms := envelopetest.CloudKMS(t, "", 0)
-	j := runOn(t, kms, stepsFile, nil, map[string]string{
+	env := map[string]string{
 		"STEP": "fix", "COMMIT_DIR": commit, "REPOSITORY": "tunnel49/loom-e2e", "ISSUE": issue, "GITHUB_REPOSITORY": "tunnel49/loom",
 		"GH_TOKEN": githubtest.Token, "GITHUB_API_URL": githubtest.GitHubWith(t, tell, fixRoles, p),
-	})
+	}
+	maps.Copy(env, more)
+	j := runOn(t, kms, stepsFile, nil, env)
 	return j, func(name string) string { return string(open(t, kms, j, name)) }, sha
 }
 
