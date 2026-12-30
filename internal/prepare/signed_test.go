@@ -109,6 +109,16 @@ func TestSignedTaskWithDiscussion(t *testing.T) {
 	}
 }
 
+// Scenario: A discussion that can't be read (spec agent-sandbox): of a signed Task, GitHub's own message is in the log.
+func TestSignedDiscussionCantBeRead(t *testing.T) {
+	issue := edited()
+	issue.Comments, issue.CommentsRefusal = nil, "Resource not accessible by integration"
+	j, _ := onDiscussion(t, asking, commitFiles, issue, signedEnv(t, approvedChange))
+	if j.code == 0 || len(j.upload) != 0 || !strings.Contains(j.log, "Resource not accessible by integration") {
+		t.Errorf("exit code %d, %d files to upload, log %q; want a failure with GitHub's message", j.code, len(j.upload), j.log)
+	}
+}
+
 // Scenario: A signed Task without a change (spec signed-builds).
 func TestSignedTaskWithoutChange(t *testing.T) {
 	j, kms := onDiscussion(t, stepsFile, commitFiles, edited(), signedEnv(t, ""))

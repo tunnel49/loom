@@ -35,7 +35,7 @@ func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues 
 		return "", "", "", "", fmt.Errorf("prepare: ISSUE: %w", err)
 	}
 	if getenv("SIGNATURE_NEEDED") == "true" {
-		return readSigned(getenv, out, repo, number, discussion, subIssues)
+		return readSigned(getenv, out, repo, number, discussion)
 	}
 	owner, name, _ := strings.Cut(repo, "/")
 	var answer struct {
@@ -98,7 +98,7 @@ func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues 
 // text and the change of the copy that SIGNED_TITLE, SIGNED_FILE and SIGNED_CHANGE give, character for character, and the
 // issue itself is not read, so that nobody's last edit of it matters. The change it gives back is always empty: an OpenSpec change
 // that the approved text names is only text. The issue never takes the place of a copy that is missing.
-func readSigned(getenv func(string) string, out io.Writer, repo string, number int, discussion, subIssues bool) (title, text, change, readTo string, err error) {
+func readSigned(getenv func(string) string, out io.Writer, repo string, number int, discussion bool) (title, text, change, readTo string, err error) {
 	missing := func(why string) error {
 		return fmt.Errorf("prepare: the signed copy of %s#%d is missing or can't be read: %s", repo, number, why)
 	}
@@ -130,13 +130,6 @@ func readSigned(getenv func(string) string, out io.Writer, repo string, number i
 		}
 		told += said
 		readTo = to
-	}
-	if subIssues {
-		subs, err := readSubIssues(getenv, out, number)
-		if err != nil {
-			return "", "", "", "", err
-		}
-		told += subs
 	}
 	return title, told, "", readTo, nil
 }
