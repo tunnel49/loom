@@ -168,6 +168,8 @@ func (h Hook) outcome(folders []string) outcome {
 	var kept string // why the checks are left out, when the files as the agent got them couldn't be kept
 	if why, err := os.ReadFile(h.baseErrFile()); err == nil && !checks {
 		kept = "the checks of lines and linters are left out: the files as the agent got them couldn't be kept: " + short(string(why))
+	} else if _, err := os.Stat(filepath.Join(h.Root, filepath.FromSlash(ConfigFile))); err == nil && !checks {
+		kept = "the checks of lines and linters are left out: the files as the agent got them are gone"
 	}
 	tmp, _ := os.MkdirTemp("", "loom-testhook-") // nothing is made of it where checks is false
 	defer os.RemoveAll(tmp)

@@ -810,3 +810,20 @@ func TestTheBuildLeavesNoProgram(t *testing.T) {
 		t.Errorf("the folder has %v after the tests, had %v", now, before)
 	}
 }
+
+// Case: the agent emptied /tmp, and with it the files as it got them: the checks are left out, and the log says so.
+func TestKeptFilesAreGone(t *testing.T) {
+	h := lrepo(t, tally)
+	for _, f := range []string{h.State + "-base", h.State} {
+		if err := os.RemoveAll(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, h.Root, map[string]string{"internal/tally/tally.go": withSub})
+	if got := after(t, h, "."); got != "" {
+		t.Errorf("the agent is told:\n%s", got)
+	}
+	if !strings.Contains(last, "the checks of lines and linters are left out: the files as the agent got them are gone") {
+		t.Errorf("the log has %q", last)
+	}
+}
