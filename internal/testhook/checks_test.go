@@ -543,6 +543,49 @@ func TestFromJSONWritesAFailureAsGoTestDoes(t *testing.T) {
 	}
 }
 
+// Case: a subtest whose name holds a "/" belongs to the longest test name before it, as plain go test writes it.
+func TestFromJSONSubtestNamesWithSlashes(t *testing.T) {
+	ev := func(action, test, out, typ string) string {
+		b, _ := json.Marshal(map[string]string{"Action": action, "Package": "m/a", "Test": test, "Output": out, "OutputType": typ})
+		return string(b)
+	}
+	raw := strings.Join([]string{
+		ev("run", "TestX", "", ""),
+		ev("run", "TestX/GET_/a", "", ""),
+		ev("output", "TestX/GET_/a", "    a_test.go:5: get bad\n", "error"),
+		ev("fail", "TestX/GET_/a", "", ""),
+		ev("run", "TestX/repos/x/y", "", ""),
+		ev("run", "TestX/repos/x/y/z", "", ""),
+		ev("output", "TestX/repos/x/y/z", "    a_test.go:6: deep bad\n", "error"),
+		ev("fail", "TestX/repos/x/y/z", "", ""),
+		ev("fail", "TestX/repos/x/y", "", ""),
+		ev("fail", "TestX", "", ""),
+	}, "\n")
+	plain, _ := testhook.FromJSONForTest(raw)
+	for _, s := range []string{"get bad", "deep bad"} {
+		if !strings.Contains(plain, s) {
+			t.Errorf("%q is missing in %q", s, plain)
+		}
+	}
+	if !strings.Contains(plain, "    a_test.go:5: get bad") || !strings.Contains(plain, "        a_test.go:6: deep bad") {
+		t.Errorf("the depth is wrong in %q", plain)
+	}
+}
+
+// Case: no run of golangci-lint starts when the hook has been at work for its budget.
+func TestGolangciLintNotStartedLate(t *testing.T) {
+	h := lrepo(t, tally)
+	withLinter(t, "#!/bin/sh\nexit 0\n")
+	h.Started = time.Now().Add(-testhook.HookBudget - time.Second)
+	write(t, h.Root, map[string]string{"internal/tally/tally.go": strings.Replace(tallyBase, "a + b", "b + a", 1)})
+	if got := after(t, h, "."); got != "" {
+		t.Errorf("the agent is told %q", got)
+	}
+	if !strings.Contains(last, "the linters gave no result") || !strings.Contains(last, "not started") {
+		t.Errorf("the log has %q", last)
+	}
+}
+
 // Case: what a timeout or a panic prints is kept when the test it is given to has passed already.
 func TestFromJSONKeepsWhatComesAfterAPass(t *testing.T) {
 	ev := func(action, test, out string) string {

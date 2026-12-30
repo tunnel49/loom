@@ -46,7 +46,7 @@ func TestHookProgramIsStaticAndOpenToEveryUser(t *testing.T) {
 
 func TestHookSettings(t *testing.T) {
 	got := hookSettings("/opt/loom/testhook", []string{".", "build"})
-	for _, want := range []string{`"SessionStart"`, `"Stop"`, `/opt/loom/testhook session-start`, `/opt/loom/testhook stop . build`, `"timeout":1500`} {
+	for _, want := range []string{`"SessionStart"`, `"Stop"`, `/opt/loom/testhook session-start`, `/opt/loom/testhook stop . build`, `"timeout":900`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("settings lack %s: %s", want, got)
 		}

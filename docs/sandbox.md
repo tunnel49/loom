@@ -807,7 +807,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   `--include-hook-events`, which puts the hook's standard error in its output). The agent doesn't get that line. What the agent
   does get, the tests' output included, is in the log as well, as the result of every command it runs is.
   The hook is `cmd/testhook`: the act job builds it on the runner (static, `CGO_ENABLED=0`) and mounts it read-only in the
-  container, and passes it to Claude Code with `--settings` (`SessionStart` and `Stop`, the latter with a `timeout` of 1500
+  container, and passes it to Claude Code with `--settings` (`SessionStart` and `Stop`, the latter with a `timeout` of 900
   seconds). It always tests `/workspace`, wherever the agent's `cd` has gone, and only checks: it changes no file of the
   repository. Only `implement` names folders, the root and `build/`; with none named, nothing runs.
   **Lines and findings:** in a repository with a `config/golangci.yaml` (today loom alone; in every other the tests run as
@@ -818,7 +818,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   the agent is told what that writes, word for word: each changed line that no test runs. When some of the folder's tests
   skipped themselves, it is also told which, with their packages and reasons, that ci has gVisor and Podman, and that a line
   that one of them runs needs no other test when it is named in the report. Then golangci-lint runs in the folder with
-  `config/golangci.yaml` (never `--fix`, at most 2 minutes), and the agent is told each finding that the files of the start
+  `config/golangci.yaml` (never `--fix`, at most 2 minutes, and none starts or runs on once the hook has been at work for 840 seconds, so that the failing tests are still told; the log then says that the linters gave no result), and the agent is told each finding that the files of the start
   didn't have: the same file, linter and text count as the same finding, wherever its line is. What the agent is told is at most
   8,000 characters, failing tests first, then lines, then findings, and says when something is left out; the agent is asked for
   its whole report again, with what is left and why. It can put it right or say again that it is done, and then ends if it

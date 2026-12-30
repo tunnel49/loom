@@ -47,6 +47,9 @@ type Hook struct {
 	Timeout string
 	// LintTimeout is the time limit of each run of golangci-lint; LintLimit when it is zero.
 	LintTimeout time.Duration
+	// Started is when the hook began its work; no run of golangci-lint starts HookBudget after it, and none runs past it.
+	// Zero means no such limit.
+	Started time.Time
 }
 
 // Main runs the hook for args and gives its exit code. Standard input, which Claude Code fills, is not needed.
@@ -61,7 +64,7 @@ const Workspace = "/workspace"
 
 // MainIn is Main for a repository in root.
 func MainIn(root string, args []string, _ io.Reader, out io.Writer) int {
-	h := Hook{Root: root, State: filepath.Join(os.TempDir(), "loom-testhook-state"), Timeout: Timeout}
+	h := Hook{Root: root, State: filepath.Join(os.TempDir(), "loom-testhook-state"), Timeout: Timeout, Started: time.Now()}
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "testhook: session-start or stop")
 		return 0

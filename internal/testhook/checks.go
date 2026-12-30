@@ -23,6 +23,10 @@ import (
 // LintLimit is how long a run of golangci-lint may take before it is stopped.
 const LintLimit = 2 * time.Minute
 
+// HookBudget is how long the hook may have been at work when golangci-lint is started or stopped: the hook itself is stopped
+// by Claude Code after 900 seconds, and the agent is then told nothing of its failing tests.
+const HookBudget = 840 * time.Second
+
 // ConfigFile is the file, from the repository's root, whose presence turns on the checks of lines and linters.
 const ConfigFile = "config/golangci.yaml"
 
@@ -371,6 +375,13 @@ func (h Hook) lint(dir, folder string) ([]finding, error) {
 	if limit == 0 {
 		limit = LintLimit
 	}
+	if !h.Started.IsZero() {
+		left := time.Until(h.Started.Add(HookBudget))
+		if left <= 0 {
+			return nil, fmt.Errorf("golangci-lint was not started: the hook has been at work for %s", HookBudget)
+		}
+		limit = min(limit, left)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "run", "--config", filepath.Join(h.Root, filepath.FromSlash(ConfigFile)), "./...")
@@ -587,6 +598,17 @@ func fromJSON(raw []byte) ([]byte, []skipped) {
 		}
 		plain.WriteString(l)
 	}
+	// parent is the longest name among the tests of the package that the name starts with, followed by "/": a subtest's name may
+	// hold a "/" itself, as t.Run("GET /a") does. It is empty for a test that has none.
+	parent := func(key [2]string) [2]string {
+		var best [2]string
+		for k := range tests {
+			if k[0] == key[0] && len(k[1]) > len(best[1]) && strings.HasPrefix(key[1], k[1]+"/") {
+				best = k
+			}
+		}
+		return best
+	}
 	var render func(key [2]string, depth int)
 	render = func(key [2]string, depth int) {
 		t := tests[key]
@@ -615,7 +637,7 @@ func fromJSON(raw []byte) ([]byte, []skipped) {
 			}
 		}
 		for k, c := range tests {
-			if k[0] == key[0] && c.done == "fail" && strings.HasPrefix(k[1], key[1]+"/") && !strings.Contains(k[1][len(key[1])+1:], "/") {
+			if c.done == "fail" && parent(k) == key {
 				parts = append(parts, part{seq: c.failSeq, child: k})
 			}
 		}
@@ -686,7 +708,7 @@ func fromJSON(raw []byte) ([]byte, []skipped) {
 				}
 				skips = append(skips, skipped{e.Package, e.Test, reason})
 			case "fail":
-				if !strings.Contains(e.Test, "/") {
+				if parent(key) == ([2]string{}) {
 					render(key, 0)
 				}
 			}
