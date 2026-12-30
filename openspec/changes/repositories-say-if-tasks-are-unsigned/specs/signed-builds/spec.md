@@ -1,0 +1,115 @@
+## REMOVED Requirements
+
+### Requirement: A list names the repositories that are built without a signature
+**Reason**: A repository says it itself, where whoever works in it can see and change it.
+**Migration**: "A repository's own catalogue says that its Tasks need no signature" takes its place. The repositories that were on the list, except
+loom-template, have the label before the list goes.
+
+### Requirement: The jobs of a build have the signed copy
+**Reason**: One of its scenarios is about a repository on the list, which is gone.
+**Migration**: "Both jobs of a build have the signed copy" says the same without the list.
+
+## MODIFIED Requirements
+
+### Requirement: Building, correcting and reviewing need a signed Task
+Unless its repository's own catalogue says that its Tasks need no signature, a Step's agent SHALL start only when the Step's Task has a signed copy
+that counts: `approve-task.yaml` on loom's `main` signed it, and an admin or a maintainer approved it. Otherwise the job `prepare` SHALL fail with
+the message of the action `signed-task`. Only the Steps `propose`, `record`, `discuss`, `split` and `trial` SHALL need no copy, whatever the
+catalogue says.
+
+#### Scenario: A Step for a Task that nobody approved
+- **WHEN** the Step `implement`, `fix` or `review` is started for dialekt#94, which nobody has approved
+- **THEN** its job `prepare` fails with the action's message that tunnel49/dialekt#94 isn't signed, nothing is uploaded, and no agent starts
+
+#### Scenario: A Step for an approved Task
+- **WHEN** one of these Steps is started for a dialekt Task whose signed copy counts
+- **THEN** the Step goes on as it would have without this rule
+
+#### Scenario: A copy that doesn't count
+- **WHEN** the action refuses the only signed copy of a dialekt Task, since another workflow or another branch signed it, or since who approved it is neither an admin nor a maintainer
+- **THEN** the job `prepare` fails with the action's message, and no agent starts
+
+#### Scenario: The Task was edited after its approval
+- **WHEN** someone with Write in loom ticks a box or adds a link on an approved dialekt Task, and the Step `implement` is then started for it
+- **THEN** the Step goes on as it would have without the edit
+
+#### Scenario: A Step that needs no signature
+- **WHEN** the Step `propose`, `record`, `discuss` or `split`, or the flow of that name, is started for a dialekt issue that has no signed copy, or a push starts `trial`
+- **THEN** it goes on as it would have without this rule, and no catalogue is read
+
+#### Scenario: A Step that is added later
+- **WHEN** loom gets a new Step `review-two`, and it is started for a dialekt Task that nobody has approved
+- **THEN** its job `prepare` fails with the action's message, and no agent starts
+
+## ADDED Requirements
+
+### Requirement: A repository's own catalogue says that its Tasks need no signature
+A Task SHALL need no signed copy only when the file `catalog-info.yaml`, in the root of its repository's `main` on GitHub, holds a `Location` with
+exactly the repository's name and the label `tunnel49.net/unsigned-tasks` with the value `allowed`. The job that runs a flow and the job `prepare` of
+a Step SHALL each read the file as it is at that time, before they sign in to Google Cloud, and never from the commit that is built.
+
+#### Scenario: The label allows it
+- **WHEN** the flow `build` or the Step `implement` is started for a Task in loom-e2e without a signed copy, and loom-e2e's catalogue has the label with `allowed`
+- **THEN** it goes on as it would have without the rule on signed Tasks, nothing looks for a signed copy, and the page gives no reason for one
+
+#### Scenario: The label has another value
+- **WHEN** the label's value is `Allowed`, `true`, `no` or empty, and a build is started for a Task there without a signed copy
+- **THEN** the run fails with the action's message, and no agent starts
+
+#### Scenario: There is no label
+- **WHEN** the catalogue has no labels, or only others, and a build is started for a Task there without a signed copy
+- **THEN** the run fails with the action's message, and no agent starts
+
+#### Scenario: There is no catalogue
+- **WHEN** the repository's `main` has no `catalog-info.yaml` in its root, and a build is started for a Task there without a signed copy
+- **THEN** the run fails with the action's message, and no agent starts
+
+#### Scenario: The catalogue of another repository
+- **WHEN** the catalogue has the label with `allowed`, but is a `Location` named `loom-e2e` in the repository `new`, or a `Component`, or the build was started for `Loom-e2e`
+- **THEN** a build there of a Task without a signed copy fails with the action's message, and no agent starts
+
+#### Scenario: The commit has another catalogue than main
+- **WHEN** the Step `review` is started for a Task without a signed copy, on a commit whose catalogue has the label with `allowed`, while the one on `main` lacks it
+- **THEN** its job `prepare` fails with the action's message, and where only the one on `main` has the label, the Step goes on
+
+#### Scenario: The label is taken back
+- **WHEN** the label is taken off on `main` after a Step went on because of it, and the next Step is started for the same Task, which has no signed copy
+- **THEN** that Step's job `prepare` fails with the action's message, and no agent starts
+
+### Requirement: The run says why its Task needs a signature
+When a Task needs a signed copy, the job that read the catalogue SHALL say on its run's page, whether or not there is such a copy, which of these
+is the reason: the catalogue is missing, it can't be read, it isn't a `Location` with the repository's name, the label is missing, or the label has
+another value. It SHALL say so in a notice, or in a warning when the catalogue can't be read, and never in an error.
+
+#### Scenario: Each reason
+- **WHEN** the flow `build` or the Step `implement` is started for a Task without a signed copy, and one of these reasons holds
+- **THEN** the page of its run has that reason and no other, and the action's message that the Task isn't signed
+
+#### Scenario: The Task is approved
+- **WHEN** a build runs for an approved dialekt Task, and dialekt's catalogue has no label
+- **THEN** the page has a notice that the label is missing, and the build goes on
+
+### Requirement: A catalogue that can't be read asks for an approval
+When GitHub refuses to give the catalogue or hasn't given it after a minute, or when the file isn't valid YAML, the Task SHALL need a signed copy, and
+the job SHALL NOT fail for that alone.
+
+#### Scenario: Unreadable, and the Task is approved
+- **WHEN** the catalogue can't be read for one of these causes, and a build is started for a Task there whose signed copy counts
+- **THEN** the build goes on with that copy, and its page has a warning that says that the catalogue couldn't be read and what went wrong
+
+#### Scenario: Unreadable, and nobody approved the Task
+- **WHEN** the catalogue of loom-e2e can't be read, and a build is started for a Task there without a signed copy
+- **THEN** the run fails with the action's message, its page has that warning too, and no agent starts
+
+### Requirement: Both jobs of a build have the signed copy
+When a Task needs a signed copy and has one that counts, the job that runs the flow `build`, `fix`, `review` or `task`, and the job `prepare` of a
+Step that needs the copy, SHALL each have it from the action `signed-task`: later steps of the job SHALL be able to read the title, the text and the
+artifact `Change` that were approved. Where the Task needs none, they SHALL be able to tell that there is no copy.
+
+#### Scenario: The Task was edited since
+- **WHEN** a dialekt Task was approved and its title and text were edited after that, and a build of it runs
+- **THEN** a later step of each of the two jobs reads the title and the text that were approved, and not the edited ones
+
+#### Scenario: No copy where none is needed
+- **WHEN** a build runs for a Task in loom-e2e, whose catalogue has the label with `allowed`
+- **THEN** a later step of each of the two jobs finds no path of a signed copy, and the job goes on
