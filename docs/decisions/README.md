@@ -35,6 +35,7 @@ any other, but nobody has checked that it is the best one.
 - **Showing what the factory did, or adding a Flow or Step that should show:** its Flows send it to Grafana Cloud as it ends. [0039](0039-runs-are-sent-to-grafana-cloud/adr.md)
 - **Provisional. Giving product repos an agent workflow:** they call loom's, and don't copy it. [0004](0004-reusable-workflows/adr.md)
 - **Provisional. Splitting a run into Steps, writing its tests, or running several at once:** one run is one Task, built in one implement Step as a start, with tests by a separate agent, and one run at a time per repo. [0021](0021-one-step-per-task/adr.md)
+- **Choosing the sandbox a build runs in, or starting a build:** whoever starts it can name a build workflow, which beats the issue's text. [0046](0046-the-starter-names-the-build-workflow/adr.md)
 - **Running a container in the sandbox:** gVisor with DirectFS off. [0015](0015-gvisor-directfs-off/adr.md)
 - **Adding a guard to the sandbox, or acting on a security review of it:** a narrow list of what is allowed, and never a list of what is forbidden. [0027](0027-allow-lists-not-block-lists/adr.md)
 - **Limiting what a Step may change inside a file, or what its result must show:** a rule in CEL in the Step's definition. [0033](0033-checks-are-rules-in-cel/adr.md)
