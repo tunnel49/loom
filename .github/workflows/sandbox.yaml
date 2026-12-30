@@ -12,9 +12,9 @@
 # an issue there, or, when the code that runs it changes, for the step `trial` and that push's commit of loom.
 # Google Cloud refuses a run that a person starts here. For a trial, run the latest push's run again. prepare stops at an
 # issue that someone without Write in loom was the last to write, unless the factory filed it in loom and nobody has changed
-# it since (internal/prepare/issue.go). In a repository whose Tasks have to be signed it also stops at a Task
-# without a signed approval, for every step but those that work on what nobody has approved yet, such as propose
-# (openspec/specs/signed-builds). Never on a pull request, since act holds a secret. Google Cloud refuses a token from any other branch (tunnel49/tackler,
+# it since (internal/prepare/issue.go). In a repository whose Tasks have to be signed it stops at a Task
+# without a signed approval instead, and the agent gets what was approved. That holds for every step but those that work on
+# what nobody has approved yet, such as propose (openspec/specs/signed-builds). Never on a pull request, since act holds a secret. Google Cloud refuses a token from any other branch (tunnel49/tackler,
 # config/gcp/project-factory/folders/weave/loom.yaml). Each job's environment names it in that
 # token and holds no secret.
 name: "Agent · Run a step in the sandbox"
@@ -64,7 +64,7 @@ on:
         default: loom
         required: true
       issue:
-        description: The number of the issue there that the step works on, last written by someone with Write in loom or filed there by the factory (empty, none)
+        description: The number of the issue there that the step works on, last written by someone with Write in loom, filed there by the factory, or approved where Tasks have to be signed (empty, none)
         required: false
       commit:
         description: The commit of that repo the step works on (empty, its main's latest)
@@ -165,6 +165,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           COMMIT_DIR: ${{ github.workspace }}/commit
           UPLOAD_DIR: ${{ runner.temp }}/upload
+          SIGNATURE_NEEDED: ${{ steps.signature.outputs.needed }}
+          SIGNED_FILE: ${{ steps.signed.outputs.file }}
+          SIGNED_CHANGE: ${{ steps.signed.outputs.change }}
+          SIGNED_TITLE: ${{ steps.signed.outputs.title }}
           GOOGLE_TOKEN: ${{ steps.google.outputs.auth_token }}
         run: |
           mkdir "$UPLOAD_DIR"
