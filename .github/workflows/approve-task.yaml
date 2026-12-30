@@ -2,9 +2,9 @@
 #
 # It keeps one comment on the Task, pinned to the top, with the line that approves it: `/approve` and a checksum of the
 # Task's title, text and change. Whoever approves quotes that comment, or writes the line first in a comment of their own: a
-# person, an agent or an App. After an edit of the Task the checksum is another one, so an approval counts only for what it
-# was given for. The checksum is a whole SHA-256: nobody types it, and with a short one somebody could prepare two texts that
-# share it.
+# person, an agent or an App. After an edit of the Task the checksum is another one, so the edited Task isn't approved until
+# somebody approves it again. The checksum is a whole SHA-256: nobody types it, and with a short one somebody could prepare
+# two texts that share it.
 #
 # What starts this workflow only says which Task or comment it is about, and isn't trusted: the job `read` asks GitHub for
 # the rest. So the same comment always gives the same copy, whoever starts the run and however often.
@@ -20,7 +20,9 @@
 # `show` does.
 #
 # Anyone with Write can sign, and so can an App. Whether an approval counts is decided where the copy is used, by the role in
-# it: .github/actions/signed-task gives the newest copy that counts.
+# it: .github/actions/signed-task gives the newest copy that an admin or a maintainer approved. The factory builds, corrects
+# and reviews a Task only when it has such a copy, except in the repos on config/unsigned-repositories.yaml. An approval counts
+# for a build also after an edit of the Task.
 #
 # Others with Write can edit both comments. So a comment that was edited approves nothing, and neither does one that is older
 # than the Task's last edit, even if the checksum fits.
@@ -248,7 +250,8 @@ jobs:
             jq -r --slurpfile newest newest.json '
               def ago: "<relative-time datetime=\"\(.)\">\(fromdate | strftime("%-d %B %Y at %H:%M UTC"))</relative-time>";
               def block: "\n```\n\(.)\n```\n";
-              $newest[0] as $signed | .change as $change
+              "A build goes by the last approval from an admin or a maintainer, also after an edit." as $builds
+              | $newest[0] as $signed | .change as $change
               | if $change then
                   "**The change\(if $signed.checksum == .checksum then "" else " to approve" end):** " +
                     "[`Change`](\($change.url)), version \($change.version), last edited \($change.editedAt | ago). Its checksum is\n\($change.checksum | block)"
@@ -258,13 +261,12 @@ jobs:
                 if $signed.checksum == .checksum then
                   "**This Task is approved and signed**, by \($signed.approvedBy) with the role `\($signed.role)`, " +
                     "in [this comment](\($signed.comment)).\n",
-                  "It holds until something in it is edited. The line that approves it is:"
+                  "\($builds) What is edited needs a new approval.\n\nThe line that approves the Task as it is now is:"
                 else
-                  ($signed | select(.comment) | "[The last approval](\(.comment)) was for an earlier version, " +
-                    "so this Task waits for a new one. " +
+                  ($signed | select(.comment) | "[The last approval](\(.comment)) was for an earlier version. \($builds) " +
                     if .change.checksum == $change.checksum then "Only the title or the text was edited since.\n"
                     else "The change was edited since.\n" end),
-                  "**To approve this Task, quote this comment.** Or start a comment of your own with this line:"
+                  "**To approve this Task as it is now, quote this comment.** Or start a comment of your own with this line:"
                 end,
                 ("/approve \(.checksum)" | block),
                 "That checksum stands for the title\(if $change then ", the text and the checksum of the change" else " and the text" end), " +

@@ -149,6 +149,11 @@ with the change's, then edit the change's folder (a line in its proposal that sa
 requirements, or whose requirement or spec wasn't there yet, isn't stopped. If GitHub refuses to give the history, the run
 stops with GitHub's message.
 
+In a repository that isn't on `config/unsigned-repositories.yaml`, the prepare job stops at a Task that no admin or maintainer
+has approved, before it signs in to Google Cloud, with the message of `.github/actions/signed-task`. That goes for every step but
+`propose`, `record`, `discuss`, `split` and `trial`. What to do then:
+[factory-loop.md](factory-loop.md#the-flows).
+
 The issue is used only when someone with at least the role Write in loom was the last to write it: to
 open it, change its text or rename it. A later change by anyone else stops the next run. The role that
 counts is the one in loom, whichever repo the issue is in: the job's token can't read roles elsewhere.
