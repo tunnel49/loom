@@ -21,8 +21,9 @@ const grafanaKey = "glc_the-secret-key"
 
 // fakeGrafana is Grafana Cloud's OTLP gateway, which keeps the spans it takes.
 type fakeGrafana struct {
-	statuses []int  // the answers to the first requests; 200 after them
-	text     string // the text of an answer that isn't 200
+	statuses []int             // the answers to the first requests; 200 after them
+	text     string            // the text of an answer that isn't 200
+	onSpan   func(name string) // called with each span that was taken
 
 	mu       sync.Mutex
 	server   *httptest.Server
@@ -140,6 +141,9 @@ func (g *fakeGrafana) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				g.taken = append(g.taken, got)
+				if g.onSpan != nil {
+					g.onSpan(got.Name)
+				}
 			}
 		}
 	}

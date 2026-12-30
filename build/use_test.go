@@ -136,15 +136,15 @@ func TestTheWriterFindsAddressInUse(t *testing.T) {
 }
 
 // aBuild runs a stand-in for a build of loom-e2e to its end: a workflow with one Activity that
-// succeeds at the given try, one second apart.
-func aBuild(t *testing.T, server *testsuite.DevServer, succeedsAt int32) {
+// succeeds at the given try, one second apart. onTry is told of each try.
+func aBuild(t *testing.T, server *testsuite.DevServer, succeedsAt int32, onTry func(client.WorkflowRun, int32)) {
 	t.Helper()
-	aBuildNamed(t, server, "loom-e2e", "loom-e2e", false, time.Second, succeedsAt, nil)
+	aBuildNamed(t, server, "loom-e2e", "loom-e2e", false, succeedsAt, onTry)
 }
 
 // aBuildNamed is aBuild under a Workflow ID, for the repository that is the Task Queue. A build that holds a lock does
-// so as the flows do. Between two tries is the interval, and onTry is told of each try.
-func aBuildNamed(t *testing.T, server *testsuite.DevServer, id, repository string, locking bool, interval time.Duration, succeedsAt int32, onTry func(client.WorkflowRun, int32)) {
+// so as the flows do.
+func aBuildNamed(t *testing.T, server *testsuite.DevServer, id, repository string, locking bool, succeedsAt int32, onTry func(client.WorkflowRun, int32)) {
 	t.Helper()
 	c := server.Client()
 	w := worker.New(c, repository, worker.Options{})
@@ -152,7 +152,7 @@ func aBuildNamed(t *testing.T, server *testsuite.DevServer, id, repository strin
 	flow := func(ctx workflow.Context, _ build.Change) (build.Built, error) {
 		return build.Built{}, workflow.ExecuteActivity(workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 			StartToCloseTimeout: 10 * time.Second,
-			RetryPolicy:         &temporal.RetryPolicy{InitialInterval: interval, BackoffCoefficient: 1},
+			RetryPolicy:         &temporal.RetryPolicy{InitialInterval: time.Second, BackoffCoefficient: 1},
 		}), "try").Get(ctx, nil)
 	}
 	if locking {
@@ -272,8 +272,8 @@ func opened(t *testing.T, f *fakeIssues, title string, parts ...string) {
 // Scenario: Below every limit (spec temporal-use).
 func TestABuildThatTriedSeveralTimes(t *testing.T) {
 	server := temporalServer(t)
-	aBuild(t, server, 1)
-	aBuild(t, server, 3)
+	aBuild(t, server, 1, nil)
+	aBuild(t, server, 3, nil)
 	f := &fakeIssues{}
 	code, out, problems := report(t, server.FrontendHostPort(), f, at(), nil)
 	if code != 0 || problems != "" {
@@ -295,7 +295,7 @@ func TestABuildThatTriedSeveralTimes(t *testing.T) {
 // Scenario: A build that held a lock (spec temporal-use).
 func TestABuildThatHeldALock(t *testing.T) {
 	server := temporalServer(t)
-	aBuildNamed(t, server, "loom-e2e#41", "loom-e2e", true, time.Second, 1, nil)
+	aBuildNamed(t, server, "loom-e2e#41", "loom-e2e", true, 1, nil)
 	code, out, problems := report(t, server.FrontendHostPort(), &fakeIssues{}, at(), nil)
 	if code != 0 || problems != "" {
 		t.Fatalf("ended with %d: %s", code, problems)
@@ -311,9 +311,9 @@ func TestABuildThatHeldALock(t *testing.T) {
 // Scenario: Builds with the old and the new name (spec temporal-use).
 func TestBuildsWithTheOldAndTheNewName(t *testing.T) {
 	server := temporalServer(t)
-	aBuild(t, server, 1)                                                          // loom-e2e: 2 Actions
-	aBuildNamed(t, server, "loom-e2e#41", "loom-e2e", false, time.Second, 2, nil) // 3 Actions, the last of loom-e2e
-	aBuildNamed(t, server, "loom#7", "loom", false, time.Second, 1, nil)          // 2 Actions, of another repository
+	aBuild(t, server, 1, nil)                                        // loom-e2e: 2 Actions
+	aBuildNamed(t, server, "loom-e2e#41", "loom-e2e", false, 2, nil) // 3 Actions, the last of loom-e2e
+	aBuildNamed(t, server, "loom#7", "loom", false, 1, nil)          // 2 Actions, of another repository
 	_, out, _ := report(t, server.FrontendHostPort(), &fakeIssues{}, at(), nil)
 	if n, _ := row(t, out, "The last build of loom-e2e"); n != 3 {
 		t.Errorf("the last build has %d Actions, want 3", n)
@@ -326,8 +326,7 @@ func TestBuildsWithTheOldAndTheNewName(t *testing.T) {
 // Scenario: A build that was cancelled between two tries (spec temporal-use).
 func TestABuildThatWasCancelledBetweenTwoTries(t *testing.T) {
 	server := temporalServer(t)
-	// The report works out the tries from the interval and the time that passed. So a slow machine has four seconds to cancel in.
-	aBuildNamed(t, server, "loom-e2e", "loom-e2e", false, 5*time.Second, 100, func(run client.WorkflowRun, try int32) {
+	aBuild(t, server, 100, func(run client.WorkflowRun, try int32) {
 		if try == 3 {
 			time.AfterFunc(500*time.Millisecond, func() {
 				_ = server.Client().CancelWorkflow(context.Background(), run.GetID(), run.GetRunID())
@@ -343,7 +342,7 @@ func TestABuildThatWasCancelledBetweenTwoTries(t *testing.T) {
 // Scenario: Builds of an earlier month (spec temporal-use).
 func TestBuildsOfAnEarlierMonth(t *testing.T) {
 	server := temporalServer(t)
-	aBuild(t, server, 1)
+	aBuild(t, server, 1, nil)
 	_, out, _ := report(t, server.FrontendHostPort(), &fakeIssues{}, at().AddDate(0, 1, 5), nil)
 	if n, _ := row(t, out, "This month"); n != 0 {
 		t.Errorf("this month has %d Actions, want 0", n)
@@ -370,7 +369,7 @@ func TestTheUseCantBeRead(t *testing.T) {
 // Scenario: The issue exists already (spec temporal-use).
 func TestTheMonthPassesOneDollar(t *testing.T) {
 	server := temporalServer(t)
-	aBuild(t, server, 1)
+	aBuild(t, server, 1, nil)
 	f, now := &fakeIssues{}, at()
 	for range 2 { // two Actions at 0.60 dollars
 		if code, _, problems := report(t, server.FrontendHostPort(), f, now, map[string]string{"TEMPORAL_PRICE": "600000"}); code != 0 {
@@ -383,7 +382,7 @@ func TestTheMonthPassesOneDollar(t *testing.T) {
 // Scenario: Half the credit is used (spec temporal-use).
 func TestHalfTheCreditIsUsed(t *testing.T) {
 	server := temporalServer(t)
-	aBuild(t, server, 1)
+	aBuild(t, server, 1, nil)
 	settings := map[string]string{"TEMPORAL_PRICE": "400000", "TEMPORAL_CREDIT": "1"} // $0.80 of $1
 	f := &fakeIssues{}
 	if code, _, problems := report(t, server.FrontendHostPort(), f, at(), settings); code != 0 {
@@ -402,7 +401,7 @@ func TestHalfTheCreditIsUsed(t *testing.T) {
 // Scenario: The credit ends soon (spec temporal-use).
 func TestTheCreditEndsSoon(t *testing.T) {
 	server := temporalServer(t)
-	aBuild(t, server, 1)
+	aBuild(t, server, 1, nil)
 	for days, want := range map[int]int{14: 1, 15: 0} {
 		f, ends := &fakeIssues{}, at().AddDate(0, 0, days).Format(time.DateOnly)
 		if code, _, problems := report(t, server.FrontendHostPort(), f, at(), map[string]string{"TEMPORAL_CREDIT_ENDS": ends}); code != 0 {

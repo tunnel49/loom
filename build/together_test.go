@@ -1,6 +1,7 @@
 package build_test
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -212,21 +213,29 @@ func TestTwoReviewsThatEndTogetherAreInGrafanaOnceEach(t *testing.T) {
 // the other still runs.
 func TestAReviewThatHasEndedIsInGrafanaWhileTheOtherRuns(t *testing.T) {
 	g := newGrafana(t)
-	f := &fakeGitHub{definitions: two(t), grafana: g, review: &fakeReview{counts: `{"block":1,"soon":2}`},
-		reviews: map[string]*fakeReview{"review-two": {endsAfter: 40}}}
-	var during []string
-	limit := time.Now().Add(10 * time.Second)
-	f.onReadRun = func(id int) {
-		if id != 103 || f.state[103].endsAfter != 1 {
-			return
-		}
-		// The second review's time is the test's, and Grafana gets the first one in real time. So the second goes on until then.
-		if during = g.names(); !slices.Contains(during, "review") && time.Now().Before(limit) {
-			f.state[103].endsAfter++
-			time.Sleep(10 * time.Millisecond)
+	begun, begins := context.WithCancel(t.Context())    // review-two runs
+	arrived, arrives := context.WithCancel(t.Context()) // Grafana has review
+	g.onSpan = func(name string) {
+		if name == "review" { // of the step, its Theme and its Pillar
+			arrives()
 		}
 	}
-	if _, err := run(t, f); err != nil {
+	// The order is given, and no time is measured: review-two still runs when it is read first, and its wait for the next read
+	// ends when Grafana has review. A flow that sent review only later would never end.
+	var during []string
+	f := &fakeGitHub{definitions: two(t), grafana: g, review: &fakeReview{counts: `{"block":1,"soon":2}`},
+		reviews: map[string]*fakeReview{"review-two": {endsAfter: 1}}, clock: &virtualClock{onSleep: func(waiting string) {
+			switch waiting {
+			case "Review": // the fake lets it end once review-two has been started
+				<-begun.Done()
+			case "Review-two":
+				begins()
+				<-arrived.Done()
+				during = g.names()
+			}
+		}}}
+	noLimit := func(env *testsuite.TestWorkflowEnvironment) { env.SetTestTimeout(24 * time.Hour) } // else 3 seconds without news fail it
+	if _, err := run(t, f, noLimit); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(during, "review") || slices.Contains(during, "review-two") {

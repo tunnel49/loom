@@ -593,6 +593,8 @@ type virtualClock struct {
 	mu     sync.Mutex
 	t      time.Time
 	begins map[string]time.Time // when each try of an Activity first waited
+
+	onSleep func(activity string) // called before each wait, with the type of the Activity that waits
 }
 
 func (c *virtualClock) now() time.Time {
@@ -602,6 +604,9 @@ func (c *virtualClock) now() time.Time {
 }
 
 func (c *virtualClock) sleep(ctx context.Context, d time.Duration) error {
+	if c.onSleep != nil {
+		c.onSleep(activity.GetInfo(ctx).ActivityType.Name)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	info := activity.GetInfo(ctx)
