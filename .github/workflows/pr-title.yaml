@@ -1,5 +1,5 @@
 # pr-title — checks that a PR's title and description (What / Why / How / Testing headings, footers) follow
-# docs/conventions.md and that the PR is linked to an issue (except chore and docs), because the squash commit on main is built from them:
+# docs/conventions.md and that the PR is linked to an issue (except chore and docs, and a fix from Renovate), because the squash commit on main is built from them:
 # title = header, description = body and footers (Conventional Commits; ADR 0011).
 #
 # Runs on loom's own PRs (check `pr-title`) and is reusable by product repos (check
@@ -58,6 +58,7 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
           BODY: ${{ github.event.pull_request.body }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
           PR: ${{ github.event.pull_request.number }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
@@ -98,6 +99,10 @@ jobs:
           fi
 
           type="${TITLE%%[(:!]*}"
+          # A new version of a library that dialekt ships is a fix, so that it is released, and has no issue
+          # (weave's renovate/config.json5). Known by the App that opened the PR: a branch can have any name, and no
+          # person's login can have brackets.
+          if [ "$type" = fix ] && [ "${AUTHOR:-}" = 'tunnel49-weave-renovate[bot]' ]; then type=chore; fi
           case "$type" in
             chore|docs) ;;
             *)
