@@ -53,19 +53,6 @@ which needs no signature. When a build is due, it SHALL end as its step does, wi
 - **WHEN** the flow `task` is started for an active dialekt Task that nobody has approved, and its change isn't written yet
 - **THEN** the step `propose` runs, and the flow ends as it would have without this rule
 
-### Requirement: The comment on a Task says what its approval does
-The comment that `approve-task.yaml` keeps on a Task SHALL say that a build goes by the last approval, also after the title or the text was edited,
-and that what was edited isn't approved until somebody approves the Task again. It SHALL NOT say that an approval ends with an edit, or that the Task
-can't be built until there is a new one.
-
-#### Scenario: The comment on an approved Task
-- **WHEN** a Task has just been approved and signed
-- **THEN** its comment says who approved it, and that a build goes by this approval also after an edit
-
-#### Scenario: The comment after an edit
-- **WHEN** the title or the text of an approved Task is edited
-- **THEN** its comment links the last approval, says that a build still goes by that one, and says how to approve the edited Task
-
 ### Requirement: A repository's own catalogue says that its Tasks need no signature
 A Task SHALL need no signed copy only when the file `catalog-info.yaml`, in the root of its repository's `main` on GitHub, holds a `Location` with
 exactly the repository's name and the label `tunnel49.net/unsigned-tasks` with the value `allowed`. The job that runs a flow and the job `prepare` of
@@ -136,3 +123,16 @@ artifact `Change` that were approved. Where the Task needs none, they SHALL be a
 #### Scenario: No copy where none is needed
 - **WHEN** a build runs for a Task in loom-e2e, whose catalogue has the label with `allowed`
 - **THEN** a later step of each of the two jobs finds no path of a signed copy, and the job goes on
+
+### Requirement: The comment on a Task says what its approval does
+The comment that `approve-task.yaml` keeps on a Task SHALL say that a build goes by the last approval, also after the title or the text was edited,
+and that what was edited isn't approved until somebody approves the Task again. It SHALL NOT say that an approval ends with an edit, or that the Task
+can't be built until there is a new one.
+
+#### Scenario: The comment on an approved Task
+- **WHEN** a Task has just been approved and signed
+- **THEN** its comment says who approved it, and that a build goes by this approval also after an edit
+
+#### Scenario: The comment after an edit
+- **WHEN** the title or the text of an approved Task is edited
+- **THEN** its comment links the last approval, says that a build still goes by that one, and says how to approve the edited Task
