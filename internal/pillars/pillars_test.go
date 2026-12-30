@@ -695,3 +695,15 @@ func TestNoListWithAnotherDefinition(t *testing.T) {
 		t.Errorf("exit code %d, output %q, error %q, GitHub asked %d times; want 2, none, the file named, 0", o.code, o.stdout, o.stderr, w.asked.Load())
 	}
 }
+
+// Scenario: No list of the files (spec pillar-scores), when the folder config/sandbox can't be listed.
+func TestNoFolderOfDefinitions(t *testing.T) {
+	w := newWorld()
+	w.add("loom#1", true, "2026-12-26T09:00:00Z")
+	url, env := w.serve(t), w.grafana.env(t)
+	t.Chdir(t.TempDir())
+	o := runEnv(t, url, env, "2027-01-01T00:00:00Z", weekEnd)
+	if o.code != 2 || o.stdout != "" || !strings.Contains(o.stderr, "config/sandbox/implement.yaml") || w.asked.Load() != 0 {
+		t.Errorf("exit code %d, output %q, error %q, GitHub asked %d times; want 2, none, the file named, 0", o.code, o.stdout, o.stderr, w.asked.Load())
+	}
+}

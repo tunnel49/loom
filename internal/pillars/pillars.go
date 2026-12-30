@@ -99,11 +99,15 @@ const (
 // that matches the patterns of policy.allow as the factory checks a patch with them.
 func factoryMayChange() ([]func(string) bool, error) {
 	paths := []string{definitionPath}
-	others, err := filepath.Glob(filepath.Join(definitionsDir, "implement-*.yaml"))
+	entries, err := os.ReadDir(definitionsDir)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s is needed, and %s can't be listed, the command is started in the checkout's root: %w", definitionPath, definitionsDir, err)
 	}
-	paths = append(paths, others...)
+	for _, e := range entries {
+		if name := e.Name(); strings.HasPrefix(name, "implement-") && strings.HasSuffix(name, ".yaml") {
+			paths = append(paths, filepath.Join(definitionsDir, name))
+		}
+	}
 	var allowed []func(string) bool
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
