@@ -1,6 +1,8 @@
 package act_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -33,10 +35,10 @@ func TestHookIsGivenWithFolders(t *testing.T) {
 	}
 }
 
-// Scenario: What the agent is told of the tests (spec implement-step).
+// Scenario: What the agent is told of the tests (spec implement-step), with the words of the proposal.
 func TestImplementAgentIsToldOfTheTests(t *testing.T) {
 	j := runStep(t, implement(t), onGreetIssue(t), nil)
-	want := "When you say that you are done, all Go tests run in the root and in `build/`, and you hear of it only if some fail."
+	want := "When you say that you are done, all Go tests run in the root and in `build/`. Where the repository has a `config/golangci.yaml`, the lines you changed that no test runs are then looked up too, and what the linters find in what you changed. You hear of it only if there is something to put right."
 	told, _, _ := strings.Cut(j.log, "\nsystem prompt:")
 	if !strings.Contains(told, strings.ReplaceAll(want, "\n", "\n")) {
 		t.Errorf("the agent isn't told of the tests:\n%s", told)
@@ -125,5 +127,64 @@ func TestImplementKeepsTestsPassing(t *testing.T) {
 	}
 	if !strings.Contains(j.log, "the Go tests passed in .") {
 		t.Errorf("the log has no line for the run:\n%s", j.log)
+	}
+}
+
+// Scenario: The agent is done with an untested line and a finding (spec implement-step), and A new line without a test, A new finding,
+// The agent adds the test and The agent can end with lines and findings left (spec agent-sandbox): in the containers for real, with
+// loom's config/golangci.yaml and the golangci-lint of the image. The agent adds a function that no test runs and that ignores
+// the error of os.WriteFile, says that it is done, hears of both, puts both right and the job succeeds with the tests having run twice.
+// This test needs the agent's container, so it skips itself in the sandbox and runs in ci.
+func TestImplementUntestedLineAndFinding(t *testing.T) {
+	s := implement(t)
+	list, err := os.ReadFile(filepath.Join("..", "..", "config", "golangci.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.commit["config/golangci.yaml"] = string(list)
+	write := func(name, content string) modelproxytest.ToolCall {
+		return modelproxytest.ToolCall{Name: "Write", Input: map[string]any{"file_path": "/workspace/internal/greet/" + name, "content": content}}
+	}
+	j, a := stepInContainers(t, s, onGreetIssue(t), modelproxytest.Model("Done.",
+		write("save.go", "package greet\n\nimport \"os\"\n\nfunc Save(path string) {\n\tos.WriteFile(path, []byte(Greeting()), 0o600)\n}\n"),
+		modelproxytest.ToolCall{}, // says that it is done
+		write("save.go", "package greet\n\nimport \"os\"\n\nfunc Save(path string) error {\n\treturn os.WriteFile(path, []byte(Greeting()), 0o600)\n}\n"),
+		// The list has testpackage: a test in its own package, as ci would have it.
+		write("save_test.go", "package greet_test\n\nimport (\n\t\"path/filepath\"\n\t\"testing\"\n\n\t\"example.com/greet/internal/greet\"\n)\n\nfunc TestSave(t *testing.T) {\n\tif err := greet.Save(filepath.Join(t.TempDir(), \"x\")); err != nil {\n\t\tt.Fatal(err)\n\t}\n}\n"),
+	))
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	got := a.Requests()
+	if len(got) != 5 {
+		t.Fatalf("the model got %d requests, want 5:\n%s", len(got), j.log)
+	}
+	for _, want := range []string{"internal/greet/save.go:6", "run by no test", "(errcheck)", "give your whole report again, with what is left"} {
+		if !strings.Contains(got[2].Text, want) {
+			t.Errorf("the agent isn't told %q after it said that it is done:\n%s", want, got[2].Text)
+		}
+	}
+	// A request holds the whole conversation: the hook spoke once if its words are in the last request once.
+	if n := strings.Count(got[len(got)-1].Text, "Stop hook feedback:"); n != 1 {
+		t.Errorf("the agent heard of its checks %d times, want 1:\n%s", n, got[len(got)-1].Text)
+	}
+	// Claude Code's log has each line of the hook twice, in "output" and "stderr": count the log's lines for a run.
+	runs, counted := 0, 0
+	for line := range strings.Lines(j.log) {
+		if !strings.Contains(line, `"subtype":"hook_response"`) {
+			continue
+		}
+		if strings.Contains(line, "the Go tests passed in .") {
+			runs++
+		}
+		if strings.Contains(line, "1 changed line that no test runs, 1 new finding") {
+			counted++
+		}
+	}
+	if runs != 2 {
+		t.Errorf("the log has %d lines for runs, want 2:\n%s", runs, j.log)
+	}
+	if counted != 1 {
+		t.Errorf("the log counts what the agent was told of in %d lines, want 1:\n%s", counted, j.log)
 	}
 }

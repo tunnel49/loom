@@ -3,7 +3,7 @@
 instructions: |
   Build what is asked for below, and write tests that show its scenarios.
   When a task list comes with it, turn `[ ]` into `[x]` in that tasks.md for each task you did. Use the Edit tool: sed -i fails in its folder.
-  When you say that you are done, all Go tests run in the root and in `build/`, and you hear of it only if some fail.
+  When you say that you are done, all Go tests run in the root and in `build/`. Where the repository has a `config/golangci.yaml`, the lines you changed that no test runs are then looked up too, and what the linters find in what you changed. You hear of it only if there is something to put right.
 # Folders whose Go tests run by themselves when the agent says that it is done, if a file changed since the last run or the
 # start (spec agent-sandbox).
 test-folders: ["/", "/build/"]
