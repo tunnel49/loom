@@ -92,6 +92,7 @@ also when the command isn't asked to send, and the key is `a-grafana-key`.
 - `the pull request {} was merged at {}`: it was merged at that time. Unless another sentence says otherwise, the person `ada` opened
   it from the branch `fix-typo` with one commit of her own, it changed only `README.md`, nobody reviewed it, and its text names no issue.
 - `the pull request {} was closed without a merge at {}`: the same, but it was closed at that time and never merged.
+- `the pull request {} was opened at {}`: it was opened at that time. Without this sentence it was opened a day before it was merged or closed.
 - `{} opened the pull request {} from the branch {}`: that login opened it, and wrote its first commit.
 - `the pull request {} changed the files:`: exactly these, one path on each line.
 - `the pull request {} also has a commit by {}`: one with one parent, by that login, beside the commits it has.
@@ -101,6 +102,9 @@ also when the command isn't asked to send, and the key is `a-grafana-key`.
 - `the issue {} is a {}`: that issue exists and has that type. Without the next sentence it has no issue above it. An issue that a
   scenario doesn't name doesn't exist.
 - `the issue {} is under {}`: the second is the issue right above the first.
+- `the issue {} was filed at {}`: that issue exists and was filed at that time. An issue without this sentence was filed on 2026-12-01.
+- `the title of the issue {} is {}`: that is its whole title. Without this sentence the title names no pull request.
+- `the text of the issue {} has the line {}`: that line is in its text, with other text above it. Without this sentence the text names no pull request.
 - `there are {} more pull requests like {}`: so many more in the same repository, each with a number of its own, and in all else as the
   scenario has described that one so far. If its text names an issue, each names one of its own, with the same type, under the same issue
   and filed at the same time. An issue that names the first pull request doesn't name the others.
@@ -110,10 +114,6 @@ also when the command isn't asked to send, and the key is `a-grafana-key`.
   status 200 and the body `{}`.
 - `Grafana can't be reached`: nothing answers at its address.
 - `the setting {} is missing`: the environment has no setting of that name, and has the others.
-- `the pull request {} was opened at {}`: it was opened at that time. Without this sentence it was opened a day before it was merged or closed.
-- `the issue {} was filed at {}`: that issue exists and was filed at that time. An issue without this sentence was filed on 2026-12-01.
-- `the title of the issue {} is {}`: that is its whole title. Without this sentence the title names no pull request.
-- `the text of the issue {} has the line {}`: that line is in its text, with other text above it. Without this sentence the text names no pull request.
 
 ### The run
 - `the pillars are scored for the week that ends at {}`: the command runs with that time as its `end`.
