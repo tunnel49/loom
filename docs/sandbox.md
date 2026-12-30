@@ -697,7 +697,11 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   It holds Claude Code, the Go toolchain (copied from the official `golang` image, pinned by
   digest), git, `jq` 1.8.2 (the release's `jq-linux-amd64`, pinned by SHA-256; `tests/run.sh` needs it)
   and Temporal's local server (the program `temporal` of Temporal's CLI, `/usr/local/bin/temporal`, which the image's
-  `LOOM_TEMPORAL` names for the tests in `build/`), for tests that run them; its base is the image that `internal/patch` uses. The image is built on x86_64
+  `LOOM_TEMPORAL` names for the tests in `build/`), for tests that run them; and golangci-lint 2.16.0 (the release's
+  `golangci-lint-2.16.0-linux-amd64.tar.gz`, pinned by SHA-256, in a stage of its own like Temporal's server; the image for Rust
+  doesn't have it), which the hook that runs the tests uses and the tests of `internal/golangci` need. A Go test fails when the
+  version in `images/agent/Containerfile` is another than the one that the first line of `config/golangci.yaml` names, and
+  a newer version is taken in both in the same pull request. The build fails when the downloaded file has another SHA-256; its base is the image that `internal/patch` uses. The image is built on x86_64
   only: on any other machine the build stops at `jq` or `temporal`. Temporal's version and SHA-256 are those of the job
   `build` in `.github/workflows/ci.yaml`; a newer version is taken in `images/agent/` and in ci in the same pull
   request, and a Go test fails when they differ. Go never
@@ -806,6 +810,22 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   container, and passes it to Claude Code with `--settings` (`SessionStart` and `Stop`, the latter with a `timeout` of 900
   seconds). It always tests `/workspace`, wherever the agent's `cd` has gone, and only checks: it changes no file of the
   repository. Only `implement` names folders, the root and `build/`; with none named, nothing runs.
+  **Lines and findings:** in a repository with a `config/golangci.yaml` (today loom alone; in every other the tests run as
+  before) the hook does more with the same run. At the start it keeps a copy of the files outside the repository (`/tmp`;
+  `vendor/` is a link). The tests run with `-coverpkg=./...`, as in ci, and in JSON, which is how `go test` tells which tests
+  skipped themselves; the agent is told of failing tests as it was, with none of what `-v` prints. For each folder whose tests
+  all passed, the hook gives the profile and the diff of the Go files against the copy to the code of `cmd/untested-lines`, and
+  the agent is told what that writes, word for word: each changed line that no test runs. When some of the folder's tests
+  skipped themselves, it is also told which, with their packages and reasons, that ci has gVisor and Podman, and that a line
+  that one of them runs needs no other test when it is named in the report. Then golangci-lint runs in the folder with
+  `config/golangci.yaml` (never `--fix`, at most 2 minutes), and the agent is told each finding that the files of the start
+  didn't have: the same file, linter and text count as the same finding, wherever its line is. What the agent is told is at most
+  8,000 characters, failing tests first, then lines, then findings, and says when something is left out; the agent is asked for
+  its whole report again, with what is left and why. It can put it right or say again that it is done, and then ends if it
+  changed no file: ci holds the merge. When the lines can't be looked up (`untested-lines` fails for another reason) the agent is
+  told that reason; when golangci-lint is missing, fails or is stopped, only the log says so, and the agent is told the rest.
+  The log has a line of its own for each run and folder, after the line on the tests: how many changed lines no test ran and how
+  many new findings, or that one of them couldn't be looked up and why. The agent doesn't get it.
 - **Environment:** no secrets. The model credential stays with the model proxy.
   A test in `internal/act` (`credentials_test.go`) checks it from inside the container, in the containers for real: with the
   act job's `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `PACKAGES_READ_TOKEN`, `GOOGLE_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` and

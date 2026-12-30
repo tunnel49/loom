@@ -5,6 +5,10 @@
 // `testhook stop <folder>...` when the agent says that it is done: if the files differ from the last note, it runs the
 // tests in the folders. When some fail, it has the agent go on, with the result. Each run is a line on standard error,
 // which the job's log has and the agent doesn't. Its exit code is always 0.
+//
+// In a repository with a config/golangci.yaml it also keeps the files as the agent got them, outside the repository, runs the
+// tests with the coverage of all packages, and tells the agent of the changed lines that no test runs (the code of
+// cmd/untested-lines) and of what golangci-lint finds that wasn't there at the start (spec agent-sandbox).
 package testhook
 
 import (
@@ -23,6 +27,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -40,6 +45,8 @@ type Hook struct {
 	State string
 	// Timeout is the time limit given to go test.
 	Timeout string
+	// LintTimeout is the time limit of each run of golangci-lint; LintLimit when it is zero.
+	LintTimeout time.Duration
 }
 
 // Main runs the hook for args and gives its exit code. Standard input, which Claude Code fills, is not needed.
@@ -74,11 +81,15 @@ func (h Hook) SessionStart() {
 	if _, err := os.Stat(h.State); err == nil {
 		return
 	}
+	h.copyBase()
 	h.note()
 }
 
 // Ask is what the agent is told after the result of tests that fail.
 const Ask = "Put right what you can. When you are done, give your whole report again, with what still fails: only your last message becomes the report on the pull request."
+
+// AskLeft is what the agent is told after lines and findings, when no test failed.
+const AskLeft = "Put right what you can. When you are done, give your whole report again, with what is left and why: only your last message becomes the report on the pull request."
 
 // Stop runs the tests in folders, which are relative to the root, if a file changed since the last note. It writes a line
 // on log for the run, and when some tests fail, what Claude Code gives the agent so that it goes on. When all pass, or
@@ -88,15 +99,19 @@ func (h Hook) Stop(folders []string, out, log io.Writer) {
 	if string(old) == h.snapshot() {
 		return
 	}
-	line, text := h.Result(folders)
+	o := h.outcome(folders)
 	h.note() // what the tests themselves left is not the agent's change
-	if line != "" {
+	for _, line := range o.logs {
 		fmt.Fprintln(log, "testhook: "+line)
 	}
-	if text == "" {
+	if o.text == "" {
 		return
 	}
-	json.NewEncoder(out).Encode(map[string]string{"decision": "block", "reason": text + "\n\n" + Ask})
+	ask := AskLeft
+	if o.failed {
+		ask = Ask
+	}
+	json.NewEncoder(out).Encode(map[string]string{"decision": "block", "reason": o.text + "\n\n" + ask})
 }
 
 func (h Hook) note() { h.save(h.snapshot()) }
@@ -128,33 +143,137 @@ func (h Hook) snapshot() string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-// Result runs the tests in folders that hold a go.mod, and gives the line for the log and what the agent is told. When all
-// pass, the line says so and the text is empty; otherwise the line names what fails, and the text has the names and the
-// output, in at most Limit characters. Both are empty when no folder has a go.mod.
+// outcome is what a run of the hook gives: the lines for the log, and what the agent is told, empty when nothing is to be
+// put right. failed says that a test failed or the code didn't build.
+type outcome struct {
+	logs   []string
+	text   string
+	failed bool
+}
+
+// Result runs the tests in folders that hold a go.mod, and gives the lines for the log (one per line) and what the agent is
+// told. When all pass and nothing else is found, the first line says so and the text is empty; otherwise the text has the
+// names and the output of failing tests, in at most Limit characters, then the lines that no test runs and the findings of
+// the linters. Both are empty when no folder has a go.mod.
 func (h Hook) Result(folders []string) (line, text string) {
+	o := h.outcome(folders)
+	return strings.Join(o.logs, "\n"), o.text
+}
+
+func (h Hook) outcome(folders []string) outcome {
+	var mods []string
+	for _, f := range folders {
+		if _, err := os.Stat(filepath.Join(h.Root, filepath.FromSlash(f), "go.mod")); err == nil {
+			mods = append(mods, f)
+		}
+	}
+	if len(mods) == 0 {
+		return outcome{}
+	}
+	checks := h.enabled()
+	tmp, _ := os.MkdirTemp("", "loom-testhook-") // nothing is made of it where checks is false
+	defer os.RemoveAll(tmp)
 	var passed, lines []string
 	var failures []failed
-	for _, f := range folders {
+	var oks []ran
+	for i, f := range mods {
 		dir := filepath.Join(h.Root, filepath.FromSlash(f))
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err != nil {
-			continue
+		r := ran{folder: f, dir: dir}
+		var out []byte
+		var err error
+		if checks {
+			r.profile = filepath.Join(tmp, fmt.Sprintf("cover-%d.out", i))
+			out, r.skips, err = h.testCovered(dir, r.profile)
+		} else {
+			out, err = h.test(dir)
 		}
-		out, err := h.test(dir)
 		if err == nil {
 			passed = append(passed, f)
+			oks = append(oks, r)
 			continue
 		}
 		fl := failure(f, h.Timeout, out, err)
 		failures = append(failures, fl)
 		lines = append(lines, fl.log)
 	}
+	var o outcome
+	var failText string
 	if len(failures) == 0 {
-		if len(passed) == 0 {
-			return "", ""
-		}
-		return "the Go tests passed in " + strings.Join(passed, ", "), ""
+		o.logs = []string{"the Go tests passed in " + strings.Join(passed, ", ")}
+	} else {
+		o.logs = []string{strings.Join(lines, "; ")}
+		o.failed = true
+		failText = limit(failures)
 	}
-	return strings.Join(lines, "; "), limit(failures)
+	if !checks {
+		o.text = failText
+		return o
+	}
+	var untested, found []string
+	if len(oks) > 0 {
+		diffFile := filepath.Join(tmp, "change.diff")
+		diffErr := h.diff(diffFile)
+		for _, r := range oks {
+			r.diff = diffFile
+			r.others = nil
+			for _, m := range mods {
+				if m != r.folder {
+					r.others = append(r.others, m)
+				}
+			}
+			c := h.check(r, diffErr)
+			o.logs = append(o.logs, c.log)
+			if c.lines != "" {
+				untested = append(untested, c.lines)
+			}
+			if c.findings != "" {
+				found = append(found, c.findings)
+			}
+		}
+	}
+	o.text = compose(failText, append(untested, found...))
+	return o
+}
+
+// compose puts the failures first, then the blocks, with a blank line between, in at most Limit characters in all. It cuts
+// at the end of a line, and says when something is left out.
+func compose(failText string, blocks []string) string {
+	if len(blocks) == 0 {
+		return failText
+	}
+	const note = "[The rest is left out.]"
+	var all []string
+	if failText != "" {
+		all = append(all, failText)
+	}
+	for _, b := range blocks {
+		if len(all) > 0 {
+			all = append(all, "")
+		}
+		all = append(all, strings.Split(b, "\n")...)
+	}
+	if whole := strings.Join(all, "\n"); utf8.RuneCountInString(whole) <= Limit {
+		return whole
+	}
+	budget := Limit - utf8.RuneCountInString(note) - 1
+	var kept []string
+	used := 0
+	for _, l := range all {
+		n := utf8.RuneCountInString(l) + 1
+		if used+n > budget {
+			break
+		}
+		kept = append(kept, l)
+		used += n
+	}
+	return strings.Join(append(kept, note), "\n")
+}
+
+// ran is a folder whose tests passed.
+type ran struct {
+	folder, dir, profile, diff string
+	others                     []string
+	skips                      []skipped
 }
 
 func (h Hook) test(dir string) ([]byte, error) {
@@ -164,6 +283,27 @@ func (h Hook) test(dir string) ([]byte, error) {
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
 	return out.Bytes(), err
+}
+
+// testCovered runs the tests as ci does, with the coverage of all packages, in JSON, which is the only way that go test
+// tells which tests skipped themselves besides -v. It gives the output that go test would have given without it.
+func (h Hook) testCovered(dir, profile string) ([]byte, []skipped, error) {
+	cmd := exec.CommandContext(context.Background(), "go", "test", "-json", "-timeout", h.Timeout, "-coverpkg=./...", "-coverprofile="+profile, "./...")
+	cmd.Dir = dir
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	plain, skips := fromJSON(stdout.Bytes())
+	mod := modulePath(dir)
+	for i := range skips {
+		switch {
+		case skips[i].pkg == mod:
+			skips[i].pkg = "."
+		case mod != "":
+			skips[i].pkg = strings.TrimPrefix(skips[i].pkg, mod+"/")
+		}
+	}
+	return append(plain, stderr.Bytes()...), skips, err
 }
 
 var (
@@ -273,4 +413,13 @@ func limit(fs []failed) string {
 		b.WriteString(string(o))
 	}
 	return strings.TrimRight(b.String(), "\n") + note
+}
+
+var moduleLine = regexp.MustCompile(`(?m)^module\s+"?([^\s"]+)`)
+
+// modulePath is the path that the go.mod in dir gives its module. The folder has a go.mod with a module line, or go test
+// would have failed before.
+func modulePath(dir string) string {
+	data, _ := os.ReadFile(filepath.Join(dir, "go.mod"))
+	return append(moduleLine.FindStringSubmatch(string(data)), "", "")[1]
 }

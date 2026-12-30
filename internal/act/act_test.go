@@ -1166,14 +1166,14 @@ func TestPin(t *testing.T) {
 }
 
 // copyHook puts the source of the hook program in the checkout of loom that the job builds it from, which holds only what
-// the tests write there: the program and its package, and a module of their own.
+// the tests write there: the program and its packages, and a module of their own.
 func copyHook(t *testing.T, loom string) {
 	t.Helper()
 	root := filepath.Join("..", "..")
 	if err := os.WriteFile(filepath.Join(loom, "go.mod"), []byte("module github.com/tunnel49/loom\n\ngo 1.21\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range []string{"cmd/testhook", "internal/testhook"} {
+	for _, dir := range []string{"cmd/testhook", "internal/testhook", "internal/untestedlines"} {
 		if err := os.MkdirAll(filepath.Join(loom, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}

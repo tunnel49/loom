@@ -6,3 +6,13 @@ import "fmt"
 func FailureForTest(folder, timeout string, out []byte) string {
 	return failure(folder, timeout, out, fmt.Errorf("exit status 1")).head
 }
+
+// FromJSONForTest gives the plain output and the skips of fromJSON as "package test reason" lines.
+func FromJSONForTest(raw string) (string, []string) {
+	plain, skips := fromJSON([]byte(raw))
+	var l []string
+	for _, s := range skips {
+		l = append(l, s.pkg+" "+s.test+" "+s.reason)
+	}
+	return string(plain), l
+}
