@@ -7,4 +7,4 @@ import (
 	"github.com/tunnel49/loom/internal/signedbuilds"
 )
 
-func main() { os.Exit(signedbuilds.Main(".", os.Getenv, os.Stdout)) }
+func main() { os.Exit(signedbuilds.Main(os.Getenv, os.Stdout)) }

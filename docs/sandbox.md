@@ -149,7 +149,7 @@ with the change's, then edit the change's folder (a line in its proposal that sa
 requirements, or whose requirement or spec wasn't there yet, isn't stopped. If GitHub refuses to give the history, the run
 stops with GitHub's message.
 
-In a repository that isn't on `config/unsigned-repositories.yaml`, the prepare job stops at a Task that no admin or maintainer
+In a repository whose `catalog-info.yaml` on `main` doesn't carry the label `tunnel49.net/unsigned-tasks: allowed` on a `Location` of its name, the prepare job stops at a Task that no admin or maintainer
 has approved, before it signs in to Google Cloud, with the message of `.github/actions/signed-task`. That goes for every step but
 `propose`, `record`, `discuss`, `split` and `trial`. What to do then:
 [factory-loop.md](factory-loop.md#the-flows).
