@@ -1,0 +1,24 @@
+# Temporary, never merged: reads the settings of this repository's environments once (tunnel49/tackler#324).
+name: Read environment settings
+on:
+  push:
+    branches: [read-environment-settings]
+permissions:
+  actions: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          all=$(gh api "repos/$GITHUB_REPOSITORY/environments?per_page=100")
+          jq -r '"total \(.total_count)"' <<< "$all"
+          jq -c '.environments[] | {name, can_admins_bypass, deployment_branch_policy, protection_rules: [.protection_rules[] | {type, wait_timer, prevent_self_review, reviewers: [.reviewers[]? | {type, login: (.reviewer.login // .reviewer.slug)}]}]}' <<< "$all" | sed 's/^/ENV /'
+          # Only an environment with custom rules has a list of branches.
+          jq -r '.environments[] | select(.deployment_branch_policy.custom_branch_policies == true) | .name' <<< "$all" | while read -r name; do
+            path=$(jq -rn --arg n "$name" '$n|@uri')
+            echo "BRANCHES $name $(gh api "repos/$GITHUB_REPOSITORY/environments/$path/deployment-branch-policies?per_page=100" --jq '[.branch_policies[] | {name, type}]')"
+          done
