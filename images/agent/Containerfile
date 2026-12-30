@@ -61,6 +61,20 @@ RUN [ "$(uname -m)" = x86_64 ] || { echo "temporal is pinned for x86_64 only" >&
  && tar -xzf /temporal.tar.gz -C / temporal \
  && chmod 755 /temporal
 
+# golangci-lint 2.16.0, the program that runs the linters of config/golangci.yaml (spec agent-sandbox). Its version is the one that
+# the first line of config/golangci.yaml names, and a test of loom fails when they differ: change both in one pull request.
+# Pinned for x86_64 alone, like jq. GOLANGCI_LINT_URL is an argument only so that a test can build with another file in its
+# place; the checksum stays. No npm, no npx.
+FROM docker.io/library/buildpack-deps:trixie-scm@sha256:89616a31658cb4824ce7265ae639c9240d91662ac28a88538e644b5ae277e02f AS golangci-lint
+ARG GOLANGCI_LINT_VERSION=2.16.0
+ARG GOLANGCI_LINT_SHA256=9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
+ARG GOLANGCI_LINT_URL=https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64.tar.gz
+RUN [ "$(uname -m)" = x86_64 ] || { echo "golangci-lint is pinned for x86_64 only" >&2; exit 1; } \
+ && curl --fail --silent --show-error --location --retry 3 --output /golangci-lint.tar.gz "$GOLANGCI_LINT_URL" \
+ && echo "$GOLANGCI_LINT_SHA256  /golangci-lint.tar.gz" | sha256sum --check - \
+ && tar -xzf /golangci-lint.tar.gz -C / --strip-components=1 "golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64/golangci-lint" \
+ && chmod 755 /golangci-lint
+
 # Rust 1.100.0 from Rust's own archive, pinned by its SHA-256, with the components that the agent
 # uses: rustc, cargo, clippy and rustfmt. Not rustup, which would download others outside what is pinned.
 # Pinned for x86_64 alone, like jq. RUST_URL is an argument only so that a test can build with another
@@ -102,6 +116,7 @@ COPY --chmod=755 openspec.sh /usr/local/bin/openspec
 COPY --from=claude --chmod=755 /claude /usr/local/bin/claude
 COPY --from=jq --chmod=755 /jq /usr/local/bin/jq
 COPY --from=temporal --chmod=755 /temporal /usr/local/bin/temporal
+COPY --from=golangci-lint --chmod=755 /golangci-lint /usr/local/bin/golangci-lint
 # Go for the tests, which run in this image with no network: so never download the toolchain a
 # go.mod suggests.
 COPY --from=go /usr/local/go /usr/local/go
