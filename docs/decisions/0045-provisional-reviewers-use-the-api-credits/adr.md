@@ -10,7 +10,7 @@ the credits can't pay, the subscription does, as for every other Step ([0003](..
 **Turned down**
 - A Console API key: it would have to be stored, and it doesn't expire by itself.
 - Every Step on the credits: $100 lasts little more than a day, and a build that stops halfway loses more than a review.
-- Waiting for a forecast ([loom#1166](https://github.com/tunnel49/loom/issues/1166)): the week it is meant for would be over.
+- Waiting for the rule that chooses for each Step ([loom#1166](https://github.com/tunnel49/loom/issues/1166)): the week it is meant for would be over.
 
 **The strongest case against:** in a week that wouldn't fill up, this spends credits while weekly allowance goes to waste.
 
