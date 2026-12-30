@@ -1,4 +1,4 @@
-package act
+package act //nolint:testpackage // it tests what the package keeps to itself
 
 import (
 	"debug/elf"

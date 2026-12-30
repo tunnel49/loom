@@ -1,4 +1,4 @@
-package pillars
+package pillars //nolint:testpackage // it tests what the package keeps to itself
 
 import (
 	"fmt"

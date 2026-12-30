@@ -1,4 +1,4 @@
-package untestedlines
+package untestedlines_test
 
 import (
 	"bytes"
@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-)
 
-const spec = "untested-lines"
+	"github.com/tunnel49/loom/internal/untestedlines"
+)
 
 // root makes a temporary repository whose root is a Go module of the path example.com/m.
 func root(t *testing.T) string {
@@ -81,7 +81,7 @@ func exec1(t *testing.T, dir, diff string, extra []string, profiles ...string) (
 	write(t, dir, "change.diff", diff)
 	args := append([]string{"-root", dir, "-diff", filepath.Join(dir, "change.diff")}, extra...)
 	var out bytes.Buffer
-	code := Main(append(args, profiles...), &out)
+	code := untestedlines.Main(append(args, profiles...), &out)
 	return code, out.String()
 }
 
@@ -521,7 +521,7 @@ func TestDiffCannotBeRead(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	code := Main([]string{"-root", dir, "-diff", filepath.Join(dir, "missing.diff"), p}, &out)
+	code := untestedlines.Main([]string{"-root", dir, "-diff", filepath.Join(dir, "missing.diff"), p}, &out)
 	if code != 2 || !strings.Contains(out.String(), "cannot read the diff") {
 		t.Errorf("missing: code %d, output:\n%s", code, out.String())
 	}
@@ -559,7 +559,7 @@ func TestBadArguments(t *testing.T) {
 	}
 	for name, c := range cases {
 		var out bytes.Buffer
-		if code := Main(c.args, &out); code != 2 || !strings.Contains(out.String(), c.want) {
+		if code := untestedlines.Main(c.args, &out); code != 2 || !strings.Contains(out.String(), c.want) {
 			t.Errorf("%s: code %d, output:\n%s", name, code, out.String())
 		}
 	}
@@ -812,12 +812,12 @@ func TestGoModForms(t *testing.T) {
 	write(t, dir, "p.out", "mode: set\n")
 	var out bytes.Buffer
 	args := []string{"-root", dir, "-diff", filepath.Join(dir, "d.diff"), filepath.Join(dir, "p.out")}
-	if code := Main(args, &out); code != 0 {
+	if code := untestedlines.Main(args, &out); code != 0 {
 		t.Errorf("quoted: code %d, output:\n%s", code, out.String())
 	}
 	write(t, dir, "go.mod", "go 1.21\n")
 	out.Reset()
-	if code := Main(args, &out); code != 2 || !strings.Contains(out.String(), "has no module line") {
+	if code := untestedlines.Main(args, &out); code != 2 || !strings.Contains(out.String(), "has no module line") {
 		t.Errorf("none: code %d, output:\n%s", code, out.String())
 	}
 }

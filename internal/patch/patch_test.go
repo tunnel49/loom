@@ -184,9 +184,7 @@ func TestBinaryFilesInEveryFormat(t *testing.T) {
 			}
 			for _, line := range strings.Split(p, "\n") {
 				if rest, ok := strings.CutPrefix(line, "index "); ok {
-					a, b, _ := strings.Cut(rest, " ")
-					a, _, _ = strings.Cut(a, "..")
-					if _, b, _ = strings.Cut(rest, ".."); len(a) != length || len(strings.Fields(b)[0]) != length {
+					if a, b, _ := strings.Cut(rest, ".."); len(a) != length || len(strings.Fields(b)[0]) != length {
 						t.Errorf("line %q: object IDs aren't %d long", line, length)
 					}
 				}

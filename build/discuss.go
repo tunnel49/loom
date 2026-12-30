@@ -284,7 +284,7 @@ func writes(role string) bool { return role == "write" || role == "maintain" || 
 
 // FindDiscussion finds out whether a round is due on a Task: it is when someone with Write in loom was the last to write a
 // comment that no answer covers. It gives the newest such comment, or why there is none.
-func (a *Activities) FindDiscussion(ctx context.Context, c Change) (Due, error) {
+func (a *Activities) FindDiscussion(ctx context.Context, c Change) (Due, error) { //nolint:gocognit // older than the limit
 	var issue struct {
 		State       string    `json:"state"`
 		PullRequest *struct{} `json:"pull_request"`

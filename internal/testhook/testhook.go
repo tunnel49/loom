@@ -96,18 +96,21 @@ func (h Hook) Stop(folders []string, out, log io.Writer) {
 	if text == "" {
 		return
 	}
-	json.NewEncoder(out).Encode(map[string]string{"decision": "block", "reason": text + "\n\n" + Ask})
+	// Nobody is left to tell when the agent's program has closed the pipe.
+	_ = json.NewEncoder(out).Encode(map[string]string{"decision": "block", "reason": text + "\n\n" + Ask})
 }
 
 func (h Hook) note() { h.save(h.snapshot()) }
 
-func (h Hook) save(s string) { os.WriteFile(h.State, []byte(s), 0o600) }
+// save drops its error: without the note the tests run once more, and nothing else is lost.
+func (h Hook) save(s string) { _ = os.WriteFile(h.State, []byte(s), 0o600) }
 
 // snapshot is a digest of the repository's files: their names, sizes and times of change. A file that is added or deleted
 // changes it too.
 func (h Hook) snapshot() string {
 	sum := sha256.New()
-	filepath.WalkDir(h.Root, func(path string, d fs.DirEntry, err error) error {
+	// The function below passes over what can't be read, so there is no error left to return.
+	_ = filepath.WalkDir(h.Root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if d != nil && d.IsDir() {
 				return fs.SkipDir

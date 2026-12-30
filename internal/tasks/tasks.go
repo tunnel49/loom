@@ -66,7 +66,7 @@ type handedTask struct {
 
 // Parse reads what an agent handed back, and refuses what isn't in Schema's form or is wrong in what it says: a change
 // that OpenSpec wouldn't take, two Tasks for one change, or a Task after itself or after one that comes later.
-func Parse(data []byte) (Result, error) {
+func Parse(data []byte) (Result, error) { //nolint:gocognit // older than the limit
 	var handed struct {
 		Cases      *[]string     `json:"cases"`
 		TurnedDown *string       `json:"turned_down"`

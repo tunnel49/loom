@@ -75,7 +75,7 @@ type finding struct {
 	NotMeasured bool
 }
 
-func run(args []string) (counted int, found []finding, err error) {
+func run(args []string) (counted int, found []finding, err error) { //nolint:gocognit // older than the limit
 	fs := flag.NewFlagSet("untested-lines", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	root := fs.String("root", ".", "")

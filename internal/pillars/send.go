@@ -97,6 +97,8 @@ func payload(end time.Time, metrics []metric) otlpRequest {
 }
 
 // send sends the scores to Grafana once. The error never holds the key, nor the user and key as HTTP Basic encodes them.
+//
+//nolint:staticcheck // Grafana is a name
 func send(getenv func(string) string, end time.Time, metrics []metric) error {
 	url, user, key := getenv("GRAFANA_OTLP_URL"), getenv("GRAFANA_OTLP_USER"), getenv("GRAFANA_KEY")
 	hide := func(err error) error {
@@ -143,6 +145,8 @@ func hide2(err error, hide func(error) error) error {
 }
 
 // checkAnswer checks Grafana's answer: the numbers were taken only with the status 200 and none rejected.
+//
+//nolint:staticcheck // Grafana is a name
 func checkAnswer(status int, body []byte) error {
 	text := strings.TrimSpace(string(body))
 	if status != http.StatusOK {

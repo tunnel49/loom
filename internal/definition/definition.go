@@ -164,11 +164,11 @@ func scratchBytes(size string) (int64, error) {
 }
 
 // Parse reads a definition and rejects it if it is malformed.
-func Parse(data []byte) (Definition, error) {
+func Parse(data []byte) (Definition, error) { //nolint:gocognit // older than the limit
 	var d Definition
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true) // anything but a named opening is refused
-	if err := dec.Decode(&d); err != nil && err != io.EOF {
+	if err := dec.Decode(&d); err != nil && !errors.Is(err, io.EOF) {
 		return Definition{}, fmt.Errorf("sandbox definition: %w", err)
 	}
 	if _, err := scratchBytes(d.Scratch); err != nil {

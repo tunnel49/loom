@@ -30,14 +30,13 @@ type fakeSub struct {
 
 // filedIssue is an issue that the flow filed.
 type filedIssue struct {
-	id            int64
-	number        int
-	title, body   string
-	typeName      string
-	hasLabels     bool
-	blockedBy     []int64
-	subOf         int
-	linkedByStory bool
+	id          int64
+	number      int
+	title, body string
+	typeName    string
+	hasLabels   bool
+	blockedBy   []int64
+	subOf       int
 }
 
 // fakeStory is GitHub as the flow split sees it: the Story 471 of loom, the sandbox runs of the step split, and the issues that the

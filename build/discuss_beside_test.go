@@ -13,7 +13,7 @@ import (
 // open checks that the workflow of the name is still open.
 func open(t *testing.T, temporal, name string) {
 	t.Helper()
-	left, err := dial(t, temporal).DescribeWorkflowExecution(t.Context(), name, "")
+	left, err := dial(t, temporal).DescribeWorkflowExecution(t.Context(), name, "") //nolint:staticcheck // the newer call wraps the same answer
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestTheRoundsJobIsRunAgain(t *testing.T) {
 	d := newDiscussion()
 	temporal, github := discussServers(t, d)
 	loseRound(t, d, temporal, github)
-	left, err := dial(t, temporal).DescribeWorkflowExecution(t.Context(), "discuss loom#479", "")
+	left, err := dial(t, temporal).DescribeWorkflowExecution(t.Context(), "discuss loom#479", "") //nolint:staticcheck // the newer call wraps the same answer
 	if err != nil {
 		t.Fatal(err)
 	}

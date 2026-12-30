@@ -90,7 +90,7 @@ func SplitStory(ctx workflow.Context, c Change) (Built, error) {
 	return traced(splitStory, splitting)(ctx, c)
 }
 
-func splitStory(ctx workflow.Context, c Change) (Built, error) {
+func splitStory(ctx workflow.Context, c Change) (Built, error) { //nolint:gocognit // older than the limit
 	if c.Repository != discussRepository {
 		return Built{}, temporal.NewNonRetryableApplicationError(fmt.Sprintf(
 			"the flow split works on loom's own Stories only, and %s isn't one", c), "NotLoom", nil)

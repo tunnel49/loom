@@ -30,7 +30,7 @@ type TaskAuthors struct {
 }
 
 // readTaskAuthors reads and checks the setting in the directory dir. Any error names the file.
-func readTaskAuthors(dir string) (TaskAuthors, error) {
+func readTaskAuthors(dir string) (TaskAuthors, error) { //nolint:gocognit // older than the limit
 	name := "config/" + settingsFile
 	fail := func(format string, args ...any) (TaskAuthors, error) {
 		return TaskAuthors{}, fmt.Errorf("%s can't be used: %s", name, fmt.Sprintf(format, args...))
