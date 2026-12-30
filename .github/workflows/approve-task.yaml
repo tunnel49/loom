@@ -242,37 +242,37 @@ jobs:
               jq '[.[].verificationResult.statement.predicate] | max_by(.approvedAt)' > newest.json
           fi
 
+          # GitHub shows only the start of a pinned comment, about 700 characters. So the line comes first, and is the only
+          # block with a button to copy it.
           {
             echo "<!-- task-approval -->"
             # GitHub shows the element for a time as "5 minutes ago", and the plain time where it can't.
             jq -r --slurpfile newest newest.json '
               def ago: "<relative-time datetime=\"\(.)\">\(fromdate | strftime("%-d %B %Y at %H:%M UTC"))</relative-time>";
-              def block: "\n```\n\(.)\n```\n";
-              $newest[0] as $signed | .change as $change
-              | if $change then
-                  "**The change\(if $signed.checksum == .checksum then "" else " to approve" end):** " +
-                    "[`Change`](\($change.url)), version \($change.version), last edited \($change.editedAt | ago). Its checksum is\n\($change.checksum | block)"
-                else
-                  "This Task changes no specification: it has no artifact `Change`.\n"
-                end,
-                if $signed.checksum == .checksum then
+              $newest[0] as $signed | .change as $change | . as $task
+              | if $signed.checksum == .checksum then
                   "**This Task is approved and signed**, by \($signed.approvedBy) with the role `\($signed.role)`, " +
-                    "in [this comment](\($signed.comment)).\n",
-                  "It holds until something in it is edited. The line that approves it is:"
+                    "in [this comment](\($signed.comment)). It holds until something in it is edited.\n",
+                  "The line that approves it is"
                 else
-                  ($signed | select(.comment) | "[The last approval](\(.comment)) was for an earlier version, " +
-                    "so this Task waits for a new one. " +
-                    if .change.checksum == $change.checksum then "Only the title or the text was edited since.\n"
-                    else "The change was edited since.\n" end),
-                  "**To approve this Task, quote this comment.** Or start a comment of your own with this line:"
+                  "**To approve this Task, quote this comment**, or start one of your own with this line:"
                 end,
-                ("/approve \(.checksum)" | block),
-                "That checksum stands for the title\(if $change then ", the text and the checksum of the change" else " and the text" end), " +
-                  "as last edited \(.editedAt | ago). After an edit there is another one here."
+                "\n```\n/approve \(.checksum)\n```\n",
+                if $change then
+                  "It covers the title, the text and the change in the artifact [`Change`](\($change.url)), " +
+                    "version \($change.version). The change has a checksum of its own, which is already part of the one above: " +
+                    "\($change.checksum)."
+                else
+                  "It covers the title and the text. The Task changes no specification: it has no artifact `Change`."
+                end,
+                "Last edited \(.editedAt | ago). After an edit there is another line here.\n",
+                ($signed | select(.comment and .checksum != $task.checksum)
+                  | "[The last approval](\(.comment)) was for an earlier version. " +
+                    if .change.checksum == $change.checksum then "Only the title or the text was edited since.\n"
+                    else "The change was edited since.\n" end)
             ' task.json
-            echo
-            echo "Quoting this comment approves the Task, whatever you write below the quote. A 🚀 on your comment then says" \
-              "that it was signed. A 😕 says that it wasn't, because the checksum is an old one or your comment was edited."
+            echo "A quote approves the Task, whatever you write below it. A 🚀 on your comment then says that it was signed. A 😕" \
+              "says that it wasn't, because the checksum is an old one or your comment was edited."
           } > body.md
 
           # Kept from the first run on, so that it stays in one place.
