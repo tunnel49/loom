@@ -89,7 +89,7 @@ into a pull request, and findings into comments on one. The Flow writes the answ
 
 **The agent is taken to be untrusted.** It is Claude Code in a container under gVisor, without a network. It finds only the
 files that the definition opens. Its one way out is a proxy to the model, which holds the credential, so the agent never
-does. A patch that touches anything else than the definition allows is refused whole. Nothing that the agent made runs
+does. That is the subscription's, or for the reviewers, once it is set up, one that the plan's monthly API credits pay for. A patch that touches anything else than the definition allows is refused whole. Nothing that the agent made runs
 in finalize, the job that can push.
 
 **It is told little:** the Step's instructions, the repository's `FACTORY.md`, and the issue or the Change that it names.
@@ -100,7 +100,9 @@ Some Steps also get the issue's discussion or its sub-issues. The definition say
 ## Whom the factory listens to
 
 - **Starting work takes the role Write in loom.** An issue counts only when someone with Write was the last to write it, or
-  when the factory filed it and nobody has changed it since. Comments by others are left out.
+  when the factory filed it and nobody has changed it since. Comments by others are left out. A Step that needs a signed
+  copy of its Task (`signed-builds`) is told the title, text and change of that copy and nothing of the issue's own, so
+  there it doesn't matter who wrote the issue last.
 - **Steps start only from a Flow.** Google Cloud holds the key that the jobs of a Step need, and refuses it to a run that
   a person started. The exception is `trial`, a small Step that runs when the sandbox's own code changes.
 - **Everything runs from loom's `main`:** Flows, definitions, instructions and checks. So no pull request can change the
@@ -111,7 +113,10 @@ Some Steps also get the issue's discussion or its sub-issues. The definition say
   its title, its text and its artifact `Change`, with who approved and their role. That artifact holds what the Task
   changes in the specifications. GitHub keeps it under the Task's address, such as
   `tunnel49/dialekt#93`. `.github/actions/signed-task` gives the newest copy that an admin or a maintainer approved, so a
-  later edit of the Task changes nothing. dialekt's Tasks are signed so far, and no build uses the copy yet.
+  later edit of the Task changes nothing. dialekt's Tasks are signed so far.
+- **No build without that signature.** `implement`, `fix` and the reviewers start only for a Task that has such a copy.
+  `config/unsigned-repositories.yaml` lists the repositories that go on without one, and one that isn't on it needs it. What an
+  agent is told still comes from the Task as it is now.
 - **Merging takes a person's approval.** `factory-merge` can merge without one in the repositories on
   `config/factory-repositories.yaml`. That list is empty.
 

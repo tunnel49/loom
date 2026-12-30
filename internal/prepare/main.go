@@ -34,6 +34,9 @@ var annotation = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
 // seal packs the files in a temporary folder, so that the upload folder never holds plaintext, and
 // writes there only once every file is encrypted.
 func seal(loom string, getenv func(string) string, out io.Writer) error {
+	if needed := getenv("SIGNATURE_NEEDED"); needed != "true" && needed != "false" {
+		return fmt.Errorf("prepare: SIGNATURE_NEEDED is %q, and should say with true or false whether the step needs a signed copy of its Task", needed)
+	}
 	kms, err := envelope.FromSettings(getenv)
 	if err != nil {
 		return err
@@ -72,7 +75,12 @@ func seal(loom string, getenv func(string) string, out io.Writer) error {
 		}
 		issue += said
 	}
-	if err := os.WriteFile(filepath.Join(plain, "issue.md"), []byte(issue), 0o600); err != nil {
+	// A reviewer of a commit that was built is told the result of its tests, after the instructions and before the Change or issue.
+	told := issue
+	if asked.Result == definition.Findings && !packed.OnMain {
+		told = testsTold(getenv("COMMIT_DIR"), out) + issue
+	}
+	if err := os.WriteFile(filepath.Join(plain, "issue.md"), []byte(told), 0o600); err != nil {
 		return err
 	}
 	names := []string{"definition.yaml", "issue.md", "object-format", "workspace.tar"}

@@ -47,8 +47,9 @@ func factoryNoDesign(getenv func(string) string, t text) bool {
 // its address, when it was last written, and word for word: those that someone with Write in GITHUB_REPOSITORY was the last to write, the
 // factory's own answers, and its reason for writing no design, which it is told as the factory's. Of the others out names the writer, and not the text.
 // readTo is the address of the newest comment told, empty when there is none. The issue's own text is told by the
-// caller; taskAt is when it was last written, which is told here, so that the agent sees which is newer.
-func readDiscussion(getenv func(string) string, out io.Writer, number int, taskAt string) (told, readTo string, err error) {
+// caller; taskAt is when it was last written, which is told here, so that the agent sees which is newer. For a signed Task (signed) it
+// is told instead that the title and text are the approved ones.
+func readDiscussion(getenv func(string) string, out io.Writer, number int, taskAt string, signed bool) (told, readTo string, err error) {
 	repo := getenv("REPOSITORY")
 	owner, name, _ := strings.Cut(repo, "/")
 	fail := func(err error) (string, string, error) {
@@ -114,5 +115,9 @@ func readDiscussion(getenv func(string) string, out io.Writer, number int, taskA
 	if told == "" {
 		return "\nThe Task's discussion: there are no comments on it.\n", "", nil
 	}
-	return fmt.Sprintf("\nThe Task's discussion, the comments on it, oldest first, each with when it was last written. The Task's title and text above were last written %s.\n", taskAt) + told, readTo, nil
+	written := fmt.Sprintf("were last written %s", taskAt)
+	if signed {
+		written = "are those that were approved"
+	}
+	return fmt.Sprintf("\nThe Task's discussion, the comments on it, oldest first, each with when it was last written. The Task's title and text above %s.\n", written) + told, readTo, nil
 }

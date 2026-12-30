@@ -15,6 +15,9 @@ import (
 	"github.com/tunnel49/loom/internal/definition"
 )
 
+// Secret reports whether a file name is one that the workspace never holds, as secret does.
+func Secret(name string) bool { return secret(name) }
+
 // secret reports whether a file name is one that holds secrets by convention: environment files
 // and keys. They never come in, whatever the definition says.
 func secret(name string) bool {

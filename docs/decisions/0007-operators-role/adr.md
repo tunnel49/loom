@@ -2,7 +2,8 @@
 
 **Decided:** an operator is anyone with Admin or Maintain on the repo. Only an operator starts implement,
 fix, chat and merge. For the sandbox's Steps, Write in loom is enough, both to start a Step and to be the
-last to write its issue. A Task that the factory filed in loom, and nobody has changed since, needs no such person.
+last to write its issue. A Task that the factory filed in loom, and nobody has changed since, needs no such person. In a repository whose Tasks are signed, building,
+correcting and reviewing a Task also takes the approval of an operator there.
 
 **For your Change**
 - The agent job's first step checks the role with `.github/actions/operator`. An `if:` can't look it up, and
@@ -17,4 +18,4 @@ last to write its issue. A Task that the factory filed in loom, and nobody has c
 
 **Look again when** someone other than the owner gets Write in loom.
 
-**Evidence:** 2026-12-09, amended 2026-12-21, 2026-12-22 and 2026-12-29, [options and the rule per agent](evidence.md).
+**Evidence:** 2026-12-09, amended 2026-12-21, 2026-12-22, 2026-12-29 and 2026-12-30, [options and the rule per agent](evidence.md).

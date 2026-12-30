@@ -100,10 +100,10 @@ func readRegular(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// archiveBuilt archives the change that the step built, if there is one, in the index of the checkout. It gives
-// why it isn't archived, when it isn't: empty when it is, or when there is nothing to archive. Only an error that
+// archiveBuilt archives the change that the step built, if there is one, in the index of the checkout. It sets archived
+// when it did, and gives why it isn't archived, when it isn't: empty when it is, or when there is nothing to archive. Only an error that
 // has nothing to do with the change fails the job.
-func archiveBuilt(getenv func(string) string) (notArchived string, err error) {
+func archiveBuilt(getenv func(string) string, archived *bool) (notArchived string, err error) {
 	name, err := changeBuilt(getenv)
 	if err != nil || name == "" || getenv("STEP") == definition.Propose || getenv("STEP") == definition.Record {
 		return "", err
@@ -157,6 +157,7 @@ func archiveBuilt(getenv func(string) string) (notArchived string, err error) {
 	if _, err := gitOut(checkout, nil, "--work-tree="+work, "add", "--all", "--", "openspec"); err != nil {
 		return "", err
 	}
+	*archived = true
 	return "", nil
 }
 

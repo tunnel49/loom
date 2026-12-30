@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -33,6 +34,9 @@ func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues 
 	if err != nil {
 		return "", "", "", "", fmt.Errorf("prepare: ISSUE: %w", err)
 	}
+	if getenv("SIGNATURE_NEEDED") == "true" {
+		return readSigned(getenv, out, repo, number, discussion)
+	}
 	owner, name, _ := strings.Cut(repo, "/")
 	var answer struct {
 		Data struct {
@@ -57,7 +61,7 @@ func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues 
 	}
 	var said string
 	if discussion {
-		if said, readTo, err = readDiscussion(getenv, out, number, at); err != nil {
+		if said, readTo, err = readDiscussion(getenv, out, number, at, false); err != nil {
 			return "", "", "", "", err
 		}
 	}
@@ -88,6 +92,46 @@ func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues 
 		return i.Title, fmt.Sprintf("The OpenSpec Change to build, %s, for %s#%d:\n%s", change, repo, number, told) + taskOf(repo, number, i, discussion) + said, change, readTo, nil
 	}
 	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body) + said, "", readTo, nil
+}
+
+// readSigned is readIssue for a step that needs a signed copy of its Task: what the agent is told of the Task is the title, the
+// text and the change of the copy that SIGNED_TITLE, SIGNED_FILE and SIGNED_CHANGE give, character for character, and the
+// issue itself is not read, so that nobody's last edit of it matters. The change it gives back is always empty: an OpenSpec change
+// that the approved text names is only text. The issue never takes the place of a copy that is missing.
+func readSigned(getenv func(string) string, out io.Writer, repo string, number int, discussion bool) (title, text, change, readTo string, err error) {
+	missing := func(why string) error {
+		return fmt.Errorf("prepare: the signed copy of %s#%d is missing or can't be read: %s", repo, number, why)
+	}
+	title = getenv("SIGNED_TITLE")
+	if title == "" {
+		return "", "", "", "", missing("it has no title")
+	}
+	if getenv("SIGNED_FILE") == "" {
+		return "", "", "", "", missing("no file with its text is given")
+	}
+	body, err := os.ReadFile(getenv("SIGNED_FILE"))
+	if err != nil {
+		return "", "", "", "", missing(err.Error())
+	}
+	told := fmt.Sprintf("The Task to work on, %s#%d, as it was approved:\n\n# %s\n\n%s\n\n", repo, number, title, body)
+	if getenv("SIGNED_CHANGE") == "" {
+		told += "The Task changes no specification.\n"
+	} else {
+		approved, err := os.ReadFile(getenv("SIGNED_CHANGE"))
+		if err != nil {
+			return "", "", "", "", missing(err.Error())
+		}
+		told += "The Task's change to the specifications, as it was approved. It holds files, each with its path between backticks on a line of its own and a block below it. In a feature file, marks say what is new, replaced or gone. Any other file is given whole.\n\n" + string(approved) + "\n"
+	}
+	if discussion {
+		said, to, err := readDiscussion(getenv, out, number, "", true)
+		if err != nil {
+			return "", "", "", "", err
+		}
+		told += said
+		readTo = to
+	}
+	return title, told, "", readTo, nil
 }
 
 // factoryFiled says whether i is an issue of GITHUB_REPOSITORY, loom's own, where every workflow is loom's, that
