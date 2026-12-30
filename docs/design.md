@@ -113,7 +113,8 @@ Some Steps also get the issue's discussion or its sub-issues. The definition say
   `tunnel49/dialekt#93`. `.github/actions/signed-task` gives the newest copy that an admin or a maintainer approved, so a
   later edit of the Task changes nothing. dialekt's Tasks are signed so far.
 - **No build without that signature.** `implement`, `fix` and the reviewers start only for a Task that has such a copy.
-  `config/unsigned-repositories.yaml` lists the repositories that go on without one, and one that isn't on it needs it. What an
+  A repository goes on without one only when its own `catalog-info.yaml` on `main` is a `Location` with its name and the label
+  `tunnel49.net/unsigned-tasks: allowed`; everything else needs it, also a catalogue that can't be read. What an
   agent is told still comes from the Task as it is now.
 - **Merging takes a person's approval.** `factory-merge` can merge without one in the repositories on
   `config/factory-repositories.yaml`. That list is empty.
