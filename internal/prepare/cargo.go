@@ -2,6 +2,7 @@ package prepare
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -72,9 +73,13 @@ func checkLock(lock []byte) error {
 // outside commit, with the toolchain of the runner named, so that the commit's .cargo/config.toml and rust-toolchain.toml
 // decide neither where the packages come from nor what runs.
 func cargoPackages(commit string) error {
-	commit, err := filepath.Abs(commit)
-	if err != nil {
-		return err
+	if abs, err := filepath.Abs(commit); err == nil {
+		commit = abs
+	}
+	vendor := filepath.Join(commit, "vendor")
+	// Only ordinary files are read or handed to Cargo: a link could lead to a file of the runner, and an error would print it.
+	if info, err := os.Lstat(filepath.Join(commit, "Cargo.lock")); err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("prepare: getting the commit's Rust packages: Cargo.lock isn't a regular file")
 	}
 	lock, err := os.ReadFile(filepath.Join(commit, "Cargo.lock"))
 	if err != nil {
@@ -83,16 +88,26 @@ func cargoPackages(commit string) error {
 	if err := checkLock(lock); err != nil {
 		return fmt.Errorf("prepare: getting the commit's Rust packages: %w", err)
 	}
-	// RemoveAll removes a link and not what it points to; cargo vendor would follow the link and empty its target.
-	vendor := filepath.Join(commit, "vendor")
-	if err := os.RemoveAll(vendor); err != nil {
-		return err
+	var linked []string
+	filepath.WalkDir(commit, func(p string, e fs.DirEntry, err error) error {
+		if err == nil && e.IsDir() && p == vendor {
+			return fs.SkipDir // it is replaced
+		}
+		// What can't be read, Cargo meets too, and says so.
+		if err == nil && e.Name() == "Cargo.toml" && !e.Type().IsRegular() {
+			linked = append(linked, strings.TrimPrefix(filepath.ToSlash(p), filepath.ToSlash(commit)+"/"))
+		}
+		return nil
+	})
+	if len(linked) > 0 {
+		return fmt.Errorf("prepare: getting the commit's Rust packages: %s isn't a regular file", strings.Join(linked, ", "))
 	}
 	empty, err := os.MkdirTemp("", "cargo-")
-	if err != nil {
-		return err
-	}
 	defer os.RemoveAll(empty)
+	// RemoveAll removes a link and not what it points to; cargo vendor would follow the link and empty its target.
+	if err := errors.Join(err, os.RemoveAll(vendor)); err != nil {
+		return fmt.Errorf("prepare: getting the commit's Rust packages: %w", err)
+	}
 	cmd := exec.Command("cargo", "vendor", "--locked", "--manifest-path", filepath.Join(commit, "Cargo.toml"), vendor)
 	cmd.Dir = empty
 	cmd.Env = append(os.Environ(), "RUSTUP_TOOLCHAIN=stable")
@@ -102,20 +117,16 @@ func cargoPackages(commit string) error {
 		return fmt.Errorf("prepare: getting the commit's Rust packages: cargo vendor: %w\n%s", err, bytes.TrimSpace(stderr.Bytes()))
 	}
 	// The workspace never holds a file like this, so a package that has one would fail in the agent's hands without a reason.
-	return filepath.WalkDir(vendor, func(p string, e fs.DirEntry, err error) error {
-		if err != nil {
-			if os.IsNotExist(err) && p == vendor {
-				return nil // no package at all
-			}
-			return err
-		}
-		if !e.IsDir() && workspace.Secret(e.Name()) {
-			rel, err := filepath.Rel(commit, p)
-			if err != nil {
-				return err
-			}
-			return fmt.Errorf("prepare: getting the commit's Rust packages: the package file %s is named like a secret, which the workspace never holds", filepath.ToSlash(rel))
+	// A repository with no package has no vendor, and Cargo has read what it has.
+	var secret string
+	filepath.WalkDir(vendor, func(p string, e fs.DirEntry, err error) error {
+		if err == nil && !e.IsDir() && secret == "" && workspace.Secret(e.Name()) {
+			secret = strings.TrimPrefix(filepath.ToSlash(p), filepath.ToSlash(commit)+"/")
 		}
 		return nil
 	})
+	if secret != "" {
+		return fmt.Errorf("prepare: getting the commit's Rust packages: the package file %s is named like a secret, which the workspace never holds", secret)
+	}
+	return nil
 }

@@ -43,11 +43,15 @@ func implementRust(t *testing.T, needsPackage bool) step {
 		for name, content := range cargotest.Commit() {
 			commit[name] = content
 		}
-		cargotest.Install(t, cargotest.Package(), "")
+		if _, err := cargotest.Install(t, cargotest.Package(), ""); err != nil {
+			t.Fatal(err)
+		}
 	} else {
 		commit["Cargo.toml"], commit["Cargo.lock"] = cargotest.CargoToml, cargotest.OwnLock
 		commit["crates/app/Cargo.toml"], commit["crates/app/src/lib.rs"] = cargotest.OwnAppToml, cargotest.OwnAppLib
-		cargotest.Install(t, nil, "")
+		if _, err := cargotest.Install(t, nil, ""); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return step{definition: string(d), commit: commit}
 }

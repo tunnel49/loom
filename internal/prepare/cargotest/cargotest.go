@@ -2,6 +2,7 @@
 package cargotest
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,26 +57,18 @@ type Cargo struct {
 // Install puts a program called cargo first on the PATH of the test. As `cargo vendor` does, it writes packages, given by their
 // paths under vendor/, into the folder that is its last argument, through a link if that is one, and keeps what is there. When
 // failure isn't empty it prints that on its standard error and fails instead. It records where it was started, what it was
-// given and what it found there.
-func Install(t *testing.T, packages map[string]string, failure string) *Cargo {
+// given and what it found there. It gives the errors of setting itself up, joined, and the test is to fail on them.
+func Install(t *testing.T, packages map[string]string, failure string) (*Cargo, error) {
 	t.Helper()
 	dir, state := t.TempDir(), t.TempDir()
+	var errs []error
 	for name, content := range packages {
 		path := filepath.Join(state, "packages", filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		errs = append(errs, os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(content), 0o644))
 	}
-	if err := os.MkdirAll(filepath.Join(state, "packages"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	errs = append(errs, os.MkdirAll(filepath.Join(state, "packages"), 0o755))
 	if failure != "" {
-		if err := os.WriteFile(filepath.Join(state, "failure"), []byte(failure+"\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		errs = append(errs, os.WriteFile(filepath.Join(state, "failure"), []byte(failure+"\n"), 0o644))
 	}
 	const script = `#!/bin/sh
 {
@@ -92,24 +85,18 @@ for dest; do :; done
 mkdir -p "$dest" && cp -R "$CARGO_STANDIN/packages/." "$dest/"
 echo "[source.crates-io]"
 `
-	if err := os.WriteFile(filepath.Join(dir, "cargo"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	errs = append(errs, os.WriteFile(filepath.Join(dir, "cargo"), []byte(script), 0o755))
 	t.Setenv("CARGO_STANDIN", state)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return &Cargo{log: filepath.Join(state, "calls")}
+	return &Cargo{log: filepath.Join(state, "calls")}, errors.Join(errs...)
 }
 
 // Calls gives what the stand-in recorded of each run, in the order of its runs: lines that begin with pwd, toolchain, args and
 // found, four to a run. It is empty when Cargo never ran.
-func (c *Cargo) Calls(t *testing.T) []string {
-	t.Helper()
+func (c *Cargo) Calls() ([]string, error) {
 	data, err := os.ReadFile(c.log)
 	if os.IsNotExist(err) {
-		return nil
+		return nil, nil
 	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n"), err
 }

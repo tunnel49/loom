@@ -329,7 +329,7 @@ func TestDefinitionsOnMain(t *testing.T) {
 	gittest.Commit(t, commit, nil)
 	gittest.Commit(t, commit, nil)
 	// The definitions that ask for Rust packages need a Cargo.lock, and a stand-in for Cargo.
-	cargotest.Install(t, nil, "")
+	install(t, nil, "")
 	if err := os.WriteFile(filepath.Join(commit, "Cargo.lock"), []byte(cargotest.OwnLock), 0o644); err != nil {
 		t.Fatal(err)
 	}
