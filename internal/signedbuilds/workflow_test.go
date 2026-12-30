@@ -113,6 +113,13 @@ func start(t *testing.T, j job, dir string, inputs map[string]string, signed boo
 				s.failed = true
 				return s
 			}
+		case step.ID == "seal":
+			for name, output := range map[string]string{"SIGNATURE_NEEDED": "signature.outputs.needed", "SIGNED_FILE": "signed.outputs.file",
+				"SIGNED_CHANGE": "signed.outputs.change", "SIGNED_TITLE": "signed.outputs.title"} {
+				if got := step.Env[name]; got != "${{ steps."+output+" }}" {
+					t.Fatalf("the step that packs what the agent is told has %s: %q", name, got)
+				}
+			}
 		}
 		s.steps = append(s.steps, name)
 	}

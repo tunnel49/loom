@@ -190,7 +190,8 @@ SHALL fail for a step whose definition holds none, and hand nothing on.
 ### Requirement: A step can work on an issue
 A step SHALL be able to work on an issue in a repository of loom's organization. Its agent SHALL then
 get the issue's repository, number, title and text beside the step's instructions. When the issue
-can't be read, the run SHALL stop before the agent starts.
+can't be read, the run SHALL stop before the agent starts. For a step that needs a signed copy of its Task, the title and
+text SHALL come from that copy and not from the issue (spec signed-builds).
 
 #### Scenario: A step on an issue in another repo
 - **WHEN** a step runs for an issue in another repository than loom, last written by someone with the role Write in loom
@@ -205,9 +206,9 @@ can't be read, the run SHALL stop before the agent starts.
 - **THEN** the prepare job fails, its log holds GitHub's own message, and nothing is uploaded
 
 ### Requirement: Only an issue from someone with Write in loom reaches the agent
-A step SHALL work on an issue only when the last one to write it, by opening it, changing its text or
-renaming it, has at least the role Write in loom. The only exception SHALL be an issue of loom's that
-`github-actions[bot]`, the name of a workflow's own token, opened and that nobody has changed or renamed
+A step that needs no signed copy of its Task (spec signed-builds) SHALL work on an issue only when the last one to write it,
+by opening it, changing its text or renaming it, has at least the role Write in loom. The only exception SHALL be an issue of
+loom's that `github-actions[bot]`, the name of a workflow's own token, opened and that nobody has changed or renamed
 since: there, every workflow is loom's. Otherwise the run SHALL stop before the agent starts.
 
 #### Scenario: An issue from someone with Write
@@ -301,10 +302,10 @@ repository SHALL be given to the agent, whatever the step's definition opens.
 - **THEN** the model gets the text of neither
 
 ### Requirement: An issue can name the change to build
-When an issue's text has a heading `## Change`, the first line under it SHALL name an OpenSpec change. Every step's
-agent but those of `propose` and `discuss` SHALL then get its proposal, specs and task list from the step's commit, word
-for word and each with its path, in place of the issue unless the step is given the discussion. When the commit lacks any
-of them, the run SHALL stop before the agent starts. Without the heading, those agents get the issue as it is.
+The first line under a heading `## Change` in an issue's text SHALL name an OpenSpec change, unless the step needs a signed
+copy (spec signed-builds). Every step's agent but those of `propose` and `discuss` SHALL then get its proposal, specs and task
+list from the step's commit, word for word and each with its path, in place of the issue unless the step is given the
+discussion. When the commit lacks any, the run SHALL stop before the agent starts. Without the heading, they get the issue.
 
 #### Scenario: An issue that names a change
 - **WHEN** a step that isn't given the discussion runs for an issue that names a change, and the commit holds that change and others
@@ -505,10 +506,11 @@ its digest with build provenance that names that repository, branch and workflow
 - **THEN** the image is in the registry by its digest, with build provenance that names loom, `main` and the image workflow, which checks out against them
 
 ### Requirement: A step can be given its Task's discussion
-A step's definition SHALL be able to ask for the discussion. The step's agent SHALL then get, after the change if
-it is told one, the issue's title and text and every comment on it, word for word, the oldest first and each with who wrote
-it, when it was last written, and its address. It SHALL be told when the title and text were last written. A step whose definition doesn't ask SHALL get no comment. A step that asks and works on no issue SHALL
-stop before the agent starts.
+A step's definition SHALL be able to ask for the discussion. Its agent SHALL then get, after the change if it is told one,
+the issue's title and text and every comment, word for word, the oldest first and each with who wrote it, when it was
+last written, and its address. It SHALL be told when the title and text were last written, unless they are a signed copy's
+(spec signed-builds). A step that doesn't ask SHALL get no comment. One that asks and has no issue SHALL stop before the
+agent starts.
 
 #### Scenario: A Task with a discussion
 - **WHEN** a step other than `propose` and `discuss` that asks for the discussion runs for an issue that names a change and has two comments by people with Write in loom
@@ -541,6 +543,10 @@ stop before the agent starts.
 #### Scenario: No issue to read
 - **WHEN** a step that asks for the discussion is started without an issue
 - **THEN** the prepare job fails and says so, and nothing is uploaded
+
+#### Scenario: A signed Task with a discussion
+- **WHEN** the step `review-with-history` runs for an approved dialekt Task that was edited after its approval and has a comment by someone with Write in loom
+- **THEN** the model gets the approved title, text and change, each once, and last the comment, is told that the title and text are the approved ones, and is told nothing of when the Task was last written
 
 ### Requirement: Only what someone with Write in loom wrote in a discussion reaches an agent
 A comment that someone without at least the role Write in loom was the last to write SHALL be left out, and the prepare

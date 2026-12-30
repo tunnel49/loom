@@ -154,6 +154,14 @@ has approved, before it signs in to Google Cloud, with the message of `.github/a
 `propose`, `record`, `discuss`, `split` and `trial`. What to do then:
 [factory-loop.md](factory-loop.md#the-flows).
 
+A Step that needs a signed copy of its Task (`SIGNATURE_NEEDED=true`, which the job gets from the workflow; `prepare` doesn't look it
+up) doesn't read the issue. Its agent is told the title, text and artifact `Change` of the copy, from `SIGNED_TITLE`, `SIGNED_FILE` and
+`SIGNED_CHANGE`, character for character, or that the Task changes no specification. An OpenSpec change that the text names is only
+text: no file of it is handed on, the pull request's Why only links the Task, and nothing is archived. The title of the pull request
+and the commit message are the approved title too. With the discussion, it is told that the title and text are the approved ones, not
+when they were last written; the step `fix` is told the pull request's texts after the Task as usual. Without a copy, or when
+`SIGNATURE_NEEDED` is neither `true` nor `false`, the job fails and uploads nothing. Everything below holds for the other Steps.
+
 The issue is used only when someone with at least the role Write in loom was the last to write it: to
 open it, change its text or rename it. A later change by anyone else stops the next run. The role that
 counts is the one in loom, whichever repo the issue is in: the job's token can't read roles elsewhere.
@@ -529,7 +537,7 @@ It trusts the identity token of a job in one workflow file, `finalize.yaml`, in 
 being the App
 ([setup.md](setup.md#the-app-of-finalize)).
 
-**Where the pull request's Why comes from.** When the issue names an OpenSpec change that the step builds, the Why is the
+**Where the pull request's Why comes from.** For a signed Task the Why only links the Task. When the issue names an OpenSpec change that the step builds, the Why is the
 `## Why` of that change's `proposal.md` in the commit the step worked on, without its `Task:` paragraph, with the lines of
 a paragraph or list item joined, followed by a link to the issue. Prepare, which reads the issue and the commit, finds it
 and uploads it encrypted as `reason.md.sealed`; the act job passes the file on unchanged; finalize's first run decrypts it
@@ -1271,7 +1279,7 @@ care:
   The fix and chat agents read CI logs and PR text that an agent may have written, so they run
   through the same sandbox, instead of with a write token today.
 - **Prompt sources:** the agent's task comes only from an issue that someone with Write in loom was
-  the last to write: its title and text, not its comments, or the change it names in the step's commit. Beyond that, a proxy's allow-list decides
+  the last to write, or, for a Task that has to be signed, from its signed copy: its title and text, not its comments, or the change it names in the step's commit. Beyond that, a proxy's allow-list decides
   who else can speak to the agent: a definition that opens third-party content (a package's README, public issue comments) says so
   by name, and a GitHub proxy is limited to operators' content where it can be.
 

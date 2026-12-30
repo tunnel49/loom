@@ -54,7 +54,7 @@ func outdatedRun(t *testing.T, step string, files map[string]string, history *gi
 	issue := naming("count-words")
 	env := map[string]string{
 		"STEP": step, "COMMIT_DIR": commit, "UPLOAD_DIR": upload, "GOOGLE_TOKEN": kms.Token, "ARTIFACT_KEY": kms.Key,
-		"CLOUDKMS_API_URL": kms.URL, "GITHUB_OUTPUT": outputs, "REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7",
+		"CLOUDKMS_API_URL": kms.URL, "GITHUB_OUTPUT": outputs, "REPOSITORY": "tunnel49/loom-e2e", "ISSUE": "7", "SIGNATURE_NEEDED": "false",
 		"GITHUB_REPOSITORY": "tunnel49/loom", "GH_TOKEN": githubtest.Token,
 		"GITHUB_API_URL": githubtest.GitHubWithHistory(t, issue, map[string]string{"ada": "admin"}, nil, history),
 	}
