@@ -25,3 +25,4 @@ A change here starts no run. The next one uses it. Why:
 | `TEMPORAL_CREDIT`, `TEMPORAL_CREDIT_ENDS` | the free credit in dollars, and its last day |
 | `GRAFANA_OTLP_URL`, `GRAFANA_OTLP_USER` | where builds send what they did in Grafana Cloud, and the number of our stack there |
 | `GRAFANA_KEY_SECRET` | the secret in Google Secret Manager that holds the key for it; the key itself is never here |
+| `CLAUDE_FEDERATION_RULE`, `CLAUDE_ORGANIZATION`, `CLAUDE_WORKSPACE` | how the reviewers sign in to Claude's API, for the plan's monthly API credits: the rule that trusts loom's jobs, and the organization and workspace it belongs to. Without the rule, the subscription pays |
