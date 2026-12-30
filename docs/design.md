@@ -155,9 +155,8 @@ how to set it all up.
 - **repo-setup**, **repo-create** and **planning** set up repositories and the Weave project. Each shows a Plan, and
   waits for approval before its Apply. [Tackler](https://github.com/tunnel49/tackler) manages the organization itself.
 
-## The agents without Temporal
+## Merging without Temporal
 
-`implement.yaml`, `fix.yaml`, `chat.yaml` and `merge.yaml` are agents that GitHub events start directly, without a Flow or
-the sandbox. The label `loom:queued` starts the first. The Steps `implement` and `fix` are something else.
-Other repositories can call them from loom. [agents.md](agents.md) says what each does, and [usage.md](usage.md) how to
-use them.
+`merge.yaml` merges an approved pull request from a branch `implement/…` once ci is green on it. GitHub's events start it,
+without a Flow. Other repositories call it from loom. [agents.md](agents.md) says what it does, and [usage.md](usage.md) how
+to call it.

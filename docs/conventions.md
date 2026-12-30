@@ -1,9 +1,8 @@
 # Change conventions
 
 One set of rules for all work on a Loom repo, whoever makes it: an operator, a Claude
-session working on Loom, or one of Loom's agents (implement, fix, chat). This file is the single
-source (ADR 0011). `CLAUDE.md` points here, and the agents get this file through
-`tunnel49/loom/.github/actions/conventions`, so a change here reaches all of them. The steps `split` and `propose` are told the section "Issues" and find it by that
+session working on Loom, or one of Loom's agents. This file is the single
+source (ADR 0011), and `CLAUDE.md` points here. The steps `split` and `propose` are told the section "Issues" and find it by that
 heading, so keep the heading.
 
 ## Issues
@@ -224,7 +223,7 @@ run, so never put an input that holds a secret or a one-time code in it.
 
 - Branch names don't matter for history: PRs are squash-merged with the PR title as the commit
   title, and the branch is deleted on merge. Agents use their role prefix
-  (`implement/<issue>-<slug>`, `chat/…`); other names are fine.
+  (`implement/<issue>-<slug>`); other names are fine.
 - Never push to `main`; never force-push or rebase a branch someone else is working on.
 - After a squash merge, git doesn't see your local branch as merged. Delete it
   (`git branch -D`) and start the next Task from a fresh `origin/main`.

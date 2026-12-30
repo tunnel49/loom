@@ -313,13 +313,13 @@ The parts repo-setup does not set. Each is a one-time step in the GitHub UI.
 8. **repo-setup**: create the `tunnel49-loom-repo-setup` App and `repo-setup` environment, see
    [Privileged flows](#privileged-flows-adr-0006).
 
-Why **Actions may create or approve PRs is off**: Loom never needs it. implement opens PRs with
-the Claude App token and merge only merges. With it on, any workflow could approve a PR with
+Why **Actions may create or approve PRs is off**: Loom never needs it. The factory opens PRs with
+the token of an App, and merge only merges. With it on, any workflow could approve a PR with
 `GITHUB_TOKEN` and meet the ruleset's review requirement.
 
-Why **oven-sh/setup-bun** is allowed: `anthropics/claude-code-action` is a composite action that
-calls it, and nested actions are checked against the allow list too. If an agent run fails with
-"action is not allowed", add the named action to the list (step 6 above, and `scripts/repo-setup.sh --org`).
+Nothing here uses `anthropics/*` or `oven-sh/setup-bun@*` any more, since the workflows that ran
+`anthropics/claude-code-action` are gone. If a run fails with "action is not allowed", add the named action to the list
+(step 6 above).
 
 ### Issues from strangers
 
@@ -344,7 +344,7 @@ prior contributors or collaborators.
 ## Branch rules: the `loom-main` ruleset
 
 repo-setup creates or updates (by name) one repo ruleset, `loom-main`, targeting `~DEFAULT_BRANCH`.
-Branches such as `implement/*` and `chat/*` are not covered, so agents push there freely.
+Branches such as `implement/*` are not covered, so agents push there freely.
 
 | Rule | Product repo | `loom` (`--control`) |
 |---|---|---|
@@ -420,7 +420,6 @@ Setting it up, once:
    repo from `loom-template` and applies settings, labels and the ruleset.
 2. Edit `CLAUDE.md` (what the product is, stack, layout) and the README through a PR, e.g. from
    a Claude Code session on the new repo.
-3. Write the first issue and add `loom:queued`.
 
 A template copies files only. Settings, labels, rulesets, secrets and the collaborator-only PR
 setting are not copied, which is why repo-setup runs straight after. Org secrets and variables apply to the
@@ -433,8 +432,7 @@ add files, so its plan only notes a repo without a `LICENSE`; add loom's `LICENS
 
 `tunnel49/loom-template` (public; repo-setup with the **Template repository** box ticked turns on Settings → General → Template repository) contains:
 
-- Caller workflows `implement.yaml`, `fix.yaml`, `chat.yaml`, `merge.yaml` (ADR 0004) and
-  `pr-title.yaml` (ADR 0011; still to be added), each calling
+- Caller workflows `merge.yaml` (ADR 0004) and `pr-title.yaml` (ADR 0011), each calling
   `tunnel49/loom/.github/workflows/<name>.yaml@main` with the `name:` and `permissions:` block
   from that workflow's header ([usage.md](usage.md#caller-workflows)). Callers pin `@main`.
 - `ci.yaml`: Python 3.12 + `pytest -q`, job name `ci` (the ruleset's required check).

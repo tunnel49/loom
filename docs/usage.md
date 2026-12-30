@@ -1,7 +1,7 @@
 # Using Loom
 
-How to set a repo up for the agents that work without Temporal, and how to work with them day to day. For each agent's
-details, see [agents.md](agents.md); for the factory's Flows, [design.md](design.md).
+How to set a repo up, and how to use loom's own commands. How the factory works, and what starts it, is in
+[design.md](design.md).
 
 ## Set up a product repo
 
@@ -14,7 +14,6 @@ Once per repo, from a phone or a browser:
 flowchart LR
     a["Actions → Setup · Create a repo → Run workflow"] --> b["Repo created from tunnel49/loom-template<br/>settings, loom:* labels, ruleset"]
     b --> c["Edit CLAUDE.md for the product"]
-    c --> d["Smoke test: a tiny issue<br/>labelled loom:queued"]
 ```
 
 1. In `tunnel49/loom`, run Actions → "Setup · Create a repo" → Run workflow with the repo name,
@@ -25,13 +24,13 @@ flowchart LR
    `pr-title` must pass). For an existing repo use "Setup · Repo settings" (one repo, several, or `all`) and add the workflows
    below to its default branch.
 2. Details, and what can't be automated: [setup.md](setup.md).
-3. `workflow_run` triggers only fire from files on the default branch, so fix and merge do
-   nothing until the callers are there.
+3. `workflow_run` triggers only fire from files on the default branch, so merge does
+   nothing until its caller is there.
 
 ### ci (the repo's own CI)
 
-Any build and test steps, with two fixed names: the **workflow** is named `ci` (fix and
-merge listen for it) and the **job** is named `ci` (merge and the ruleset look for that check).
+Any build and test steps, with two fixed names: the **workflow** is named `ci` (merge
+listens for it) and the **job** is named `ci` (merge and the ruleset look for that check).
 
 ```yaml
 name: ci
@@ -54,64 +53,6 @@ jobs:
 
 One file each in `.github/workflows/`. A called workflow can only keep or reduce the caller's
 permissions, so these lists are the minimum.
-
-```yaml
-# implement.yaml
-name: "Agent · Implement queued issue"
-on:
-  issues:
-    types: [labeled]
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-  id-token: write       # OIDC → Claude GitHub App token
-jobs:
-  implement:
-    uses: tunnel49/loom/.github/workflows/implement.yaml@main
-    secrets: inherit
-```
-
-```yaml
-# fix.yaml
-name: "Agent · Fix failed CI"
-on:
-  workflow_run:
-    workflows: [ci]
-    types: [completed]
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-  actions: read         # read ci's failed logs
-  id-token: write
-jobs:
-  fix:
-    uses: tunnel49/loom/.github/workflows/fix.yaml@main
-    secrets: inherit
-```
-
-```yaml
-# chat.yaml
-name: "Agent · Answer @claude"
-on:
-  issue_comment:
-    types: [created]
-  pull_request_review_comment:
-    types: [created]
-  pull_request_review:
-    types: [submitted]
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-  actions: read         # lets Claude read CI runs on a PR
-  id-token: write
-jobs:
-  chat:
-    uses: tunnel49/loom/.github/workflows/chat.yaml@main
-    secrets: inherit
-```
 
 ```yaml
 # merge.yaml (runs no model, so no secrets)
@@ -148,66 +89,21 @@ jobs:
       issues: read
 ```
 
-The workflow names follow [conventions.md](conventions.md#workflow-names) (`Group · What it does`); fix and merge listen for the
+The workflow names follow [conventions.md](conventions.md#workflow-names) (`Group · What it does`); merge listens for the
 workflow named `ci`, so keep that one as is.
 
-Optional inputs: fix `max_attempts` (default 3); merge `merge_method` (default `squash`) and
+Optional inputs of merge: `merge_method` (default `squash`) and
 `ci_check` (default `ci`).
 
-## Day to day
+## Merging with merge
 
-| You want to | Do this |
-|---|---|
-| Get something built | Write an issue with clear acceptance criteria, add `loom:queued` |
-| Ask about or change a PR | Comment `@claude ...` on it (or in an inline comment or review body) |
-| Explore an idea before queueing it | Comment `@claude ...` on the issue; chat answers and may push a `chat/issue-N-*` branch |
-| Ship an implement PR | Approve it. The merge agent squash-merges once ci is green on that commit; the PR description becomes the commit message |
-| Stop work on a ticket | Remove `loom:working` (fix stops); cancel a running implement in Actions |
-| Merge by hand | Merge as usual; merge's `tidy` job still clears the labels |
+- **Approve last.** Merge squash-merges a pull request from a branch `implement/…` once an operator has approved its newest
+  commit and ci is green on it. Any push after that needs a new approval. The description becomes the commit message.
+- **It starts no `push` workflows.** ci on `main` and any deploy won't run for its merge (ADR 0005).
+- **When it doesn't merge,** the summary of its run says why.
 
-Things to know:
-
-- **Approve last.** Any push after your approval (fix, chat, you) needs a new approval.
-- **Watch for questions.** If an issue is too vague, implement posts questions as an issue comment
-  and stops; the issue then goes `loom:stuck`.
-- **One agent per ticket.** Runs queue per issue or PR. A third `@claude` while one runs and one
-  waits cancels the waiting one.
-- **Merges don't start `push` workflows.** ci on `main` and any deploy won't run for merge's
-  merge (ADR 0005).
-
-## When a ticket is stuck
-
-`loom:stuck` means an agent gave up and the ticket waits for you. The comment on the issue
-says which agent and links the run.
-
-```mermaid
-flowchart TD
-    s(["loom:stuck"]) --> who{"Which agent?"}
-    who -- "implement: no PR opened" --> s1["Read its questions or run log<br/>Clarify the issue"]
-    s1 --> s2["Delete any leftover implement/N-* branch<br/>Remove loom:stuck"]
-    s2 --> s3["Add loom:queued again"]
-    who -- "fix: PR still red" --> d1{"How to fix?"}
-    d1 -- "with Claude" --> d2["@claude on the PR<br/>(it can edit but not run tests;<br/>ci checks the push)"]
-    d1 -- "yourself" --> d3["Push a fix to the branch"]
-    d2 & d3 --> d4["ci green → approve<br/>the merge agent merges and clears all loom:* labels"]
-    who -- "give up" --> g["Close the PR and the issue,<br/>remove loom:* labels"]
-```
-
-Re-adding `loom:working` alone does not give fix more tries: its attempt comments on the PR
-still count. To restart fix anyway, delete those "fix attempt" comments, swap
-`loom:stuck` for `loom:working`, and re-run the failed ci run.
-
-## Checking on things
-
-- Each ticket has one **"Loom runs"** comment on the issue, posted when implement starts.
-  implement and fix add a line to it per run, with a link to the Actions run and then the
-  outcome (PR opened, fix pushed, stuck). Tap the link to watch a run live. GitHub sends a
-  notification when the comment is created, not when a line is added.
-- Each run writes a short summary on its Actions run page (why it skipped, what it pushed, or
-  Claude's final error such as an expired token).
-- Claude's full transcript is not printed, because Actions logs are public.
-- An auth error (401) means the OAuth token expired: regenerate it with `claude setup-token` and
-  update the org secret (ADR 0003).
+An auth error (401) in a run of the factory means that Claude's token has expired: make a new one with `claude setup-token`
+and update the org secret (ADR 0003).
 
 ## Testing changes to the setup scripts
 
