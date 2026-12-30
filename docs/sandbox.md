@@ -696,6 +696,19 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   at run time. The build fails on a download with another hash, and on another machine than x86_64. A newer Deno or OpenSpec
   is taken in `images/agent/` and in `scripts/openspec.sh` or `config/openspec/` together, in the same pull request: a Go
   test (`internal/container`) fails and names the files that differ when one is forgotten.
+- **Image for Rust:** `images/agent/Containerfile` has a second target, `rust`, beside the last stage, which is the image
+  for Go (the workflow builds without naming a target, so Go's stays last, and work in Go downloads none of Rust). It is
+  built on `buildpack-deps:trixie`, pinned by digest, which has git, `gcc`, the C library and `xz`. It holds Rust 1.100.0
+  with Cargo, `clippy` and `rustfmt`, taken from Rust's own archive (`RUST_URL`, checked against the SHA-256 in
+  `RUST_SHA256`, x86_64 only, installed by its `install.sh` into `/usr/local/rust`, whose `bin` is on the `PATH`). There is
+  no `rustup`: it would download other tools, or another Rust, outside what is pinned, so a `rust-toolchain.toml` is
+  ignored. Claude Code, `openspec` and `jq` are copied from the same stages as in the image for Go, and the user is the same.
+  Cargo has no network (`CARGO_NET_OFFLINE=true`) and takes crates.io's packages from the workspace's folder `vendor/`,
+  as `/.cargo/config.toml` in the image says (Cargo finds it from any folder; `/home/agent` is empty at each start and
+  can't hold it). It puts what it builds in `/home/agent/target` (`CARGO_TARGET_DIR`), never in the workspace. Cargo writes
+  `Cargo.lock` anew when it is missing or isn't what Cargo itself would write, and fails where the agent can't write the
+  workspace's root; a package in `vendor/<name>/` needs a `.cargo-checksum.json` with the `checksum` of `Cargo.lock`.
+  The target for WebAssembly isn't in the image. The tests of the image build it and need a network, Podman and gVisor.
 - **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit, in
   the folder of every `go.mod` the definition opens (the root's, and `build/go.mod` when it opens that),
   and packs each `vendor/` folder with the rest (`internal/prepare`). Go checks each module against the
