@@ -92,9 +92,13 @@ func TestImplementBreaksATestInBuild(t *testing.T) {
 	if len(got) != 5 {
 		t.Errorf("the model got %d requests, want 5:\n%s", len(got), j.log)
 	}
-	// Claude Code's own log has each line twice, in "output" and "stderr": count the lines of the log.
+	// Claude Code's own log has each line twice, in "output" and "stderr": count the lines of the log. A run that takes over
+	// a second also has a line "hook_progress" with what it has written so far.
 	failedRuns, passedRuns := 0, 0
 	for line := range strings.Lines(j.log) {
+		if !strings.Contains(line, `"subtype":"hook_response"`) {
+			continue
+		}
 		if strings.Contains(line, "the Go tests failed in build: Failing tests: TestFlowName") {
 			failedRuns++
 		}

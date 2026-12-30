@@ -50,7 +50,9 @@ None.
   of these and runs there.
 - Nobody has run the server under gVisor yet, or measured the tests with it there. Ci runs 12 of them at once (`-parallel 12`), because
   they mostly wait for Temporal. The plain command runs as many as there are cores. If ci shows that they don't end in 5 minutes,
-  the tests in `build/` may set by themselves how many run at once. No test is left out or shortened for it.
+  the tests in `build/` may set by themselves how many run at once, and those against Temporal's server may wait less for it than
+  production does. No test is left out, and what each checks stays. (Added when ci had measured it: one test alone waits 5 minutes
+  for lost jobs, with production's heartbeat of 30 seconds, so running more at once isn't enough.)
 - The 900 seconds are enough if the 5 minutes are. In an agent's container on 2026-12-29, from a cold start, the root took about 160
   seconds and `build/` 50, of which 35 went to building.
 

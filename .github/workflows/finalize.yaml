@@ -36,6 +36,10 @@ on:
         description: That issue's title
         type: string
         required: false
+      sandbox:
+        description: The sandbox the step ran in, with the definition config/sandbox/<step>-<sandbox>.yaml (empty, the step's own)
+        type: string
+        required: false
 
 permissions: {}
 
@@ -93,6 +97,7 @@ jobs:
         working-directory: loom
         env:
           STEP: ${{ inputs.step }}
+          SANDBOX: ${{ inputs.sandbox }}
           REPOSITORY: tunnel49/${{ inputs.repository }}
           COMMIT: ${{ inputs.commit }}
           COMMIT_DIR: ${{ github.workspace }}/commit

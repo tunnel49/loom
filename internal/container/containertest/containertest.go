@@ -25,6 +25,17 @@ func AgentImage(t testing.TB) string {
 	return id
 }
 
+// RustImage builds the agent's image for Rust, the target `rust` of the same Containerfile, and
+// gives its ID.
+func RustImage(t testing.TB) string {
+	t.Helper()
+	id, out, err := BuildAgentImage("--target", "rust")
+	if err != nil {
+		t.Fatalf("building the agent's image for Rust: %v\n%s", err, out)
+	}
+	return id
+}
+
 // BuildAgentImage builds the agent's image with the given extra arguments to podman build. It
 // gives the image's ID (empty if there is none), and the build's output.
 func BuildAgentImage(args ...string) (id, output string, err error) {

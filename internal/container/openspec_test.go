@@ -118,9 +118,9 @@ func TestAgentImageAndCiPinTheSame(t *testing.T) {
 	}
 }
 
-// buildFails builds a copy of the image's folder, changed by change, and requires that the build
+// buildFails builds the stage target of a copy of the image's folder, changed by change, and requires that the build
 // fails with want in its output. It shows the output when the build succeeds or want is missing.
-func buildFails(t *testing.T, want string, change func(dir string) []string) {
+func buildFails(t *testing.T, want, target string, change func(dir string) []string) {
 	t.Helper()
 	if _, err := exec.LookPath("podman"); err != nil {
 		if os.Getenv("LOOM_CONTAINER_TESTS") != "" {
@@ -142,7 +142,7 @@ func buildFails(t *testing.T, want string, change func(dir string) []string) {
 			t.Fatal(err)
 		}
 	}
-	args := append([]string{"build", "--no-cache", "--target", "openspec", "--file", filepath.Join(dir, "Containerfile")}, change(dir)...)
+	args := append([]string{"build", "--no-cache", "--target", target, "--file", filepath.Join(dir, "Containerfile")}, change(dir)...)
 	out, err := exec.Command("podman", append(args, dir)...).CombinedOutput()
 	if err == nil {
 		t.Errorf("the build succeeded with a download that isn't the pinned one:\n%s", out)
@@ -153,14 +153,14 @@ func buildFails(t *testing.T, want string, change func(dir string) []string) {
 
 // Scenario: A download that isn't the pinned one (spec agent-sandbox): Deno's.
 func TestAgentImageBuildRefusesOtherDeno(t *testing.T) {
-	buildFails(t, "did NOT match", func(string) []string {
+	buildFails(t, "did NOT match", "openspec", func(string) []string {
 		return []string{"--build-arg", "DENO_SHA256=" + strings.Repeat("0", 64)}
 	})
 }
 
 // Scenario: A download that isn't the pinned one (spec agent-sandbox): a package's.
 func TestAgentImageBuildRefusesOtherPackage(t *testing.T) {
-	buildFails(t, "Tarball checksum did not match", func(dir string) []string {
+	buildFails(t, "Tarball checksum did not match", "openspec", func(dir string) []string {
 		p := filepath.Join(dir, "deno.lock")
 		b, err := os.ReadFile(p)
 		if err != nil {

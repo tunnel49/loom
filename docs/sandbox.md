@@ -478,6 +478,29 @@ The run then hands on the pull request for the workflow that is to merge it
 pushed), the `step` and the `issue`. The branch and the pull request's author don't say which commit that was, since anyone with
 write access can push more to the branch. A run that opens no pull request has no such artifact.
 
+## An image and definitions for each sandbox
+
+**A definition names its image.** The field `image` is the name of a file in `config/sandbox/` that holds one image by its
+digest, in the form of `agent-image`. A definition without the field gets `agent-image`. The act job checks and pulls that
+image only, with the same check for every image: built by a workflow on loom's `main`. The prepare job fails, naming the
+file, when a definition names an image that has no file, and nothing is uploaded. The name has the form of a change's name
+(`definition.ChangeName`), so that it can't be a path.
+
+**A step can have a definition for each sandbox.** The input `sandbox` of `sandbox.yaml` reaches the jobs as `SANDBOX`. A step
+started with it runs with `config/sandbox/<step>-<sandbox>.yaml`, and `finalize` checks what it hands back against the same
+file; a step started with none runs with `config/sandbox/<step>.yaml`, as before. Prepare fails, naming the file, when there
+is none. The step keeps its name, so branches, titles and the rest that depend on it stay as they are.
+
+**A build workflow takes the Tasks of its kinds of code.** `config/build-workflows.yaml` holds, for each build workflow, the
+kinds of code it takes (`takes: {code: [go]}`) and its `sandbox` when it isn't today's. No two workflows take the same
+kind. A Task's issue says its kind on the first line that isn't empty under `## Code`, with or without backticks; an issue
+without that heading counts as `go`. The flows `build` and `fix` read the issue and find the workflow before they start their
+step, and start `implement` or `fix` with the workflow's sandbox as the input `sandbox`, and leave the input out when the
+workflow has none. Every other step, the reviews included, is started in no sandbox. When no workflow takes the kind, or two
+take it, or the issue can't be read, no step is started and the build fails and says why. The inputs `sandbox` in
+`.github/workflows/sandbox.yaml` and `finalize.yaml` and `SANDBOX` in the jobs' `env` are set by a person; until then
+nothing reads them.
+
 ## Merging without an approval
 
 In the repositories on `config/factory-repositories.yaml`, none so far, `factory-merge.yaml` merges a step's
@@ -659,9 +682,12 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   the act job (`internal/act`) logs in with the organization secret `PACKAGES_READ_TOKEN`, which
   can only read packages; the login is for the check and the pull only and is then removed.
   It holds Claude Code, the Go toolchain (copied from the official `golang` image, pinned by
-  digest), git and `jq` 1.8.2 (the release's `jq-linux-amd64`, pinned by SHA-256; `tests/run.sh` needs it),
-  for tests that run it; its base is the image that `internal/patch` uses. The image is built on x86_64
-  only: on any other machine the build stops at `jq`. Go never
+  digest), git, `jq` 1.8.2 (the release's `jq-linux-amd64`, pinned by SHA-256; `tests/run.sh` needs it)
+  and Temporal's local server (the program `temporal` of Temporal's CLI, `/usr/local/bin/temporal`, which the image's
+  `LOOM_TEMPORAL` names for the tests in `build/`), for tests that run them; its base is the image that `internal/patch` uses. The image is built on x86_64
+  only: on any other machine the build stops at `jq` or `temporal`. Temporal's version and SHA-256 are those of the job
+  `build` in `.github/workflows/ci.yaml`; a newer version is taken in `images/agent/` and in ci in the same pull
+  request, and a Go test fails when they differ. Go never
   downloads another toolchain there (`GOTOOLCHAIN=local`). There is no C compiler, so no cgo and no
   `go test -race`.
   It also holds OpenSpec, as the command `openspec`, which runs as `scripts/openspec.sh` runs it in ci: the same Deno,
@@ -670,6 +696,19 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   at run time. The build fails on a download with another hash, and on another machine than x86_64. A newer Deno or OpenSpec
   is taken in `images/agent/` and in `scripts/openspec.sh` or `config/openspec/` together, in the same pull request: a Go
   test (`internal/container`) fails and names the files that differ when one is forgotten.
+- **Image for Rust:** `images/agent/Containerfile` has a second target, `rust`, beside the last stage, which is the image
+  for Go (the workflow builds without naming a target, so Go's stays last, and work in Go downloads none of Rust). It is
+  built on `buildpack-deps:trixie`, pinned by digest, which has git, `gcc`, the C library and `xz`. It holds Rust 1.100.0
+  with Cargo, `clippy` and `rustfmt`, taken from Rust's own archive (`RUST_URL`, checked against the SHA-256 in
+  `RUST_SHA256`, x86_64 only, installed by its `install.sh` into `/usr/local/rust`, whose `bin` is on the `PATH`). There is
+  no `rustup`: it would download other tools, or another Rust, outside what is pinned, so a `rust-toolchain.toml` is
+  ignored. Claude Code, `openspec` and `jq` are copied from the same stages as in the image for Go, and the user is the same.
+  Cargo has no network (`CARGO_NET_OFFLINE=true`) and takes crates.io's packages from the workspace's folder `vendor/`,
+  as `/.cargo/config.toml` in the image says (Cargo finds it from any folder; `/home/agent` is empty at each start and
+  can't hold it). It puts what it builds in `/home/agent/target` (`CARGO_TARGET_DIR`), never in the workspace. Cargo writes
+  `Cargo.lock` anew when it is missing or isn't what Cargo itself would write, and fails where the agent can't write the
+  workspace's root; a package in `vendor/<name>/` needs a `.cargo-checksum.json` with the `checksum` of `Cargo.lock`.
+  The target for WebAssembly isn't in the image. The tests of the image build it and need a network, Podman and gVisor.
 - **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit, in
   the folder of every `go.mod` the definition opens (the root's, and `build/go.mod` when it opens that),
   and packs each `vendor/` folder with the rest (`internal/prepare`). Go checks each module against the

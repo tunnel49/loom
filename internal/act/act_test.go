@@ -34,12 +34,13 @@ import (
 )
 
 const (
-	script = "echo hi\n"
-	readme = "read me\n"
-	todo   = "one thing\n"
-	token  = "a-registry-token"
-	model  = "the-subscription-token"
-	pinned = "ghcr.io/tunnel49/loom/agent@sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	script      = "echo hi\n"
+	readme      = "read me\n"
+	todo        = "one thing\n"
+	token       = "a-registry-token"
+	model       = "the-subscription-token"
+	otherPinned = "ghcr.io/tunnel49/loom/agent-other@sha256:2222222222222222222222222222222222222222222222222222222222222222"
+	pinned      = "ghcr.io/tunnel49/loom/agent@sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
 	prompt         = "You carry out one step."
 	findingsPrompt = "You carry out a review."
@@ -319,6 +320,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	}
 	for path, content := range map[string]string{
 		filepath.Join(loom, "config", "sandbox", "agent-image"):        pinned + "\n",
+		filepath.Join(loom, "config", "sandbox", "agent-image-other"):  otherPinned + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt.md"):          prompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt-findings.md"): findingsPrompt + "\n",
 		filepath.Join(loom, "config", "sandbox", "prompt-answer.md"):   answerPrompt + "\n",
@@ -1179,5 +1181,30 @@ func copyHook(t *testing.T, loom string) {
 				t.Fatal(err)
 			}
 		}
+	}
+}
+
+// Scenario: A definition that names no image (spec sandbox-definition).
+func TestADefinitionThatNamesNoImage(t *testing.T) {
+	j := run(t, nil)
+	if j.code != 0 || !strings.Contains(j.calls, "podman run "+pinned+"\n") || strings.Contains(j.calls, otherPinned) {
+		t.Errorf("exit code %d, want the image of agent-image run:\n%s", j.code, j.calls)
+	}
+}
+
+// Scenario: A definition that names its image (spec sandbox-definition).
+func TestADefinitionThatNamesItsImage(t *testing.T) {
+	s := trial
+	s.definition += "image: agent-image-other\n"
+	j := runStep(t, s, nil, nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if !strings.Contains(j.calls, "podman run "+otherPinned+"\n") || strings.Contains(j.calls, pinned) {
+		t.Errorf("want only the other image checked, pulled and run:\n%s", j.calls)
+	}
+	order := regexp.MustCompile(`(?s)gh attestation verify oci://` + otherPinned + `\n.*podman pull [^\n]* ` + otherPinned + `\n.*podman run ` + otherPinned + `\n`)
+	if !order.MatchString(j.calls) {
+		t.Errorf("want the other image checked, then pulled, then run:\n%s", j.calls)
 	}
 }

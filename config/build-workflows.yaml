@@ -1,0 +1,5 @@
+# The build workflows (spec change-build): each takes the Tasks whose issue says one of its kinds of code under "## Code", and
+# runs the steps implement and fix in its sandbox. No two take the same kind. A workflow with no sandbox runs them in none,
+# with the definitions config/sandbox/<step>.yaml; one with a sandbox, in config/sandbox/<step>-<sandbox>.yaml.
+go:
+  takes: {code: [go]}

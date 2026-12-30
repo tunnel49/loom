@@ -80,6 +80,9 @@ jobs:
 
       - name: This organization's settings
         uses: tunnel49/loom/.github/actions/settings@main
+        with:
+          from: weave
+          names: AUDIT_CLIENT_ID
 
       - name: Sign in to GitHub as the App
         id: token
