@@ -149,6 +149,11 @@ with the change's, then edit the change's folder (a line in its proposal that sa
 requirements, or whose requirement or spec wasn't there yet, isn't stopped. If GitHub refuses to give the history, the run
 stops with GitHub's message.
 
+In a repository that isn't on `config/unsigned-repositories.yaml`, the prepare job stops at a Task that no admin or maintainer
+has approved, before it signs in to Google Cloud, with the message of `.github/actions/signed-task`. That goes for every step but
+`propose`, `record`, `discuss`, `split` and `trial`. What to do then:
+[factory-loop.md](factory-loop.md#the-flows).
+
 The issue is used only when someone with at least the role Write in loom was the last to write it: to
 open it, change its text or rename it. A later change by anyone else stops the next run. The role that
 counts is the one in loom, whichever repo the issue is in: the job's token can't read roles elsewhere.
@@ -708,6 +713,8 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   can't hold it). It puts what it builds in `/home/agent/target` (`CARGO_TARGET_DIR`), never in the workspace. Cargo writes
   `Cargo.lock` anew when it is missing or isn't what Cargo itself would write, and fails where the agent can't write the
   workspace's root; a package in `vendor/<name>/` needs a `.cargo-checksum.json` with the `checksum` of `Cargo.lock`.
+  It is published as `ghcr.io/tunnel49/loom/agent-rust`, with the same provenance, and pinned in
+  `config/sandbox/agent-image-rust`. The sandbox `rust` (the bullet below) names it.
   The target for WebAssembly isn't in the image. The tests of the image build it and need a network, Podman and gVisor.
 - **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit, in
   the folder of every `go.mod` the definition opens (the root's, and `build/go.mod` when it opens that),
@@ -717,6 +724,37 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   its dependencies closed. A step that opens one `go.mod` downloads nothing for the other. If a module
   can't be had, the job fails and its error names the folder besides Go's own message. The modules come
   from `proxy.golang.org`, never from a module's own server, and an agent can't add a module.
+- **The sandbox `rust`:** the build workflow `rust` in `config/build-workflows.yaml` takes the Tasks that say `rust` under
+  `## Code`, and runs `implement` and `fix` with `config/sandbox/implement-rust.yaml` and `fix-rust.yaml`. Both name
+  `image: agent-image-rust` and `packages: cargo`, and have the instructions, the rule for the task list and the answers of
+  `implement.yaml` and `fix.yaml`, but for the sentence on Go's tests: `implement-rust.yaml` has no `test-folders`, so the agent
+  runs `cargo test` itself, and nothing runs the Rust tests by itself when it says that it is done. The agent can change what is
+  under `crates/`, `dialekt/` and `tests/`, `README.md`, `release/version` and the Markdown pages directly in `docs/`, and read
+  `FACTORY.md`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `rustfmt.toml` in the root, `.cargo/`, `vendor/`,
+  `openspec/specs/` and `.github/`; every other file is left out. A `Cargo.toml` in a crate is the crate's, so it can be
+  changed; the root's can't.
+- **Rust packages:** a definition with `packages: cargo` gets the packages of crates.io that the `Cargo.lock` in the root names,
+  in `vendor/`, and without it prepare hands on Go's modules as before: Go and Cargo both fill `vendor/` in the root and each
+  removes what the other put there, so a definition gets one kind. A repository can hold both. The prepare job runs outside the
+  sandbox, with the Cargo of GitHub's runner, as `cargo vendor --locked --manifest-path <commit>/Cargo.toml <commit>/vendor`,
+  started in an empty folder outside the commit with `RUSTUP_TOOLCHAIN=stable`, so that the commit's `.cargo/config.toml` and
+  `rust-toolchain.toml` decide neither where the packages come from nor what runs. Cargo checks each package against its hash in
+  `Cargo.lock`. What the commit has at `vendor` (a link too: the link itself is removed, not what it points to) is removed
+  first, and is no part of what is handed on. What stops the job, each with a message in its log and nothing uploaded:
+  - a source in `Cargo.lock` other than crates.io (`registry+https://github.com/rust-lang/crates.io-index`), a git address
+    among them. The job reads `Cargo.lock` itself before it starts Cargo, since loom has no module for TOML, and lets through
+    only the kinds of lines that Cargo writes: a line of any other kind stops it, with the line and its number, because TOML has
+    other ways to write the same source;
+  - Cargo's own refusal: a hash that isn't the one in `Cargo.lock`, a package that can't be downloaded, a `Cargo.lock` that
+    doesn't fit the `Cargo.toml` files (`--locked`);
+  - a file named like a secret (`*.pem`, `.env` and the rest, see Files) in a package: the workspace never holds one, and Cargo
+    checks every file, so the package would fail in the agent's hands without a reason. The log names the file with its path
+    under `vendor/`. The commit's own such files are left out as before.
+
+  A repository that needs no package gets no `vendor/`. The reviews and `propose` get no Rust packages: their image has no Rust.
+  **A new package, a new crate, or a crate that begins to use another crate of the repository,** is added by a person first:
+  `Cargo.lock` lists the repository's own crates and what each needs, and the agent can't change it. The tests of this use a
+  stand-in for Cargo and never reach crates.io; a `Cargo.lock` in another folder than the root isn't read.
 - **Scratch:** `/scratch` is mounted only when the definition names a scratch volume (see
   Files).
 - **Limits:** CPU, memory and process count on the container; the scratch volume, when there is
@@ -987,6 +1025,12 @@ does), so an upgrade could drop it; the fallback is the loopback relay with
 filter, not a program of ours. The credential is the subscription's OAuth token
 (`CLAUDE_CODE_OAUTH_TOKEN`, ADR 0003), which Envoy reads from a file only it can read and sends
 as `Authorization: Bearer …`, only to a server whose certificate is for `api.anthropic.com`.
+
+For the reviewers it can be another one, which the plan's monthly API credits pay for ([record
+0045](decisions/0045-provisional-reviewers-use-the-api-credits/adr.md)): `cmd/api-credits` exchanges GitHub's token of the
+job act for one of Claude's API, which lasts an hour, and asks with a request of one token whether the credits can pay. If
+not, the subscription's token is used, and the run page says why. It is on when the settings on the branch `environment`
+have `CLAUDE_FEDERATION_RULE`, `CLAUDE_ORGANIZATION` and `CLAUDE_WORKSPACE`, and off without the first.
 
 Built so far (`internal/modelproxy`): Envoy's official image, pinned by digest, with the credential
 and the two endpoints below. It runs in plain rootless Podman, not under gVisor: it is trusted

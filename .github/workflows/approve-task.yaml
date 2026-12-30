@@ -2,9 +2,9 @@
 #
 # It keeps one comment on the Task, pinned to the top, with the line that approves it: `/approve` and a checksum of the
 # Task's title, text and change. Whoever approves quotes that comment, or writes the line first in a comment of their own: a
-# person, an agent or an App. After an edit of the Task the checksum is another one, so an approval counts only for what it
-# was given for. The checksum is a whole SHA-256: nobody types it, and with a short one somebody could prepare two texts that
-# share it.
+# person, an agent or an App. After an edit of the Task the checksum is another one, so the edited Task isn't approved until
+# somebody approves it again. The checksum is a whole SHA-256: nobody types it, and with a short one somebody could prepare
+# two texts that share it.
 #
 # What starts this workflow only says which Task or comment it is about, and isn't trusted: the job `read` asks GitHub for
 # the rest. So the same comment always gives the same copy, whoever starts the run and however often.
@@ -20,7 +20,9 @@
 # `show` does.
 #
 # Anyone with Write can sign, and so can an App. Whether an approval counts is decided where the copy is used, by the role in
-# it: .github/actions/signed-task gives the newest copy that counts.
+# it: .github/actions/signed-task gives the newest copy that an admin or a maintainer approved. The factory builds, corrects
+# and reviews a Task only when it has such a copy, except in the repos whose Tasks don't have to be signed
+# (openspec/specs/signed-builds). An approval counts for a build also after an edit of the Task.
 #
 # The label `needs-approval` puts a Task in the board's view of what waits. A signature takes it off, and an edit after one
 # sets it again.
@@ -197,7 +199,7 @@ jobs:
         run: echo "$SHA256  copy.json" | sha256sum --check
 
       - id: attest
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-name: ${{ needs.read.outputs.task }}
           subject-digest: ${{ needs.read.outputs.digest }}
@@ -245,37 +247,37 @@ jobs:
               jq '[.[].verificationResult.statement.predicate] | max_by(.approvedAt)' > newest.json
           fi
 
+          # GitHub shows only the start of a pinned comment, about 700 characters. So the line comes first, and is the only
+          # block with a button to copy it.
           {
             echo "<!-- task-approval -->"
             # GitHub shows the element for a time as "5 minutes ago", and the plain time where it can't.
             jq -r --slurpfile newest newest.json '
               def ago: "<relative-time datetime=\"\(.)\">\(fromdate | strftime("%-d %B %Y at %H:%M UTC"))</relative-time>";
-              def block: "\n```\n\(.)\n```\n";
-              $newest[0] as $signed | .change as $change
-              | if $change then
-                  "**The change\(if $signed.checksum == .checksum then "" else " to approve" end):** " +
-                    "[`Change`](\($change.url)), version \($change.version), last edited \($change.editedAt | ago). Its checksum is\n\($change.checksum | block)"
-                else
-                  "This Task changes no specification: it has no artifact `Change`.\n"
-                end,
-                if $signed.checksum == .checksum then
+              $newest[0] as $signed | .change as $change | . as $task
+              | if $signed.checksum == .checksum then
                   "**This Task is approved and signed**, by \($signed.approvedBy) with the role `\($signed.role)`, " +
-                    "in [this comment](\($signed.comment)).\n",
-                  "It holds until something in it is edited. The line that approves it is:"
+                    "in [this comment](\($signed.comment)). A build goes by the last approval from an admin or a maintainer, also after an edit. What is edited needs a new approval.\n",
+                  "The line that approves it is"
                 else
-                  ($signed | select(.comment) | "[The last approval](\(.comment)) was for an earlier version, " +
-                    "so this Task waits for a new one. " +
-                    if .change.checksum == $change.checksum then "Only the title or the text was edited since.\n"
-                    else "The change was edited since.\n" end),
-                  "**To approve this Task, quote this comment.** Or start a comment of your own with this line:"
+                  "**To approve this Task, quote this comment**, or start one of your own with this line:"
                 end,
-                ("/approve \(.checksum)" | block),
-                "That checksum stands for the title\(if $change then ", the text and the checksum of the change" else " and the text" end), " +
-                  "as last edited \(.editedAt | ago). After an edit there is another one here."
+                "\n```\n/approve \(.checksum)\n```\n",
+                if $change then
+                  "It covers the title, the text and the change in the artifact [`Change`](\($change.url)), " +
+                    "version \($change.version). The change has a checksum of its own, which is already part of the one above: " +
+                    "\($change.checksum)."
+                else
+                  "It covers the title and the text. The Task changes no specification: it has no artifact `Change`."
+                end,
+                "Last edited \(.editedAt | ago). After an edit there is another line here.\n",
+                ($signed | select(.comment and .checksum != $task.checksum)
+                  | "[The last approval](\(.comment)) was for an earlier version. A build goes by the last approval from an admin or a maintainer, also after an edit. " +
+                    if .change.checksum == $change.checksum then "Only the title or the text was edited since.\n"
+                    else "The change was edited since.\n" end)
             ' task.json
-            echo
-            echo "Quoting this comment approves the Task, whatever you write below the quote. A 🚀 on your comment then says" \
-              "that it was signed. A 😕 says that it wasn't, because the checksum is an old one or your comment was edited."
+            echo "A quote approves the Task, whatever you write below it. A 🚀 on your comment then says that it was signed. A 😕" \
+              "says that it wasn't, because the checksum is an old one or your comment was edited."
           } > body.md
 
           # Kept from the first run on, so that it stays in one place.

@@ -67,7 +67,7 @@ func Run(loom, step, commit, out, proxy string, getenv func(string) string) (Out
 			return Output{}, err
 		}
 	}
-	if err := modules(commit, d, proxy); err != nil {
+	if err := packages(commit, d, proxy); err != nil {
 		return Output{}, err
 	}
 	format, err := objectFormat(commit)

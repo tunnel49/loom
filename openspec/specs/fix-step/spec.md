@@ -55,12 +55,12 @@ before the agent starts.
 - **THEN** the prepare job fails, its log links the pull request, says that nothing on it says what to fix and names the checks that are still running, and nothing is uploaded
 
 ### Requirement: The fix step can change what the implement step can
-The fix step's agent SHALL be able to read and change the same files as the implement step's, and the step's policy SHALL
-allow the same changes.
+In each sandbox, the fix step's agent SHALL be able to read and change the same files as the implement step's, and the step's
+policy SHALL allow the same changes.
 
 #### Scenario: The two definitions
-- **WHEN** the definitions of `fix` and `implement` on loom's `main` are compared
-- **THEN** they open the same files for reading and for change, and allow the same changes
+- **WHEN** the definitions of `fix` and `implement` on loom's `main` for the same sandbox are compared
+- **THEN** they open the same files for reading and for change, allow the same changes, and name the same image and packages
 
 ### Requirement: The fix step's agent is told which checks failed
 The fix step's agent SHALL get, after what people wrote on the pull request, the name of every check that failed or ran

@@ -10,8 +10,12 @@
 # No step checks who started it: GitHub lets only Write start a workflow, and that is enough for a step
 # in the sandbox (ADR 0007).
 #
+# In a repo whose Tasks have to be signed (openspec/specs/signed-builds), the flows build, fix and review start only for a
+# Task that an admin or a maintainer approved and that is signed (.github/actions/signed-task). The flow task starts without
+# that, and finds out whether a design or a build is due; a build's step then stops in sandbox.yaml.
+#
 # A job that is lost leaves its flow open in Temporal: run it again, or start another for the same
-# repo, and it goes on where it was. Cancelling this run doesn't stop the step; cancel the step's own
+# repo, and it goes on where it was, unless that one stops because its Task isn't signed. Cancelling this run doesn't stop the step; cancel the step's own
 # run for that.
 #
 # Runs on main only: Google gives Temporal's key only to a run on main in the environment `build`
@@ -63,6 +67,7 @@ jobs:
       deployment: false
     permissions:
       contents: read
+      attestations: read # the signed copy of the Task
       actions: write # start, read and cancel sandbox runs, and read their artifacts
       issues: write # warn of Temporal's cost
       checks: read # why a job of a step failed
@@ -74,10 +79,34 @@ jobs:
       COMMIT: ${{ inputs.commit }}
       ASKED_BY: ${{ inputs.asked-by }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: See whether the Task has to be signed
+        id: signature
+        env:
+          WORK: ${{ inputs.flow }}
+          GH_TOKEN: ${{ github.token }} # to read what other repositories say of their Tasks
+        run: go run ./cmd/needs-signature
+
+      # Later steps have its outputs: `file`, `change` and `title`. They are empty when no copy is needed. The flow task goes on
+      # without a copy, since a design may be due, which needs none. When a build is due, its Step stops.
+      - name: Get the signed copy of the Task
+        id: signed
+        if: steps.signature.outputs.needed == 'true'
+        continue-on-error: ${{ inputs.flow == 'task' }}
+        uses: ./.github/actions/signed-task
+        with:
+          repository: tunnel49/${{ inputs.repository }}
+          number: ${{ inputs.issue }}
+
+      # After the action, which sets up the Go version of loom's go.mod.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: build/go.mod
@@ -88,7 +117,7 @@ jobs:
 
       - name: Sign in to Google Cloud
         id: google
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ env.WIF_PROVIDER }}
           project_id: ${{ env.GOOGLE_PROJECT }}

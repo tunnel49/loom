@@ -16,6 +16,7 @@ import (
 	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 	"github.com/tunnel49/loom/internal/prepare"
+	"github.com/tunnel49/loom/internal/prepare/cargotest"
 	"github.com/tunnel49/loom/internal/prepare/githubtest"
 	"github.com/tunnel49/loom/internal/prepare/gittest"
 )
@@ -327,6 +328,11 @@ func TestDefinitionsOnMain(t *testing.T) {
 	commit := t.TempDir()
 	gittest.Commit(t, commit, nil)
 	gittest.Commit(t, commit, nil)
+	// The definitions that ask for Rust packages need a Cargo.lock, and a stand-in for Cargo.
+	install(t, nil, "")
+	if err := os.WriteFile(filepath.Join(commit, "Cargo.lock"), []byte(cargotest.OwnLock), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	env := map[string]string{"REPOSITORY": "tunnel49/loom-e2e", "GH_TOKEN": githubtest.Token, "GITHUB_API_URL": githubtest.GitHub(t,
 		githubtest.Issue{Compare: &githubtest.Compare{MergeBase: func(commit string) string { return commit }}}, nil)}
 	for _, path := range steps {
