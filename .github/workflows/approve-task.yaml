@@ -21,8 +21,8 @@
 #
 # Anyone with Write can sign, and so can an App. Whether an approval counts is decided where the copy is used, by the role in
 # it: .github/actions/signed-task gives the newest copy that an admin or a maintainer approved. The factory builds, corrects
-# and reviews a Task only when it has such a copy, except in the repos on config/unsigned-repositories.yaml. An approval counts
-# for a build also after an edit of the Task.
+# and reviews a Task only when it has such a copy, except in the repos whose Tasks don't have to be signed
+# (openspec/specs/signed-builds). An approval counts for a build also after an edit of the Task.
 #
 # The label `needs-approval` puts a Task in the board's view of what waits. A signature takes it off, and an edit after one
 # sets it again.

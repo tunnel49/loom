@@ -9,7 +9,7 @@ In every other repository [0029](../0029-provisional-the-agent-can-run-its-scena
 - Take nothing from the issue itself, since it may have been edited. If there is no signed copy that counts, stop.
 - The Change isn't on `main` before the build. The build's pull request brings it, with the code.
 - A copy without a Change is a Task that changes no specification. Tell the agent so.
-- A repository's Tasks count as signed unless loom's list says otherwise, so a forgotten one is stopped.
+- A repository's Tasks count as signed unless the repository is excepted (spec `signed-builds`), so a forgotten one is stopped.
 
 **Turned down**
 - Merging the Change to `main` first, as in 0029: a second approval for the same text, and `main` would say what isn't

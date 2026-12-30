@@ -12,10 +12,9 @@
 # an issue there, or, when the code that runs it changes, for the step `trial` and that push's commit of loom.
 # Google Cloud refuses a run that a person starts here. For a trial, run the latest push's run again. prepare stops at an
 # issue that someone without Write in loom was the last to write, unless the factory filed it in loom and nobody has changed
-# it since (internal/prepare/issue.go). In a repository that isn't on config/unsigned-repositories.yaml it also stops at a Task
+# it since (internal/prepare/issue.go). In a repository whose Tasks have to be signed it also stops at a Task
 # without a signed approval, for every step but those that work on what nobody has approved yet, such as propose
-# (internal/signedbuilds). Never on a pull request, since act holds a
-# secret. Google Cloud refuses a token from any other branch (tunnel49/tackler,
+# (openspec/specs/signed-builds). Never on a pull request, since act holds a secret. Google Cloud refuses a token from any other branch (tunnel49/tackler,
 # config/gcp/project-factory/folders/weave/loom.yaml). Each job's environment names it in that
 # token and holds no secret.
 name: "Agent · Run a step in the sandbox"
@@ -130,6 +129,7 @@ jobs:
         env:
           WORK: ${{ inputs.step || 'trial' }}
           REPOSITORY: ${{ inputs.repository || 'loom' }}
+          GH_TOKEN: ${{ github.token }} # to read what other repositories say of their Tasks
         run: go run ./cmd/needs-signature
 
       # Later steps have its outputs: `file`, `change` and `title`. They are empty when no copy is needed. It sets up the Go

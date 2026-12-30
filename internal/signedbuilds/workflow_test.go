@@ -77,6 +77,9 @@ func start(t *testing.T, j job, dir string, inputs map[string]string, signed boo
 			if step.Run != "go run ./cmd/needs-signature" || step.If != "" || step.ContinueOnError != "" {
 				t.Fatalf("the step that sees whether a signature is needed is %+v", step)
 			}
+			if step.Env["GH_TOKEN"] != "${{ github.token }}" {
+				t.Fatalf("the step that sees whether a signature is needed has the token %q", step.Env["GH_TOKEN"])
+			}
 			repository, ok := step.Env["REPOSITORY"]
 			if !ok {
 				repository = j.Env["REPOSITORY"]
