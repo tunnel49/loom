@@ -107,6 +107,11 @@ Some Steps also get the issue's discussion or its sub-issues. The definition say
   rules that it is built by, and a mistake on `main` reaches every repository at once.
 - **The factory's Apps have no key.** Each trusts one workflow file on `main`: `finalize.yaml` pushes and opens pull
   requests, `build.yaml` saves sessions, and `factory-merge.yaml` merges. No agent runs in any of them.
+- **A Task's approval is signed.** Someone quotes the comment pinned to the Task, and `approve-task.yaml` signs a copy of
+  its title, its text and its artifact `Change`, with who approved and their role. That artifact holds what the Task
+  changes in the specifications. GitHub keeps it under the Task's address, such as
+  `tunnel49/dialekt#93`. `.github/actions/signed-task` gives the newest copy that an admin or a maintainer approved, so a
+  later edit of the Task changes nothing. dialekt's Tasks are signed so far, and no build uses the copy yet.
 - **Merging takes a person's approval.** `factory-merge` can merge without one in the repositories on
   `config/factory-repositories.yaml`. That list is empty.
 
