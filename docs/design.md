@@ -100,7 +100,9 @@ Some Steps also get the issue's discussion or its sub-issues. The definition say
 ## Whom the factory listens to
 
 - **Starting work takes the role Write in loom.** An issue counts only when someone with Write was the last to write it, or
-  when the factory filed it and nobody has changed it since. Comments by others are left out.
+  when the factory filed it and nobody has changed it since. Comments by others are left out. A Step that needs a signed
+  copy of its Task (`signed-builds`) is told the title, text and change of that copy and nothing of the issue's own, so
+  there it doesn't matter who wrote the issue last.
 - **Steps start only from a Flow.** Google Cloud holds the key that the jobs of a Step need, and refuses it to a run that
   a person started. The exception is `trial`, a small Step that runs when the sandbox's own code changes.
 - **Everything runs from loom's `main`:** Flows, definitions, instructions and checks. So no pull request can change the

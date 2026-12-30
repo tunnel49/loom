@@ -54,7 +54,7 @@ func runOn(t *testing.T, kms envelope.CloudKMS, definition string, commitFiles, 
 	t.Setenv("TMPDIR", temp)
 	env := map[string]string{
 		"STEP": "s", "COMMIT_DIR": commit, "UPLOAD_DIR": upload, "GOOGLE_TOKEN": kms.Token,
-		"ARTIFACT_KEY": kms.Key, "CLOUDKMS_API_URL": kms.URL, "GITHUB_OUTPUT": outputs,
+		"ARTIFACT_KEY": kms.Key, "CLOUDKMS_API_URL": kms.URL, "GITHUB_OUTPUT": outputs, "SIGNATURE_NEEDED": "false",
 	}
 	maps.Copy(env, more)
 	var log bytes.Buffer

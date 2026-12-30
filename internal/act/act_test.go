@@ -363,7 +363,7 @@ func runStep(t *testing.T, s step, more, change map[string]string) job {
 	}
 	outputs := filepath.Join(t.TempDir(), "outputs")
 	prepared := map[string]string{
-		"STEP": "trial", "COMMIT_DIR": commit, "UPLOAD_DIR": artifact, "GITHUB_OUTPUT": outputs,
+		"STEP": "trial", "COMMIT_DIR": commit, "UPLOAD_DIR": artifact, "GITHUB_OUTPUT": outputs, "SIGNATURE_NEEDED": "false",
 		"ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}
 	maps.Copy(prepared, more)
