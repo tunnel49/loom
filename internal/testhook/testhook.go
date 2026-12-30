@@ -280,7 +280,7 @@ type ran struct {
 // builds says whether the folder's packages build. With -coverpkg=./... every test binary needs every package, so one that
 // doesn't build would fail all of them and hide the failures of the others: such a folder is tested without coverage.
 func (h Hook) builds(dir string) bool {
-	cmd := exec.CommandContext(context.Background(), "go", "build", "./...")
+	cmd := exec.CommandContext(context.Background(), "go", "build", "-o", os.DevNull, "./...")
 	cmd.Dir = dir
 	return cmd.Run() == nil
 }

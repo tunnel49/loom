@@ -799,3 +799,14 @@ func TestBrokenPackageDoesNotHideFailingTests(t *testing.T) {
 		t.Errorf("the failing test is hidden in %q", got)
 	}
 }
+
+// Case: a module with one package, a command, gets no program written into it.
+func TestTheBuildLeavesNoProgram(t *testing.T) {
+	h := lrepo(t, map[string]string{"go.mod": goMod, "main.go": "package main\n\nfunc main() {}\n"})
+	write(t, h.Root, map[string]string{"main.go": "package main\n\nfunc main() { println() }\n"})
+	before, _ := os.ReadDir(h.Root)
+	after(t, h, ".")
+	if now, _ := os.ReadDir(h.Root); len(now) != len(before) {
+		t.Errorf("the folder has %v after the tests, had %v", now, before)
+	}
+}
