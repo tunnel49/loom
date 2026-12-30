@@ -218,7 +218,9 @@ func check(loom string, getenv func(string) string) (merge, error) {
 	if err := ciPassed(getenv, repo, h.Commit); err != nil {
 		return m, err
 	}
-	m.Title = fmt.Sprintf("%s (#%d)", message, h.Number)
+	// A built commit's message holds the result of its tests after the title: only the title goes to main.
+	title, _, _ := strings.Cut(message, "\n")
+	m.Title = fmt.Sprintf("%s (#%d)", strings.TrimSpace(title), h.Number)
 	m.Text = fmt.Sprintf("An agent made this change: %s\n\nCloses %s#%s\n", run, h.Repository, h.Issue)
 	return m, nil
 }

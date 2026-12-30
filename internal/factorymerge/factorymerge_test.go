@@ -309,6 +309,18 @@ func TestDecisionRecordWaitsForAPerson(t *testing.T) {
 	}
 }
 
+// Scenario: An edited description (spec factory-merge), for a commit whose message holds the result of its tests after the title.
+func TestTitleIsTheFirstLineOfTheMessage(t *testing.T) {
+	g := newGitHub(t)
+	g.commit["commit"] = object{"message": "feat: count words\n\nThe Go tests that the factory ran when the agent said that it was done:\nTests-Tree: 0123456789abcdef0123456789abcdef01234567\nTests-Archived: no\nTests-Folder: . passed\n"}
+	if o := g.start(t, listed, definition); o.code != 0 {
+		t.Fatalf("exit code %d:\n%s", o.code, o.log)
+	}
+	if got := g.merged[0]["commit_title"]; got != "feat: count words (#8)" {
+		t.Errorf("title on main = %q", got)
+	}
+}
+
 // Scenario: An edited description (spec factory-merge).
 func TestEditedDescription(t *testing.T) {
 	g := newGitHub(t)

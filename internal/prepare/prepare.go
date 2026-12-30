@@ -21,6 +21,8 @@ import (
 type Output struct {
 	// SHA256 is workspace.tar's SHA-256, in hex, for the act job to check what it unpacks.
 	SHA256 string
+	// OnMain says that the commit of a step that reviews is on main.
+	OnMain bool
 }
 
 // ObjectFormat is the file of Run's output that names the object format of the commit's repository,
@@ -59,8 +61,9 @@ func Run(loom, step, commit, out, proxy string, getenv func(string) string) (Out
 	if strings.TrimSpace(d.Instructions) == "" {
 		return Output{}, fmt.Errorf("prepare: step %q: the definition has no instructions for the agent", step)
 	}
+	var onMain bool
 	if d.Result == definition.Findings {
-		if err := changeDiff(commit, getenv); err != nil {
+		if onMain, err = changeDiff(commit, getenv); err != nil {
 			return Output{}, err
 		}
 	}
@@ -86,7 +89,7 @@ func Run(loom, step, commit, out, proxy string, getenv func(string) string) (Out
 		f.Close()
 		return Output{}, fmt.Errorf("prepare: packing the commit: %w", err)
 	}
-	return Output{SHA256: fmt.Sprintf("%x", h.Sum(nil))}, f.Close()
+	return Output{SHA256: fmt.Sprintf("%x", h.Sum(nil)), OnMain: onMain}, f.Close()
 }
 
 // objectFormat gives the object format of the repository the commit is checked out of, sha1 or

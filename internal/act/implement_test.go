@@ -31,7 +31,7 @@ func implement(t *testing.T) step {
 		"cmd/greet/main.go":            "package main\n\nimport \"example.com/greet/internal/greet\"\n\nfunc main() { println(greet.Greeting()) }\n",
 		"internal/greet/greet.go":      "package greet\n\nfunc Greeting() string { return \"hello\" }\n",
 		"go.sum":                       "",
-		"tests/greet_test.go":          "package tests\n",
+		"tests/greet_test.go":          "package tests\n\nimport \"testing\"\n\nfunc TestGreet(t *testing.T) {}\n",
 		"tofu/0-org/main.tf":           "# greet\n",
 		"config/greet.yaml":            "greeting: hello\n",
 		"images/greet/Containerfile":   "FROM scratch\n",

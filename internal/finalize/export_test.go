@@ -9,3 +9,10 @@ func SetToday(day string) (restore func()) {
 
 // MergePart merges a change's part into the spec called name.
 var MergePart = mergePart
+
+// CommitMessage and BuiltMessage are the messages of the commit that is pushed for implement.
+var (
+	CommitMessage = commitMessage
+	BuiltMessage  = builtMessage
+	KeepTests     = keepTests
+)

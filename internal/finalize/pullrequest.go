@@ -69,10 +69,11 @@ func openPullRequest(getenv func(string) string) (address string, warnings []err
 		return pushFix(getenv, repo, title, bot, user.ID)
 	}
 	branch := fmt.Sprintf("%s/%s-%s", getenv("STEP"), getenv("ISSUE"), slug(getenv("ISSUE_TITLE")))
+	message, told := builtMessage(getenv, title)
 	commit, err := result.Push(getenv("COMMIT_DIR"), result.Remote{URL: getenv("GITHUB_SERVER_URL") + "/" + repo, Token: getenv("GH_TOKEN")},
 		branch, result.Commit{
 			// The address by which GitHub knows the App as the author.
-			Name: bot, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", user.ID, bot), Message: title,
+			Name: bot, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", user.ID, bot), Message: message,
 		})
 	if err != nil {
 		return "", nil, fmt.Errorf("finalize: pushing to %s in %s: %w", branch, repo, err)
@@ -98,7 +99,21 @@ func openPullRequest(getenv func(string) string) (address string, warnings []err
 	if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), HandedOnFile), append(handOn, '\n'), 0o644); err != nil {
 		return "", nil, fmt.Errorf("finalize: %s is open, but the run can't hand it on: %w", opened.HTMLURL, err)
 	}
-	return opened.HTMLURL, warn(comment(getenv, repo, opened.Number)), nil
+	return opened.HTMLURL, append(told, warn(comment(getenv, repo, opened.Number))...), nil
+}
+
+// builtMessage gives the message of the commit that is pushed for the step, from the index of COMMIT_DIR: the tree that Push commits
+// is the one that git writes from it now. It gives the warnings for what it couldn't read.
+func builtMessage(getenv func(string) string, title string) (string, []error) {
+	if getenv("STEP") != definition.Implement {
+		return title, nil
+	}
+	tree, err := exec.Command("git", "-C", getenv("COMMIT_DIR"), "write-tree").Output()
+	if err != nil {
+		return title, []error{fmt.Errorf("finalize: the commit's tree couldn't be read, so its message is the title alone: %w", err)}
+	}
+	message, err := commitMessage(getenv, title, strings.TrimSpace(string(tree)))
+	return message, warn(err)
 }
 
 // warn gives err as a list of warnings, none if it is nil.

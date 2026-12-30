@@ -4,7 +4,8 @@
 // It is called as `testhook session-start` before the agent's first turn, which notes what the files are like, and as
 // `testhook stop <folder>...` when the agent says that it is done: if the files differ from the last note, it runs the
 // tests in the folders. When some fail, it has the agent go on, with the result. Each run is a line on standard error,
-// which the job's log has and the agent doesn't. Its exit code is always 0.
+// which the job's log has and the agent doesn't, and is followed by a line with the result that finalize and prepare read (result.go).
+// Its exit code is always 0.
 //
 // In a repository with a config/golangci.yaml it also keeps the files as the agent got them, outside the repository, runs the
 // tests with the coverage of all packages, and tells the agent of the changed lines that no test runs (the code of
@@ -107,6 +108,9 @@ func (h Hook) Stop(folders []string, out, log io.Writer) {
 	for _, line := range o.logs {
 		fmt.Fprintln(log, "testhook: "+line)
 	}
+	if len(o.logs) > 0 {
+		fmt.Fprintln(log, o.res.Line())
+	}
 	if o.text == "" {
 		return
 	}
@@ -152,6 +156,7 @@ type outcome struct {
 	logs   []string
 	text   string
 	failed bool
+	res    Result // what each folder came to
 }
 
 func (h Hook) outcome(folders []string) outcome {
@@ -173,9 +178,10 @@ func (h Hook) outcome(folders []string) outcome {
 	}
 	tmp, _ := os.MkdirTemp("", "loom-testhook-") // nothing is made of it where checks is false
 	defer os.RemoveAll(tmp)
-	var passed, lines []string
+	var passed, none, lines []string
 	var failures []failed
 	var oks []ran
+	var o outcome
 	for i, f := range mods {
 		dir := filepath.Join(h.Root, filepath.FromSlash(f))
 		r := ran{folder: f, dir: dir}
@@ -187,21 +193,33 @@ func (h Hook) outcome(folders []string) outcome {
 		} else {
 			out, err = h.test(dir)
 		}
-		if err == nil {
+		switch {
+		case err != nil:
+			fl := failure(f, h.Timeout, out, err)
+			failures = append(failures, fl)
+			lines = append(lines, fl.log)
+			o.res.Folders = append(o.res.Folders, fl.folderResult)
+		case !hasTests(out):
+			none = append(none, f)
+			oks = append(oks, r)
+			o.res.Folders = append(o.res.Folders, Folder{Folder: f, Status: NoTests})
+		default:
 			passed = append(passed, f)
 			oks = append(oks, r)
-			continue
+			o.res.Folders = append(o.res.Folders, Folder{Folder: f, Status: Passed})
 		}
-		fl := failure(f, h.Timeout, out, err)
-		failures = append(failures, fl)
-		lines = append(lines, fl.log)
 	}
-	var o outcome
+	if len(passed) > 0 && len(failures) == 0 {
+		lines = append(lines, "the Go tests passed in "+strings.Join(passed, ", "))
+	} else if len(passed) > 0 {
+		lines = append(lines, "passed in "+strings.Join(passed, ", "))
+	}
+	if len(none) > 0 {
+		lines = append(lines, "no tests in "+strings.Join(none, ", "))
+	}
+	o.logs = []string{strings.Join(lines, "; ")}
 	var failText string
-	if len(failures) == 0 {
-		o.logs = []string{"the Go tests passed in " + strings.Join(passed, ", ")}
-	} else {
-		o.logs = []string{strings.Join(lines, "; ")}
+	if len(failures) > 0 {
 		o.failed = true
 		failText = limit(failures)
 	}
@@ -287,6 +305,17 @@ func (h Hook) builds(dir string) bool {
 	return cmd.Run() == nil
 }
 
+// hasTests says whether the output of a run of go test that passed shows a package that has tests: go test prints
+// "ok" for it, and "?" for one without. An "ok" with "[no tests to run]" is a package without tests too.
+func hasTests(out []byte) bool {
+	for _, line := range strings.SplitAfter(string(out), "\n") {
+		if strings.HasPrefix(line, "ok  \t") && !strings.Contains(line, "[no tests to run]") {
+			return true
+		}
+	}
+	return false
+}
+
 func (h Hook) test(dir string) ([]byte, error) {
 	cmd := exec.CommandContext(context.Background(), "go", "test", "-timeout", h.Timeout, "./...")
 	cmd.Dir = dir
@@ -320,6 +349,7 @@ func (h Hook) testCovered(dir, profile string) ([]byte, []skipped, error) {
 var (
 	failedTest = regexp.MustCompile(`^\s*--- FAIL: (\S+)`)
 	failedPkg  = regexp.MustCompile(`^FAIL\s+(\S+)`)
+	noBuild    = regexp.MustCompile(`^FAIL\s+(\S+)\s+\[(build|setup) failed\]`)
 	running    = regexp.MustCompile(`^\s+(\S+) \(`)
 )
 
@@ -352,19 +382,26 @@ func failure(folder, timeout string, out []byte, err error) failed {
 		}
 		kept = append(kept, line)
 	}
-	var pkgs []string
+	var pkgs, unbuilt []string
 	for _, line := range kept {
 		if m := failedPkg.FindStringSubmatch(line); m != nil && !slices.Contains(pkgs, m[1]) {
 			pkgs = append(pkgs, m[1])
 		}
+		if m := noBuild.FindStringSubmatch(line); m != nil && !slices.Contains(unbuilt, m[1]) {
+			unbuilt = append(unbuilt, m[1])
+		}
 	}
 	sort.Strings(pkgs)
+	sort.Strings(unbuilt)
 	var b strings.Builder
 	if len(names) > 0 {
 		fmt.Fprintf(&b, "Failing tests: %s\n", strings.Join(names, ", "))
 	}
 	if len(pkgs) > 0 {
 		fmt.Fprintf(&b, "Failing packages: %s\n", strings.Join(pkgs, ", "))
+	}
+	if len(unbuilt) > 0 {
+		fmt.Fprintf(&b, "Packages that didn't build: %s\n", strings.Join(unbuilt, ", "))
 	}
 	if timedOut {
 		fmt.Fprintf(&b, "A test ran out of time and was stopped (the limit is %s).\n", timeout)
@@ -375,11 +412,18 @@ func failure(folder, timeout string, out []byte, err error) failed {
 	// The log's line has the names only, so that it stays one line.
 	details := strings.TrimRight(b.String(), "\n")
 	l := fmt.Sprintf("the Go tests failed in %s: %s", folder, strings.ReplaceAll(details, "\n", " "))
-	return failed{folder: folder, head: fmt.Sprintf("The Go tests in %s fail.\n%s", folder, details), output: strings.Join(kept, "\n"), log: l}
+	tests, more1 := capNames(slices.Clone(names))
+	packages, more2 := capNames(slices.Clone(pkgs))
+	didntBuild, more3 := capNames(slices.Clone(unbuilt))
+	res := Folder{Folder: folder, Status: Failed, Tests: tests, Packages: packages, NoBuild: didntBuild, More: more1 + more2 + more3}
+	return failed{folder: folder, head: fmt.Sprintf("The Go tests in %s fail.\n%s", folder, details), output: strings.Join(kept, "\n"), log: l, folderResult: res}
 }
 
 // failed is what a folder's failing run tells: head has the names, output the rest, log the line for the log.
-type failed struct{ folder, head, output, log string }
+type failed struct {
+	folder, head, output, log string
+	folderResult              Folder
+}
 
 // limit joins the failures of all folders: the heads, with their names, first, then each folder's output, cut so that
 // the whole is at most Limit characters and every folder has a share. It says when something is left out.

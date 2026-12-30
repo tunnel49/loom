@@ -827,3 +827,19 @@ func TestKeptFilesAreGone(t *testing.T) {
 		t.Errorf("the log has %q", last)
 	}
 }
+
+// Case: a run that also measures lines gives the reviewers the same result as one that doesn't, also in a folder without tests.
+func TestResultOfAMeasuredRun(t *testing.T) {
+	h := lrepo(t, map[string]string{"go.mod": goMod, "internal/tally/tally.go": tallyBase, "internal/tally/tally_test.go": tallyTest,
+		"build/go.mod": "module example.com/m/build\n\ngo 1.21\n", "build/job.go": "package build\n\nfunc Job() int {\n\treturn 1\n}\n"})
+	write(t, h.Root, map[string]string{"build/job.go": "package build\n\nfunc Job() int {\n\treturn 2\n}\n"})
+	after(t, h, ".", "build")
+	measured := lastResult
+	if err := os.Remove(filepath.Join(h.Root, "config", "golangci.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	after(t, h, ".", "build")
+	if measured == "" || measured != lastResult || !strings.Contains(measured, testhook.NoTests) {
+		t.Errorf("measured, the result is %q, else %q", measured, lastResult)
+	}
+}

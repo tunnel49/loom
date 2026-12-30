@@ -16,3 +16,9 @@ func FromJSONForTest(raw string) (string, []string) {
 	}
 	return string(plain), l
 }
+
+// CapNames cuts names to what a folder's result holds.
+var CapNames = capNames
+
+// HasTests says whether the output of a passing run of go test shows a package with tests.
+var HasTests = hasTests
