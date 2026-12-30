@@ -179,7 +179,7 @@ func (h Hook) outcome(folders []string) outcome {
 		r := ran{folder: f, dir: dir}
 		var out []byte
 		var err error
-		if checks {
+		if checks && h.builds(dir) {
 			r.profile = filepath.Join(tmp, fmt.Sprintf("cover-%d.out", i))
 			out, r.skips, err = h.testCovered(dir, r.profile)
 		} else {
@@ -275,6 +275,14 @@ type ran struct {
 	folder, dir, profile, diff string
 	others                     []string
 	skips                      []skipped
+}
+
+// builds says whether the folder's packages build. With -coverpkg=./... every test binary needs every package, so one that
+// doesn't build would fail all of them and hide the failures of the others: such a folder is tested without coverage.
+func (h Hook) builds(dir string) bool {
+	cmd := exec.CommandContext(context.Background(), "go", "build", "./...")
+	cmd.Dir = dir
+	return cmd.Run() == nil
 }
 
 func (h Hook) test(dir string) ([]byte, error) {

@@ -767,3 +767,35 @@ func TestNearestOldFinding(t *testing.T) {
 		t.Errorf("the agent isn't told of the new finding:\n%s", got)
 	}
 }
+
+// Case: a started hook with time left runs golangci-lint and the agent is told what it finds.
+func TestGolangciLintStartedWithTimeLeft(t *testing.T) {
+	h := lrepo(t, tally)
+	h.Started = time.Now()
+	write(t, h.Root, map[string]string{
+		"internal/tally/tally.go": strings.Replace(tallyBase, "a + b", "b + a", 1),
+		"lint.out":                "internal/tally/tally.go:4:9: something odd (testlint)\n",
+	})
+	if got := after(t, h, "."); !strings.Contains(got, "something odd (testlint)") {
+		t.Errorf("the agent is told %q", got)
+	}
+}
+
+// Case: a package that doesn't build doesn't hide the failing tests of the others.
+func TestBrokenPackageDoesNotHideFailingTests(t *testing.T) {
+	h := lrepo(t, map[string]string{
+		"go.mod":                       goMod,
+		"internal/tally/tally.go":      tallyBase,
+		"internal/tally/tally_test.go": tallyTest,
+		"internal/other/other.go":      "package other\n\nfunc F() int { return 1 }\n",
+		"internal/other/other_test.go": "package other\n\nimport \"testing\"\n\nfunc TestF(t *testing.T) {\n\tif F() != 1 {\n\t\tt.Error(\"no\")\n\t}\n}\n",
+	})
+	write(t, h.Root, map[string]string{
+		"internal/other/other.go": "package other\n\nfunc F() int { return 2 }\n",
+		"internal/tally/tally.go": tallyBase + "\nfunc Bad() int { return missing }\n",
+	})
+	got := after(t, h, ".")
+	if !strings.Contains(got, "TestF") {
+		t.Errorf("the failing test is hidden in %q", got)
+	}
+}
