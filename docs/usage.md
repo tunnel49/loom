@@ -302,12 +302,15 @@ measured metrics it rests on; when it is 1, a warning says that the score rests 
 the seven days before that time. Anything else as the end is refused before GitHub is asked.
 
 The metric `The factory may change every file of it`, under `Expand span and batch by improving the machinery`, counts the merged
-pull requests that change code: one is good when `policy.allow` in `config/sandbox/implement.yaml` matches every file it changes,
-those in `openspec/` left out. The patterns mean what they mean when the factory checks a patch. The list is read from the
-folder that the command is started in, which has to be the checkout's root, and it is today's list for an earlier week too, so
-the score of a past week can differ from the one it had then. Without the file, or when it isn't a valid definition or allows no
-file, the command is refused with the exit code 2, before GitHub is asked, and names the file. A change of the list doesn't move the
-metric's mark of how it is counted.
+pull requests that change code: one is good when `policy.allow` in one definition of the step `implement` matches every file it
+changes, those in `openspec/` left out. The definitions are `config/sandbox/implement.yaml` and every
+`config/sandbox/implement-<sandbox>.yaml`, found by their names, so a further one counts without a change of code. One definition
+has to allow every file: two that only together allow them aren't enough. The patterns mean what they mean when the factory
+checks a patch. The definitions are read from the folder that the command is started in, which has to be the checkout's root, and
+they are today's for an earlier week too, so the score of a past week can differ from the one it had then. When
+`config/sandbox/implement.yaml` isn't there, or when it or any other definition can't be read, isn't a valid definition or allows
+no file, the command is refused with the exit code 2, before GitHub is asked, and names that file. Neither a new definition nor a
+change of a list moves the metric's mark of how it is counted.
 
 It needs `GH_TOKEN`, a token that can read the six repositories, and `GITHUB_API_URL`
 (`https://api.github.com`). When GitHub refuses a request or can't be reached it prints no numbers, says why on standard error
