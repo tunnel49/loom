@@ -32,6 +32,7 @@
 
 - [ ] 4.1 Scenario "The linters' tests in the agent's container"
 - [ ] 4.2 Scenario "The image and the list name another version"
+- [ ] 4.3 Scenario "Another file in the place of golangci-lint"
 
 ## 5. The Step (spec implement-step)
 

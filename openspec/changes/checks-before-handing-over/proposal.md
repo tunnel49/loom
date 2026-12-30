@@ -68,9 +68,10 @@ None.
   `reviewers-know-the-test-result`, reads the line on the tests, and may be built before or after this one.
 - Only `implement` names folders whose tests run by themselves. That stays so.
 - `cmd/testhook` still uses the standard library only, as `internal/untestedlines` does. It stays in its two folders, with that package beside them.
-- golangci-lint is built from its Go module, `github.com/golangci/golangci-lint/v2/cmd/golangci-lint`, at 2.16.0, with `go install` and
-  `CGO_ENABLED=0`, in a stage on the `golang` image that the Containerfile already pins. Go checks it and every module below it against its
-  public checksum database. Nothing turns that check off. The image for Rust doesn't get it.
+- golangci-lint is the release 2.16.0,
+  `https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-amd64.tar.gz`, with the SHA-256
+  `9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758`. The program is `golangci-lint-2.16.0-linux-amd64/golangci-lint` in it. It gets
+  a stage of its own in the Containerfile, as Temporal's server has. The image for Rust doesn't get it.
 - `config/sandbox/agent-image` stays as it is: the new image has a digest only once `main` has built it. Nothing in `.github/` changes.
 - Ci holds this pull request too for each changed line of Go code that no test runs in ci.
 
@@ -94,8 +95,6 @@ None.
 
 - `internal/testhook`, `internal/act`, `images/agent/`, tests in `internal/container`, `config/sandbox/implement.yaml` and `docs/sandbox.md`.
 - The tests of `internal/golangci` run in the agent's container from then on. Today they skip themselves there.
-- Building the image takes longer, since golangci-lint is compiled. Ci's limit for the Go tests is 25 minutes, and that of the workflow that
-  publishes the image 15.
 - A newer golangci-lint is from now on taken in `images/agent/` and in the first line of `config/golangci.yaml`, which names the version, in the same
   pull request.
 
@@ -106,4 +105,4 @@ By hand:
 - **After the first real build with that image:** its numbers go on the Task's issue: how many lines and findings the agent was told of, from the log
   of `act`, and how many ci then named.
 - `.github/workflows/sandbox.yaml` lists the folders whose changes start a trial run. A person adds `internal/untestedlines/**`.
-- When ci starts to run golangci-lint ([loom#506](https://github.com/tunnel49/loom/issues/506)), it takes the version that `config/golangci.yaml` names.
+- When ci starts to run golangci-lint ([loom#1020](https://github.com/tunnel49/loom/issues/1020)), it takes the version that `config/golangci.yaml` names.

@@ -131,8 +131,8 @@ up. This SHALL be apart from the line on the tests, and the agent SHALL NOT get 
 
 ### Requirement: The agent's image has the golangci-lint that loom's list names
 The image for Go SHALL have `golangci-lint` on its `PATH`, in the version that `config/golangci.yaml` names. It SHALL work in the agent's
-container, from a cold start and with no network. When the image is built, golangci-lint and every module below it SHALL be checked
-against Go's public checksum database.
+container, from a cold start and with no network. The image SHALL be built only with the
+release of golangci-lint whose SHA-256 loom pins.
 
 #### Scenario: The linters' tests in the agent's container
 - **WHEN** `go test ./internal/golangci` runs in the agent's container under gVisor, with loom's repository in the workspace as the Step `implement` opens it
@@ -141,3 +141,7 @@ against Go's public checksum database.
 #### Scenario: The image and the list name another version
 - **WHEN** a commit names another version of golangci-lint in `images/agent/` than in `config/golangci.yaml`
 - **THEN** loom's Go tests fail, and the failure names both files and both versions
+
+#### Scenario: Another file in the place of golangci-lint
+- **WHEN** the image is built, and the file that the build gets as golangci-lint's release has another SHA-256 than the pinned one
+- **THEN** the build fails, and there is no image
