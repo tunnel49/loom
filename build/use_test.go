@@ -335,7 +335,7 @@ func TestABuildThatWasCancelledBetweenTwoTries(t *testing.T) {
 		// The fourth try is an hour away, so that however slow the machine is, the build is cancelled before it.
 		go func() {
 			for ; t.Context().Err() == nil; time.Sleep(50 * time.Millisecond) {
-				d, err := c.DescribeWorkflowExecution(t.Context(), run.GetID(), run.GetRunID())
+				d, err := c.DescribeWorkflowExecution(t.Context(), run.GetID(), run.GetRunID()) //nolint:staticcheck // the newer call wraps the same answer
 				if err == nil && len(d.GetPendingActivities()) == 1 && d.GetPendingActivities()[0].GetAttempt() == 4 {
 					_ = c.CancelWorkflow(t.Context(), run.GetID(), run.GetRunID())
 					return
