@@ -151,15 +151,6 @@ type outcome struct {
 	failed bool
 }
 
-// Result runs the tests in folders that hold a go.mod, and gives the lines for the log (one per line) and what the agent is
-// told. When all pass and nothing else is found, the first line says so and the text is empty; otherwise the text has the
-// names and the output of failing tests, in at most Limit characters, then the lines that no test runs and the findings of
-// the linters. Both are empty when no folder has a go.mod.
-func (h Hook) Result(folders []string) (line, text string) {
-	o := h.outcome(folders)
-	return strings.Join(o.logs, "\n"), o.text
-}
-
 func (h Hook) outcome(folders []string) outcome {
 	var mods []string
 	for _, f := range folders {
@@ -171,6 +162,10 @@ func (h Hook) outcome(folders []string) outcome {
 		return outcome{}
 	}
 	checks := h.enabled()
+	var kept string // why the checks are left out, when the files as the agent got them couldn't be kept
+	if why, err := os.ReadFile(h.baseErrFile()); err == nil && !checks {
+		kept = "the checks of lines and linters are left out: the files as the agent got them couldn't be kept: " + short(string(why))
+	}
 	tmp, _ := os.MkdirTemp("", "loom-testhook-") // nothing is made of it where checks is false
 	defer os.RemoveAll(tmp)
 	var passed, lines []string
@@ -204,6 +199,9 @@ func (h Hook) outcome(folders []string) outcome {
 		o.logs = []string{strings.Join(lines, "; ")}
 		o.failed = true
 		failText = limit(failures)
+	}
+	if kept != "" {
+		o.logs = append(o.logs, kept)
 	}
 	if !checks {
 		o.text = failText

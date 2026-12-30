@@ -37,15 +37,18 @@ func (h Hook) enabled() bool {
 func (h Hook) baseDir() string { return h.State + "-base" }
 
 // walk calls visit for each entry under root/rel, deepest last, with its path from root; it goes into a folder when visit says
-// true. What can't be read is passed over.
-func walk(root, rel string, visit func(rel string, d fs.DirEntry) bool) {
-	entries, _ := os.ReadDir(filepath.Join(root, rel))
+// true. It gives the first folder that couldn't be read, and goes on with the others.
+func walk(root, rel string, visit func(rel string, d fs.DirEntry) bool) error {
+	entries, err := os.ReadDir(filepath.Join(root, rel))
 	for _, d := range entries {
 		r := filepath.Join(rel, d.Name())
 		if visit(r, d) && d.IsDir() {
-			walk(root, r, visit)
+			if e := walk(root, r, visit); err == nil {
+				err = e
+			}
 		}
 	}
+	return err
 }
 
 // isVendor says whether the entry is a vendor folder of a module: the agent can't change it, and it is large.
@@ -54,35 +57,156 @@ func isVendor(root, rel string, d fs.DirEntry) bool {
 	return d.IsDir() && d.Name() == "vendor" && err == nil
 }
 
+// baseErrFile is where a failure to keep the files as the agent got them is noted, beside the files.
+func (h Hook) baseErrFile() string { return h.State + "-base-error" }
+
 // copyBase keeps the repository's files as they are now, in a repository that has a list of linters. A vendor folder is a
-// link to the real one.
+// link to the real one. When a file can't be read or written, the copy is dropped and the reason noted: the checks are
+// then left out, as they can't tell what the agent changed.
 func (h Hook) copyBase() {
 	if _, err := os.Stat(filepath.Join(h.Root, filepath.FromSlash(ConfigFile))); err != nil {
 		return
 	}
 	os.RemoveAll(h.baseDir())
-	os.MkdirAll(h.baseDir(), 0o700)
-	walk(h.Root, ".", func(rel string, d fs.DirEntry) bool {
+	os.Remove(h.baseErrFile())
+	if err := h.keepFiles(); err != nil {
+		os.RemoveAll(h.baseDir())
+		os.WriteFile(h.baseErrFile(), []byte(err.Error()), 0o600)
+	}
+}
+
+// keepFiles does the work of copyBase and gives the first error.
+func (h Hook) keepFiles() error {
+	if err := os.MkdirAll(h.baseDir(), 0o700); err != nil {
+		return err
+	}
+	var failure error
+	fail := func(err error) {
+		if failure == nil {
+			failure = err
+		}
+	}
+	err := walk(h.Root, ".", func(rel string, d fs.DirEntry) bool {
 		src, dst := filepath.Join(h.Root, rel), filepath.Join(h.baseDir(), rel)
 		switch {
 		case isVendor(h.Root, rel, d):
-			os.Symlink(src, dst)
+			fail(os.Symlink(src, dst))
 		case d.IsDir():
-			os.MkdirAll(dst, 0o700)
+			fail(os.MkdirAll(dst, 0o700))
 			return true
 		case d.Type().IsRegular():
-			data, _ := os.ReadFile(src)
-			os.WriteFile(dst, data, 0o600)
+			data, err := os.ReadFile(src)
+			if err != nil {
+				fail(err)
+				break
+			}
+			fail(os.WriteFile(dst, data, 0o600))
 		}
 		return false
 	})
+	if failure != nil {
+		return failure
+	}
+	return err
 }
 
-// diff writes the diff of the Go files that changed since the agent started, as git writes it, to the file.
+// goFiles reads the Go files under root, except in vendor folders, by their paths from root.
+func goFiles(root string) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	var failure error
+	err := walk(root, ".", func(rel string, d fs.DirEntry) bool {
+		if d.IsDir() {
+			return !isVendor(root, rel, d)
+		}
+		if d.Type().IsRegular() && strings.HasSuffix(rel, ".go") {
+			data, err := os.ReadFile(filepath.Join(root, rel))
+			if err != nil && failure == nil {
+				failure = err
+			}
+			files[rel] = data
+		}
+		return false
+	})
+	if failure != nil {
+		return nil, failure
+	}
+	return files, err
+}
+
+// similarity is the share of the lines of the longer of the two files that both have, as git's rename detection takes it.
+func similarity(a, b []byte) float64 {
+	la, lb := strings.Split(string(a), "\n"), strings.Split(string(b), "\n")
+	count := map[string]int{}
+	for _, l := range la {
+		count[l]++
+	}
+	common := 0
+	for _, l := range lb {
+		if count[l] > 0 {
+			count[l]--
+			common++
+		}
+	}
+	return float64(common) / float64(max(len(la), len(lb)))
+}
+
+// renames gives, for each Go file that the agent added, the file it was before when one was removed that is at least half the
+// same, with paths from the root. Each removed file is taken once, the most alike first.
+func (h Hook) renames() (map[string]string, error) {
+	now, err := goFiles(h.Root)
+	if err != nil {
+		return nil, err
+	}
+	base, err := goFiles(h.baseDir())
+	if err != nil {
+		return nil, err
+	}
+	type pair struct {
+		added, removed string
+		score          float64
+	}
+	var pairs []pair
+	for a, ad := range now {
+		if _, ok := base[a]; ok || len(bytes.TrimSpace(ad)) == 0 {
+			continue
+		}
+		for r, rd := range base {
+			if _, ok := now[r]; ok {
+				continue
+			}
+			if s := similarity(rd, ad); s >= 0.5 {
+				pairs = append(pairs, pair{a, r, s})
+			}
+		}
+	}
+	sort.Slice(pairs, func(i, j int) bool {
+		if pairs[i].score != pairs[j].score {
+			return pairs[i].score > pairs[j].score
+		}
+		return pairs[i].added+"\x00"+pairs[i].removed < pairs[j].added+"\x00"+pairs[j].removed
+	})
+	out := map[string]string{}
+	taken := map[string]bool{}
+	for _, p := range pairs {
+		if _, ok := out[p.added]; ok || taken[p.removed] {
+			continue
+		}
+		out[p.added] = p.removed
+		taken[p.removed] = true
+	}
+	return out, nil
+}
+
+// diff writes the diff of the Go files that changed since the agent started, as git writes it, to the file. A file that the
+// agent moved is compared with the file it was.
 func (h Hook) diff(file string) error {
+	moved, err := h.renames()
+	if err != nil {
+		return err
+	}
 	var b bytes.Buffer
 	var failure error
-	walk(h.Root, ".", func(rel string, d fs.DirEntry) bool {
+	err = walk(h.Root, ".", func(rel string, d fs.DirEntry) bool {
 		if d.IsDir() {
 			return !isVendor(h.Root, rel, d)
 		}
@@ -91,7 +215,15 @@ func (h Hook) diff(file string) error {
 		}
 		old := filepath.Join(h.baseDir(), rel)
 		was, err := os.ReadFile(old)
-		now, _ := os.ReadFile(filepath.Join(h.Root, rel))
+		if err != nil && moved[rel] != "" {
+			old = filepath.Join(h.baseDir(), moved[rel])
+			was, err = os.ReadFile(old)
+		}
+		now, rerr := os.ReadFile(filepath.Join(h.Root, rel))
+		if rerr != nil {
+			failure = rerr
+			return false
+		}
 		if err != nil {
 			old = "/dev/null"
 		}
@@ -115,6 +247,9 @@ func (h Hook) diff(file string) error {
 	})
 	if failure != nil {
 		return failure
+	}
+	if err != nil {
+		return err
 	}
 	return os.WriteFile(file, b.Bytes(), 0o600)
 }
@@ -301,8 +436,33 @@ func (h Hook) lint(dir, folder string) ([]finding, error) {
 	return found, nil
 }
 
+// sourceLines holds the lines of files, each read once.
+type sourceLines map[string][]string
+
+// text is the text of a line of a file, without the space around it.
+func (c sourceLines) text(path string, line int) string {
+	lines, ok := c[path]
+	if !ok {
+		data, _ := os.ReadFile(path)
+		lines = strings.Split(string(data), "\n")
+		c[path] = lines
+	}
+	if line < 1 || line > len(lines) {
+		return ""
+	}
+	return strings.TrimSpace(lines[line-1])
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
 // newFindings gives the findings of the folder that weren't there when the agent started, as lines of text. A finding was
-// there when the file, the linter and the text are the same, wherever its line is.
+// there when the file (or the file it was before a move), the linter and the text are the same, wherever its line is. Of
+// findings with all three the same, the old ones are those on the same source line, or else the nearest.
 func (h Hook) newFindings(r ran) ([]string, error) {
 	now, err := h.lint(r.dir, r.folder)
 	if err != nil || len(now) == 0 {
@@ -312,19 +472,75 @@ func (h Hook) newFindings(r ran) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("as the agent got the files: %v", err)
 	}
-	type key struct{ file, linter, text string }
-	had := map[key]int{}
-	for _, f := range before {
-		had[key{f.file, f.linter, f.text}]++
+	moved, err := h.renames()
+	if err != nil {
+		return nil, err
 	}
-	var out []string
-	for _, f := range now {
+	was := map[string]string{} // a moved file's old path to its new one
+	for added, removed := range moved {
+		was[filepath.ToSlash(removed)] = filepath.ToSlash(added)
+	}
+	type key struct{ file, linter, text string }
+	type old struct {
+		line int
+		src  string
+		used bool
+	}
+	src := sourceLines{}
+	had := map[key][]*old{}
+	for _, f := range before {
+		o := &old{line: f.line, src: src.text(filepath.Join(h.baseDir(), filepath.FromSlash(f.file)), f.line)}
+		file := f.file
+		if n, ok := was[file]; ok {
+			file = n
+		}
+		k := key{file, f.linter, f.text}
+		had[k] = append(had[k], o)
+	}
+	matched := make([]bool, len(now))
+	pending := map[key][]int{}
+	for i, f := range now {
 		k := key{f.file, f.linter, f.text}
-		if had[k] > 0 {
-			had[k]--
+		text := src.text(filepath.Join(h.Root, filepath.FromSlash(f.file)), f.line)
+		var best *old
+		for _, o := range had[k] {
+			if !o.used && text != "" && o.src == text && (best == nil || abs(o.line-f.line) < abs(best.line-f.line)) {
+				best = o
+			}
+		}
+		if best != nil {
+			best.used = true
+			matched[i] = true
 			continue
 		}
-		out = append(out, f.String())
+		pending[k] = append(pending[k], i)
+	}
+	// What is left: an old finding whose line has changed is taken by the nearest finding now.
+	for k, idx := range pending {
+		for {
+			bi, bj := -1, -1
+			for j, o := range had[k] {
+				if o.used {
+					continue
+				}
+				for _, i := range idx {
+					if !matched[i] && (bi < 0 || abs(o.line-now[i].line) < abs(had[k][bj].line-now[bi].line)) {
+						bi, bj = i, j
+					}
+				}
+			}
+			if bi < 0 {
+				break
+			}
+			matched[bi] = true
+			had[k][bj].used = true
+		}
+	}
+	var out []string
+	for i, f := range now {
+		if !matched[i] {
+			out = append(out, f.String())
+		}
 	}
 	return out, nil
 }
@@ -333,88 +549,203 @@ func (h Hook) newFindings(r ran) ([]string, error) {
 type skipped struct{ pkg, test, reason string }
 
 type event struct {
-	Action, Package, Test, Output, ImportPath string
+	Action, Package, Test, Output, OutputType, ImportPath string
 }
 
 var (
 	runLine    = regexp.MustCompile(`^=== (RUN|PAUSE|CONT|NAME)\b`)
 	resultLine = regexp.MustCompile(`^\s*--- (PASS|SKIP)\b`)
-	skipSource = regexp.MustCompile(`^\s*\S+\.go:\d+: `)
+	failLine   = regexp.MustCompile(`^\s*--- FAIL: `)
+	// coverageLine is what go test writes of coverage outside of a package's "ok" line: for the package, and for one that has no tests.
+	coverageLine = regexp.MustCompile(`^(\s*coverage: |\s+\S+\s+coverage: ).*% of statements`)
+	skipSource   = regexp.MustCompile(`^\s*\S+\.go:\d+:\s*`)
 )
 
-// fromJSON gives what `go test` writes without -json (what failing tests print, in the order they printed it), and the tests that
+// fromJSON gives what `go test` writes without -json (what failing tests print, in the order they finish), and the tests that
 // skipped themselves. Only what a test prints that fails, and what is not a test's, is kept: -json prints also what the passing
-// and skipping ones do, as -v does.
+// and skipping ones do, as -v does. A failing test is written as go test writes it: its "--- FAIL" line first, then what it
+// printed, with its failing subtests inside it, each one deeper.
 func fromJSON(raw []byte) ([]byte, []skipped) {
-	type item struct {
-		e   event
-		raw string
-		ok  bool
+	type test struct {
+		evs     []event
+		seqs    []int
+		done    string
+		failSeq int
 	}
-	var items []item
-	status := map[[2]string]string{}
+	var plain strings.Builder
+	var skips []skipped
+	tests := map[[2]string]*test{}
+	var order [][2]string
+	// A package whose test build failed has output for the package and for the test's variant of it: only the latter is kept.
+	var items []event
 	for _, l := range strings.Split(string(raw), "\n") {
 		if l == "" {
 			continue
 		}
 		var e event
 		if json.Unmarshal([]byte(l), &e) != nil {
-			items = append(items, item{raw: l})
-			continue
+			e = event{Action: "raw", Output: l + "\n"}
 		}
-		items = append(items, item{e: e, ok: true})
-		if e.Test != "" && (e.Action == "pass" || e.Action == "fail" || e.Action == "skip") {
-			status[[2]string{e.Package, e.Test}] = e.Action
-		}
+		items = append(items, e)
 	}
-	// A package whose test build failed has output for the package and for the test's variant of it: only the latter is kept.
 	variant := map[string]bool{}
-	for _, it := range items {
-		if it.ok && it.e.Action == "build-output" {
-			if i := strings.Index(it.e.ImportPath, " ["); i >= 0 {
-				variant[it.e.ImportPath[:i]] = true
+	for _, e := range items {
+		if e.Action == "build-output" {
+			if i := strings.Index(e.ImportPath, " ["); i >= 0 {
+				variant[e.ImportPath[:i]] = true
 			}
 		}
 	}
-	var plain strings.Builder
-	reasons := map[[2]string]string{}
-	for _, it := range items {
-		if !it.ok {
-			plain.WriteString(it.raw + "\n")
-			continue
+	isFrame := func(e event, text string) bool {
+		return e.OutputType == "frame" || runLine.MatchString(text) || resultLine.MatchString(text)
+	}
+	// What a package prints is cut into lines: go test may write one line in several pieces.
+	pending := map[string]string{}
+	packageLine := func(l string) {
+		text := strings.TrimRight(l, "\n")
+		if text == "PASS" || coverageLine.MatchString(text) {
+			return
 		}
-		e := it.e
+		plain.WriteString(l)
+	}
+	var render func(key [2]string, depth int)
+	render = func(key [2]string, depth int) {
+		t := tests[key]
+		type part struct {
+			seq   int
+			text  string
+			child [2]string
+		}
+		var parts []part
+		indent := strings.Repeat("    ", depth)
+		for i, e := range t.evs {
+			for _, l := range strings.SplitAfter(e.Output, "\n") {
+				if l == "" {
+					continue
+				}
+				text := strings.TrimRight(l, "\n")
+				switch {
+				case failLine.MatchString(text):
+					parts = append(parts, part{seq: -1, text: indent + strings.TrimLeft(l, " ")})
+				case isFrame(e, text):
+				case text == "":
+					parts = append(parts, part{seq: t.seqs[i], text: l})
+				default:
+					parts = append(parts, part{seq: t.seqs[i], text: indent + l})
+				}
+			}
+		}
+		for k, c := range tests {
+			if k[0] == key[0] && c.done == "fail" && strings.HasPrefix(k[1], key[1]+"/") && !strings.Contains(k[1][len(key[1])+1:], "/") {
+				parts = append(parts, part{seq: c.failSeq, child: k})
+			}
+		}
+		sort.SliceStable(parts, func(i, j int) bool { return parts[i].seq < parts[j].seq })
+		for _, p := range parts {
+			if p.child != ([2]string{}) {
+				render(p.child, depth+1)
+			} else {
+				plain.WriteString(p.text)
+			}
+		}
+	}
+	for seq, e := range items {
+		key := [2]string{e.Package, e.Test}
 		switch e.Action {
+		case "raw":
+			plain.WriteString(e.Output)
 		case "build-output":
 			if !strings.Contains(e.ImportPath, " [") && variant[e.ImportPath] {
 				continue
 			}
 			plain.WriteString(e.Output)
+		case "run":
+			if e.Test != "" && tests[key] == nil {
+				tests[key] = &test{}
+				order = append(order, key)
+			}
 		case "output":
-			st := status[[2]string{e.Package, e.Test}]
-			for _, l := range strings.SplitAfter(e.Output, "\n") {
-				text := strings.TrimRight(l, "\n")
-				if text == "" || runLine.MatchString(text) || resultLine.MatchString(text) || (e.Test == "" && (text == "PASS" || strings.HasPrefix(text, "coverage: "))) {
-					continue
-				}
-				if e.Test != "" && st != "fail" && st != "" {
-					if st == "skip" {
-						reasons[[2]string{e.Package, e.Test}] = skipSource.ReplaceAllString(text, "")
+			if e.Test == "" {
+				pending[e.Package] += e.Output
+				for {
+					l, rest, ok := strings.Cut(pending[e.Package], "\n")
+					if !ok {
+						break
 					}
-					continue
+					pending[e.Package] = rest
+					packageLine(l + "\n")
 				}
-				plain.WriteString(l)
+				continue
+			}
+			t := tests[key]
+			if t == nil {
+				t = &test{}
+				tests[key] = t
+				order = append(order, key)
+			}
+			if t.done != "" {
+				// A test's own output comes before its result: this is not its, as a timeout or a panic.
+				for _, l := range strings.SplitAfter(e.Output, "\n") {
+					if l != "" && !isFrame(e, strings.TrimRight(l, "\n")) {
+						plain.WriteString(l)
+					}
+				}
+				continue
+			}
+			t.evs = append(t.evs, e)
+			t.seqs = append(t.seqs, seq)
+		case "pass", "fail", "skip":
+			if e.Test == "" {
+				continue
+			}
+			t := tests[key]
+			if t == nil {
+				t = &test{}
+				tests[key] = t
+				order = append(order, key)
+			}
+			t.done, t.failSeq = e.Action, seq
+			switch e.Action {
+			case "skip":
+				reason := ""
+				for _, o := range t.evs {
+					for _, l := range strings.Split(o.Output, "\n") {
+						if l = strings.TrimSpace(l); l != "" && !isFrame(o, l) {
+							reason = skipSource.ReplaceAllString(l, "")
+						}
+					}
+				}
+				if reason = strings.TrimSpace(reason); reason == "" {
+					reason = "no reason given"
+				}
+				skips = append(skips, skipped{e.Package, e.Test, reason})
+			case "fail":
+				if !strings.Contains(e.Test, "/") {
+					render(key, 0)
+				}
 			}
 		}
 	}
-	var skips []skipped
-	for _, it := range items {
-		if it.ok && it.e.Action == "skip" && it.e.Test != "" {
-			reason := strings.TrimSpace(reasons[[2]string{it.e.Package, it.e.Test}])
-			if reason == "" {
-				reason = "no reason given"
+	var pkgs []string
+	for pkg := range pending {
+		pkgs = append(pkgs, pkg)
+	}
+	sort.Strings(pkgs)
+	for _, pkg := range pkgs {
+		if pending[pkg] != "" {
+			packageLine(pending[pkg] + "\n")
+		}
+	}
+	// A test that never finished: what it printed may be a timeout's or a panic's.
+	for _, key := range order {
+		if t := tests[key]; t.done == "" {
+			for _, e := range t.evs {
+				for _, l := range strings.SplitAfter(e.Output, "\n") {
+					if l != "" && !isFrame(e, strings.TrimRight(l, "\n")) {
+						plain.WriteString(l)
+					}
+				}
 			}
-			skips = append(skips, skipped{it.e.Package, it.e.Test, reason})
 		}
 	}
 	return []byte(plain.String()), skips

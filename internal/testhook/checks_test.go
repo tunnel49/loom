@@ -1,6 +1,7 @@
 package testhook_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -504,5 +505,125 @@ func TestFromJSON(t *testing.T) {
 	plain, _ = testhook.FromJSONForTest(`{"ImportPath":"m/a","Action":"build-output","Output":"x\n"}`)
 	if plain != "x\n" {
 		t.Errorf("plain %q", plain)
+	}
+}
+
+// Case: the JSON of a failing test, as go test writes it: the "--- FAIL" line before what the test printed, the failing subtest
+// inside its parent, the passing tests left out, a blank line kept, and a package with no tests (in one piece or two) gone.
+func TestFromJSONWritesAFailureAsGoTestDoes(t *testing.T) {
+	ev := func(action, test, out, typ string) string {
+		b, _ := json.Marshal(map[string]string{"Action": action, "Package": "m/a", "Test": test, "Output": out, "OutputType": typ})
+		return string(b)
+	}
+	raw := strings.Join([]string{
+		ev("output", "TestA", "=== RUN   TestA\n", "frame"),
+		ev("output", "TestA", "    a_test.go:4: before\n", ""),
+		ev("output", "TestA/sub", "=== RUN   TestA/sub\n", "frame"),
+		ev("output", "TestA/sub", "    a_test.go:5: in sub\n", ""),
+		ev("output", "TestA/sub", "    a_test.go:5: sub bad\n", "error"),
+		ev("output", "TestA/sub", "--- FAIL: TestA/sub (0.00s)\n", "frame"),
+		ev("fail", "TestA/sub", "", ""),
+		ev("output", "TestA", "\n", ""),
+		ev("output", "TestA", "    a_test.go:7: parent bad\n", "error"),
+		ev("output", "TestA", "--- FAIL: TestA (0.00s)\n", "frame"),
+		ev("fail", "TestA", "", ""),
+		ev("output", "TestOk", "=== RUN   TestOk\n", "frame"),
+		ev("output", "TestOk", "    a_test.go:9: quiet\n", ""),
+		ev("output", "TestOk", "--- PASS: TestOk (0.00s)\n", "frame"),
+		ev("pass", "TestOk", "", ""),
+		ev("output", "", "\tm/none\t\tcoverage: 0.0% of statements\n", ""),
+		ev("output", "", "\tm/split\t", ""),
+		ev("output", "", "\tcoverage: 0.0% of statements\n", ""),
+		ev("output", "", "coverage: 0.0% of statements in ./...\n", ""),
+		ev("output", "", "FAIL\n", "frame"),
+	}, "\n")
+	want := "--- FAIL: TestA (0.00s)\n    a_test.go:4: before\n    --- FAIL: TestA/sub (0.00s)\n        a_test.go:5: in sub\n        a_test.go:5: sub bad\n\n    a_test.go:7: parent bad\nFAIL\n"
+	if plain, _ := testhook.FromJSONForTest(raw); plain != want {
+		t.Errorf("plain:\n%q\nwant:\n%q", plain, want)
+	}
+}
+
+// Case: what a timeout or a panic prints is kept when the test it is given to has passed already.
+func TestFromJSONKeepsWhatComesAfterAPass(t *testing.T) {
+	ev := func(action, test, out string) string {
+		b, _ := json.Marshal(map[string]string{"Action": action, "Package": "m/a", "Test": test, "Output": out})
+		return string(b)
+	}
+	raw := strings.Join([]string{
+		ev("output", "TestOk", "    a_test.go:9: quiet\n"),
+		ev("pass", "TestOk", ""),
+		ev("output", "TestOk", "panic: test timed out after 3s\n"),
+		ev("output", "TestOk", "running tests:\n\tTestStuck (3s)\n"),
+	}, "\n")
+	want := "panic: test timed out after 3s\nrunning tests:\n\tTestStuck (3s)\n"
+	if plain, _ := testhook.FromJSONForTest(raw); plain != want {
+		t.Errorf("plain %q, want %q", plain, want)
+	}
+}
+
+const sourceOld = "package tally\n\nimport \"os\"\n\nfunc Add(a, b int) int {\n\tos.Remove(\"old\")\n\treturn a + b\n}\n"
+
+// Case: a finding is added above an old one with the same file, linter and text: the new one is named, not the old one.
+func TestNewFindingAboveAnOldOne(t *testing.T) {
+	text := "Error return value of `os.Remove` is not checked (errcheck)"
+	h := lrepo(t, map[string]string{"go.mod": goMod, "internal/tally/tally.go": sourceOld, "internal/tally/tally_test.go": tallyTest,
+		"lint.out": "internal/tally/tally.go:6:11: " + text + "\n"})
+	write(t, h.Root, map[string]string{
+		"internal/tally/tally.go": strings.Replace(sourceOld, "\tos.Remove(\"old\")\n", "\tos.Remove(\"new\")\n\tos.Remove(\"old\")\n", 1),
+		"lint.out":                "internal/tally/tally.go:6:11: " + text + "\ninternal/tally/tally.go:7:11: " + text + "\n",
+	})
+	got := after(t, h, ".")
+	if !strings.Contains(got, "internal/tally/tally.go:6:11: "+text) || strings.Contains(got, "tally.go:7:") {
+		t.Errorf("the agent is told:\n%s", got)
+	}
+}
+
+// Case: a Go file that the agent moves is compared with the file it was: its old untested line and its old finding are not new.
+func TestMovedFile(t *testing.T) {
+	text := "Error return value of `os.Remove` is not checked (errcheck)"
+	old := sourceOld + "\nfunc Sub(a, b int) int {\n\treturn a - b\n}\n"
+	h := lrepo(t, map[string]string{"go.mod": goMod, "internal/tally/tally.go": old, "internal/tally/tally_test.go": tallyTest,
+		"lint.out": "internal/tally/tally.go:6:11: " + text + "\n"})
+	if err := os.Remove(filepath.Join(h.Root, "internal/tally/tally.go")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, h.Root, map[string]string{
+		"internal/tally/sum.go": "// Package tally adds.\n" + old,
+		"lint.out":              "internal/tally/sum.go:7:11: " + text + "\n",
+	})
+	if got := after(t, h, "."); got != "" {
+		t.Errorf("the agent is told:\n%s", got)
+	}
+	if !strings.Contains(last, "0 changed lines that no test runs, 0 new findings") {
+		t.Errorf("the log has %q", last)
+	}
+	// A new line in the moved file is still told of.
+	write(t, h.Root, map[string]string{"internal/tally/sum.go": "// Package tally adds.\n" + old + "\nfunc Mul(a, b int) int {\n\treturn a * b\n}\n"})
+	if got := after(t, h, "."); !strings.Contains(got, "internal/tally/sum.go:16: ") {
+		t.Errorf("the agent isn't told of the new line:\n%s", got)
+	}
+}
+
+// Case: a file that can't be read when the files are kept: the checks are left out, and the log says so.
+func TestFilesThatCantBeKept(t *testing.T) {
+	withLinter(t, standIn)
+	root := t.TempDir()
+	files := map[string]string{"config/golangci.yaml": "version: \"2\"\n", "secret.txt": "x"}
+	for k, v := range tally {
+		files[k] = v
+	}
+	write(t, root, files)
+	if err := os.Chmod(filepath.Join(root, "secret.txt"), 0); err != nil {
+		t.Fatal(err)
+	}
+	h := testhook.Hook{Root: root, State: filepath.Join(t.TempDir(), "state"), Timeout: "5m"}
+	h.SessionStart()
+	write(t, root, map[string]string{"internal/tally/tally.go": withSub})
+	if got := after(t, h, "."); got != "" {
+		t.Errorf("the agent is told:\n%s", got)
+	}
+	if !strings.Contains(last, "the checks of lines and linters are left out: the files as the agent got them couldn't be kept: ") ||
+		!strings.Contains(last, "secret.txt") || !strings.Contains(last, "the Go tests passed in .") {
+		t.Errorf("the log has %q", last)
 	}
 }

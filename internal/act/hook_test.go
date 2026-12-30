@@ -149,7 +149,8 @@ func TestImplementUntestedLineAndFinding(t *testing.T) {
 		write("save.go", "package greet\n\nimport \"os\"\n\nfunc Save(path string) {\n\tos.WriteFile(path, []byte(Greeting()), 0o600)\n}\n"),
 		modelproxytest.ToolCall{}, // says that it is done
 		write("save.go", "package greet\n\nimport \"os\"\n\nfunc Save(path string) error {\n\treturn os.WriteFile(path, []byte(Greeting()), 0o600)\n}\n"),
-		write("save_test.go", "package greet\n\nimport (\n\t\"path/filepath\"\n\t\"testing\"\n)\n\nfunc TestSave(t *testing.T) {\n\tif err := Save(filepath.Join(t.TempDir(), \"x\")); err != nil {\n\t\tt.Fatal(err)\n\t}\n}\n"),
+		// The list has testpackage: a test in its own package, as ci would have it.
+		write("save_test.go", "package greet_test\n\nimport (\n\t\"path/filepath\"\n\t\"testing\"\n\n\t\"example.com/greet/internal/greet\"\n)\n\nfunc TestSave(t *testing.T) {\n\tif err := greet.Save(filepath.Join(t.TempDir(), \"x\")); err != nil {\n\t\tt.Fatal(err)\n\t}\n}\n"),
 	))
 	if j.code != 0 {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
@@ -163,15 +164,27 @@ func TestImplementUntestedLineAndFinding(t *testing.T) {
 			t.Errorf("the agent isn't told %q after it said that it is done:\n%s", want, got[2].Text)
 		}
 	}
-	for _, r := range got[3:] {
-		if strings.Contains(r.Text, "run by no test") {
-			t.Errorf("the agent is told of lines again:\n%s", r.Text)
+	// A request holds the whole conversation: the hook spoke once if its words are in the last request once.
+	if n := strings.Count(got[len(got)-1].Text, "Stop hook feedback:"); n != 1 {
+		t.Errorf("the agent heard of its checks %d times, want 1:\n%s", n, got[len(got)-1].Text)
+	}
+	// Claude Code's log has each line of the hook twice, in "output" and "stderr": count the log's lines for a run.
+	runs, counted := 0, 0
+	for line := range strings.Lines(j.log) {
+		if !strings.Contains(line, `"subtype":"hook_response"`) {
+			continue
+		}
+		if strings.Contains(line, "the Go tests passed in .") {
+			runs++
+		}
+		if strings.Contains(line, "1 changed line that no test runs, 1 new finding") {
+			counted++
 		}
 	}
-	if n := strings.Count(j.log, "the Go tests passed in ."); n != 2 {
-		t.Errorf("the log has %d lines for runs, want 2:\n%s", n, j.log)
+	if runs != 2 {
+		t.Errorf("the log has %d lines for runs, want 2:\n%s", runs, j.log)
 	}
-	if !strings.Contains(j.log, "1 changed line that no test runs, 1 new finding") {
-		t.Errorf("the log doesn't count what the agent was told of:\n%s", j.log)
+	if counted != 1 {
+		t.Errorf("the log counts what the agent was told of in %d lines, want 1:\n%s", counted, j.log)
 	}
 }
