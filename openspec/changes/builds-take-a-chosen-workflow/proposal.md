@@ -14,7 +14,8 @@ Task: [loom#1185](https://github.com/tunnel49/loom/issues/1185), part of
 
 - The job that runs a flow takes the name of a build workflow from `WORKFLOW` in its environment. The flow `build` then runs
   `implement` in that workflow's sandbox, and so does the flow `task` when a build is due.
-- When `WORKFLOW` is empty or isn't set, no workflow is named, and `## Code` decides as it does today.
+- When `WORKFLOW` is empty or isn't set, no workflow is named, and `## Code` decides as it does today. That lasts only until every way
+  to start a build has somebody who chooses; [loom#1190](https://github.com/tunnel49/loom/issues/1190) then removes `## Code`.
 
 ## How it works
 
