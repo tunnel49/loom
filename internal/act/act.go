@@ -87,7 +87,7 @@ const hookPath = "/opt/loom/testhook"
 // files, and when the agent says that it is done, which runs the tests and has the agent go on if some fail.
 func hookSettings(hook string, folders []string) string {
 	command := func(args ...string) []map[string]any {
-		return []map[string]any{{"hooks": []map[string]any{{"type": "command", "command": strings.Join(append([]string{hook}, args...), " "), "timeout": 900}}}}
+		return []map[string]any{{"hooks": []map[string]any{{"type": "command", "command": strings.Join(append([]string{hook}, args...), " "), "timeout": 1500}}}}
 	}
 	settings, _ := json.Marshal(map[string]any{"hooks": map[string]any{
 		"SessionStart": command("session-start"),

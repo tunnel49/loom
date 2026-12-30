@@ -627,3 +627,100 @@ func TestFilesThatCantBeKept(t *testing.T) {
 		t.Errorf("the log has %q", last)
 	}
 }
+
+// Case: failing output cut to the limit and an untested line in another folder: the agent still gets the failing test.
+func TestLongFailureKeepsItsTestsBesideALine(t *testing.T) {
+	h := lrepo(t, map[string]string{"go.mod": goMod, "internal/tally/tally.go": tallyBase, "internal/tally/tally_test.go": tallyTest,
+		"build/go.mod": "module example.com/m/build\n\ngo 1.21\n", "build/job.go": "package build\n\nfunc Job() int {\n\treturn 1\n}\n"})
+	var noisy strings.Builder
+	noisy.WriteString("\t\tfor i := 0; i < 400; i++ {\n\t\t\tt.Log(\"a long line of output that fills the room the agent has, number\", i)\n\t\t}\n")
+	write(t, h.Root, map[string]string{
+		"internal/tally/tally_test.go": strings.Replace(tallyTest, "!= 3 {", "!= 4 {\n"+noisy.String(), 1),
+		"build/job.go":                 "package build\n\nfunc Job() int {\n\treturn 1\n}\n\nfunc More() int {\n\treturn 2\n}\n",
+	})
+	got := after(t, h, ".", "build")
+	if !strings.Contains(got, "TestAdd") || !strings.Contains(got, "a long line of output") {
+		t.Errorf("the agent isn't told of the failing test:\n%.600s", got)
+	}
+	if n := len([]rune(got)); n > 8000+len(testhook.Ask)+2 {
+		t.Errorf("the agent gets %d characters", n)
+	}
+}
+
+// Case: a skip reason of several lines, and a log around it, are given whole.
+func TestFromJSONGivesTheWholeSkipReason(t *testing.T) {
+	ev := func(action, test, out string) string {
+		b, _ := json.Marshal(map[string]string{"Action": action, "Package": "m/a", "Test": test, "Output": out})
+		return string(b)
+	}
+	raw := strings.Join([]string{
+		ev("output", "TestX", "    a_test.go:3: before\n"),
+		ev("output", "TestX", "    a_test.go:4: no gVisor set up:\n        LOOM_RUNSC is not set\n"),
+		ev("output", "TestX", "    a_test.go:9: after\n"),
+		ev("skip", "TestX", ""),
+	}, "\n")
+	if _, skips := testhook.FromJSONForTest(raw); len(skips) != 1 || skips[0] != "m/a TestX before no gVisor set up: LOOM_RUNSC is not set after" {
+		t.Errorf("skips %q", skips)
+	}
+}
+
+// Case: a package that ends its output without a newline, and a test that prints before its "run" event, keep what they print.
+func TestFromJSONPartialLinesAndUnannouncedTests(t *testing.T) {
+	ev := func(action, test, out string) string {
+		b, _ := json.Marshal(map[string]string{"Action": action, "Package": "m/a", "Test": test, "Output": out})
+		return string(b)
+	}
+	raw := strings.Join([]string{
+		ev("output", "TestA", "    a_test.go:1: bad\n"),
+		ev("fail", "TestA", ""),
+		ev("output", "TestHung", "panic: test timed out\n"),
+		ev("output", "", "FAIL m/a"),
+	}, "\n")
+	if plain, _ := testhook.FromJSONForTest(raw); !strings.Contains(plain, "FAIL m/a\n") || !strings.Contains(plain, "panic: test timed out\n") || !strings.Contains(plain, "a_test.go:1: bad") {
+		t.Errorf("plain %q", plain)
+	}
+}
+
+// Case: two files that the agent moves, the more alike one first, and findings of one text nearest to their old lines.
+func TestTwoMovedFilesAndNearestFindings(t *testing.T) {
+	text := "Error return value of `os.Remove` is not checked (errcheck)"
+	a := "package tally\n\nimport \"os\"\n\nfunc A() {\n\tos.Remove(\"a\")\n\tos.Remove(\"a2\")\n}\n"
+	b := "package tally\n\nimport \"os\"\n\nfunc B() {\n\tos.Remove(\"b\")\n}\n"
+	files := map[string]string{"go.mod": goMod, "internal/tally/tally.go": tallyBase, "internal/tally/tally_test.go": tallyTest,
+		"internal/tally/a.go": a, "internal/tally/b.go": b, "internal/tally/c.go": strings.Replace(b, "B()", "C()", 1),
+		"lint.out": "internal/tally/a.go:6:11: " + text + "\ninternal/tally/a.go:7:11: " + text + "\ninternal/tally/b.go:6:11: " + text + "\n"}
+	h := lrepo(t, files)
+	for _, f := range []string{"a", "b", "c"} {
+		if err := os.Rename(filepath.Join(h.Root, "internal/tally/"+f+".go"), filepath.Join(h.Root, "internal/tally/"+f+"2.go")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, h.Root, map[string]string{"lint.out": "internal/tally/a2.go:6:11: " + text + "\ninternal/tally/a2.go:8:11: " + text + "\ninternal/tally/b2.go:6:11: " + text + "\n"})
+	if got := after(t, h, "."); strings.Contains(got, "a2.go") || strings.Contains(got, "b2.go") {
+		t.Errorf("the agent is told of old findings:\n%s", got)
+	}
+}
+
+// Case: findings of one text on lines of one text, and on lines that were edited: each old finding is taken by the nearest.
+func TestNearestOldFinding(t *testing.T) {
+	text := "Error return value of `os.Remove` is not checked (errcheck)"
+	two := "package tally\n\nimport \"os\"\n\nfunc A() {\n\tos.Remove(\"x\")\n\tos.Remove(\"x\")\n}\n\nfunc Add(a, b int) int { return a + b }\n"
+	h := lrepo(t, map[string]string{"go.mod": goMod, "internal/tally/tally.go": two, "internal/tally/tally_test.go": tallyTest,
+		"lint.out": "internal/tally/tally.go:6:11: " + text + "\ninternal/tally/tally.go:7:11: " + text + "\n"})
+	// The same lines, moved down by one, and an edit of both lines: the findings are old.
+	write(t, h.Root, map[string]string{
+		"internal/tally/tally.go": strings.Replace(strings.Replace(two, "import \"os\"\n", "import \"os\"\n\nvar _ = 1\n", 1), "\"x\"", "\"y\"", 2),
+		"lint.out":                "internal/tally/tally.go:8:11: " + text + "\ninternal/tally/tally.go:9:11: " + text + "\n",
+	})
+	if got := after(t, h, "."); strings.Contains(got, "(errcheck)") {
+		t.Errorf("the agent is told of old findings:\n%s", got)
+	}
+	// Two of them on lines that are the same as before, and one more.
+	write(t, h.Root, map[string]string{
+		"internal/tally/tally.go": strings.Replace(strings.Replace(two, "import \"os\"\n", "import \"os\"\n\nvar _ = 1\n", 1), "\"x\"", "\"y\"", 2) + "\nfunc B() {\n\tos.Remove(\"y\")\n}\n",
+		"lint.out":                "internal/tally/tally.go:8:11: " + text + "\ninternal/tally/tally.go:9:11: " + text + "\ninternal/tally/tally.go:13:11: " + text + "\n",
+	})
+	if got := after(t, h, "."); !strings.Contains(got, "tally.go:13:11") {
+		t.Errorf("the agent isn't told of the new finding:\n%s", got)
+	}
+}

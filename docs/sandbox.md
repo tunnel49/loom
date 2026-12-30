@@ -807,7 +807,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   `--include-hook-events`, which puts the hook's standard error in its output). The agent doesn't get that line. What the agent
   does get, the tests' output included, is in the log as well, as the result of every command it runs is.
   The hook is `cmd/testhook`: the act job builds it on the runner (static, `CGO_ENABLED=0`) and mounts it read-only in the
-  container, and passes it to Claude Code with `--settings` (`SessionStart` and `Stop`, the latter with a `timeout` of 900
+  container, and passes it to Claude Code with `--settings` (`SessionStart` and `Stop`, the latter with a `timeout` of 1500
   seconds). It always tests `/workspace`, wherever the agent's `cd` has gone, and only checks: it changes no file of the
   repository. Only `implement` names folders, the root and `build/`; with none named, nothing runs.
   **Lines and findings:** in a repository with a `config/golangci.yaml` (today loom alone; in every other the tests run as

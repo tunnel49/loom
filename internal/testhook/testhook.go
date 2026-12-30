@@ -242,7 +242,7 @@ func compose(failText string, blocks []string) string {
 	const note = "[The rest is left out.]"
 	var all []string
 	if failText != "" {
-		all = append(all, failText)
+		all = append(all, strings.Split(failText, "\n")...)
 	}
 	for _, b := range blocks {
 		if len(all) > 0 {

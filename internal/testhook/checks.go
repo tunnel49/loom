@@ -2,6 +2,7 @@ package testhook
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -77,15 +79,13 @@ func (h Hook) copyBase() {
 
 // keepFiles does the work of copyBase and gives the first error.
 func (h Hook) keepFiles() error {
-	if err := os.MkdirAll(h.baseDir(), 0o700); err != nil {
-		return err
-	}
 	var failure error
 	fail := func(err error) {
 		if failure == nil {
 			failure = err
 		}
 	}
+	fail(os.MkdirAll(h.baseDir(), 0o700))
 	err := walk(h.Root, ".", func(rel string, d fs.DirEntry) bool {
 		src, dst := filepath.Join(h.Root, rel), filepath.Join(h.baseDir(), rel)
 		switch {
@@ -110,27 +110,20 @@ func (h Hook) keepFiles() error {
 	return err
 }
 
-// goFiles reads the Go files under root, except in vendor folders, by their paths from root.
-func goFiles(root string) (map[string][]byte, error) {
+// goFiles reads the Go files under root, except in vendor folders, by their paths from root. A file that can't be read counts as
+// empty: copyBase has left the checks out when a file can't be read.
+func goFiles(root string) map[string][]byte {
 	files := map[string][]byte{}
-	var failure error
-	err := walk(root, ".", func(rel string, d fs.DirEntry) bool {
+	walk(root, ".", func(rel string, d fs.DirEntry) bool {
 		if d.IsDir() {
 			return !isVendor(root, rel, d)
 		}
 		if d.Type().IsRegular() && strings.HasSuffix(rel, ".go") {
-			data, err := os.ReadFile(filepath.Join(root, rel))
-			if err != nil && failure == nil {
-				failure = err
-			}
-			files[rel] = data
+			files[rel], _ = os.ReadFile(filepath.Join(root, rel))
 		}
 		return false
 	})
-	if failure != nil {
-		return nil, failure
-	}
-	return files, err
+	return files
 }
 
 // similarity is the share of the lines of the longer of the two files that both have, as git's rename detection takes it.
@@ -152,15 +145,8 @@ func similarity(a, b []byte) float64 {
 
 // renames gives, for each Go file that the agent added, the file it was before when one was removed that is at least half the
 // same, with paths from the root. Each removed file is taken once, the most alike first.
-func (h Hook) renames() (map[string]string, error) {
-	now, err := goFiles(h.Root)
-	if err != nil {
-		return nil, err
-	}
-	base, err := goFiles(h.baseDir())
-	if err != nil {
-		return nil, err
-	}
+func (h Hook) renames() map[string]string {
+	now, base := goFiles(h.Root), goFiles(h.baseDir())
 	type pair struct {
 		added, removed string
 		score          float64
@@ -179,11 +165,8 @@ func (h Hook) renames() (map[string]string, error) {
 			}
 		}
 	}
-	sort.Slice(pairs, func(i, j int) bool {
-		if pairs[i].score != pairs[j].score {
-			return pairs[i].score > pairs[j].score
-		}
-		return pairs[i].added+"\x00"+pairs[i].removed < pairs[j].added+"\x00"+pairs[j].removed
+	slices.SortFunc(pairs, func(a, b pair) int {
+		return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.added, b.added), cmp.Compare(a.removed, b.removed))
 	})
 	out := map[string]string{}
 	taken := map[string]bool{}
@@ -194,19 +177,16 @@ func (h Hook) renames() (map[string]string, error) {
 		out[p.added] = p.removed
 		taken[p.removed] = true
 	}
-	return out, nil
+	return out
 }
 
 // diff writes the diff of the Go files that changed since the agent started, as git writes it, to the file. A file that the
 // agent moved is compared with the file it was.
 func (h Hook) diff(file string) error {
-	moved, err := h.renames()
-	if err != nil {
-		return err
-	}
+	moved := h.renames()
 	var b bytes.Buffer
 	var failure error
-	err = walk(h.Root, ".", func(rel string, d fs.DirEntry) bool {
+	walk(h.Root, ".", func(rel string, d fs.DirEntry) bool {
 		if d.IsDir() {
 			return !isVendor(h.Root, rel, d)
 		}
@@ -219,11 +199,7 @@ func (h Hook) diff(file string) error {
 			old = filepath.Join(h.baseDir(), moved[rel])
 			was, err = os.ReadFile(old)
 		}
-		now, rerr := os.ReadFile(filepath.Join(h.Root, rel))
-		if rerr != nil {
-			failure = rerr
-			return false
-		}
+		now, _ := os.ReadFile(filepath.Join(h.Root, rel))
 		if err != nil {
 			old = "/dev/null"
 		}
@@ -247,9 +223,6 @@ func (h Hook) diff(file string) error {
 	})
 	if failure != nil {
 		return failure
-	}
-	if err != nil {
-		return err
 	}
 	return os.WriteFile(file, b.Bytes(), 0o600)
 }
@@ -453,12 +426,7 @@ func (c sourceLines) text(path string, line int) string {
 	return strings.TrimSpace(lines[line-1])
 }
 
-func abs(n int) int {
-	if n < 0 {
-		return -n
-	}
-	return n
-}
+func abs(n int) int { return max(n, -n) }
 
 // newFindings gives the findings of the folder that weren't there when the agent started, as lines of text. A finding was
 // there when the file (or the file it was before a move), the linter and the text are the same, wherever its line is. Of
@@ -472,12 +440,8 @@ func (h Hook) newFindings(r ran) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("as the agent got the files: %v", err)
 	}
-	moved, err := h.renames()
-	if err != nil {
-		return nil, err
-	}
 	was := map[string]string{} // a moved file's old path to its new one
-	for added, removed := range moved {
+	for added, removed := range h.renames() {
 		was[filepath.ToSlash(removed)] = filepath.ToSlash(added)
 	}
 	type key struct{ file, linter, text string }
@@ -576,6 +540,13 @@ func fromJSON(raw []byte) ([]byte, []skipped) {
 	var skips []skipped
 	tests := map[[2]string]*test{}
 	var order [][2]string
+	get := func(key [2]string) *test {
+		if tests[key] == nil {
+			tests[key] = &test{}
+			order = append(order, key)
+		}
+		return tests[key]
+	}
 	// A package whose test build failed has output for the package and for the test's variant of it: only the latter is kept.
 	var items []event
 	for _, l := range strings.Split(string(raw), "\n") {
@@ -598,6 +569,14 @@ func fromJSON(raw []byte) ([]byte, []skipped) {
 	}
 	isFrame := func(e event, text string) bool {
 		return e.OutputType == "frame" || runLine.MatchString(text) || resultLine.MatchString(text)
+	}
+	// keep writes what an event prints, except for the frame lines of go test.
+	keep := func(e event) {
+		for _, l := range strings.SplitAfter(e.Output, "\n") {
+			if l != "" && !isFrame(e, strings.TrimRight(l, "\n")) {
+				plain.WriteString(l)
+			}
+		}
 	}
 	// What a package prints is cut into lines: go test may write one line in several pieces.
 	pending := map[string]string{}
@@ -660,9 +639,8 @@ func fromJSON(raw []byte) ([]byte, []skipped) {
 			}
 			plain.WriteString(e.Output)
 		case "run":
-			if e.Test != "" && tests[key] == nil {
-				tests[key] = &test{}
-				order = append(order, key)
+			if e.Test != "" {
+				get(key)
 			}
 		case "output":
 			if e.Test == "" {
@@ -677,19 +655,10 @@ func fromJSON(raw []byte) ([]byte, []skipped) {
 				}
 				continue
 			}
-			t := tests[key]
-			if t == nil {
-				t = &test{}
-				tests[key] = t
-				order = append(order, key)
-			}
+			t := get(key)
 			if t.done != "" {
 				// A test's own output comes before its result: this is not its, as a timeout or a panic.
-				for _, l := range strings.SplitAfter(e.Output, "\n") {
-					if l != "" && !isFrame(e, strings.TrimRight(l, "\n")) {
-						plain.WriteString(l)
-					}
-				}
+				keep(e)
 				continue
 			}
 			t.evs = append(t.evs, e)
@@ -698,24 +667,21 @@ func fromJSON(raw []byte) ([]byte, []skipped) {
 			if e.Test == "" {
 				continue
 			}
-			t := tests[key]
-			if t == nil {
-				t = &test{}
-				tests[key] = t
-				order = append(order, key)
-			}
+			t := get(key)
 			t.done, t.failSeq = e.Action, seq
 			switch e.Action {
 			case "skip":
-				reason := ""
+				// The whole of what the test printed: a reason may have several lines, and a test may log around it.
+				var lines []string
 				for _, o := range t.evs {
 					for _, l := range strings.Split(o.Output, "\n") {
 						if l = strings.TrimSpace(l); l != "" && !isFrame(o, l) {
-							reason = skipSource.ReplaceAllString(l, "")
+							lines = append(lines, skipSource.ReplaceAllString(l, ""))
 						}
 					}
 				}
-				if reason = strings.TrimSpace(reason); reason == "" {
+				reason := strings.Join(lines, " ")
+				if reason == "" {
 					reason = "no reason given"
 				}
 				skips = append(skips, skipped{e.Package, e.Test, reason})
@@ -740,11 +706,7 @@ func fromJSON(raw []byte) ([]byte, []skipped) {
 	for _, key := range order {
 		if t := tests[key]; t.done == "" {
 			for _, e := range t.evs {
-				for _, l := range strings.SplitAfter(e.Output, "\n") {
-					if l != "" && !isFrame(e, strings.TrimRight(l, "\n")) {
-						plain.WriteString(l)
-					}
-				}
+				keep(e)
 			}
 		}
 	}
