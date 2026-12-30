@@ -21,6 +21,7 @@ const loom = "../.."
 const (
 	refused = "\x00refused" // 403
 	dropped = "\x00dropped" // the connection ends without an answer
+	link    = "\x00link"    // a symbolic link, and no file
 )
 
 // catalogs is a stand-in for GitHub: the content of catalog-info.yaml on main by repository, and 404 for the others. It
@@ -50,6 +51,8 @@ func newCatalogs(t *testing.T, files map[string]string) catalogs {
 		case dropped:
 			conn, _, _ := w.(http.Hijacker).Hijack()
 			_ = conn.Close()
+		case link:
+			_, _ = w.Write([]byte(`{"type":"symlink","target":"elsewhere.yaml"}`))
 		default:
 			_ = json.NewEncoder(w).Encode(map[string]string{"type": "file", "encoding": "base64",
 				"content": base64.StdEncoding.EncodeToString([]byte(content))})
@@ -166,7 +169,7 @@ func TestTheLabelIsTakenBack(t *testing.T) {
 // Scenario: Unreadable, and nobody approved the Task (spec signed-builds): the same output, with the warning, and no failure.
 // No answer in time is the connection that is dropped: the client's own minute isn't waited for here.
 func TestTheCatalogueCannotBeRead(t *testing.T) {
-	for name, file := range map[string]string{"refused": refused, "dropped": dropped, "invalid": "kind: [Location", "not a map": "- a\n- b\n"} {
+	for name, file := range map[string]string{"refused": refused, "dropped": dropped, "a link": link, "invalid": "kind: [Location", "not a map": "- a\n- b\n"} {
 		for _, work := range []string{"build", "task", "implement"} {
 			got, printed, code := newCatalogs(t, map[string]string{"loom-e2e": file}).decide(t, work, "loom-e2e")
 			warning := "::warning::Tasks in tunnel49/loom-e2e need a signed approval: its catalog-info.yaml on main couldn't be read: "
