@@ -58,8 +58,8 @@ None.
 
 ## New sentences
 
-The scenarios run as tests, and no sentence of the glossary speaks of runs or of when a pull request was opened. These six are new, for the
-section "Sentences about the pillars", under "Before the run":
+The scenarios run as tests, and no sentence of the glossary speaks of runs or of when a pull request was opened. These six are new. The pull request
+of this proposal adds them to `openspec/specs/glossary.md`, in the section "Sentences about the pillars", under "Before the run":
 
 - `the run {} was created at {} and ended as {} at {}`: GitHub lists a run of loom's `build.yaml` with that title, that conclusion and these
   times. A week has no other runs than those that the scenario describes.
@@ -68,19 +68,14 @@ section "Sentences about the pillars", under "Before the run":
 - `there are {} more runs like {}`: so many more with the same flow, repository, times and conclusion, each for an issue of its own that has no
   pull request.
 - `the pull request {} was opened at {} and is still open`: in all else it is as one that was merged, until another sentence says otherwise.
-- `the pull request {} was opened at {}`: said of one that was merged or closed. Without this sentence it was opened at the moment at which it was
-  merged or closed.
+- `the pull request {} was opened at {}`: said of one that was merged or closed. Without this sentence it was opened a day before it was merged
+  or closed.
 
 ## Impact
 
 - `internal/pillars` and the section "Score the pillars" in `docs/usage.md`.
 - `TestSpec` in `internal/pillars` names this Change too, beside those it names today. The code of the new sentences goes where that of the other
   sentences about the pillars is.
-
-By hand, before the build:
-
-- The six sentences are added to `openspec/specs/glossary.md`, which neither the agent that wrote this proposal nor the one that builds it can
-  change. The building agent writes their code to the meanings above, also when they aren't there yet.
 
 By hand, after the merge:
 

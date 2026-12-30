@@ -109,6 +109,7 @@ factory's runs.
 - **AND** the issue `weave#85` is a `Story`
 - **AND** there are `299` more pull requests like `loom#1`
 - **AND** the pull request `loom#1000` was merged at `2026-12-26T09:00:00Z`
+- **AND** the pull request `loom#1000` was opened at `2026-12-26T09:00:00Z`
 - **AND** `tunnel49-loom-finalize[bot]` opened the pull request `loom#1000` from the branch `implement/6001-count-words`
 - **AND** the pull request `loom#1000` changed the files:
   ```text

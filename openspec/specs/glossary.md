@@ -109,6 +109,15 @@ also when the command isn't asked to send, and the key is `a-grafana-key`.
   status 200 and the body `{}`.
 - `Grafana can't be reached`: nothing answers at its address.
 - `the setting {} is missing`: the environment has no setting of that name, and has the others.
+- `the run {} was created at {} and ended as {} at {}`: GitHub lists a run of loom's `build.yaml` with that title, that conclusion and these
+  times. A week has no other runs than those that the scenario describes.
+- `the run {} was created at {} and hasn't ended`: the same, but it is in progress and has no conclusion. It was last updated when it was created.
+- `the run {} was run again and ended as {} at {}`: that run has a second attempt, with that conclusion and that end.
+- `there are {} more runs like {}`: so many more with the same flow, repository, times and conclusion, each for an issue of its own that has no
+  pull request.
+- `the pull request {} was opened at {} and is still open`: in all else it is as one that was merged, until another sentence says otherwise.
+- `the pull request {} was opened at {}`: said of one that was merged or closed. Without this sentence it was opened a day before it was merged
+  or closed.
 
 ### The run
 - `the pillars are scored for the week that ends at {}`: the command runs with that time as its `end`.
