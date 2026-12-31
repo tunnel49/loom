@@ -59,8 +59,7 @@ pull request, with the agent's report as a comment; no new pull request is opene
 
 **The flow `build`** runs the implement step on one issue: it starts the step's run, follows it through GitHub and stops it
 when it takes too long (`build/`, spec [change-build](../openspec/specs/change-build/spec.md)). Anyone with Write in loom
-starts it with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
-what Temporal billed.
+starts it with the form of `build.yaml`, whose one job also runs the Worker until the build has ended.
 
 **A Task that isn't signed.** In a repository whose `catalog-info.yaml` on `main` doesn't say that its Tasks need no signature, the flows `build`, `fix` and
 `review` start only when an admin or a maintainer has approved the Task (spec

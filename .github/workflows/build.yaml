@@ -1,8 +1,7 @@
 # build — runs one of the factory's flows, which builds a change unless the form names another: someone with Write in
 # loom names a repo and an issue in the form, and the job starts the flow in Temporal and runs its Worker until the
 # flow has ended (build/, docs/factory-loop.md). A build runs the step `implement` on that issue in the sandbox
-# (sandbox.yaml), then the step `review` on what came of it, and follows each. The run page then shows what
-# Temporal billed.
+# (sandbox.yaml), then the step `review` on what came of it, and follows each.
 #
 # The flows are in build/ (Flows, in job.go). A new one needs nothing here, unless it takes another right than those of
 # the job below, a secret or a start from an event.
@@ -69,7 +68,7 @@ jobs:
       contents: read
       attestations: read # the signed copy of the Task
       actions: write # start, read and cancel sandbox runs, and read their artifacts
-      issues: write # warn of Temporal's cost
+      issues: write # answer on issues, and file the Tasks of a Story
       checks: read # why a job of a step failed
       id-token: write # sign in to Google Cloud
     env:
@@ -162,14 +161,3 @@ jobs:
           TEMPORAL_API_KEY: ${{ steps.temporal.outputs.key }}
           GRAFANA_KEY: ${{ steps.grafana.outputs.key }}
         run: go run ./cmd/build
-
-      # After a build that failed too: that is when something may have repeated itself.
-      - name: Show what Temporal billed
-        if: always() && steps.temporal.outcome == 'success'
-        working-directory: build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TEMPORAL_ADDRESS: ${{ env.TEMPORAL_NAMESPACE }}.tmprl.cloud:7233
-          TEMPORAL_API_KEY: ${{ steps.temporal.outputs.key }}
-        shell: bash
-        run: go run ./cmd/use | tee -a "$GITHUB_STEP_SUMMARY"
