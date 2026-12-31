@@ -22,6 +22,10 @@ the numbers are rough.
 Task of another Story. No case was found where an earlier Task of the same Story did it. That says little about designs written
 long ahead, since so far each was written only shortly before its build.
 
+**When a decision is missing.** In #985 the agent only assumed who writes the text of a pull request, and its design has waited for
+that since 2026-12-28. In #1109 it asked for one decision and filed the Tasks beside it. The answer came within minutes and became
+record 0044.
+
 **What others found.** Anthropic advises against
 [splitting work by its kind](https://claude.com/resources/articles/building-multi-agent-systems-when-and-how-to-use-them), such as one
 agent that plans and one that builds, because each handover loses context. It finds a separate agent useful for checking.

@@ -7,6 +7,8 @@ design choices, so a second agent would make them again, knowing less.
 - A Task that comes from a Story doesn't go through the Step `propose`. Other Tasks still do.
 - This is only about who writes a Task's design. Proposals, decision records and the Story settle parts of it too, and the agent
   is given those.
+- Where a Task rests on a decision that nobody has made, the agent asks for the decision and names the Tasks that depend on it.
+  Those get their designs once it is made, and the others don't wait.
 - Where a Task's Change is kept, and how it is approved, stays as in
   [weave/ADR-0035](https://github.com/tunnel49/weave/blob/main/docs/decisions/0035-an-approved-task-is-signed/adr.md).
 
