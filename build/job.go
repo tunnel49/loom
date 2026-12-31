@@ -289,7 +289,7 @@ func jobRun(getenv func(string) string) string {
 // before the newest comment was there.
 func finishRound(ctx context.Context, temporal client.Client, asked work, out io.Writer) (Built, error) {
 	for {
-		left, err := temporal.DescribeWorkflowExecution(ctx, asked.name(), "")
+		left, err := temporal.DescribeWorkflowExecution(ctx, asked.name(), "") //nolint:staticcheck // the newer call wraps the same answer
 		var missing *serviceerror.NotFound
 		var open client.WorkflowRun
 		switch {
@@ -327,7 +327,7 @@ func refusedLock(err error) bool {
 // Temporal gives without delay. A flow that was lost before it held the lock is only in Temporal's list, which can lag
 // a moment: it is among the open workflows of the repository's Task Queue.
 func openFlow(ctx context.Context, temporal client.Client, repository string) (client.WorkflowRun, bool, error) {
-	lock, err := temporal.DescribeWorkflowExecution(ctx, repository, "")
+	lock, err := temporal.DescribeWorkflowExecution(ctx, repository, "") //nolint:staticcheck // the newer call wraps the same answer
 	var missing *serviceerror.NotFound
 	switch {
 	case errors.As(err, &missing):
@@ -335,7 +335,7 @@ func openFlow(ctx context.Context, temporal client.Client, repository string) (c
 		return nil, false, err
 	case lock.GetWorkflowExecutionInfo().GetStatus() == enums.WORKFLOW_EXECUTION_STATUS_RUNNING:
 		if parent := lock.GetWorkflowExecutionInfo().GetParentExecution(); parent != nil {
-			open, err := temporal.DescribeWorkflowExecution(ctx, parent.GetWorkflowId(), parent.GetRunId())
+			open, err := temporal.DescribeWorkflowExecution(ctx, parent.GetWorkflowId(), parent.GetRunId()) //nolint:staticcheck // the newer call wraps the same answer
 			if err != nil {
 				return nil, false, err
 			}
@@ -357,7 +357,7 @@ func openFlow(ctx context.Context, temporal client.Client, repository string) (c
 			}
 			// The list still shows a flow for a moment after it has ended. Its old result would pass for the asked one's.
 			id, run := w.GetExecution().GetWorkflowId(), w.GetExecution().GetRunId()
-			open, err := temporal.DescribeWorkflowExecution(ctx, id, run)
+			open, err := temporal.DescribeWorkflowExecution(ctx, id, run) //nolint:staticcheck // the newer call wraps the same answer
 			if err != nil {
 				return nil, false, err
 			}
@@ -373,7 +373,7 @@ func openFlow(ctx context.Context, temporal client.Client, repository string) (c
 
 // await waits until a flow has ended and gives it, as its memo says, with what came of it.
 func await(ctx context.Context, temporal client.Client, open client.WorkflowRun) (work, Built, error) {
-	left, err := temporal.DescribeWorkflowExecution(ctx, open.GetID(), open.GetRunID())
+	left, err := temporal.DescribeWorkflowExecution(ctx, open.GetID(), open.GetRunID()) //nolint:staticcheck // the newer call wraps the same answer
 	if err != nil {
 		return work{}, Built{}, err
 	}

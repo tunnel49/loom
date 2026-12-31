@@ -89,7 +89,7 @@ func cargoPackages(commit string) error {
 		return fmt.Errorf("prepare: getting the commit's Rust packages: %w", err)
 	}
 	var linked []string
-	filepath.WalkDir(commit, func(p string, e fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(commit, func(p string, e fs.DirEntry, err error) error {
 		if err == nil && e.IsDir() && p == vendor {
 			return fs.SkipDir // it is replaced
 		}
@@ -119,7 +119,7 @@ func cargoPackages(commit string) error {
 	// The workspace never holds a file like this, so a package that has one would fail in the agent's hands without a reason.
 	// A repository with no package has no vendor, and Cargo has read what it has.
 	var secret string
-	filepath.WalkDir(vendor, func(p string, e fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(vendor, func(p string, e fs.DirEntry, err error) error {
 		if err == nil && !e.IsDir() && secret == "" && workspace.Secret(e.Name()) {
 			secret = strings.TrimPrefix(filepath.ToSlash(p), filepath.ToSlash(commit)+"/")
 		}

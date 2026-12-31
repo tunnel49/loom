@@ -309,7 +309,7 @@ func Main(loom string, getenv func(string) string, out io.Writer) int {
 	return 0
 }
 
-func run(loom string, getenv func(string) string, out io.Writer) error {
+func run(loom string, getenv func(string) string, out io.Writer) error { //nolint:gocognit // older than the limit
 	if err := checkMachine(); err != nil {
 		return err
 	}

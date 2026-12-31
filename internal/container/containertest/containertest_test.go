@@ -1,10 +1,12 @@
-package containertest
+package containertest_test
 
 import (
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tunnel49/loom/internal/container/containertest"
 )
 
 // fakePodman puts a podman on the PATH that runs script, with its arguments in $@.
@@ -21,7 +23,7 @@ const writeIID = `while [ $# -gt 0 ]; do if [ "$1" = --iidfile ]; then echo " sh
 
 func TestBuildAgentImageGivesTheID(t *testing.T) {
 	fakePodman(t, writeIID)
-	id, _, err := BuildAgentImage("--build-arg", "X=1")
+	id, _, err := containertest.BuildAgentImage("--build-arg", "X=1")
 	if err != nil || id != "sha256:abc" {
 		t.Fatalf("got %q, %v", id, err)
 	}
@@ -29,7 +31,7 @@ func TestBuildAgentImageGivesTheID(t *testing.T) {
 
 func TestBuildAgentImageFailingBuild(t *testing.T) {
 	fakePodman(t, "echo boom; exit 3")
-	id, out, err := BuildAgentImage()
+	id, out, err := containertest.BuildAgentImage()
 	if err == nil || id != "" || !strings.Contains(out, "boom") {
 		t.Fatalf("got %q, %q, %v", id, out, err)
 	}
@@ -37,7 +39,7 @@ func TestBuildAgentImageFailingBuild(t *testing.T) {
 
 func TestBuildAgentImageWithoutIIDFile(t *testing.T) {
 	fakePodman(t, "exit 0")
-	id, _, err := BuildAgentImage()
+	id, _, err := containertest.BuildAgentImage()
 	if err == nil || id != "" {
 		t.Fatalf("got %q, %v", id, err)
 	}
@@ -45,7 +47,7 @@ func TestBuildAgentImageWithoutIIDFile(t *testing.T) {
 
 func TestBuildAgentImageWithoutTempFolder(t *testing.T) {
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
-	if _, _, err := BuildAgentImage(); err == nil {
+	if _, _, err := containertest.BuildAgentImage(); err == nil {
 		t.Fatal("no error")
 	}
 }
@@ -62,7 +64,7 @@ func (r *recorder) Fatalf(format string, args ...any) {
 
 // A failing build fails the test, and an image that was built isn't built again.
 func TestImagesAreBuiltOnce(t *testing.T) {
-	for name, image := range map[string]func(testing.TB) string{"Go": AgentImage, "Rust": RustImage} {
+	for name, image := range map[string]func(testing.TB) string{"Go": containertest.AgentImage, "Rust": containertest.RustImage} {
 		t.Run(name, func(t *testing.T) {
 			fakePodman(t, "exit 1")
 			r := &recorder{TB: t}

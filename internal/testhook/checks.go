@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,7 +78,8 @@ func (h Hook) copyBase() {
 	os.Remove(h.baseErrFile())
 	if err := h.keepFiles(); err != nil {
 		os.RemoveAll(h.baseDir())
-		os.WriteFile(h.baseErrFile(), []byte(err.Error()), 0o600)
+		// Without the note, the log says only that the files are gone.
+		_ = os.WriteFile(h.baseErrFile(), []byte(err.Error()), 0o600)
 	}
 }
 
@@ -118,7 +120,7 @@ func (h Hook) keepFiles() error {
 // empty: copyBase has left the checks out when a file can't be read.
 func goFiles(root string) map[string][]byte {
 	files := map[string][]byte{}
-	walk(root, ".", func(rel string, d fs.DirEntry) bool {
+	_ = walk(root, ".", func(rel string, d fs.DirEntry) bool {
 		if d.IsDir() {
 			return !isVendor(root, rel, d)
 		}
@@ -190,7 +192,8 @@ func (h Hook) diff(file string) error {
 	moved := h.renames()
 	var b bytes.Buffer
 	var failure error
-	walk(h.Root, ".", func(rel string, d fs.DirEntry) bool {
+	// A folder that can't be read counts as empty, as in goFiles.
+	_ = walk(h.Root, ".", func(rel string, d fs.DirEntry) bool {
 		if d.IsDir() {
 			return !isVendor(h.Root, rel, d)
 		}
@@ -402,8 +405,8 @@ func (h Hook) lint(dir, folder string) ([]finding, error) {
 		if m := findingLine.FindStringSubmatch(l); m != nil {
 			var f finding
 			f.file, f.text, f.linter = m[1], m[4], m[5]
-			fmt.Sscan(m[2], &f.line)
-			fmt.Sscan(m[3], &f.col)
+			f.line, _ = strconv.Atoi(m[2]) // digits, as findingLine asks
+			f.col, _ = strconv.Atoi(m[3])
 			if folder != "." {
 				f.file = folder + "/" + f.file
 			}
@@ -442,7 +445,7 @@ func abs(n int) int { return max(n, -n) }
 // newFindings gives the findings of the folder that weren't there when the agent started, as lines of text. A finding was
 // there when the file (or the file it was before a move), the linter and the text are the same, wherever its line is. Of
 // findings with all three the same, the old ones are those on the same source line, or else the nearest.
-func (h Hook) newFindings(r ran) ([]string, error) {
+func (h Hook) newFindings(r ran) ([]string, error) { //nolint:gocognit // older than the limit
 	now, err := h.lint(r.dir, r.folder)
 	if err != nil || len(now) == 0 {
 		return nil, err
@@ -540,7 +543,7 @@ var (
 // skipped themselves. Only what a test prints that fails, and what is not a test's, is kept: -json prints also what the passing
 // and skipping ones do, as -v does. A failing test is written as go test writes it: its "--- FAIL" line first, then what it
 // printed, with its failing subtests inside it, each one deeper.
-func fromJSON(raw []byte) ([]byte, []skipped) {
+func fromJSON(raw []byte) ([]byte, []skipped) { //nolint:gocognit // older than the limit
 	type test struct {
 		evs     []event
 		seqs    []int

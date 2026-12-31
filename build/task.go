@@ -113,7 +113,7 @@ func archived(folder, name string) bool {
 }
 
 // FindPhase finds out which phase of the Task c is due, from what GitHub says of it.
-func (a *Activities) FindPhase(ctx context.Context, c Change) (Phase, error) {
+func (a *Activities) FindPhase(ctx context.Context, c Change) (Phase, error) { //nolint:gocognit // older than the limit
 	g := a.GitHub
 	repo := "/repos/tunnel49/" + c.Repository
 	var issue struct {

@@ -38,6 +38,8 @@ type refusal struct{ error }
 
 // mergeAndArchive merges the change into the specs in the folder openspec of work and moves it to the archive. It
 // changes nothing when it refuses the change.
+//
+//nolint:staticcheck // whole sentences, which the pull request shows
 func mergeAndArchive(work, name, day string) error {
 	changes := filepath.Join(work, "openspec", "changes")
 	target := filepath.Join(changes, "archive", day+"-"+name)
@@ -89,6 +91,8 @@ func mergeAndArchive(work, name, day string) error {
 }
 
 // readRegular reads a file that isn't a link, since a link in the checkout could lead out of it.
+//
+//nolint:staticcheck // whole sentences, which the pull request shows
 func readRegular(path string) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil {

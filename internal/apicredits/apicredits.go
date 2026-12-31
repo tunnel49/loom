@@ -70,11 +70,11 @@ func signIn(api string, getenv func(string) string) (string, error) {
 		Token string `json:"access_token"`
 	}
 	if err := send("POST", api+"/v1/oauth/token", "", string(body), &claude); err != nil {
-		return "", fmt.Errorf("Claude's token: %w", err)
+		return "", fmt.Errorf("Claude's token: %w", err) //nolint:staticcheck // Claude is a name
 	}
 	// More than one line would be more than one command to GitHub.
 	if claude.Token == "" || strings.ContainsAny(claude.Token, "\r\n") {
-		return "", fmt.Errorf("Claude's token: the answer has none")
+		return "", fmt.Errorf("Claude's token: the answer has none") //nolint:staticcheck // Claude is a name
 	}
 	return claude.Token, nil
 }

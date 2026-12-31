@@ -13,8 +13,6 @@ import (
 	"github.com/tunnel49/loom/build"
 )
 
-const authorsSpec = "active-tasks"
-
 // settings writes a config directory with the given task-authors.yaml; no file when text is empty and missing is set.
 func settings(t *testing.T, text string) string {
 	t.Helper()

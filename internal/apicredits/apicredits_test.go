@@ -1,4 +1,4 @@
-package apicredits
+package apicredits //nolint:testpackage // it tests what the package keeps to itself
 
 import (
 	"encoding/json"

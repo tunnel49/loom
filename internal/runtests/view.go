@@ -29,7 +29,7 @@ func View(checkout, workspace, dst string) error {
 // copyOver copies the tree src into dst, replacing what is there under the same names. A folder
 // is made before anything in it, and whatever stood under its name (a file, a link) is removed
 // first, so nothing is ever written through a link.
-func copyOver(src, dst string) error {
+func copyOver(src, dst string) error { //nolint:gocognit // older than the limit
 	return filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err

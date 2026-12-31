@@ -33,7 +33,7 @@ var annotation = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
 
 // seal packs the files in a temporary folder, so that the upload folder never holds plaintext, and
 // writes there only once every file is encrypted.
-func seal(loom string, getenv func(string) string, out io.Writer) error {
+func seal(loom string, getenv func(string) string, out io.Writer) error { //nolint:gocognit // older than the limit
 	if needed := getenv("SIGNATURE_NEEDED"); needed != "true" && needed != "false" {
 		return fmt.Errorf("prepare: SIGNATURE_NEEDED is %q, and should say with true or false whether the step needs a signed copy of its Task", needed)
 	}

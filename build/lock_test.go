@@ -23,11 +23,10 @@ import (
 	"github.com/tunnel49/loom/build"
 )
 
-// locks records the locks that a flow in Temporal's test environment takes, and when each has ended.
+// locks records the locks that a flow in Temporal's test environment takes.
 type locks struct {
 	mu      sync.Mutex
 	started []string // the Workflow ID of each
-	ended   []func() // what was true when each ended, as the test checks it
 }
 
 // runLocked runs a build of issue 41 of loom-e2e that holds its repository's lock, in Temporal's test environment.

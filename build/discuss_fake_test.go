@@ -83,11 +83,11 @@ type fakeDiscussion struct {
 }
 
 type discussionRun struct {
-	id, issue, reads int
-	status           string
-	cancelled        bool
-	conclusion       string
-	inputs           map[string]string
+	id, reads  int
+	status     string
+	cancelled  bool
+	conclusion string
+	inputs     map[string]string
 }
 
 func commentURL(issue int, id int64) string {

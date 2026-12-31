@@ -200,7 +200,7 @@ func readPullRequest(getenv func(string) string, out io.Writer, p github.PullReq
 
 // readTexts gives what the reviewers' open threads say, then what people wrote, as readPullRequest does, and nothing if
 // there is neither.
-func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) (string, error) {
+func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) (string, error) { //nolint:gocognit // older than the limit
 	repo := getenv("REPOSITORY")
 	owner, name, _ := strings.Cut(repo, "/")
 	vars := map[string]any{"owner": owner, "name": name, "number": p.Number}

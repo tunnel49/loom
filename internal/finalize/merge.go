@@ -102,7 +102,7 @@ type delta struct {
 }
 
 // readPart reads a change's part for a spec, or says why it isn't one.
-func readPart(part string) (delta, error) {
+func readPart(part string) (delta, error) { //nolint:gocognit // older than the limit
 	var d delta
 	var section string
 	var from string
@@ -190,7 +190,7 @@ func readPart(part string) (delta, error) {
 
 // mergePart merges a change's part into the spec called name, whose text is spec if it is there. It gives the new text,
 // or why the change doesn't fit.
-func mergePart(name, spec string, exists bool, part string) (string, error) {
+func mergePart(name, spec string, exists bool, part string) (string, error) { //nolint:gocognit // older than the limit
 	fail := func(format string, args ...any) (string, error) {
 		return "", fmt.Errorf("the spec %s: %s", name, fmt.Sprintf(format, args...))
 	}

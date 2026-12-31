@@ -127,7 +127,7 @@ func factoryMayChange() ([]func(string) bool, error) {
 }
 
 // count reads the pull requests of the week and counts the metrics.
-func count(getenv func(string) string, allowed []func(string) bool, start, end time.Time) ([]metric, error) {
+func count(getenv func(string) string, allowed []func(string) bool, start, end time.Time) ([]metric, error) { //nolint:gocognit // older than the limit
 	var pulls []*pull
 	for _, repo := range repositories {
 		list, err := listPulls(getenv, repo, start, end)

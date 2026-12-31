@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -297,7 +298,7 @@ func namedIssues(repo, body string) []issueRef {
 			default:
 				r.Owner, r.Repo, n = org, repo, m[8]
 			}
-			fmt.Sscan(n, &r.Number)
+			r.Number, _ = strconv.Atoi(n) // the pattern lets only digits through
 			refs = append(refs, r)
 		}
 	}

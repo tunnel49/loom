@@ -13,8 +13,6 @@ import (
 	"github.com/tunnel49/loom/build"
 )
 
-const workflowsSpec = "change-build"
-
 const goAndRust = `go:
   takes: {code: [go]}
 rust:
