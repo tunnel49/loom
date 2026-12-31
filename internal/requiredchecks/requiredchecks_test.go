@@ -60,11 +60,12 @@ func bash(t *testing.T, script string, env ...string) (written string, err error
 }
 
 // Scenario: A pull request in the queue (spec required-checks): ci.
-func TestCiRunsInFullForTheQueue(t *testing.T) {
+func TestCiChecksTheQueueAsAPullRequest(t *testing.T) {
 	w := read(t, "ci.yaml")
 	if _, ok := w.On["merge_group"]; !ok {
 		t.Error("ci.yaml doesn't run on merge_group")
 	}
+	changes := ""
 	for name, job := range w.Jobs {
 		if strings.Contains(job.If, "github.event") {
 			t.Errorf("the job %s depends on the event: %s", name, job.If)
@@ -74,11 +75,32 @@ func TestCiRunsInFullForTheQueue(t *testing.T) {
 				t.Errorf("the job %s has a step that doesn't always run: %q if %s", name, s.Name, s.If)
 			}
 			if name == "changes" && s.ID == "changes" {
-				if written, err := bash(t, s.Run, "GITHUB_EVENT_NAME=merge_group"); err != nil || written != "slow=true\n" {
-					t.Errorf("for the queue, changes says %q (%v), want the slow tests", written, err)
-				}
+				changes = s.Run
 			}
 		}
+	}
+	// A commit ahead, then the one that is checked, with the given files changed.
+	commits := func(files string) string {
+		return "g() { git -c user.name=a -c user.email=a -c commit.gpgsign=false \"$@\"; }\n" +
+			"g init -q . && g commit -q --allow-empty -m ahead && mkdir docs openspec app\n" +
+			"for f in " + files + "; do echo a > $f; g add $f; done; g commit -q --allow-empty -m change\n"
+	}
+	const ahead, before = "QUEUE_BASE=$(git rev-parse HEAD^1)\n", "QUEUE_BASE=$(git rev-parse HEAD)\n"
+	for _, c := range []struct{ name, files, event, base, want string }{
+		{"text on a pull request", "docs/a.go openspec/a README.md", "pull_request", "", "slow=false\n"},
+		{"text in the queue", "docs/a.go openspec/a README.md", "merge_group", ahead, "slow=false\n"},
+		{"text and code in the queue", "docs/a app/a.md", "merge_group", ahead, "slow=true\n"},
+		{"nothing changed in the queue", "", "merge_group", ahead, "slow=true\n"},
+		{"text in the queue on another commit", "docs/a", "merge_group", before, "slow=true\n"},
+		{"text in the queue on an unknown commit", "docs/a", "merge_group", "", "slow=true\n"},
+		{"text on main", "docs/a", "push", "", "slow=true\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			written, err := bash(t, commits(c.files)+c.base+changes, "GITHUB_EVENT_NAME="+c.event, "QUEUE_BASE=")
+			if err != nil || written != c.want {
+				t.Errorf("changes says %q (%v), want %q", written, err, c.want)
+			}
+		})
 	}
 }
 
