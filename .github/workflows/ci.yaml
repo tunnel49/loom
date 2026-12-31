@@ -130,7 +130,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [act, container, build-in-container, others]
+        # The packages that start real containers take the longest (loom#1205 takes the containers out).
+        # internal/act is in two halves of about the same length: a new test is in one of them by itself.
+        part: [act-implement, act-others, container, others]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -140,19 +142,19 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: The packages of this part
-        id: packages
+      - name: The tests of this part
+        id: tests
         env:
           PART: ${{ matrix.part }}
         run: |
-          own="$(printf 'github.com/tunnel49/loom/internal/%s\n' act container buildtestsincontainer)"
+          all="$(go list ./...)"
           case "$PART" in
-            act) packages=./internal/act ;;
-            container) packages=./internal/container ;;
-            build-in-container) packages=./internal/buildtestsincontainer ;;
-            others) packages="$(go list ./... | grep -vxF "$own" | xargs)" ;;
+            act-implement) arguments="./internal/act -run ^TestImplement" ;;
+            act-others) arguments="./internal/act -skip ^TestImplement" ;;
+            container) arguments=./internal/container ;;
+            others) arguments="$(grep -vxE 'github.com/tunnel49/loom/internal/(act|container)' <<<"$all" | xargs)" ;;
           esac
-          echo "packages=$packages" | tee -a "$GITHUB_OUTPUT"
+          echo "arguments=$arguments" | tee -a "$GITHUB_OUTPUT"
 
       # The agent's container tests (internal/container) run the agent for real, on a machine set up
       # as the act job's is.
@@ -162,7 +164,7 @@ jobs:
 
       - name: Go tests
         env:
-          PACKAGES: ${{ steps.packages.outputs.packages }}
+          ARGUMENTS: ${{ steps.tests.outputs.arguments }}
           PART: ${{ matrix.part }}
           LOOM_RUNSC: ${{ steps.sandbox.outputs.runsc }}
           LOOM_WORKSPACE_GID: ${{ steps.sandbox.outputs.workspace-gid }}
@@ -172,8 +174,7 @@ jobs:
         run: |
           sudo -u "$USER" --preserve-env=LOOM_RUNSC,LOOM_WORKSPACE_GID \
             env "PATH=$PATH" LOOM_CONTAINER_TESTS=1 \
-            .github/actions/sandbox-setup/drop-root.sh go test -v -timeout 20m -coverpkg=./... -coverprofile="$RUNNER_TEMP/$PART.out" $PACKAGES
-          cd images/agent && podman images && time podman build -q . && time podman build -q --target rust . && podman system df
+            .github/actions/sandbox-setup/drop-root.sh go test -timeout 20m -coverpkg=./... -coverprofile="$RUNNER_TEMP/$PART.out" $ARGUMENTS
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -256,7 +257,7 @@ jobs:
           (cd main && go build -o "$RUNNER_TEMP/untested-lines" ./cmd/untested-lines)
           git -C change diff --text HEAD^1 HEAD > change.diff
           failed=0
-          "$RUNNER_TEMP/untested-lines" -root change -diff change.diff -measured-by-itself build profiles/act.out profiles/container.out profiles/build-in-container.out profiles/others.out || failed=1
+          "$RUNNER_TEMP/untested-lines" -root change -diff change.diff -measured-by-itself build profiles/act-implement.out profiles/act-others.out profiles/container.out profiles/others.out || failed=1
           "$RUNNER_TEMP/untested-lines" -root change -diff change.diff -module build -measured-by-itself . profiles/build.out || failed=1
           exit "$failed"
 
