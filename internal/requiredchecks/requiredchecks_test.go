@@ -25,7 +25,10 @@ type workflow struct {
 	}
 }
 
-type step struct{ ID, If, Name, Run string }
+type step struct {
+	ID, If, Name, Run string
+	Env               map[string]string
+}
 
 func read(t *testing.T, name string) workflow {
 	t.Helper()
@@ -106,6 +109,29 @@ func TestTheTitleIsCheckedOnThePullRequestAlone(t *testing.T) {
 	}
 	if _, err := bash(t, check.Run, "TITLE=Count words.", body); err == nil {
 		t.Error("a title that doesn't follow the conventions passes")
+	}
+}
+
+// A fix from Renovate's App needs no issue. No spec says which titles do; docs/conventions.md has it.
+func TestOnlyRenovatesFixNeedsNoIssue(t *testing.T) {
+	check := read(t, "pr-title.yaml").Jobs["pr-title"].Steps[1]
+	if got := check.Env["AUTHOR"]; got != "${{ github.event.pull_request.user.login }}" {
+		t.Errorf("the check takes %q for who opened the pull request", got)
+	}
+	const body = "BODY=## What\na\n\n## Why\nb\n\n## How\nc\n\n## Testing\nd\n\nRefs: tunnel49/weave#68"
+	for _, c := range []struct {
+		title, author string
+		passes        bool
+	}{
+		{"fix(deps): wazero to v1.12.1", "tunnel49-weave-renovate[bot]", true},
+		{"fix(deps): wazero to v1.12.1", "tunnel49-weave-renovate", false},
+		{"fix(deps): wazero to v1.12.1", "someone", false},
+		{"feat(deps): wazero to v1.12.1", "tunnel49-weave-renovate[bot]", false},
+	} {
+		_, err := bash(t, check.Run, "TITLE="+c.title, "AUTHOR="+c.author, body)
+		if passes := err == nil; passes != c.passes {
+			t.Errorf("%q from %s passes: %v", c.title, c.author, passes)
+		}
 	}
 }
 
