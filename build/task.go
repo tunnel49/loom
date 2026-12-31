@@ -56,6 +56,11 @@ func WorkOnTask(ctx workflow.Context, c Change) (Built, error) {
 	}
 	switch phase.Due {
 	case phasePropose:
+		if c.Workflow != "" { // the name is checked before any step starts, though propose runs in no sandbox
+			if _, err := sandboxOf(ctx, c); err != nil {
+				return Built{}, err
+			}
+		}
 		return traced(proposeChange, "propose")(ctx, c)
 	case phaseBuild:
 		return traced(buildChange, building)(ctx, c)

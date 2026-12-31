@@ -80,7 +80,7 @@ func codeKind(text string) (string, error) {
 	return kind, nil
 }
 
-// FindWorkflow gives the sandbox of the build workflow that takes the Task c, which is empty for a workflow that names none.
+// FindWorkflow gives the sandbox of the build workflow that c names, or else of the one that takes the Task c, which is empty for a workflow that names none.
 // It fails, without retrying, when no workflow takes the Task's kind of code, or two take the same.
 func (a *Activities) FindWorkflow(ctx context.Context, c Change) (string, error) {
 	all, err := readWorkflows(cmp.Or(a.Config, "../config"))
@@ -88,6 +88,14 @@ func (a *Activities) FindWorkflow(ctx context.Context, c Change) (string, error)
 		return "", temporal.NewNonRetryableApplicationError(err.Error(), "NoSetting", nil)
 	}
 	names := slices.Sorted(maps.Keys(all))
+	if c.Workflow != "" {
+		w, ok := all[c.Workflow]
+		if !ok {
+			return "", temporal.NewNonRetryableApplicationError(fmt.Sprintf(
+				"the build workflow %q was asked for, and loom has: %s", c.Workflow, strings.Join(names, ", ")), "NoSuchWorkflow", nil)
+		}
+		return w.Sandbox, nil
+	}
 	owner := map[string]string{}
 	var kinds []string
 	for _, name := range names {

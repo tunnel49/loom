@@ -510,7 +510,17 @@ kind. A Task's issue says its kind on the first line that isn't empty under `## 
 without that heading counts as `go`. The flows `build` and `fix` read the issue and find the workflow before they start their
 step, and start `implement` or `fix` with the workflow's sandbox as the input `sandbox`, and leave the input out when the
 workflow has none. Every other step, the reviews included, is started in no sandbox. When no workflow takes the kind, or two
-take it, or the issue can't be read, no step is started and the build fails and says why. The inputs `sandbox` in
+take it, or the issue can't be read, no step is started and the build fails and says why.
+
+**A build can name its workflow.** The job takes the name of a build workflow, an entry of `config/build-workflows.yaml`, from
+`WORKFLOW` in its environment. The flow `build`, and the flow `task` when its design or build is due, then runs `implement` in
+that workflow's sandbox, or in none when it has none, whatever `## Code` says. The name goes into the flow when it starts and
+stays with it; it isn't written into the issue, and the next build of the Task has none unless it names one. A name that isn't in
+the file starts no step, and the run fails and names it and the workflows there are. When `WORKFLOW` is empty or not set,
+`## Code` decides as above. The flow `fix` goes by `## Code` alone, also for a pull request whose build had a workflow named.
+A flow that a lost job left goes on with the workflow it was started with; the next job takes it for its own only when it names
+the same one (or neither names one), and otherwise finishes it first. The form of `build.yaml` has no field for the name yet, and
+nothing hands it to the job as `WORKFLOW`, so nobody can name a workflow until that is added. The inputs `sandbox` in
 `.github/workflows/sandbox.yaml` and `finalize.yaml` and `SANDBOX` in the jobs' `env` are set by a person; until then
 nothing reads them.
 
