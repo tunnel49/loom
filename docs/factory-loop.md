@@ -62,6 +62,10 @@ when it takes too long (`build/`, spec [change-build](../openspec/specs/change-b
 starts it with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
 what Temporal billed.
 
+**To choose the tools a build gets,** name its build workflow in the form's field `workflow`: `go`, `rust` or another entry of
+`config/build-workflows.yaml`. It holds for that build alone. The flow `task` takes it too. When the field is empty, `## Code`
+in the Task decides ([sandbox.md](sandbox.md)).
+
 **A Task that isn't signed.** In a repository whose `catalog-info.yaml` on `main` doesn't say that its Tasks need no signature, the flows `build`, `fix` and
 `review` start only when an admin or a maintainer has approved the Task (spec
 [signed-builds](../openspec/specs/signed-builds/spec.md)). Otherwise the run fails before anything starts, and its page says
