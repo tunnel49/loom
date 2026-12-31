@@ -62,28 +62,24 @@ func (r *recorder) Fatalf(format string, args ...any) {
 	r.failed = format
 }
 
-func TestAgentImage(t *testing.T) {
-	fakePodman(t, writeIID)
-	if id := containertest.AgentImage(t); id != "sha256:abc" {
-		t.Fatalf("got %q", id)
-	}
-	fakePodman(t, "exit 1")
-	r := &recorder{TB: t}
-	containertest.AgentImage(r)
-	if r.failed == "" {
-		t.Fatal("a failing build did not fail the test")
-	}
-}
-
-func TestRustImage(t *testing.T) {
-	fakePodman(t, `echo "$@" > "$(dirname "$0")/args"; `+writeIID)
-	if id := containertest.RustImage(t); id != "sha256:abc" {
-		t.Fatalf("got %q", id)
-	}
-	fakePodman(t, "exit 1")
-	r := &recorder{TB: t}
-	containertest.RustImage(r)
-	if r.failed == "" {
-		t.Fatal("a failing build did not fail the test")
+// A failing build fails the test, and an image that was built isn't built again.
+func TestImagesAreBuiltOnce(t *testing.T) {
+	for name, image := range map[string]func(testing.TB) string{"Go": containertest.AgentImage, "Rust": containertest.RustImage} {
+		t.Run(name, func(t *testing.T) {
+			fakePodman(t, "exit 1")
+			r := &recorder{TB: t}
+			image(r)
+			if r.failed == "" {
+				t.Fatal("a failing build did not fail the test")
+			}
+			fakePodman(t, writeIID)
+			if id := image(t); id != "sha256:abc" {
+				t.Fatalf("got %q", id)
+			}
+			fakePodman(t, "exit 1")
+			if id := image(t); id != "sha256:abc" {
+				t.Fatalf("got %q the second time", id)
+			}
+		})
 	}
 }
