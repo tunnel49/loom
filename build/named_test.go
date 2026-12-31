@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/testsuite"
 
 	"github.com/tunnel49/loom/build"
@@ -202,13 +203,32 @@ func loseNamed(t *testing.T, f *fakeGitHub, temporal, github, workflow string) {
 	}
 }
 
+// leaveNamed starts the build with the workflow, through Temporal's client and with no worker, so that it is left before its step is started.
+func leaveNamed(t *testing.T, temporalAddress, workflow string) {
+	t.Helper()
+	c, err := client.Dial(client.Options{HostPort: temporalAddress, Namespace: "default"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	change := build.Change{Repository: "loom-e2e", Issue: 41, Workflow: workflow}
+	_, err = c.ExecuteWorkflow(t.Context(), client.StartWorkflowOptions{
+		ID: change.String(), TaskQueue: "loom-e2e",
+		Memo: map[string]any{"issue": change.Issue, "flow": "build", "commit": change.Commit, "workflow": change.Workflow},
+	}, "BuildChange", change)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Scenario: The next job names another workflow (spec change-build).
 func TestTheNextJobNamesAnotherWorkflow(t *testing.T) {
+	t.Parallel()
 	for _, next := range []string{"go", ""} {
 		t.Run("next "+next, func(t *testing.T) {
 			f := &fakeGitHub{}
 			temporal, github := servers(t, f)
-			loseNamed(t, f, temporal, github, "rust")
+			leaveNamed(t, temporal, "rust")
 			code, out := jobNamed(t.Context(), "", next, temporal, github, "41")
 			ends(t, code, 0, out, "Finished loom-e2e#41 first", runURL(101), "The step's run: "+runURL(103))
 			got := f.startsOf("implement")

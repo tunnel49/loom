@@ -88,14 +88,6 @@ func (a *Activities) FindWorkflow(ctx context.Context, c Change) (string, error)
 		return "", temporal.NewNonRetryableApplicationError(err.Error(), "NoSetting", nil)
 	}
 	names := slices.Sorted(maps.Keys(all))
-	if c.Workflow != "" {
-		w, ok := all[c.Workflow]
-		if !ok {
-			return "", temporal.NewNonRetryableApplicationError(fmt.Sprintf(
-				"the build workflow %q was asked for, and loom has: %s", c.Workflow, strings.Join(names, ", ")), "NoSuchWorkflow", nil)
-		}
-		return w.Sandbox, nil
-	}
 	owner := map[string]string{}
 	var kinds []string
 	for _, name := range names {
@@ -109,6 +101,14 @@ func (a *Activities) FindWorkflow(ctx context.Context, c Change) (string, error)
 			}
 			owner[kind] = name
 		}
+	}
+	if c.Workflow != "" {
+		w, ok := all[c.Workflow]
+		if !ok {
+			return "", temporal.NewNonRetryableApplicationError(fmt.Sprintf(
+				"the build workflow %q was asked for, and loom has: %s", c.Workflow, strings.Join(names, ", ")), "NoSuchWorkflow", nil)
+		}
+		return w.Sandbox, nil
 	}
 	var issue struct {
 		Body string `json:"body"`
