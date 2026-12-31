@@ -157,6 +157,10 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 			strings.Join(slices.Sorted(maps.Keys(flows)), ", "))
 	}
 	asked.Change.AskedBy = askedBy(getenv)
+	// Only the flows build and task take a workflow; the name has no effect on any other flow.
+	if asked.Flow == building || asked.Flow == "task" {
+		asked.Change.Workflow = strings.TrimSpace(getenv("WORKFLOW"))
+	}
 	var err error
 	if asked.Change.Issue, err = strconv.Atoi(getenv("ISSUE")); err != nil {
 		return Built{}, fmt.Errorf("the issue is not a number: %w", err)
@@ -242,7 +246,7 @@ func begin(ctx context.Context, temporal client.Client, asked work) (client.Work
 		WorkflowExecutionTimeout:                 48 * time.Hour, // implement and, at the same time, three reviews may each run twice, with 5 hours' wait for Claude's limit between: 9 hours for implement and 6 for the reviews, 15 hours
 		WorkflowExecutionErrorWhenAlreadyStarted: true,
 		WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
-		Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit},
+		Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit, "workflow": change.Workflow},
 		StaticSummary:                            asked.String(),
 		StaticDetails: fmt.Sprintf("Runs the flow %s on [%s](https://github.com/tunnel49/%s/issues/%d).",
 			asked.Flow, change, change.Repository, change.Issue),
@@ -389,8 +393,14 @@ func await(ctx context.Context, temporal client.Client, open client.WorkflowRun)
 			return work{}, Built{}, err
 		}
 	}
+	// A flow that was started before there was a workflow to name has none in its memo, and counts as one with none named.
+	if name := memo["workflow"]; name != nil {
+		err = converter.GetDefaultDataConverter().FromPayload(name, &first.Change.Workflow)
+	}
 	var built Built
-	err = open.Get(ctx, &built)
+	if err == nil {
+		err = open.Get(ctx, &built)
+	}
 	return first, built, err
 }
 

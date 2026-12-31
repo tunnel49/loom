@@ -1,6 +1,8 @@
 # The build workflows (spec change-build): each takes the Tasks whose issue says one of its kinds of code under "## Code", and
 # runs the steps implement and fix in its sandbox. No two take the same kind. A workflow with no sandbox runs them in none,
 # with the definitions config/sandbox/<step>.yaml; one with a sandbox, in config/sandbox/<step>-<sandbox>.yaml.
+# A build (the flow build, or task when a build is due) whose starter names a workflow, as WORKFLOW in the job's environment,
+# runs implement in that workflow's sandbox, whatever ## Code says. With no name, ## Code decides. The flow fix goes by ## Code alone.
 go:
   takes: {code: [go]}
 rust:

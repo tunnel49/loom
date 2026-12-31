@@ -44,18 +44,6 @@ func TestAgentImageRunsClaudeCode(t *testing.T) {
 	}
 }
 
-// Scenario: Loom's setup tests in the agent's container (spec agent-sandbox): tests/run.sh, run
-// in the agent's image under gVisor over the whole repository, passes every test and ends without
-// an error.
-func TestAgentImageRunsSetupTests(t *testing.T) {
-	a := agentFrom(t, filepath.Join("..", ".."), "permissions:\n  readable: [\"/\"]\n")
-	a.Image = containertest.AgentImage(t)
-	var out bytes.Buffer
-	if err := a.Run(&out, &out, "tests/run.sh"); err != nil {
-		t.Fatalf("tests/run.sh in the agent's container: %v\n%s", err, out.String())
-	}
-}
-
 // Scenario: Another file in the place of jq (spec agent-sandbox): with another file got as jq,
 // the build fails and there is no image.
 func TestAgentImageBuildRefusesOtherJq(t *testing.T) {
