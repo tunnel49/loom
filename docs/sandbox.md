@@ -519,8 +519,8 @@ stays with it; it isn't written into the issue, and the next build of the Task h
 the file starts no step, and the run fails and names it and the workflows there are. When `WORKFLOW` is empty or not set,
 `## Code` decides as above. The flow `fix` goes by `## Code` alone, also for a pull request whose build had a workflow named.
 A flow that a lost job left goes on with the workflow it was started with; the next job takes it for its own only when it names
-the same one (or neither names one), and otherwise finishes it first. The form of `build.yaml` has no field for the name yet, and
-nothing hands it to the job as `WORKFLOW`, so nobody can name a workflow until that is added. The inputs `sandbox` in
+the same one (or neither names one), and otherwise finishes it first. The form of `build.yaml` has the field `workflow` for the
+name. The inputs `sandbox` in
 `.github/workflows/sandbox.yaml` and `finalize.yaml` and `SANDBOX` in the jobs' `env` are set by a person; until then
 nothing reads them.
 
