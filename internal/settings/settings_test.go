@@ -199,7 +199,7 @@ func TestWhoSendsToGrafanaTakesItsAddressFromWeave(t *testing.T) {
 			Jobs map[string]struct {
 				Steps []struct {
 					step            `yaml:",inline"`
-					ContinueOnError bool `yaml:"continue-on-error"`
+					ContinueOnError any `yaml:"continue-on-error"`
 				}
 			}
 		}
@@ -211,7 +211,7 @@ func TestWhoSendsToGrafanaTakesItsAddressFromWeave(t *testing.T) {
 					continue
 				}
 				found++
-				if s.With["names"] != "GRAFANA_OTLP_URL GRAFANA_OTLP_USER" || s.ContinueOnError != (name == "build") {
+				if s.With["names"] != "GRAFANA_OTLP_URL GRAFANA_OTLP_USER" || (s.ContinueOnError == true) != (name == "build") {
 					t.Errorf("%s takes %v from weave, and goes on without them: %v", name, s.With, s.ContinueOnError)
 				}
 			}
