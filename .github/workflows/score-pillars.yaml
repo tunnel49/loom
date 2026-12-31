@@ -48,6 +48,12 @@ jobs:
       - name: This organization's settings
         uses: ./.github/actions/settings
 
+      - name: Grafana's address and user, which other repositories use too
+        uses: ./.github/actions/settings
+        with:
+          from: weave
+          names: GRAFANA_OTLP_URL GRAFANA_OTLP_USER
+
       - name: Sign in to Google Cloud
         id: google
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
@@ -71,7 +77,7 @@ jobs:
           echo "::add-mask::$key"
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
-      # Grafana's address and user are among the settings: GRAFANA_OTLP_URL and GRAFANA_OTLP_USER.
+      # Grafana's address and user are among weave's settings: GRAFANA_OTLP_URL and GRAFANA_OTLP_USER.
       - name: Score the pillars and send the scores
         env:
           GH_TOKEN: ${{ github.token }}
