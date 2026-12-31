@@ -88,6 +88,12 @@ func runPatch(t *testing.T, patch []byte, refusal string) job {
 // runPatchOn is runPatch once change has changed the job's checkout of the step's commit.
 func runPatchOn(t *testing.T, change func(checkout string), patch []byte, refusal string) job {
 	t.Helper()
+	return runPatchIn(t, change, patch, refusal, nil)
+}
+
+// runPatchIn is runPatchOn with more files in loom, and more in the job's environment.
+func runPatchIn(t *testing.T, change func(checkout string), patch []byte, refusal string, more map[string]map[string]string) job {
+	t.Helper()
 	kms := envelopetest.CloudKMS(t, refusal, 1) // the one call that encrypts
 	sealed, err := envelope.Seal(context.Background(), kms, patch)
 	if err != nil {
@@ -97,12 +103,16 @@ func runPatchOn(t *testing.T, change func(checkout string), patch []byte, refusa
 	write(t, loom, map[string]string{
 		"config/sandbox/s.yaml": onlyTests,
 	})
+	write(t, loom, more["files"])
 	write(t, artifact, map[string]string{"patch.sealed": string(sealed)})
 	commit := checkout(t)
 	change(commit)
 	env := map[string]string{
 		"STEP": "s", "COMMIT_DIR": commit, "ARTIFACT_DIR": artifact, "GITHUB_OUTPUT": filepath.Join(t.TempDir(), "outputs"),
 		"ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
+	}
+	for k, v := range more["env"] {
+		env[k] = v
 	}
 	var log bytes.Buffer
 	code := finalize.Main(loom, func(name string) string { return env[name] }, &log)
@@ -221,5 +231,36 @@ func TestCloudKMSRefuses(t *testing.T) {
 	j := run(t, map[string]string{"internal/run/a_test.go": "a2\n"}, refusal)
 	if got := j.onRunPage(t, "error"); j.code == 0 || !strings.Contains(got, "decrypting the patch") || !strings.Contains(got, refusal) {
 		t.Errorf("exit code %d, run page %q; want a failure with Cloud KMS's message", j.code, got)
+	}
+}
+
+// Scenario: A patch from a step in a sandbox (spec sandbox-definition): the patch is checked against s-other.yaml, which
+// allows what s.yaml doesn't.
+func TestPatchFromAStepInASandbox(t *testing.T) {
+	agent := checkout(t)
+	write(t, agent, map[string]string{"src/lib.rs": "fn main() {}\n"})
+	git(t, agent, "add", "--all")
+	patch := git(t, agent, "diff", "--cached", "--binary", "--no-renames", "--full-index")
+	other := map[string]map[string]string{"files": {"config/sandbox/s-other.yaml": "instructions: Change the Rust.\npolicy:\n  allow: [\"/src/\"]\n"}}
+	if j := runPatchIn(t, func(string) {}, patch, "", other); j.code == 0 {
+		t.Fatalf("the patch passed without the sandbox:\n%s", j.log)
+	}
+	other["env"] = map[string]string{"SANDBOX": "other"}
+	j := runPatchIn(t, func(string) {}, patch, "", other)
+	if j.code != 0 || j.outputs != "result=patch\n" {
+		t.Errorf("exit code %d, outputs %q:\n%s", j.code, j.outputs, j.log)
+	}
+}
+
+// Scenario: A sandbox that has no definition (spec sandbox-definition), and the same for a name that is a path.
+func TestSandboxWithoutDefinitionInFinalize(t *testing.T) {
+	for _, sandbox := range []string{"missing", "../s"} {
+		j := runPatchIn(t, func(string) {}, []byte("x"), "", map[string]map[string]string{"env": {"SANDBOX": sandbox}})
+		if j.code == 0 {
+			t.Errorf("sandbox %q: the job succeeded:\n%s", sandbox, j.log)
+		}
+		if sandbox == "missing" && !strings.Contains(j.log, "s-missing.yaml") {
+			t.Errorf("the log doesn't name s-missing.yaml:\n%s", j.log)
+		}
 	}
 }

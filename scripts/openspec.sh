@@ -11,8 +11,8 @@
 # 7 days, and refuses one published with weaker proof of its origin than before (.npmrc).
 set -euo pipefail
 
-DENO_VERSION=2.9.9
-DENO_SHA256=96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909
+DENO_VERSION=2.9.10
+DENO_SHA256=8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63
 
 [ "$(uname -sm)" = "Linux x86_64" ] || { echo "openspec.sh: Deno is pinned for Linux x86_64 only" >&2; exit 1; }
 

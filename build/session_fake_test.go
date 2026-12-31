@@ -25,18 +25,17 @@ type sessionFake struct {
 	logAnswers []int          // the answers to the first requests for the log, which have no text; 200 after them
 	// answers to the first requests to save an artifact, in order; each saves it or not, as it says; 201 after them
 	answers   []artifactAnswer
-	filler    int                // how many artifacts of other names each issue has already
-	afterPost func(saved int)    // called after an artifact is saved, with how many are
-	patience  time.Duration      // how long GitHub may take for one answer; the real limit when zero
-	noCancel  bool               // GitHub refuses to cancel a run
-	lostAfter int                // the first try of the Activity is lost after this many artifacts are saved
-	artifacts []savedArtifact    // all that were saved, in order
-	posts     []time.Time        // the time by f.clock at each request to save one
-	lists     int                // how many times the issue's artifacts were listed
-	warnings  []string           // what the run page says
-	wmu       sync.Mutex         //
-	logReads  int                //
-	cancel    context.CancelFunc //
+	filler    int             // how many artifacts of other names each issue has already
+	afterPost func(saved int) // called after an artifact is saved, with how many are
+	patience  time.Duration   // how long GitHub may take for one answer; the real limit when zero
+	noCancel  bool            // GitHub refuses to cancel a run
+	lostAfter int             // the first try of the Activity is lost after this many artifacts are saved
+	artifacts []savedArtifact // all that were saved, in order
+	posts     []time.Time     // the time by f.clock at each request to save one
+	lists     int             // how many times the issue's artifacts were listed
+	warnings  []string        // what the run page says
+	wmu       sync.Mutex      //
+	logReads  int             //
 }
 
 type artifactAnswer struct {

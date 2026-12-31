@@ -78,7 +78,7 @@ func (a *Activities) SaveSession(ctx context.Context, s Session) error {
 }
 
 // saveSession says what went wrong, or nothing when the session is saved or there is none.
-func (a *Activities) saveSession(ctx context.Context, s Session) (string, error) {
+func (a *Activities) saveSession(ctx context.Context, s Session) (string, error) { //nolint:gocognit // older than the limit
 	if s.Unended {
 		return "the run hasn't ended", nil
 	}

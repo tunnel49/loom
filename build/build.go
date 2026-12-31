@@ -34,6 +34,9 @@ type Change struct {
 	// AskedBy is the login of the person who asked for the flow, empty when nobody is known. It goes into the flow when it starts
 	// and stays with it, and it doesn't make it another flow.
 	AskedBy string `json:",omitempty"`
+	// Workflow is the name of the build workflow that the one who started the flow build or task chose, empty when none was
+	// named (spec change-build). It goes into the flow when it starts and stays with it. It isn't in the issue.
+	Workflow string `json:",omitempty"`
 }
 
 func (c Change) String() string { return fmt.Sprintf("%s#%d", c.Repository, c.Issue) }
@@ -46,6 +49,8 @@ type Step struct {
 	Commit string
 	Pull   int    `json:",omitempty"` // the pull request the step works on, if there is one
 	Link   string `json:",omitempty"` // where that pull request is
+	// Sandbox is the sandbox that the step runs in; none when empty (spec change-build).
+	Sandbox string `json:",omitempty"`
 
 	counted bool // a review: the span of its run waits in Grafana's list for the findings to be counted
 }
@@ -161,7 +166,11 @@ func BuildChange(ctx workflow.Context, c Change) (Built, error) {
 }
 
 func buildChange(ctx workflow.Context, c Change) (Built, error) {
-	implement, err := runStepWaiting(ctx, Step{Name: "implement", Change: c}, 2*time.Hour, "")
+	sandbox, err := sandboxOf(ctx, c)
+	if err != nil {
+		return Built{}, err
+	}
+	implement, err := runStepWaiting(ctx, Step{Name: "implement", Change: c, Sandbox: sandbox}, 2*time.Hour, "")
 	if err != nil {
 		return Built{}, err
 	}
@@ -691,6 +700,7 @@ func (a *Activities) Register(r registry) {
 	named(a.Reviewers, reviewersType)
 	named(a.FindPhase, phaseType)
 	named(a.CheckAuthor, authorType)
+	named(a.FindWorkflow, workflowType)
 	named(a.AskedRecording, askedType)
 	named(a.Recorded, recordedType)
 	named(a.CommentPage, commentType)
@@ -773,6 +783,9 @@ func (a *Activities) StartStep(ctx context.Context, s Step) (int64, error) {
 	inputs := map[string]string{"step": s.Name, "repository": s.Change.Repository, "issue": strconv.Itoa(s.Change.Issue)}
 	if s.Commit != "" {
 		inputs["commit"] = s.Commit
+	}
+	if s.Sandbox != "" {
+		inputs["sandbox"] = s.Sandbox
 	}
 	id, err := a.GitHub.start(ctx, inputs)
 	var answer *badAnswer

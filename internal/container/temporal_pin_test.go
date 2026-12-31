@@ -63,8 +63,7 @@ func TestAgentImageBuildRefusesOtherTemporal(t *testing.T) {
 	}
 }
 
-// Scenario: Loom's tests in build/ in the agent's container (spec agent-sandbox), the image's side:
-// LOOM_TEMPORAL names a program there for every Step.
+// Scenario: The agent starts Temporal's program (spec agent-sandbox).
 func TestAgentImageSetsLoomTemporal(t *testing.T) {
 	a := agent(t, map[string]string{"README.md": "read me\n"}, def)
 	a.Image = containertest.AgentImage(t)

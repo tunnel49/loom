@@ -23,11 +23,10 @@ import (
 	"github.com/tunnel49/loom/build"
 )
 
-// locks records the locks that a flow in Temporal's test environment takes, and when each has ended.
+// locks records the locks that a flow in Temporal's test environment takes.
 type locks struct {
 	mu      sync.Mutex
 	started []string // the Workflow ID of each
-	ended   []func() // what was true when each ended, as the test checks it
 }
 
 // runLocked runs a build of issue 41 of loom-e2e that holds its repository's lock, in Temporal's test environment.
@@ -213,7 +212,7 @@ func TestABuildThatHasEnded(t *testing.T) {
 			}
 		}
 	}
-	want := []string{"Lock the repository", "Start the GitHub run", "Implement", "Save the session", "Find the pull request",
+	want := []string{"Lock the repository", "Find the build workflow of the Task", "Start the GitHub run", "Implement", "Save the session", "Find the pull request",
 		"Send it to Grafana", // once: it finds no settings, so no more is sent
 		"Start the GitHub run", "Review", "Save the session", "Count the review's findings"}
 	if !slices.Equal(bars, want) {

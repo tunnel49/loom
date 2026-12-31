@@ -54,7 +54,13 @@ func fixPullRequest(ctx workflow.Context, c Change) (Built, error) {
 			c, len(found), strings.Join(links, ", ")), "TwoPullRequests", nil)
 	}
 	pr := found[0]
-	step, err := runStep(ctx, Step{Name: "fix", Change: c, Commit: pr.Commit, Pull: pr.Number, Link: pr.url()}, fixLimit,
+	// The flow fix goes by ## Code alone, whatever workflow was named (spec change-build).
+	c.Workflow = ""
+	sandbox, err := sandboxOf(ctx, c)
+	if err != nil {
+		return Built{}, err
+	}
+	step, err := runStep(ctx, Step{Name: "fix", Change: c, Sandbox: sandbox, Commit: pr.Commit, Pull: pr.Number, Link: pr.url()}, fixLimit,
 		fmt.Sprintf("[Pull request %d](%s). ", pr.Number, pr.url()))
 	if err != nil {
 		if ctx.Err() != nil || temporal.IsCanceledError(err) {

@@ -366,7 +366,7 @@ func number(key string, n int) otlpAttribute {
 }
 
 // otlp gives spans as one request, with a resource for each service.
-func otlp(spans []Span) otlpRequest {
+func otlp(spans []Span) otlpRequest { //nolint:gocognit // older than the limit
 	var req otlpRequest
 	for _, service := range []string{serviceFlow, serviceStep, servicePull, serviceTheme, servicePillar} {
 		var out []otlpSpan

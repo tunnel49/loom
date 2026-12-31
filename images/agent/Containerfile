@@ -19,8 +19,8 @@ FROM docker.io/library/golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd97
 # below, the packages against deno.lock, which --frozen only reads. No npm or npx, and no install
 # script. The result is read-only at run time, under /opt/openspec.
 FROM docker.io/library/buildpack-deps:trixie-scm@sha256:89616a31658cb4824ce7265ae639c9240d91662ac28a88538e644b5ae277e02f AS openspec
-ARG DENO_VERSION=2.9.9
-ARG DENO_SHA256=96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909
+ARG DENO_VERSION=2.9.10
+ARG DENO_SHA256=8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63
 RUN [ "$(uname -m)" = x86_64 ] || { echo "Deno is pinned for x86_64 only" >&2; exit 1; }
 RUN mkdir -p /opt/openspec /dl \
  && curl -fsSL --retry 3 -o /dl/deno.zip \
@@ -61,6 +61,54 @@ RUN [ "$(uname -m)" = x86_64 ] || { echo "temporal is pinned for x86_64 only" >&
  && tar -xzf /temporal.tar.gz -C / temporal \
  && chmod 755 /temporal
 
+# golangci-lint 2.16.0, the program that runs the linters of config/golangci.yaml (spec agent-sandbox). Its version is the one that
+# the first line of config/golangci.yaml names, and a test of loom fails when they differ: change both in one pull request.
+# Pinned for x86_64 alone, like jq. GOLANGCI_LINT_URL is an argument only so that a test can build with another file in its
+# place; the checksum stays. No npm, no npx.
+FROM docker.io/library/buildpack-deps:trixie-scm@sha256:89616a31658cb4824ce7265ae639c9240d91662ac28a88538e644b5ae277e02f AS golangci-lint
+ARG GOLANGCI_LINT_VERSION=2.16.0
+ARG GOLANGCI_LINT_SHA256=9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
+ARG GOLANGCI_LINT_URL=https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64.tar.gz
+RUN [ "$(uname -m)" = x86_64 ] || { echo "golangci-lint is pinned for x86_64 only" >&2; exit 1; } \
+ && curl --fail --silent --show-error --location --retry 3 --output /golangci-lint.tar.gz "$GOLANGCI_LINT_URL" \
+ && echo "$GOLANGCI_LINT_SHA256  /golangci-lint.tar.gz" | sha256sum --check - \
+ && tar -xzf /golangci-lint.tar.gz -C / --strip-components=1 "golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64/golangci-lint" \
+ && chmod 755 /golangci-lint
+
+# Rust 1.100.0 from Rust's own archive, pinned by its SHA-256, with the components that the agent
+# uses: rustc, cargo, clippy and rustfmt. Not rustup, which would download others outside what is pinned.
+# Pinned for x86_64 alone, like jq. RUST_URL is an argument only so that a test can build with another
+# file in its place; the checksum stays.
+FROM docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc AS rust-dist
+ARG RUST_URL=https://static.rust-lang.org/dist/rust-1.100.0-x86_64-unknown-linux-gnu.tar.xz
+ARG RUST_SHA256=98ee6bec240e1cfe944f17e7092412dc5ef6e008484bb668c6936d35a7d15acd
+RUN [ "$(uname -m)" = x86_64 ] || { echo "Rust is pinned for x86_64 only" >&2; exit 1; } \
+ && mkdir -p /dl/src \
+ && curl --fail --silent --show-error --location --retry 3 --output /dl/rust.tar.xz "$RUST_URL" \
+ && echo "$RUST_SHA256  /dl/rust.tar.xz" | sha256sum --check - \
+ && tar -xJf /dl/rust.tar.xz -C /dl/src --strip-components=1 \
+ && /dl/src/install.sh --prefix=/usr/local/rust --disable-ldconfig \
+    --components=rustc,cargo,clippy-preview,rustfmt-preview,rust-std-x86_64-unknown-linux-gnu
+
+# The image for Rust: git, a C compiler and C library to link with, Rust, Claude Code, openspec and jq.
+# Cargo has no network: /.cargo/config.toml (found from any folder, unlike /home/agent, which is empty at
+# each start) takes crates.io's packages from the workspace's vendor/, and CARGO_TARGET_DIR keeps what
+# Cargo builds out of the workspace.
+FROM docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc AS rust
+COPY --from=openspec /opt/openspec /opt/openspec
+COPY --chmod=755 openspec.sh /usr/local/bin/openspec
+COPY --from=claude --chmod=755 /claude /usr/local/bin/claude
+COPY --from=jq --chmod=755 /jq /usr/local/bin/jq
+COPY --from=rust-dist /usr/local/rust /usr/local/rust
+RUN mkdir /.cargo \
+ && printf '%s\n' '[source.crates-io]' 'replace-with = "vendored-sources"' '' '[source.vendored-sources]' \
+    'directory = "/workspace/vendor"' > /.cargo/config.toml \
+ && chmod 755 /.cargo && chmod 644 /.cargo/config.toml
+ENV PATH=/usr/local/rust/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    CARGO_NET_OFFLINE=true \
+    CARGO_TARGET_DIR=/home/agent/target
+USER 64000:64000
+
 # Debian with git, which tests may run: the image that internal/patch makes the patch in.
 FROM docker.io/library/buildpack-deps:trixie-scm@sha256:89616a31658cb4824ce7265ae639c9240d91662ac28a88538e644b5ae277e02f
 COPY --from=openspec /opt/openspec /opt/openspec
@@ -68,6 +116,7 @@ COPY --chmod=755 openspec.sh /usr/local/bin/openspec
 COPY --from=claude --chmod=755 /claude /usr/local/bin/claude
 COPY --from=jq --chmod=755 /jq /usr/local/bin/jq
 COPY --from=temporal --chmod=755 /temporal /usr/local/bin/temporal
+COPY --from=golangci-lint --chmod=755 /golangci-lint /usr/local/bin/golangci-lint
 # Go for the tests, which run in this image with no network: so never download the toolchain a
 # go.mod suggests.
 COPY --from=go /usr/local/go /usr/local/go

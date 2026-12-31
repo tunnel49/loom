@@ -13,12 +13,17 @@ import (
 	"github.com/tunnel49/loom/build"
 )
 
-const authorsSpec = "active-tasks"
-
 // settings writes a config directory with the given task-authors.yaml; no file when text is empty and missing is set.
 func settings(t *testing.T, text string) string {
 	t.Helper()
 	dir := t.TempDir()
+	workflows, err := os.ReadFile(filepath.Join("..", "config", "build-workflows.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "build-workflows.yaml"), workflows, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if text != "" {
 		if err := os.WriteFile(filepath.Join(dir, "task-authors.yaml"), []byte(text), 0o644); err != nil {
 			t.Fatal(err)

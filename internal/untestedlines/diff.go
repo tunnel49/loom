@@ -17,7 +17,7 @@ type addedLine struct {
 var hunkHeader = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
 // parseDiff reads a git diff and returns the lines it adds, by the path of the file in the new version.
-func parseDiff(text string) (map[string][]addedLine, error) {
+func parseDiff(text string) (map[string][]addedLine, error) { //nolint:gocognit // older than the limit
 	added := map[string][]addedLine{}
 	if strings.TrimSpace(text) == "" {
 		return added, nil

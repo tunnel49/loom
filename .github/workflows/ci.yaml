@@ -1,5 +1,5 @@
 # ci — loom's own check on every PR (#91): checks that YAML files end in .yaml, lints the
-# workflows and scripts, runs the setup script tests against a fake GitHub (tests/run.sh, #79),
+# workflows, the scripts and the Go code, runs the setup script tests against a fake GitHub (tests/run.sh, #79),
 # runs the Go tests (go test ./..., the sandbox's code, the agent's container under gVisor; and in
 # build/, the Temporal workflow), names the changed lines that no test runs and validates the OpenSpec specs and changes (openspec/).
 # Every product repo runs loom's workflows from `main`, so mistakes should stop here.
@@ -40,7 +40,7 @@ jobs:
       slow: ${{ steps.changes.outputs.slow }}
     steps:
       # The pull request merged into its base, with the base as first parent.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 2
@@ -63,7 +63,7 @@ jobs:
       ACTIONLINT_VERSION: 1.7.12
       ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -106,13 +106,55 @@ jobs:
       - name: OpenSpec specs and changes are valid
         uses: ./.github/actions/openspec
 
+  # What the linters in config/golangci.yaml find holds the merge (openspec/specs/go-linters).
+  linters:
+    needs: changes
+    if: needs.changes.outputs.slow == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            build/go.sum
+
+      # The release of the version that config/golangci.yaml names, pinned with its checksum from the release's checksums file.
+      - name: golangci-lint
+        env:
+          GOLANGCI_SHA256: 9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
+        run: |
+          version="$(sed -n '1s/.* golangci-lint \([0-9.]*[0-9]\)\..*/\1/p' config/golangci.yaml)"
+          name="golangci-lint-$version-linux-amd64"
+          curl -fsSL -o "$RUNNER_TEMP/$name.tar.gz" "https://github.com/golangci/golangci-lint/releases/download/v$version/$name.tar.gz"
+          echo "$GOLANGCI_SHA256  $RUNNER_TEMP/$name.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 "$name/golangci-lint"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      # Both modules are looked at before the job fails, so that one run names every finding.
+      - name: The linters find nothing
+        run: |
+          failed=0
+          golangci-lint run --config config/golangci.yaml ./... || failed=1
+          (cd build && golangci-lint run --config ../config/golangci.yaml ./...) || failed=1
+          exit "$failed"
+
+      # They skip themselves in the job `go`, which has no golangci-lint.
+      - name: Go tests of the linters' settings
+        run: go test -v ./internal/golangci
+
   setup-scripts:
     needs: changes
     if: needs.changes.outputs.slow == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -130,10 +172,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # internal/act takes as long as all the others together.
-        part: [act, others]
+        # The packages that start real containers take the longest (loom#1205 takes the containers out).
+        # internal/act is in two halves of about the same length: a new test is in one of them by itself.
+        part: [act-implement, act-others, container, others]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -141,15 +184,19 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: The packages of this part
-        id: packages
+      - name: The tests of this part
+        id: tests
         env:
           PART: ${{ matrix.part }}
         run: |
-          act=github.com/tunnel49/loom/internal/act
           all="$(go list ./...)"
-          if [ "$PART" = act ]; then packages="$act"; else packages="$(grep -vx "$act" <<<"$all" | xargs)"; fi
-          echo "packages=$packages" | tee -a "$GITHUB_OUTPUT"
+          case "$PART" in
+            act-implement) arguments="./internal/act -run ^TestImplement" ;;
+            act-others) arguments="./internal/act -skip ^TestImplement" ;;
+            container) arguments=./internal/container ;;
+            others) arguments="$(grep -vxE 'github.com/tunnel49/loom/internal/(act|container)' <<<"$all" | xargs)" ;;
+          esac
+          echo "arguments=$arguments" | tee -a "$GITHUB_OUTPUT"
 
       # The agent's container tests (internal/container) run the agent for real, on a machine set up
       # as the act job's is.
@@ -159,7 +206,7 @@ jobs:
 
       - name: Go tests
         env:
-          PACKAGES: ${{ steps.packages.outputs.packages }}
+          ARGUMENTS: ${{ steps.tests.outputs.arguments }}
           PART: ${{ matrix.part }}
           LOOM_RUNSC: ${{ steps.sandbox.outputs.runsc }}
           LOOM_WORKSPACE_GID: ${{ steps.sandbox.outputs.workspace-gid }}
@@ -169,7 +216,7 @@ jobs:
         run: |
           sudo -u "$USER" --preserve-env=LOOM_RUNSC,LOOM_WORKSPACE_GID \
             env "PATH=$PATH" LOOM_CONTAINER_TESTS=1 \
-            .github/actions/sandbox-setup/drop-root.sh go test -timeout 20m -coverpkg=./... -coverprofile="$RUNNER_TEMP/$PART.out" $PACKAGES
+            .github/actions/sandbox-setup/drop-root.sh go test -timeout 20m -coverpkg=./... -coverprofile="$RUNNER_TEMP/$PART.out" $ARGUMENTS
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -183,7 +230,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -223,13 +270,13 @@ jobs:
     steps:
       # The commit that the tests ran on. Its first parent is main as it was without the change: for a pull request,
       # in the merge queue, which squashes, and on main.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 2
           path: change
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           ref: main
@@ -252,7 +299,7 @@ jobs:
           (cd main && go build -o "$RUNNER_TEMP/untested-lines" ./cmd/untested-lines)
           git -C change diff --text HEAD^1 HEAD > change.diff
           failed=0
-          "$RUNNER_TEMP/untested-lines" -root change -diff change.diff -measured-by-itself build profiles/act.out profiles/others.out || failed=1
+          "$RUNNER_TEMP/untested-lines" -root change -diff change.diff -measured-by-itself build profiles/act-implement.out profiles/act-others.out profiles/container.out profiles/others.out || failed=1
           "$RUNNER_TEMP/untested-lines" -root change -diff change.diff -module build -measured-by-itself . profiles/build.out || failed=1
           exit "$failed"
 
@@ -260,7 +307,7 @@ jobs:
   # a skipped required check for a passed one.
   ci:
     if: always()
-    needs: [changes, checks, setup-scripts, go, build, untested-lines]
+    needs: [changes, checks, linters, setup-scripts, go, build, untested-lines]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -272,4 +319,4 @@ jobs:
           jq -e '
             (if .changes.outputs.slow == "false" then "skipped" else "success" end) as $slow
             | .changes.result == "success" and .checks.result == "success"
-              and ([."setup-scripts", .go, .build, ."untested-lines"] | all(.result == $slow))' <<<"$NEEDS"
+              and ([.linters, ."setup-scripts", .go, .build, ."untested-lines"] | all(.result == $slow))' <<<"$NEEDS"

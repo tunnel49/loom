@@ -1,4 +1,4 @@
-package pillars
+package pillars //nolint:testpackage // it tests what the package keeps to itself
 
 import (
 	"fmt"
@@ -12,11 +12,12 @@ import (
 )
 
 // TestSpec runs the spec pillar-scores, with the change score-the-pillars-from-pull-requests that adds it and the change
-// the-pillars-are-the-nine-principles and the-pillar-scores-go-to-grafana and score-changes-the-factory-may-make.
+// the-pillars-are-the-nine-principles and the-pillar-scores-go-to-grafana and score-changes-the-factory-may-make
+// and score-files-of-any-implement-definition.
 func TestSpec(t *testing.T) {
 	specrun.Test(t, "../../openspec/specs/pillar-scores/spec.md", func() specrun.Steps { return steps(t) },
 		"score-the-pillars-from-pull-requests", "the-pillars-are-the-nine-principles", "the-pillar-scores-go-to-grafana",
-		"score-changes-the-factory-may-make")
+		"score-changes-the-factory-may-make", "score-files-of-any-implement-definition")
 }
 
 // steps are the definitions of the sentences about the pillars (openspec/specs/glossary.md).
@@ -47,6 +48,13 @@ func steps(t *testing.T) specrun.Steps {
 	}
 	return specrun.Steps{
 		"the step {} is defined as:": func(s specrun.Step) error {
+			if name, ok := strings.CutPrefix(s.Args[0], "implement-"); ok {
+				if w.others == nil {
+					w.others = map[string]string{}
+				}
+				w.others[name] = s.Block
+				return nil
+			}
 			if s.Args[0] != "implement" {
 				return fmt.Errorf("only the step implement is read, not %q", s.Args[0])
 			}
@@ -637,5 +645,65 @@ func TestRefusalWhileReadingFiles(t *testing.T) {
 	o := w.run(t, "2027-01-01T00:00:00Z", weekEnd)
 	if o.code != 1 || o.stdout != "" || !strings.Contains(o.stderr, "API rate limit exceeded") {
 		t.Errorf("exit code %d, output %q, error %q; want 1, none, the limit", o.code, o.stdout, o.stderr)
+	}
+}
+
+// Scenario: Only two definitions together allow every file (spec pillar-scores), also for a pull request with 101 files whose
+// first is allowed only by one definition and whose last only by the other.
+func TestMayChangeNeedsOneDefinition(t *testing.T) {
+	w := newWorld()
+	text := "policy:\n  allow: [\"/cmd/\", \"/docs/\"]\n"
+	w.definition = &text
+	w.others = map[string]string{"other": "policy:\n  allow: [\"/crates/\", \"/docs/\"]\n"}
+	p := w.add("loom#1", true, "2026-12-26T09:00:00Z")
+	p.files = []string{"cmd/a.go"}
+	for i := range 99 {
+		p.files = append(p.files, fmt.Sprintf("docs/%d.md", i))
+	}
+	p.files = append(p.files, "crates/a/src/lib.rs")
+	o := w.run(t, "2027-01-01T00:00:00Z", weekEnd)
+	if good, all := metricOf(t, o, mayChange); good != "0" || all != "1" {
+		t.Errorf("%s has %s of %s, want 0 of 1", mayChange, good, all)
+	}
+}
+
+// Scenario: Another definition allows no file (spec pillar-scores), also when that definition isn't valid and when it can't be
+// read.
+func TestAnotherDefinitionUnusable(t *testing.T) {
+	for name, text := range map[string]string{"empty list": "policy:\n  allow: []\n", "not valid": "policy: [", "unreadable": "-"} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld()
+			w.add("loom#1", true, "2026-12-26T09:00:00Z")
+			w.others = map[string]string{"other": text}
+			o := w.run(t, "2027-01-01T00:00:00Z", weekEnd)
+			if o.code != 2 || o.stdout != "" || !strings.Contains(o.stderr, "config/sandbox/implement-other.yaml") || w.asked.Load() != 0 {
+				t.Errorf("exit code %d, output %q, error %q, GitHub asked %d times; want 2, none, the file named, 0", o.code, o.stdout, o.stderr, w.asked.Load())
+			}
+		})
+	}
+}
+
+// Scenario: No list of the files (spec pillar-scores), when config/sandbox/implement.yaml isn't there and another definition is.
+func TestNoListWithAnotherDefinition(t *testing.T) {
+	w := newWorld()
+	w.add("loom#1", true, "2026-12-26T09:00:00Z")
+	missing := "-"
+	w.definition = &missing
+	w.others = map[string]string{"other": "policy:\n  allow: [\"/cmd/\"]\n"}
+	o := w.run(t, "2027-01-01T00:00:00Z", weekEnd)
+	if o.code != 2 || o.stdout != "" || !strings.Contains(o.stderr, "config/sandbox/implement.yaml") || w.asked.Load() != 0 {
+		t.Errorf("exit code %d, output %q, error %q, GitHub asked %d times; want 2, none, the file named, 0", o.code, o.stdout, o.stderr, w.asked.Load())
+	}
+}
+
+// Scenario: No list of the files (spec pillar-scores), when the folder config/sandbox can't be listed.
+func TestNoFolderOfDefinitions(t *testing.T) {
+	w := newWorld()
+	w.add("loom#1", true, "2026-12-26T09:00:00Z")
+	url, env := w.serve(t), w.grafana.env(t)
+	t.Chdir(t.TempDir())
+	o := runEnv(t, url, env, "2027-01-01T00:00:00Z", weekEnd)
+	if o.code != 2 || o.stdout != "" || !strings.Contains(o.stderr, "config/sandbox/implement.yaml") || w.asked.Load() != 0 {
+		t.Errorf("exit code %d, output %q, error %q, GitHub asked %d times; want 2, none, the file named, 0", o.code, o.stdout, o.stderr, w.asked.Load())
 	}
 }

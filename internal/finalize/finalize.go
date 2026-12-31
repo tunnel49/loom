@@ -47,7 +47,11 @@ func check(loom string, getenv func(string) string) (string, error) {
 			return "", err
 		}
 	}
-	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", getenv("STEP")+".yaml"))
+	file, err := definition.File(getenv("STEP"), getenv("SANDBOX"))
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(filepath.Join(loom, "config", "sandbox", file))
 	if err != nil {
 		return "", err
 	}
@@ -97,8 +101,12 @@ func check(loom string, getenv func(string) string) (string, error) {
 		if err := keepTexts(getenv, d); err != nil {
 			return "", fmt.Errorf("the pull request can't be opened: %w", err)
 		}
-		why, err := archiveBuilt(getenv)
+		var archived bool
+		why, err := archiveBuilt(getenv, &archived)
 		if err != nil {
+			return "", err
+		}
+		if err := keepTests(getenv, archived); err != nil {
 			return "", err
 		}
 		if err := keepNotArchived(getenv, why); err != nil {

@@ -157,6 +157,10 @@ func job(ctx context.Context, flows map[string]Flow, getenv func(string) string,
 			strings.Join(slices.Sorted(maps.Keys(flows)), ", "))
 	}
 	asked.Change.AskedBy = askedBy(getenv)
+	// Only the flows build and task take a workflow; the name has no effect on any other flow.
+	if asked.Flow == building || asked.Flow == "task" {
+		asked.Change.Workflow = strings.TrimSpace(getenv("WORKFLOW"))
+	}
 	var err error
 	if asked.Change.Issue, err = strconv.Atoi(getenv("ISSUE")); err != nil {
 		return Built{}, fmt.Errorf("the issue is not a number: %w", err)
@@ -242,7 +246,7 @@ func begin(ctx context.Context, temporal client.Client, asked work) (client.Work
 		WorkflowExecutionTimeout:                 48 * time.Hour, // implement and, at the same time, three reviews may each run twice, with 5 hours' wait for Claude's limit between: 9 hours for implement and 6 for the reviews, 15 hours
 		WorkflowExecutionErrorWhenAlreadyStarted: true,
 		WorkflowIDConflictPolicy:                 enums.WORKFLOW_ID_CONFLICT_POLICY_FAIL,
-		Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit},
+		Memo:                                     map[string]any{"issue": change.Issue, "flow": asked.Flow, "commit": change.Commit, "workflow": change.Workflow},
 		StaticSummary:                            asked.String(),
 		StaticDetails: fmt.Sprintf("Runs the flow %s on [%s](https://github.com/tunnel49/%s/issues/%d).",
 			asked.Flow, change, change.Repository, change.Issue),
@@ -285,7 +289,7 @@ func jobRun(getenv func(string) string) string {
 // before the newest comment was there.
 func finishRound(ctx context.Context, temporal client.Client, asked work, out io.Writer) (Built, error) {
 	for {
-		left, err := temporal.DescribeWorkflowExecution(ctx, asked.name(), "")
+		left, err := temporal.DescribeWorkflowExecution(ctx, asked.name(), "") //nolint:staticcheck // the newer call wraps the same answer
 		var missing *serviceerror.NotFound
 		var open client.WorkflowRun
 		switch {
@@ -323,7 +327,7 @@ func refusedLock(err error) bool {
 // Temporal gives without delay. A flow that was lost before it held the lock is only in Temporal's list, which can lag
 // a moment: it is among the open workflows of the repository's Task Queue.
 func openFlow(ctx context.Context, temporal client.Client, repository string) (client.WorkflowRun, bool, error) {
-	lock, err := temporal.DescribeWorkflowExecution(ctx, repository, "")
+	lock, err := temporal.DescribeWorkflowExecution(ctx, repository, "") //nolint:staticcheck // the newer call wraps the same answer
 	var missing *serviceerror.NotFound
 	switch {
 	case errors.As(err, &missing):
@@ -331,7 +335,7 @@ func openFlow(ctx context.Context, temporal client.Client, repository string) (c
 		return nil, false, err
 	case lock.GetWorkflowExecutionInfo().GetStatus() == enums.WORKFLOW_EXECUTION_STATUS_RUNNING:
 		if parent := lock.GetWorkflowExecutionInfo().GetParentExecution(); parent != nil {
-			open, err := temporal.DescribeWorkflowExecution(ctx, parent.GetWorkflowId(), parent.GetRunId())
+			open, err := temporal.DescribeWorkflowExecution(ctx, parent.GetWorkflowId(), parent.GetRunId()) //nolint:staticcheck // the newer call wraps the same answer
 			if err != nil {
 				return nil, false, err
 			}
@@ -353,7 +357,7 @@ func openFlow(ctx context.Context, temporal client.Client, repository string) (c
 			}
 			// The list still shows a flow for a moment after it has ended. Its old result would pass for the asked one's.
 			id, run := w.GetExecution().GetWorkflowId(), w.GetExecution().GetRunId()
-			open, err := temporal.DescribeWorkflowExecution(ctx, id, run)
+			open, err := temporal.DescribeWorkflowExecution(ctx, id, run) //nolint:staticcheck // the newer call wraps the same answer
 			if err != nil {
 				return nil, false, err
 			}
@@ -369,7 +373,7 @@ func openFlow(ctx context.Context, temporal client.Client, repository string) (c
 
 // await waits until a flow has ended and gives it, as its memo says, with what came of it.
 func await(ctx context.Context, temporal client.Client, open client.WorkflowRun) (work, Built, error) {
-	left, err := temporal.DescribeWorkflowExecution(ctx, open.GetID(), open.GetRunID())
+	left, err := temporal.DescribeWorkflowExecution(ctx, open.GetID(), open.GetRunID()) //nolint:staticcheck // the newer call wraps the same answer
 	if err != nil {
 		return work{}, Built{}, err
 	}
@@ -389,8 +393,14 @@ func await(ctx context.Context, temporal client.Client, open client.WorkflowRun)
 			return work{}, Built{}, err
 		}
 	}
+	// A flow that was started before there was a workflow to name has none in its memo, and counts as one with none named.
+	if name := memo["workflow"]; name != nil {
+		err = converter.GetDefaultDataConverter().FromPayload(name, &first.Change.Workflow)
+	}
 	var built Built
-	err = open.Get(ctx, &built)
+	if err == nil {
+		err = open.Get(ctx, &built)
+	}
 	return first, built, err
 }
 

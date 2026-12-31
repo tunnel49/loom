@@ -1,4 +1,4 @@
-package pillars
+package pillars //nolint:testpackage // it tests what the package keeps to itself
 
 import (
 	"bytes"
@@ -58,8 +58,9 @@ type world struct {
 	missing      map[string]bool // repositories that GitHub doesn't know
 	grafana      *grafanaStub
 	asked        atomic.Int64
-	lists        atomic.Int64 // how many lists of pull requests were asked for
-	definition   *string      // the text of config/sandbox/implement.yaml of the checkout; nil: the usual one, "-": none
+	lists        atomic.Int64      // how many lists of pull requests were asked for
+	others       map[string]string // the texts of config/sandbox/implement-<name>.yaml of the checkout
+	definition   *string           // the text of config/sandbox/implement.yaml of the checkout; nil: the usual one, "-": none
 }
 
 func newWorld() *world {
@@ -356,6 +357,18 @@ func (w *world) run(t *testing.T, now string, args ...string) outcome {
 	} else {
 		inCheckout(t, usualDefinition)
 	}
+	for name, text := range w.others {
+		path := filepath.Join("config", "sandbox", "implement-"+name+".yaml")
+		if text == "-" { // a folder in the place of the file, which can't be read
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if err := os.WriteFile(filepath.Join("config", "sandbox", "implement-"+name+".yaml"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return runEnv(t, w.serve(t), w.grafana.env(t), now, args...)
 }
 
@@ -372,10 +385,10 @@ const usualDefinition = "policy:\n  allow: [\"/cmd/\", \"/internal/\", \"/docs/\
 func inCheckout(t *testing.T, text string) {
 	t.Helper()
 	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "config", "sandbox"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if text != "-" {
-		if err := os.MkdirAll(filepath.Join(dir, "config", "sandbox"), 0o755); err != nil {
-			t.Fatal(err)
-		}
 		if err := os.WriteFile(filepath.Join(dir, "config", "sandbox", "implement.yaml"), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}

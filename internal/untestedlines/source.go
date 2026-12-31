@@ -16,7 +16,7 @@ type pos struct{ Line, Col, AltLine, AltCol int }
 
 // codeLines parses a Go file and returns, for each of the wanted lines that holds code of a statement, where
 // the statements that the line belongs to begin. A line that holds no code is not in the result.
-func codeLines(name string, src []byte, wanted map[int]bool) (map[int][]pos, error) {
+func codeLines(name string, src []byte, wanted map[int]bool) (map[int][]pos, error) { //nolint:gocognit // older than the limit
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, name, src, parser.SkipObjectResolution)
 	if err != nil {

@@ -45,10 +45,13 @@ investigations and rules that every repo follows
   want, and the Value itself.
 - **The Task holds the work's record**: its PR and its issue artifacts (research, plans,
   findings).
+- **A design that waits for approval has the label `needs-approval`** on its issue, which shows it in the board's view
+  [Needs approval](https://github.com/orgs/tunnel49/projects/2/views/19). Whoever writes the design sets it once the text
+  is ready. The signing takes it off a Task; elsewhere, whoever gets the approval does.
 - **A Task is only ever a sub-issue** of the Story it serves, in any repo, so the parent's
   progress shows the work. A Proposal generally has Stories, not Tasks. Exception: a Chore with nothing above
   it, such as a Renovate or Dependabot update, may be a Task on its own. A `chore` PR still needs
-  no issue at all.
+  no issue at all, nor does a `fix` that Renovate opens.
 
 How the types relate. Between issues, a solid arrow is a sub-issue (parent to child) and a
 dashed arrow is a reference or a refinement, not a sub-issue.

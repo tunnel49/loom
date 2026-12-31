@@ -56,6 +56,11 @@ func WorkOnTask(ctx workflow.Context, c Change) (Built, error) {
 	}
 	switch phase.Due {
 	case phasePropose:
+		if c.Workflow != "" { // the name is checked before any step starts, though propose runs in no sandbox
+			if _, err := sandboxOf(ctx, c); err != nil {
+				return Built{}, err
+			}
+		}
 		return traced(proposeChange, "propose")(ctx, c)
 	case phaseBuild:
 		return traced(buildChange, building)(ctx, c)
@@ -66,6 +71,19 @@ func WorkOnTask(ctx workflow.Context, c Change) (Built, error) {
 // changeNamed gives the name of the OpenSpec change that an issue's text names, on the first line under the
 // heading ## Change, and whether there is such a heading. It is a copy of the one in internal/prepare/change.go.
 func changeNamed(text string) (string, bool) {
+	return namedUnder(text, "## Change")
+}
+
+// namedUnder gives the first line that isn't empty under the heading, without backticks, and whether there is such a
+// heading. It stops at the next heading.
+func namedUnder(text, heading string) (string, bool) {
+	line, found := lineUnder(text, heading)
+	return strings.Trim(line, "`"), found
+}
+
+// lineUnder gives the first line that isn't empty under the heading, as it stands, and whether there is such a heading.
+// The line is empty when the next heading comes first.
+func lineUnder(text, heading string) (string, bool) {
 	under := false
 	for line := range strings.Lines(text) {
 		line = strings.TrimSpace(line)
@@ -73,9 +91,9 @@ func changeNamed(text string) (string, bool) {
 			if strings.HasPrefix(line, "#") {
 				break
 			}
-			return strings.Trim(line, "`"), true
+			return line, true
 		}
-		under = under || line == "## Change"
+		under = under || line == heading
 	}
 	return "", under
 }
@@ -95,7 +113,7 @@ func archived(folder, name string) bool {
 }
 
 // FindPhase finds out which phase of the Task c is due, from what GitHub says of it.
-func (a *Activities) FindPhase(ctx context.Context, c Change) (Phase, error) {
+func (a *Activities) FindPhase(ctx context.Context, c Change) (Phase, error) { //nolint:gocognit // older than the limit
 	g := a.GitHub
 	repo := "/repos/tunnel49/" + c.Repository
 	var issue struct {

@@ -149,6 +149,19 @@ with the change's, then edit the change's folder (a line in its proposal that sa
 requirements, or whose requirement or spec wasn't there yet, isn't stopped. If GitHub refuses to give the history, the run
 stops with GitHub's message.
 
+In a repository whose `catalog-info.yaml` on `main` doesn't carry the label `tunnel49.net/unsigned-tasks: allowed` on a `Location` of its name, the prepare job stops at a Task that no admin or maintainer
+has approved, before it signs in to Google Cloud, with the message of `.github/actions/signed-task`. That goes for every step but
+`propose`, `record`, `discuss`, `split` and `trial`. What to do then:
+[factory-loop.md](factory-loop.md#the-flows).
+
+A Step that needs a signed copy of its Task (`SIGNATURE_NEEDED=true`, which the job gets from the workflow; `prepare` doesn't look it
+up) doesn't read the issue. Its agent is told the title, text and artifact `Change` of the copy, from `SIGNED_TITLE`, `SIGNED_FILE` and
+`SIGNED_CHANGE`, character for character, or that the Task changes no specification. An OpenSpec change that the text names is only
+text: no file of it is handed on, the pull request's Why only links the Task, and nothing is archived. The title of the pull request
+and the commit message are the approved title too. With the discussion, it is told that the title and text are the approved ones, not
+when they were last written; the step `fix` is told the pull request's texts after the Task as usual. Without a copy, or when
+`SIGNATURE_NEEDED` is neither `true` nor `false`, the job fails and uploads nothing. Everything below holds for the other Steps.
+
 The issue is used only when someone with at least the role Write in loom was the last to write it: to
 open it, change its text or rename it. A later change by anyone else stops the next run. The role that
 counts is the one in loom, whichever repo the issue is in: the job's token can't read roles elsewhere.
@@ -478,6 +491,39 @@ The run then hands on the pull request for the workflow that is to merge it
 pushed), the `step` and the `issue`. The branch and the pull request's author don't say which commit that was, since anyone with
 write access can push more to the branch. A run that opens no pull request has no such artifact.
 
+## An image and definitions for each sandbox
+
+**A definition names its image.** The field `image` is the name of a file in `config/sandbox/` that holds one image by its
+digest, in the form of `agent-image`. A definition without the field gets `agent-image`. The act job checks and pulls that
+image only, with the same check for every image: built by a workflow on loom's `main`. The prepare job fails, naming the
+file, when a definition names an image that has no file, and nothing is uploaded. The name has the form of a change's name
+(`definition.ChangeName`), so that it can't be a path.
+
+**A step can have a definition for each sandbox.** The input `sandbox` of `sandbox.yaml` reaches the jobs as `SANDBOX`. A step
+started with it runs with `config/sandbox/<step>-<sandbox>.yaml`, and `finalize` checks what it hands back against the same
+file; a step started with none runs with `config/sandbox/<step>.yaml`, as before. Prepare fails, naming the file, when there
+is none. The step keeps its name, so branches, titles and the rest that depend on it stay as they are.
+
+**A build workflow takes the Tasks of its kinds of code.** `config/build-workflows.yaml` holds, for each build workflow, the
+kinds of code it takes (`takes: {code: [go]}`) and its `sandbox` when it isn't today's. No two workflows take the same
+kind. A Task's issue says its kind on the first line that isn't empty under `## Code`, with or without backticks; an issue
+without that heading counts as `go`. The flows `build` and `fix` read the issue and find the workflow before they start their
+step, and start `implement` or `fix` with the workflow's sandbox as the input `sandbox`, and leave the input out when the
+workflow has none. Every other step, the reviews included, is started in no sandbox. When no workflow takes the kind, or two
+take it, or the issue can't be read, no step is started and the build fails and says why.
+
+**A build can name its workflow.** The job takes the name of a build workflow, an entry of `config/build-workflows.yaml`, from
+`WORKFLOW` in its environment. The flow `build`, and the flow `task` when its design or build is due, then runs `implement` in
+that workflow's sandbox, or in none when it has none, whatever `## Code` says. The name goes into the flow when it starts and
+stays with it; it isn't written into the issue, and the next build of the Task has none unless it names one. A name that isn't in
+the file starts no step, and the run fails and names it and the workflows there are. When `WORKFLOW` is empty or not set,
+`## Code` decides as above. The flow `fix` goes by `## Code` alone, also for a pull request whose build had a workflow named.
+A flow that a lost job left goes on with the workflow it was started with; the next job takes it for its own only when it names
+the same one (or neither names one), and otherwise finishes it first. The form of `build.yaml` has the field `workflow` for the
+name. The inputs `sandbox` in
+`.github/workflows/sandbox.yaml` and `finalize.yaml` and `SANDBOX` in the jobs' `env` are set by a person; until then
+nothing reads them.
+
 ## Merging without an approval
 
 In the repositories on `config/factory-repositories.yaml`, none so far, `factory-merge.yaml` merges a step's
@@ -501,7 +547,7 @@ It trusts the identity token of a job in one workflow file, `finalize.yaml`, in 
 being the App
 ([setup.md](setup.md#the-app-of-finalize)).
 
-**Where the pull request's Why comes from.** When the issue names an OpenSpec change that the step builds, the Why is the
+**Where the pull request's Why comes from.** For a signed Task the Why only links the Task. When the issue names an OpenSpec change that the step builds, the Why is the
 `## Why` of that change's `proposal.md` in the commit the step worked on, without its `Task:` paragraph, with the lines of
 a paragraph or list item joined, followed by a link to the issue. Prepare, which reads the issue and the commit, finds it
 and uploads it encrypted as `reason.md.sealed`; the act job passes the file on unchanged; finalize's first run decrypts it
@@ -661,7 +707,11 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   It holds Claude Code, the Go toolchain (copied from the official `golang` image, pinned by
   digest), git, `jq` 1.8.2 (the release's `jq-linux-amd64`, pinned by SHA-256; `tests/run.sh` needs it)
   and Temporal's local server (the program `temporal` of Temporal's CLI, `/usr/local/bin/temporal`, which the image's
-  `LOOM_TEMPORAL` names for the tests in `build/`), for tests that run them; its base is the image that `internal/patch` uses. The image is built on x86_64
+  `LOOM_TEMPORAL` names for the tests in `build/`), for tests that run them; and golangci-lint 2.16.0 (the release's
+  `golangci-lint-2.16.0-linux-amd64.tar.gz`, pinned by SHA-256, in a stage of its own like Temporal's server; the image for Rust
+  doesn't have it), which the hook that runs the tests uses and the tests of `internal/golangci` need. A Go test fails when the
+  version in `images/agent/Containerfile` is another than the one that the first line of `config/golangci.yaml` names, and
+  a newer version is taken in both in the same pull request. The build fails when the downloaded file has another SHA-256; its base is the image that `internal/patch` uses. The image is built on x86_64
   only: on any other machine the build stops at `jq` or `temporal`. Temporal's version and SHA-256 are those of the job
   `build` in `.github/workflows/ci.yaml`; a newer version is taken in `images/agent/` and in ci in the same pull
   request, and a Go test fails when they differ. Go never
@@ -673,6 +723,21 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   at run time. The build fails on a download with another hash, and on another machine than x86_64. A newer Deno or OpenSpec
   is taken in `images/agent/` and in `scripts/openspec.sh` or `config/openspec/` together, in the same pull request: a Go
   test (`internal/container`) fails and names the files that differ when one is forgotten.
+- **Image for Rust:** `images/agent/Containerfile` has a second target, `rust`, beside the last stage, which is the image
+  for Go (the workflow builds without naming a target, so Go's stays last, and work in Go downloads none of Rust). It is
+  built on `buildpack-deps:trixie`, pinned by digest, which has git, `gcc`, the C library and `xz`. It holds Rust 1.100.0
+  with Cargo, `clippy` and `rustfmt`, taken from Rust's own archive (`RUST_URL`, checked against the SHA-256 in
+  `RUST_SHA256`, x86_64 only, installed by its `install.sh` into `/usr/local/rust`, whose `bin` is on the `PATH`). There is
+  no `rustup`: it would download other tools, or another Rust, outside what is pinned, so a `rust-toolchain.toml` is
+  ignored. Claude Code, `openspec` and `jq` are copied from the same stages as in the image for Go, and the user is the same.
+  Cargo has no network (`CARGO_NET_OFFLINE=true`) and takes crates.io's packages from the workspace's folder `vendor/`,
+  as `/.cargo/config.toml` in the image says (Cargo finds it from any folder; `/home/agent` is empty at each start and
+  can't hold it). It puts what it builds in `/home/agent/target` (`CARGO_TARGET_DIR`), never in the workspace. Cargo writes
+  `Cargo.lock` anew when it is missing or isn't what Cargo itself would write, and fails where the agent can't write the
+  workspace's root; a package in `vendor/<name>/` needs a `.cargo-checksum.json` with the `checksum` of `Cargo.lock`.
+  It is published as `ghcr.io/tunnel49/loom/agent-rust`, with the same provenance, and pinned in
+  `config/sandbox/agent-image-rust`. The sandbox `rust` (the bullet below) names it.
+  The target for WebAssembly isn't in the image. The tests of the image build it and need a network, Podman and gVisor.
 - **Go modules:** there is no network, so prepare runs `go mod vendor` in its checkout of the commit, in
   the folder of every `go.mod` the definition opens (the root's, and `build/go.mod` when it opens that),
   and packs each `vendor/` folder with the rest (`internal/prepare`). Go checks each module against the
@@ -681,6 +746,37 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   its dependencies closed. A step that opens one `go.mod` downloads nothing for the other. If a module
   can't be had, the job fails and its error names the folder besides Go's own message. The modules come
   from `proxy.golang.org`, never from a module's own server, and an agent can't add a module.
+- **The sandbox `rust`:** the build workflow `rust` in `config/build-workflows.yaml` takes the Tasks that say `rust` under
+  `## Code`, and runs `implement` and `fix` with `config/sandbox/implement-rust.yaml` and `fix-rust.yaml`. Both name
+  `image: agent-image-rust` and `packages: cargo`, and have the instructions, the rule for the task list and the answers of
+  `implement.yaml` and `fix.yaml`, but for the sentence on Go's tests: `implement-rust.yaml` has no `test-folders`, so the agent
+  runs `cargo test` itself, and nothing runs the Rust tests by itself when it says that it is done. The agent can change what is
+  under `crates/`, `dialekt/` and `tests/`, `README.md`, `release/version` and the Markdown pages directly in `docs/`, and read
+  `FACTORY.md`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `rustfmt.toml` in the root, `.cargo/`, `vendor/`,
+  `openspec/specs/` and `.github/`; every other file is left out. A `Cargo.toml` in a crate is the crate's, so it can be
+  changed; the root's can't.
+- **Rust packages:** a definition with `packages: cargo` gets the packages of crates.io that the `Cargo.lock` in the root names,
+  in `vendor/`, and without it prepare hands on Go's modules as before: Go and Cargo both fill `vendor/` in the root and each
+  removes what the other put there, so a definition gets one kind. A repository can hold both. The prepare job runs outside the
+  sandbox, with the Cargo of GitHub's runner, as `cargo vendor --locked --manifest-path <commit>/Cargo.toml <commit>/vendor`,
+  started in an empty folder outside the commit with `RUSTUP_TOOLCHAIN=stable`, so that the commit's `.cargo/config.toml` and
+  `rust-toolchain.toml` decide neither where the packages come from nor what runs. Cargo checks each package against its hash in
+  `Cargo.lock`. What the commit has at `vendor` (a link too: the link itself is removed, not what it points to) is removed
+  first, and is no part of what is handed on. What stops the job, each with a message in its log and nothing uploaded:
+  - a source in `Cargo.lock` other than crates.io (`registry+https://github.com/rust-lang/crates.io-index`), a git address
+    among them. The job reads `Cargo.lock` itself before it starts Cargo, since loom has no module for TOML, and lets through
+    only the kinds of lines that Cargo writes: a line of any other kind stops it, with the line and its number, because TOML has
+    other ways to write the same source;
+  - Cargo's own refusal: a hash that isn't the one in `Cargo.lock`, a package that can't be downloaded, a `Cargo.lock` that
+    doesn't fit the `Cargo.toml` files (`--locked`);
+  - a file named like a secret (`*.pem`, `.env` and the rest, see Files) in a package: the workspace never holds one, and Cargo
+    checks every file, so the package would fail in the agent's hands without a reason. The log names the file with its path
+    under `vendor/`. The commit's own such files are left out as before.
+
+  A repository that needs no package gets no `vendor/`. The reviews and `propose` get no Rust packages: their image has no Rust.
+  **A new package, a new crate, or a crate that begins to use another crate of the repository,** is added by a person first:
+  `Cargo.lock` lists the repository's own crates and what each needs, and the agent can't change it. The tests of this use a
+  stand-in for Cargo and never reach crates.io; a `Cargo.lock` in another folder than the root isn't read.
 - **Scratch:** `/scratch` is mounted only when the definition names a scratch volume (see
   Files).
 - **Limits:** CPU, memory and process count on the container; the scratch volume, when there is
@@ -724,6 +820,44 @@ podman run --runtime=runsc --runtime-flag directfs=false \
   container, and passes it to Claude Code with `--settings` (`SessionStart` and `Stop`, the latter with a `timeout` of 900
   seconds). It always tests `/workspace`, wherever the agent's `cd` has gone, and only checks: it changes no file of the
   repository. Only `implement` names folders, the root and `build/`; with none named, nothing runs.
+  The log's line for a run names every folder with a `go.mod` that the run covered: the folders whose tests all passed
+  (`passed in …`), for each that failed the tests, the packages that failed and those of them that didn't build, or just that
+  the tests failed when `go test` names neither, and a folder that has no tests (`no tests in …`, not "passed").
+  **The result goes on to the reviewers.** After its other lines the hook writes one more, `testhook-result: ` and the run as JSON
+  (`internal/testhook`, `result.go`), in the same call. Standard error is the hook's only way out of the container. The act job takes
+  the last result from what Claude Code reports of the hook: the lines of the type `system` and the subtype `hook_response` for the
+  event `Stop`, not what a command printed or the agent said, and not `hook_progress`. A call that ran no tests has an empty
+  `stderr`, and the run before it stays the last. A call whose outcome isn't `success`, such as `cancelled` at the time limit,
+  leaves no result, also when an earlier run had one. The act job wraps the key for it before the agent starts, as for the report,
+  since the sign-in to Google Cloud may run out, and hands it on encrypted as `tests.sealed`. When finalize pushes the commit of
+  `implement`, it writes the result after the title, with the ID of the commit's git tree (known before the commit is made) and
+  whether it archived the Change after the run: lines `Tests-Tree`, `Tests-Archived` and `Tests-Folder`. Names are written with
+  everything but letters, digits and `_` as `%XX`, so that no name of a test can be a reference, mention or address that GitHub acts on.
+  A folder without tests isn't written, and when none had tests, or the result can't be read (the finalize log says so), the message is
+  the title alone. No other step's commit has a result. The prepare job of a review reads it from the commit it has checked out, if
+  the message names that commit's own tree, so a commit changed under the same message, a later commit and a commit on `main` have none
+  (a message that names the tree and can't be read is logged, and the review goes on). The three reviewers are then told, after
+  the instructions and `FACTORY.md` and before the Change or issue (it is put first in `issue.md`): that all Go tests passed in the
+  folders that had tests, or for each folder what passed and which tests and packages failed and didn't build; that the tests ran in
+  the building agent's sandbox, where tests that lack something skip themselves; and, when finalize archived the Change, that it
+  changed `openspec/specs/` and `openspec/changes/archive/` after the run. Their instructions and prompt are unchanged. Anyone who can push to
+  the branch could write such a message by hand; ci still decides.
+  **Lines and findings:** in a repository with a `config/golangci.yaml` (today loom alone; in every other the tests run as
+  before) the hook does more with the same run. At the start it keeps a copy of the files outside the repository (`/tmp`;
+  `vendor/` is a link). The tests run with `-coverpkg=./...`, as in ci, and in JSON, which is how `go test` tells which tests
+  skipped themselves; the agent is told of failing tests as it was, with none of what `-v` prints. For each folder whose tests
+  all passed, the hook gives the profile and the diff of the Go files against the copy to the code of `cmd/untested-lines`, and
+  the agent is told what that writes, word for word: each changed line that no test runs. When some of the folder's tests
+  skipped themselves, it is also told which, with their packages and reasons, that ci has gVisor and Podman, and that a line
+  that one of them runs needs no other test when it is named in the report. Then golangci-lint runs in the folder with
+  `config/golangci.yaml` (never `--fix`, at most 2 minutes, and none starts or runs on once the hook has been at work for 840 seconds, so that the failing tests are still told; the log then says that the linters gave no result), and the agent is told each finding that the files of the start
+  didn't have: the same file, linter and text count as the same finding, wherever its line is. What the agent is told is at most
+  8,000 characters, failing tests first, then lines, then findings, and says when something is left out; the agent is asked for
+  its whole report again, with what is left and why. It can put it right or say again that it is done, and then ends if it
+  changed no file: ci holds the merge. When the lines can't be looked up (`untested-lines` fails for another reason) the agent is
+  told that reason; when golangci-lint is missing, fails or is stopped, only the log says so, and the agent is told the rest.
+  The log has a line of its own for each run and folder, after the line on the tests: how many changed lines no test ran and how
+  many new findings, or that one of them couldn't be looked up and why. The agent doesn't get it.
 - **Environment:** no secrets. The model credential stays with the model proxy.
   A test in `internal/act` (`credentials_test.go`) checks it from inside the container, in the containers for real: with the
   act job's `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `PACKAGES_READ_TOKEN`, `GOOGLE_TOKEN`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
@@ -929,6 +1063,12 @@ does), so an upgrade could drop it; the fallback is the loopback relay with
 filter, not a program of ours. The credential is the subscription's OAuth token
 (`CLAUDE_CODE_OAUTH_TOKEN`, ADR 0003), which Envoy reads from a file only it can read and sends
 as `Authorization: Bearer …`, only to a server whose certificate is for `api.anthropic.com`.
+
+For the reviewers it can be another one, which the plan's monthly API credits pay for ([record
+0045](decisions/0045-provisional-reviewers-use-the-api-credits/adr.md)): `cmd/api-credits` exchanges GitHub's token of the
+job act for one of Claude's API, which lasts an hour, and asks with a request of one token whether the credits can pay. If
+not, the subscription's token is used, and the run page says why. It is on when the settings on the branch `environment`
+have `CLAUDE_FEDERATION_RULE`, `CLAUDE_ORGANIZATION` and `CLAUDE_WORKSPACE`, and off without the first.
 
 Built so far (`internal/modelproxy`): Envoy's official image, pinned by digest, with the credential
 and the two endpoints below. It runs in plain rootless Podman, not under gVisor: it is trusted
@@ -1191,7 +1331,7 @@ care:
   The fix and chat agents read CI logs and PR text that an agent may have written, so they run
   through the same sandbox, instead of with a write token today.
 - **Prompt sources:** the agent's task comes only from an issue that someone with Write in loom was
-  the last to write: its title and text, not its comments, or the change it names in the step's commit. Beyond that, a proxy's allow-list decides
+  the last to write, or, for a Task that has to be signed, from its signed copy: its title and text, not its comments, or the change it names in the step's commit. Beyond that, a proxy's allow-list decides
   who else can speak to the agent: a definition that opens third-party content (a package's README, public issue comments) says so
   by name, and a GitHub proxy is limited to operators' content where it can be.
 

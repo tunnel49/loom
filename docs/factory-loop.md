@@ -5,6 +5,11 @@ What each Flow does, what its agent is told, and what happens when something goe
 Terms are in [glossary.md](glossary.md).
 
 ## What the agent is told
+**A signed Task.** In a repository whose Tasks are signed, `implement`, `fix` and every reviewer are told the Task as it was approved:
+the title, text and change of the signed copy, and nothing of the issue as it is now, so an edit after the approval reaches nobody and
+who wrote the issue last doesn't matter. A copy without a change says that the Task changes no specification, and an OpenSpec change
+that the approved text names is only text. Without a copy the Step stops. What follows holds for the other Steps.
+
 The step's instructions, for a step that asks for them (`split` and `propose` do) loom's conventions on issues
 ([sandbox.md](sandbox.md#the-issue-a-step-works-on)), the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
 change ([ADR 0029](decisions/0029-provisional-the-agent-can-run-its-scenarios/adr.md)):
@@ -56,6 +61,21 @@ pull request, with the agent's report as a comment; no new pull request is opene
 when it takes too long (`build/`, spec [change-build](../openspec/specs/change-build/spec.md)). Anyone with Write in loom
 starts it with the form of `build.yaml`, whose one job also runs the Worker until the build has ended and then shows
 what Temporal billed.
+
+**To choose the tools a build gets,** name its build workflow in the form's field `workflow`: `go`, `rust` or another entry of
+`config/build-workflows.yaml`. It holds for that build alone. The flow `task` takes it too. When the field is empty, `## Code`
+in the Task decides ([sandbox.md](sandbox.md)).
+
+**A Task that isn't signed.** In a repository whose `catalog-info.yaml` on `main` doesn't say that its Tasks need no signature, the flows `build`, `fix` and
+`review` start only when an admin or a maintainer has approved the Task (spec
+[signed-builds](../openspec/specs/signed-builds/spec.md)). Otherwise the run fails before anything starts, and its page says
+why. Approve the Task by quoting the comment pinned to it, and start the flow again. The flow `task` starts all the same, since
+the design may be due, and its page then shows the same message in red. When a build is due, its step stops in the job `prepare`.
+
+A repository says that its Tasks need no signed approval with the label `tunnel49.net/unsigned-tasks: allowed` on the `Location` in
+the `catalog-info.yaml` in its root, named as the repository. Only `main` on GitHub counts, as it is when the job runs. To take it
+back, remove the label on `main`: the next run needs the approval. The run's page names the reason an approval is needed, in a
+notice, or in a warning when the catalogue couldn't be read, which also needs the approval.
 
 **Every reviewer after it.** In loom, loom-e2e and dialekt, the build then runs every step whose definition in
 `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), all at

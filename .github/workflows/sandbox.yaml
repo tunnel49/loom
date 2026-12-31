@@ -12,8 +12,9 @@
 # an issue there, or, when the code that runs it changes, for the step `trial` and that push's commit of loom.
 # Google Cloud refuses a run that a person starts here. For a trial, run the latest push's run again. prepare stops at an
 # issue that someone without Write in loom was the last to write, unless the factory filed it in loom and nobody has changed
-# it since (internal/prepare/issue.go). Never on a pull request, since act holds a
-# secret. Google Cloud refuses a token from any other branch (tunnel49/tackler,
+# it since (internal/prepare/issue.go). In a repository whose Tasks have to be signed it stops at a Task
+# without a signed approval instead, and the agent gets what was approved. That holds for every step but those that work on
+# what nobody has approved yet, such as propose (openspec/specs/signed-builds). Never on a pull request, since act holds a secret. Google Cloud refuses a token from any other branch (tunnel49/tackler,
 # config/gcp/project-factory/folders/weave/loom.yaml). Each job's environment names it in that
 # token and holds no secret.
 name: "Agent · Run a step in the sandbox"
@@ -27,12 +28,15 @@ on:
     paths:
       - config/sandbox/**
       - cmd/act/**
+      - cmd/api-credits/**
       - cmd/finalize/**
+      - cmd/needs-signature/**
       - cmd/prepare/**
       - cmd/testhook/**
       - internal/act/**
       - internal/answer/**
       - internal/answers/**
+      - internal/apicredits/**
       - internal/container/**
       - internal/definition/**
       - internal/envelope/**
@@ -43,6 +47,7 @@ on:
       - internal/patch/**
       - internal/prepare/**
       - internal/result/**
+      - internal/signedbuilds/**
       - internal/tasks/**
       - internal/testhook/**
       - internal/workspace/**
@@ -61,10 +66,13 @@ on:
         default: loom
         required: true
       issue:
-        description: The number of the issue there that the step works on, last written by someone with Write in loom or filed there by the factory (empty, none)
+        description: The number of the issue there that the step works on, last written by someone with Write in loom, filed there by the factory, or approved where Tasks have to be signed (empty, none)
         required: false
       commit:
         description: The commit of that repo the step works on (empty, its main's latest)
+        required: false
+      sandbox:
+        description: The sandbox of the workflow that builds the Task, with the definition config/sandbox/<step>-<sandbox>.yaml (empty, the step's own)
         required: false
 
 permissions: {}
@@ -89,6 +97,7 @@ jobs:
     permissions:
       contents: read
       issues: read # the step's issue, when it is one of loom's
+      attestations: read # the signed copy of the Task
       id-token: write # Google Cloud's sign-in
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
@@ -96,14 +105,14 @@ jobs:
       workspace-sha256: ${{ steps.seal.outputs.workspace-sha256 }}
     steps:
       - name: loom's main
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: loom
           persist-credentials: false
 
       - name: The commit the step works on
         id: commit
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: tunnel49/${{ inputs.repository || 'loom' }}
           ref: ${{ inputs.commit || (github.event_name == 'push' && github.sha) || 'main' }}
@@ -116,12 +125,31 @@ jobs:
           go-version-file: loom/go.mod
           cache-dependency-path: loom/go.sum
 
+      - name: See whether the Task has to be signed
+        id: signature
+        working-directory: loom
+        env:
+          WORK: ${{ inputs.step || 'trial' }}
+          REPOSITORY: ${{ inputs.repository || 'loom' }}
+          GH_TOKEN: ${{ github.token }} # to read what other repositories say of their Tasks
+        run: go run ./cmd/needs-signature
+
+      # Later steps have its outputs: `file`, `change` and `title`. They are empty when no copy is needed. It sets up the Go
+      # version that this job has already.
+      - name: Get the signed copy of the Task
+        id: signed
+        if: steps.signature.outputs.needed == 'true'
+        uses: ./loom/.github/actions/signed-task
+        with:
+          repository: tunnel49/${{ inputs.repository }}
+          number: ${{ inputs.issue }}
+
       - name: This organization's settings
         uses: ./loom/.github/actions/settings
 
       - name: Sign in to Google Cloud
         id: google
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ env.WIF_PROVIDER }}
           project_id: ${{ env.GOOGLE_PROJECT }}
@@ -133,11 +161,16 @@ jobs:
         working-directory: loom
         env:
           STEP: ${{ inputs.step || 'trial' }}
+          SANDBOX: ${{ inputs.sandbox }}
           REPOSITORY: tunnel49/${{ inputs.repository || 'loom' }}
           ISSUE: ${{ inputs.issue }}
           GH_TOKEN: ${{ github.token }}
           COMMIT_DIR: ${{ github.workspace }}/commit
           UPLOAD_DIR: ${{ runner.temp }}/upload
+          SIGNATURE_NEEDED: ${{ steps.signature.outputs.needed }}
+          SIGNED_FILE: ${{ steps.signed.outputs.file }}
+          SIGNED_CHANGE: ${{ steps.signed.outputs.change }}
+          SIGNED_TITLE: ${{ steps.signed.outputs.title }}
           GOOGLE_TOKEN: ${{ steps.google.outputs.auth_token }}
         run: |
           mkdir "$UPLOAD_DIR"
@@ -163,10 +196,10 @@ jobs:
       deployment: false
     permissions:
       contents: read
-      id-token: write # Google Cloud's sign-in
+      id-token: write # Google Cloud's sign-in, and Claude's API for the monthly credits
       attestations: read # the image's build provenance
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
@@ -190,12 +223,19 @@ jobs:
 
       - name: Sign in to Google Cloud
         id: google
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ env.WIF_PROVIDER }}
           project_id: ${{ env.GOOGLE_PROJECT }}
           create_credentials_file: false
           export_environment_variables: false
+
+      # Off as long as the settings lack CLAUDE_FEDERATION_RULE. When the credits can't pay, it gives no token and the
+      # subscription pays, as for every other step (docs/decisions/0045-provisional-reviewers-use-the-api-credits).
+      - name: Sign in to Claude with the monthly API credits
+        id: credits
+        if: startsWith(inputs.step, 'review') && env.CLAUDE_FEDERATION_RULE != ''
+        run: go run ./cmd/api-credits
 
       - name: Run the agent on the step's instructions and issue
         env:
@@ -210,9 +250,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # Organization secret, can only read packages: the image's package is private.
           PACKAGES_READ_TOKEN: ${{ secrets.PACKAGES_READ_TOKEN }}
-          # Organization secret, the subscription's token (ADR 0003): for the model proxy, which
-          # keeps it out of the agent's container.
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The API credits' token, or the organization secret with the subscription's (ADR 0003): for the model
+          # proxy, which keeps it out of the agent's container.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ steps.credits.outputs.token || secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         # In the workspace group, and without sudo and Docker from here on, for the rest of the job
         # (how: .github/actions/sandbox-setup).
         run: |
@@ -242,4 +282,5 @@ jobs:
       repository: ${{ inputs.repository || 'loom' }}
       commit: ${{ needs.prepare.outputs.commit }}
       issue: ${{ inputs.issue }}
+      sandbox: ${{ inputs.sandbox }}
       issue-title: ${{ needs.prepare.outputs.issue-title }}

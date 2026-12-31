@@ -5,6 +5,7 @@ package workspace
 
 import (
 	"archive/tar"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -14,6 +15,9 @@ import (
 
 	"github.com/tunnel49/loom/internal/definition"
 )
+
+// Secret reports whether a file name is one that the workspace never holds, as secret does.
+func Secret(name string) bool { return secret(name) }
 
 // secret reports whether a file name is one that holds secrets by convention: environment files
 // and keys. They never come in, whatever the definition says.
@@ -35,7 +39,7 @@ func secret(name string) bool {
 // it holds, so the agent can add folders there, and delete and rename files and folders: such a
 // folder is not sticky, any other with a writable file in it is. Every other file is left out, name included, and so
 // are links, special files and secret-bearing files, whatever d says.
-func Build(src, dst string, d definition.Definition) error {
+func Build(src, dst string, d definition.Definition) error { //nolint:gocognit // older than the limit
 	return filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
 		if err != nil || !e.Type().IsRegular() {
 			return err // folders are made as their files need them; links and special files never come in
@@ -156,7 +160,7 @@ func Unpack(r io.Reader, dst string) error {
 	tr := tar.NewReader(r)
 	for {
 		h, err := tr.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return nil
 		}
 		if err != nil {

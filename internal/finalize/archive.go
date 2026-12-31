@@ -38,6 +38,8 @@ type refusal struct{ error }
 
 // mergeAndArchive merges the change into the specs in the folder openspec of work and moves it to the archive. It
 // changes nothing when it refuses the change.
+//
+//nolint:staticcheck // whole sentences, which the pull request shows
 func mergeAndArchive(work, name, day string) error {
 	changes := filepath.Join(work, "openspec", "changes")
 	target := filepath.Join(changes, "archive", day+"-"+name)
@@ -89,6 +91,8 @@ func mergeAndArchive(work, name, day string) error {
 }
 
 // readRegular reads a file that isn't a link, since a link in the checkout could lead out of it.
+//
+//nolint:staticcheck // whole sentences, which the pull request shows
 func readRegular(path string) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -100,10 +104,10 @@ func readRegular(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// archiveBuilt archives the change that the step built, if there is one, in the index of the checkout. It gives
-// why it isn't archived, when it isn't: empty when it is, or when there is nothing to archive. Only an error that
+// archiveBuilt archives the change that the step built, if there is one, in the index of the checkout. It sets archived
+// when it did, and gives why it isn't archived, when it isn't: empty when it is, or when there is nothing to archive. Only an error that
 // has nothing to do with the change fails the job.
-func archiveBuilt(getenv func(string) string) (notArchived string, err error) {
+func archiveBuilt(getenv func(string) string, archived *bool) (notArchived string, err error) {
 	name, err := changeBuilt(getenv)
 	if err != nil || name == "" || getenv("STEP") == definition.Propose || getenv("STEP") == definition.Record {
 		return "", err
@@ -157,6 +161,7 @@ func archiveBuilt(getenv func(string) string) (notArchived string, err error) {
 	if _, err := gitOut(checkout, nil, "--work-tree="+work, "add", "--all", "--", "openspec"); err != nil {
 		return "", err
 	}
+	*archived = true
 	return "", nil
 }
 

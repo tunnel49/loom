@@ -30,9 +30,8 @@ type fakeTask struct {
 	blockers  []fakeIssue
 	pullsFail bool // GitHub refuses to list the pull requests
 
-	mu2     sync.Mutex
-	asked   []string
-	pullGet int
+	mu2   sync.Mutex
+	asked []string
 }
 
 type fakePull struct {

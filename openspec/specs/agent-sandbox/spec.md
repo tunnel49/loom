@@ -76,13 +76,13 @@ name loom, its `main` and its image workflow.
 - **THEN** no agent starts, and the job's log holds the reason given
 
 ### Requirement: The act job gets the image pinned on loom's main
-The act job SHALL pull the agent's image by the digest recorded on loom's `main`. It SHALL log in
+The act job SHALL pull the image that its step's definition names by the digest recorded on loom's `main`. It SHALL log in
 to the registry only to check and pull that image, and SHALL leave no login on its machine
 afterwards, whether the pull succeeded or not.
 
 #### Scenario: The pinned image
 - **WHEN** the act job runs
-- **THEN** it checks and pulls the image whose digest is recorded on loom's `main`, and no login to the registry is left on its machine
+- **THEN** it checks and pulls the image whose digest is recorded on loom's `main` for its step's definition, and no login to the registry is left on its machine
 
 #### Scenario: The registry refuses the login
 - **WHEN** the registry refuses the act job's token
@@ -113,8 +113,8 @@ start and with no network.
 - **THEN** its tests run with the image's Go, and nothing is downloaded
 
 ### Requirement: The agent builds and tests Go itself
-The agent SHALL be able to build, run and test a Go module in its own container, from a cold start and with
-no network, also one that needs other modules or whose tests run git.
+In the image for Go, the agent SHALL be able to build, run and test a Go module in its own container, from a cold start
+and with no network, also one that needs other modules or whose tests run git.
 
 #### Scenario: The agent tests a Go module
 - **WHEN** the agent runs `go test` in its workspace on a module that uses only the standard library, one of whose tests starts a local server
@@ -190,7 +190,8 @@ SHALL fail for a step whose definition holds none, and hand nothing on.
 ### Requirement: A step can work on an issue
 A step SHALL be able to work on an issue in a repository of loom's organization. Its agent SHALL then
 get the issue's repository, number, title and text beside the step's instructions. When the issue
-can't be read, the run SHALL stop before the agent starts.
+can't be read, the run SHALL stop before the agent starts. For a step that needs a signed copy of its Task, the title and
+text SHALL come from that copy and not from the issue (spec signed-builds).
 
 #### Scenario: A step on an issue in another repo
 - **WHEN** a step runs for an issue in another repository than loom, last written by someone with the role Write in loom
@@ -205,9 +206,9 @@ can't be read, the run SHALL stop before the agent starts.
 - **THEN** the prepare job fails, its log holds GitHub's own message, and nothing is uploaded
 
 ### Requirement: Only an issue from someone with Write in loom reaches the agent
-A step SHALL work on an issue only when the last one to write it, by opening it, changing its text or
-renaming it, has at least the role Write in loom. The only exception SHALL be an issue of loom's that
-`github-actions[bot]`, the name of a workflow's own token, opened and that nobody has changed or renamed
+A step that needs no signed copy of its Task (spec signed-builds) SHALL work on an issue only when the last one to write it,
+by opening it, changing its text or renaming it, has at least the role Write in loom. The only exception SHALL be an issue of
+loom's that `github-actions[bot]`, the name of a workflow's own token, opened and that nobody has changed or renamed
 since: there, every workflow is loom's. Otherwise the run SHALL stop before the agent starts.
 
 #### Scenario: An issue from someone with Write
@@ -301,10 +302,10 @@ repository SHALL be given to the agent, whatever the step's definition opens.
 - **THEN** the model gets the text of neither
 
 ### Requirement: An issue can name the change to build
-When an issue's text has a heading `## Change`, the first line under it SHALL name an OpenSpec change. Every step's
-agent but those of `propose` and `discuss` SHALL then get its proposal, specs and task list from the step's commit, word
-for word and each with its path, in place of the issue unless the step is given the discussion. When the commit lacks any
-of them, the run SHALL stop before the agent starts. Without the heading, those agents get the issue as it is.
+The first line under a heading `## Change` in an issue's text SHALL name an OpenSpec change, unless the step needs a signed
+copy (spec signed-builds). Every step's agent but those of `propose` and `discuss` SHALL then get its proposal, specs and task
+list from the step's commit, word for word and each with its path, in place of the issue unless the step is given the
+discussion. When the commit lacks any, the run SHALL stop before the agent starts. Without the heading, they get the issue.
 
 #### Scenario: An issue that names a change
 - **WHEN** a step that isn't given the discussion runs for an issue that names a change, and the commit holds that change and others
@@ -505,10 +506,11 @@ its digest with build provenance that names that repository, branch and workflow
 - **THEN** the image is in the registry by its digest, with build provenance that names loom, `main` and the image workflow, which checks out against them
 
 ### Requirement: A step can be given its Task's discussion
-A step's definition SHALL be able to ask for the discussion. The step's agent SHALL then get, after the change if
-it is told one, the issue's title and text and every comment on it, word for word, the oldest first and each with who wrote
-it, when it was last written, and its address. It SHALL be told when the title and text were last written. A step whose definition doesn't ask SHALL get no comment. A step that asks and works on no issue SHALL
-stop before the agent starts.
+A step's definition SHALL be able to ask for the discussion. Its agent SHALL then get, after the change if it is told one,
+the issue's title and text and every comment, word for word, the oldest first and each with who wrote it, when it was
+last written, and its address. It SHALL be told when the title and text were last written, unless they are a signed copy's
+(spec signed-builds). A step that doesn't ask SHALL get no comment. One that asks and has no issue SHALL stop before the
+agent starts.
 
 #### Scenario: A Task with a discussion
 - **WHEN** a step other than `propose` and `discuss` that asks for the discussion runs for an issue that names a change and has two comments by people with Write in loom
@@ -541,6 +543,10 @@ stop before the agent starts.
 #### Scenario: No issue to read
 - **WHEN** a step that asks for the discussion is started without an issue
 - **THEN** the prepare job fails and says so, and nothing is uploaded
+
+#### Scenario: A signed Task with a discussion
+- **WHEN** the step `review-with-history` runs for an approved dialekt Task that was edited after its approval and has a comment by someone with Write in loom
+- **THEN** the model gets the approved title, text and change, each once, and last the comment, is told that the title and text are the approved ones, and is told nothing of when the Task was last written
 
 ### Requirement: Only what someone with Write in loom wrote in a discussion reaches an agent
 A comment that someone without at least the role Write in loom was the last to write SHALL be left out, and the prepare
@@ -684,15 +690,15 @@ registry's or Google's. No process there SHALL have the variables with which a j
 ### Requirement: The Go tests run when the agent says that it is done
 A Step's definition SHALL be able to name folders whose Go tests run by themselves when the agent says that it is done, and at no
 other time. They SHALL run only if a file has changed since their last run or, before the first, since the agent started. What the
-tests themselves leave behind SHALL NOT count as a change. A folder without a `go.mod` SHALL be passed over. When all tests pass or
-none run, the agent SHALL end and be told nothing.
+tests themselves leave behind SHALL NOT count as a change. A folder without a `go.mod` SHALL be passed over. When a run gives
+nothing to put right, or none takes place, the agent SHALL end and be told nothing.
 
 #### Scenario: The agent changes files over several turns
 - **WHEN** a Step's definition names the root, and its agent changes files there in three turns, one of them with Bash, and then says that it is done
 - **THEN** no tests run by themselves before it says so, and then they run once
 
 #### Scenario: All tests pass
-- **WHEN** the agent has changed a file, says that it is done, and all tests pass
+- **WHEN** the agent has changed a file, says that it is done, all tests pass, they run every line it changed, and the linters find nothing new
 - **THEN** the model gets no further request, and the job succeeds and hands back the patch
 
 #### Scenario: The agent changed no file
@@ -742,8 +748,9 @@ often the tests run or the agent goes on.
 - **THEN** the tests have run once, and the job succeeds and hands back the patch, with the agent's last message as its report
 
 ### Requirement: The log shows each run of the tests
-The act job's log SHALL have a line for each run of the tests that ran by themselves. The line SHALL say that all passed, or name the tests
-that failed and the packages that didn't build. The agent SHALL NOT get that line.
+The act job's log SHALL have a line for each run of the tests that ran by themselves. The line SHALL name each folder with a `go.mod` that the
+run covered, and say that all its tests passed or that it has none, or name the tests that failed, the packages that failed and which of
+those didn't build. The agent SHALL NOT get that line.
 
 #### Scenario: A run that fails and one that passes
 - **WHEN** a test fails when the agent first says that it is done, and all pass when it says so again after a change
@@ -752,6 +759,14 @@ that failed and the packages that didn't build. The agent SHALL NOT get that lin
 #### Scenario: A run in which the code doesn't build
 - **WHEN** a package doesn't build when the agent says that it is done
 - **THEN** the log has a line for that run that names the package
+
+#### Scenario: One of two folders fails
+- **WHEN** all tests pass in the root, and in `build/` a test fails in one package and another package doesn't build
+- **THEN** the log has one line for that run, which says that the tests passed in the root, and names for `build/` the test, both packages, and only the second as one that didn't build
+
+#### Scenario: A folder without tests
+- **WHEN** the root has a `go.mod`, its packages build, and none of them has a test
+- **THEN** the log's line for that run says that the root has no tests, and not that they passed
 
 ### Requirement: What loom tells an agent has our terms as the glossary has them
 What loom itself tells a Step's agent SHALL write loom's terms as `docs/glossary.md` does: the prompt, the Step's instructions, the lines around the
@@ -795,27 +810,20 @@ everything that is fetched for them SHALL be checked against those hashes, and n
 - **WHEN** the image is built, and Deno's download or a package's has another hash than the one pinned in `images/agent/`
 - **THEN** the build fails
 
-### Requirement: The agent's image has jq
+### Requirement: The image holds the pinned jq
 `jq` SHALL be on the `PATH` in the agent's container for every Step, as part of the agent's image. The image SHALL be built only
-with the `jq` whose SHA-256 loom pins. With loom's whole repository in the workspace, each test of `tests/run.sh` SHALL have the
-same result in that container as in ci.
-
-#### Scenario: Loom's setup tests in the agent's container
-- **WHEN** the agent runs `tests/run.sh` in its container under gVisor, with the whole repository of loom in its workspace, at a commit whose setup tests pass in ci
-- **THEN** every test passes, and the run ends without an error
+with the `jq` whose SHA-256 loom pins.
 
 #### Scenario: Another file in the place of jq
 - **WHEN** the agent's image is built, and the file that the build gets as `jq` has another SHA-256 than the pinned one
 - **THEN** the build fails, and there is no image
 
-### Requirement: The tests in build/ find Temporal's server in the agent's container
-The agent's image SHALL hold Temporal's local server, and `LOOM_TEMPORAL` SHALL name its program in the agent's container for every Step.
-There, from a cold start and with no network but the container's own localhost, each test in loom's `build/` SHALL have the same result as in
-ci. `go test -timeout 5m ./...` in `build/` SHALL end there without reaching its time limit.
+### Requirement: The image holds Temporal's server
+The image for Go SHALL hold Temporal's local server, and `LOOM_TEMPORAL` SHALL name its program in the container of every agent that works in it.
 
-#### Scenario: Loom's tests in build/ in the agent's container
-- **WHEN** `go test -timeout 5m ./...` runs in `build/` in the agent's container under gVisor, with loom's repository in the workspace as the Step `implement` opens it, at a commit whose tests in `build/` pass in ci
-- **THEN** every test passes within the time limit, and none skips itself for want of Temporal's server
+#### Scenario: The agent starts Temporal's program
+- **WHEN** the agent runs the program that `LOOM_TEMPORAL` names, with `--version`, in its container under gVisor
+- **THEN** it answers with its version
 
 ### Requirement: The image has the Temporal that ci runs
 Temporal's server SHALL have the same version and SHA-256 in the agent's image as in `.github/workflows/ci.yaml`. The image SHALL be built only
@@ -846,3 +854,199 @@ would find if the copy were only readable.
 #### Scenario: What a reviewer is told about its copy
 - **WHEN** a Step whose result is findings starts its agent with the prompt on loom's `main`
 - **THEN** the agent is told that it can write anywhere in its copy and that the copy is thrown away, and not that it can't change the copy
+
+### Requirement: A reviewer is told the result of the commit's tests
+When the reviewed commit's message holds the result of its tests with the ID of the commit's own tree, the agent of each Step whose result is
+findings SHALL be told it before the Change or issue: the folders tested, and what passed and failed there. It SHALL also be told where the
+tests ran, that some skip themselves there, and what the factory changed afterwards. In any other case, and for a commit on `main`, it SHALL
+be told nothing about a test run, and the review SHALL go on.
+
+#### Scenario: The tests passed
+- **WHEN** `review`, `review-general` and `review-with-history` each run for a commit that `implement` built, whose tests passed in the root and in `build/`, and whose Change finalize archived
+- **THEN** all three agents are told the same, before the Change: that all tests passed in both folders, that they ran in the building agent's sandbox, where tests that lack something such as gVisor skip themselves, and that the factory changed `openspec/specs/` and `openspec/changes/archive/` after the run
+
+#### Scenario: Some tests failed
+- **WHEN** a review runs for a commit whose message says that all tests passed in the root, and that in `build/` the test `TestFlowName` failed and a package didn't build
+- **THEN** the agent is told both names, that they are in `build/`, that the package didn't build, and that all passed in the root
+
+#### Scenario: The Change wasn't archived
+- **WHEN** a review runs for a commit with a result whose Change finalize didn't archive
+- **THEN** the agent is told the result, and not that the factory changed anything after the run
+
+#### Scenario: A commit without a result
+- **WHEN** a review runs for a commit whose message holds no result, such as one that a person wrote
+- **THEN** the agent is told the Step's instructions, `FACTORY.md` if there is one, and the Change or issue, and nothing about a test run
+
+#### Scenario: A later commit
+- **WHEN** a review runs for a commit without a result, whose parent is a commit that `implement` built and that has one
+- **THEN** the agent is told nothing about a test run
+
+#### Scenario: A commit that was changed under the same message
+- **WHEN** someone has changed a file in the commit that `implement` built and kept its message, and a review runs for the new commit
+- **THEN** the agent is told nothing about a test run
+
+#### Scenario: A commit on main that carries a result
+- **WHEN** a review runs for a commit on `main` whose message holds a result with the ID of the commit's own tree
+- **THEN** the agent is told nothing about a test run
+
+#### Scenario: A result that is garbled
+- **WHEN** a review runs for a commit whose message names the commit's own tree, and the result there can't be read
+- **THEN** the agent is told nothing about a test run, the review hands back its findings, and the log of the job `prepare` says that the result couldn't be read
+
+### Requirement: The agent builds and tests Rust itself
+In the image for Rust, the agent SHALL be able to build, test, lint and format a Rust workspace in its own container with `cargo`, from a cold
+start and with no network. Packages of crates.io SHALL come from the folder `vendor/` at the workspace's root. The Rust
+that runs SHALL be the image's. `git`, `openspec` and `jq` SHALL be on the `PATH` there too.
+
+#### Scenario: A Rust workspace without other packages
+- **WHEN** the agent runs `cargo test` in a Rust workspace of two packages, one of which uses the other, that needs no package from outside and has no `vendor/`
+- **THEN** both are built, their tests run, and the agent gets the results
+
+#### Scenario: A Rust workspace with packages in vendor/
+- **WHEN** the agent runs `cargo test` in a Rust workspace that uses a package of crates.io, which is in `vendor/`
+- **THEN** both are built, the tests run, and the agent gets their results
+
+#### Scenario: The agent lints Rust code
+- **WHEN** the agent runs `cargo clippy` in a workspace with a package in `vendor/`, whose own code has something that only `clippy` warns about
+- **THEN** the agent gets that warning
+
+#### Scenario: The agent checks the format of Rust code
+- **WHEN** the agent runs `cargo fmt --check` in a workspace with a package in `vendor/`, once with its own code formatted and once not
+- **THEN** the command succeeds the first time, and the second time it fails and shows what would change
+
+#### Scenario: A workspace that names another Rust
+- **WHEN** the agent runs `cargo test` in a workspace whose `rust-toolchain.toml` names a newer Rust than the image's
+- **THEN** the tests run with the image's Rust, and nothing is downloaded
+
+#### Scenario: The other tools in the image for Rust
+- **WHEN** the agent runs `git`, `jq` and `openspec validate --all --strict` in the image for Rust, with all of loom's `openspec/` folder in the workspace
+- **THEN** each of them succeeds
+
+### Requirement: What Cargo builds stays out of the workspace
+Cargo SHALL put what it builds in the agent's home folder and not in the workspace, so that none of it can reach the
+patch.
+
+#### Scenario: A build where the agent can write
+- **WHEN** the agent runs `cargo test` in a Rust workspace that has its `Cargo.lock` and in which the agent may change everything
+- **THEN** the tests run, and the workspace holds the same files as before
+
+### Requirement: The image for Rust has the Rust that loom pins
+The image for Rust SHALL be built only with the archive of Rust whose SHA-256 loom pins.
+
+#### Scenario: Another file in the place of Rust
+- **WHEN** the image for Rust is built, and the file that the build gets as Rust's archive has another SHA-256 than the pinned one
+- **THEN** the build fails, and there is no image
+
+### Requirement: The agent hears of changed lines that no test runs
+In a repository with a `config/golangci.yaml`, the tests that run by themselves SHALL also measure which lines they run, in the same run.
+For each folder whose tests all passed, the agent SHALL be told of each line it has changed since it started that the command of the spec
+`untested-lines` names, in that command's words. When the command fails for another reason, the agent SHALL be told that reason.
+
+#### Scenario: A new line without a test
+- **WHEN** the agent adds a function to `internal/tally/tally.go`, no test runs its `return` on line 14, and the agent says that it is done
+- **THEN** the model's next request holds `internal/tally/tally.go:14: ` with the line's text, names no other line, and asks for the whole report again, with what is left
+
+#### Scenario: The agent adds the test
+- **WHEN** the agent then adds a test that runs this line, and says again that it is done
+- **THEN** the tests run a second time, the model gets no further request, and the job succeeds and hands back the function and the test
+
+#### Scenario: Old code without a test
+- **WHEN** the agent changes a line that a test runs, in a file with another line that no test runs and that it leaves as it was
+- **THEN** the agent is told of neither line
+
+#### Scenario: The tests run once for both
+- **WHEN** the agent says that it is done, and a test notes each of its runs outside of the repository
+- **THEN** the test has run once, and the agent is told of the lines that the tests of that run didn't reach
+
+#### Scenario: A line in build/ while a test in the root fails
+- **WHEN** a test fails in the root, all pass in `build/`, and no test runs a line that the agent added to `internal/tally/tally.go` and one that it added to `build/job.go`
+- **THEN** the model's next request holds the failing test's name and the line of `build/job.go`, with its path from the repository's root, and not the line of `internal/tally/tally.go`
+
+#### Scenario: Code that can't be measured
+- **WHEN** the agent changes `internal/tally/tally.go` and adds a `//line` comment to another file of the package that gives code there the name `tally.go`
+- **THEN** the model's next request says which file has the comment
+
+#### Scenario: A repository without a list of linters
+- **WHEN** a repository has a `go.mod` and no `config/golangci.yaml`, all tests pass, and the agent has added a line that no test runs and one that ignores an error
+- **THEN** the agent is told of neither, and the model gets no further request
+
+### Requirement: The agent can tell what only ci can run
+When the agent is told of lines that no test runs, it SHALL also be told which tests of that folder skipped themselves in its container, with
+their packages and the reasons they gave. It SHALL be told that a line that one of them runs needs no other test when ci runs that test,
+and is to be named in its report.
+
+#### Scenario: A test that needs gVisor
+- **WHEN** no test but `TestStepInItsContainer` in `internal/act` runs a line that the agent changed, and that test skips itself with the reason `no gVisor set up`
+- **THEN** the model's next request holds the line, and after it that test's name, its package and its reason, and says that ci has gVisor and that the line needs no other test if this one runs it
+
+#### Scenario: No test skipped itself
+- **WHEN** the agent is told of a line in a folder in which no test skipped itself
+- **THEN** it is told nothing about tests that skip themselves
+
+### Requirement: The agent hears of what the linters find in what it changed
+In a repository with a `config/golangci.yaml`, golangci-lint SHALL run with that file in each folder whose tests all passed. The agent
+SHALL be told each finding that wasn't there when it started, with the file's path from the repository's root, the line, the text and
+the linter. A finding that was there, with the same linter and text in the same file, SHALL NOT be told, also when its line has moved.
+
+#### Scenario: A new finding
+- **WHEN** the agent adds a call of `os.WriteFile` on line 9 of `internal/tally/tally.go` that ignores its error, and says that it is done
+- **THEN** the model's next request holds `internal/tally/tally.go:9`, the finding's text and `errcheck`, and asks for the whole report again, with what is left
+
+#### Scenario: A finding that was there before
+- **WHEN** a file has an ignored error when the agent starts, and the agent adds a tested function above it
+- **THEN** the agent is told nothing of the ignored error
+
+#### Scenario: A function that was too complex and has grown
+- **WHEN** a function has a cognitive complexity of 37 when the agent starts, and of 47 when it says that it is done
+- **THEN** the agent is told of the function, with `gocognit`
+
+#### Scenario: A finding in build/
+- **WHEN** the agent ignores an error on line 12 of `build/job.go`, and `build/` has a `go.mod` of its own
+- **THEN** the agent is told of `build/job.go:12` once
+
+### Requirement: The agent can end with lines and findings left
+What the agent is told after a run SHALL have at most 8,000 characters, with failing tests first, then lines, then findings, and SHALL say when
+something is left out. The agent SHALL be able to go on, or to say again that it is done, and SHALL then end if it has changed no file. When
+the lines or the findings can't be looked up, the agent SHALL be told the rest, and SHALL NOT be held back for it.
+
+#### Scenario: The agent leaves some of it
+- **WHEN** the agent is told of a line and a finding, and says again that it is done without having changed a file
+- **THEN** the tests have run once, and the job succeeds and hands back the patch, with the agent's last message as its report
+
+#### Scenario: More than fits
+- **WHEN** no test runs 300 lines that the agent changed, and the linters find 100 things in them
+- **THEN** the model gets at most 8,000 characters, with lines first, is told that something is left out, and is still asked for the whole report again
+
+#### Scenario: An image without golangci-lint
+- **WHEN** the agent's image has no `golangci-lint`, and no test runs a line that the agent changed
+- **THEN** the agent is told of the line and nothing of linters, and the log says that golangci-lint is missing
+
+#### Scenario: golangci-lint fails
+- **WHEN** golangci-lint ends with an error of its own, or is stopped after 2 minutes, and all tests pass and run every changed line
+- **THEN** the model gets no further request, the job succeeds, and the log says for that folder that the linters gave no result, and why
+
+### Requirement: The log counts what the agent was told of
+In a repository with a `config/golangci.yaml`, the act job's log SHALL say for each run and each folder whose tests all passed how many
+changed lines no test ran and how many new findings the linters had, also when there are none, or that one of the two couldn't be looked
+up. This SHALL be apart from the line on the tests, and the agent SHALL NOT get it.
+
+#### Scenario: The numbers of two runs
+- **WHEN** the agent is told of 3 lines and 2 findings in the root, puts right all but 1 line, says that it is done, and then says so again
+- **THEN** the log has 3 lines and 2 findings for the root's first run, and 1 line and no finding for its second, and no request to the model holds these counts from the log
+
+### Requirement: The agent's image has the golangci-lint that loom's list names
+The image for Go SHALL have `golangci-lint` on its `PATH`, in the version that `config/golangci.yaml` names. It SHALL work in the agent's
+container, from a cold start and with no network. The image SHALL be built only with the
+release of golangci-lint whose SHA-256 loom pins.
+
+#### Scenario: The linters' tests in the agent's container
+- **WHEN** `go test ./internal/golangci` runs in the agent's container under gVisor, with loom's repository in the workspace as the Step `implement` opens it
+- **THEN** every test passes and none skips itself, and `golangci-lint version` there names the version in `config/golangci.yaml`
+
+#### Scenario: The image and the list name another version
+- **WHEN** a commit names another version of golangci-lint in `images/agent/` than in `config/golangci.yaml`
+- **THEN** loom's Go tests fail, and the failure names both files and both versions
+
+#### Scenario: Another file in the place of golangci-lint
+- **WHEN** the image is built, and the file that the build gets as golangci-lint's release has another SHA-256 than the pinned one
+- **THEN** the build fails, and there is no image
