@@ -19,6 +19,10 @@ Loom is a factory: a Story goes in, and reviewed pull requests come out. Agents 
 
 The Flow starts the Steps, waits for them and writes to issues. An agent never starts anything.
 
+The sandbox of a build's Step `implement` is decided by the build workflow (`config/build-workflows.yaml`) that the one who
+starts the build names, as `WORKFLOW` in the job's environment. When none is named, `## Code` in the Task decides, as before.
+The Step `fix` goes by `## Code` alone. See [sandbox.md](sandbox.md).
+
 ## From a Story to `main`
 
 ```mermaid

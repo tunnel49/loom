@@ -34,6 +34,9 @@ type Change struct {
 	// AskedBy is the login of the person who asked for the flow, empty when nobody is known. It goes into the flow when it starts
 	// and stays with it, and it doesn't make it another flow.
 	AskedBy string `json:",omitempty"`
+	// Workflow is the name of the build workflow that the one who started the flow build or task chose, empty when none was
+	// named (spec change-build). It goes into the flow when it starts and stays with it. It isn't in the issue.
+	Workflow string `json:",omitempty"`
 }
 
 func (c Change) String() string { return fmt.Sprintf("%s#%d", c.Repository, c.Issue) }

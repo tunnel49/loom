@@ -54,6 +54,8 @@ func fixPullRequest(ctx workflow.Context, c Change) (Built, error) {
 			c, len(found), strings.Join(links, ", ")), "TwoPullRequests", nil)
 	}
 	pr := found[0]
+	// The flow fix goes by ## Code alone, whatever workflow was named (spec change-build).
+	c.Workflow = ""
 	sandbox, err := sandboxOf(ctx, c)
 	if err != nil {
 		return Built{}, err

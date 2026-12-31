@@ -147,6 +147,18 @@ func TestTwoWorkflowsThatTakeTheSameKind(t *testing.T) {
 	f := &fakeGitHub{issueBody: "## Code\n\ngo\n"}
 	_, err := runConfigured(t, build.BuildChange, f, configWith(t, goAndRust+"also-rust:\n  takes: {code: [rust]}\n"))
 	refused(t, "build", f, err, "also-rust and rust")
+
+	// The same settings start no step when a workflow is named either.
+	f = &fakeGitHub{}
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	env := new(testsuite.WorkflowTestSuite).NewTestWorkflowEnvironment()
+	a := activities(server)
+	a.Config = configWith(t, goAndRust+"also-rust:\n  takes: {code: [rust]}\n")
+	a.Definitions = oneReviewer
+	a.Register(env)
+	env.ExecuteWorkflow(build.BuildChange, buildOf("rust"))
+	refused(t, "build naming rust", f, env.GetWorkflowError(), "also-rust and rust")
 }
 
 // Scenario: An issue that can't be read (spec change-build).
