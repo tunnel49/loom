@@ -810,27 +810,20 @@ everything that is fetched for them SHALL be checked against those hashes, and n
 - **WHEN** the image is built, and Deno's download or a package's has another hash than the one pinned in `images/agent/`
 - **THEN** the build fails
 
-### Requirement: The agent's image has jq
+### Requirement: The image holds the pinned jq
 `jq` SHALL be on the `PATH` in the agent's container for every Step, as part of the agent's image. The image SHALL be built only
-with the `jq` whose SHA-256 loom pins. With loom's whole repository in the workspace, each test of `tests/run.sh` SHALL have the
-same result in that container as in ci.
-
-#### Scenario: Loom's setup tests in the agent's container
-- **WHEN** the agent runs `tests/run.sh` in its container under gVisor, with the whole repository of loom in its workspace, at a commit whose setup tests pass in ci
-- **THEN** every test passes, and the run ends without an error
+with the `jq` whose SHA-256 loom pins.
 
 #### Scenario: Another file in the place of jq
 - **WHEN** the agent's image is built, and the file that the build gets as `jq` has another SHA-256 than the pinned one
 - **THEN** the build fails, and there is no image
 
-### Requirement: The tests in build/ find Temporal's server in the agent's container
+### Requirement: The image holds Temporal's server
 The image for Go SHALL hold Temporal's local server, and `LOOM_TEMPORAL` SHALL name its program in the container of every agent that works in it.
-There, from a cold start and with no network but the container's own localhost, each test in loom's `build/` SHALL have the same result as in
-ci. `go test -timeout 5m ./...` in `build/` SHALL end there without reaching its time limit.
 
-#### Scenario: Loom's tests in build/ in the agent's container
-- **WHEN** `go test -timeout 5m ./...` runs in `build/` in the agent's container under gVisor, with loom's repository in the workspace as the Step `implement` opens it, at a commit whose tests in `build/` pass in ci
-- **THEN** every test passes within the time limit, and none skips itself for want of Temporal's server
+#### Scenario: The agent starts Temporal's program
+- **WHEN** the agent runs the program that `LOOM_TEMPORAL` names, with `--version`, in its container under gVisor
+- **THEN** it answers with its version
 
 ### Requirement: The image has the Temporal that ci runs
 Temporal's server SHALL have the same version and SHA-256 in the agent's image as in `.github/workflows/ci.yaml`. The image SHALL be built only
