@@ -9,7 +9,7 @@
 - A **golden case** is a saved input with an output we were content with. When the output changes, that is a signal
   for the reviewer to think about, not a failure. Compare what matters in it, not the wording.
 - Start with few cases. They needn't be complete: a regression seen in real use becomes a new one.
-- A line that no behaviour case needs can go.
+- Removing a line takes a case that would notice ([0037](../0037-removing-an-instruction-takes-a-case/adr.md)).
 - Which of two versions is better is still compared on real work ([0018](../0018-compare-on-real-work/adr.md)).
 
 **Turned down**
