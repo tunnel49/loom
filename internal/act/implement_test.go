@@ -343,6 +343,30 @@ func TestReasonIsHandedOn(t *testing.T) {
 	handedBackFile(t, j, "patch.sealed")
 }
 
+// Scenario: The pull request brings the approved change (spec approved-change), the part of the act job: what prepare hands
+// on for finalize to put in again goes on as it is, encrypted.
+func TestApprovedChangeIsHandedOn(t *testing.T) {
+	s := implement(t)
+	s.first = true // a checkout
+	dir := t.TempDir()
+	env := onGreetIssue(t)
+	for name, content := range map[string]string{"text.md": "Greet by name.", "change.md": "+dialekt/spec/greet.feature=x\n", "put": "#!/bin/sh\nexit 0\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env["STEP"] = "implement"
+	env["SIGNATURE_NEEDED"], env["SIGNED_TITLE"], env["SIGNED_FILE"] = "true", "Greet by name", filepath.Join(dir, "text.md")
+	env["SIGNED_CHANGE"], env["PUT_CHANGE"] = filepath.Join(dir, "change.md"), filepath.Join(dir, "put")
+	j := runStep(t, s, env, nil)
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	if got := handedBackFile(t, j, "approved-change.sealed"); !strings.Contains(got, "dialekt/spec/greet.feature") {
+		t.Errorf("approved change = %q, want the approved text", got)
+	}
+}
+
 // Case (spec implement-step, "The implement step opens the code, its configuration and its documentation"): the
 // step's policy allows a change to a file exactly when the agent can make it.
 func TestImplementPolicy(t *testing.T) {

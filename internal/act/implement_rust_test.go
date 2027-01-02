@@ -36,6 +36,7 @@ func implementRust(t *testing.T, needsPackage bool) step {
 		"docs/decisions/0001-a/adr.md": "# App\n",
 		"tests/app.rs":                 "// tests\n",
 		"dialekt/src/lib.rs":           "// dialekt\n",
+		"dialekt/spec/README.md":       "# spec\n",
 		"openspec/specs/app/spec.md":   "# app\n",
 		"scripts/run.sh":               "echo hi\n",
 	}
@@ -83,7 +84,7 @@ func TestWhatTheImplementAgentFindsInARustRepository(t *testing.T) {
 	if slices.Sort(found); !slices.Equal(found, want) {
 		t.Errorf("the agent found %q, want %q", found, want)
 	}
-	open := []string{"README.md", "crates/app/Cargo.toml", "crates/app/src/lib.rs", "dialekt/src/lib.rs", "docs/notes.md", "release/version", "tests/app.rs"}
+	open := []string{"README.md", "crates/app/Cargo.toml", "crates/app/src/lib.rs", "dialekt/spec/README.md", "docs/notes.md", "release/version", "tests/app.rs"}
 	if got := changed(handedBack(t, j)); !slices.Equal(got, open) {
 		t.Errorf("the agent could change %q, want %q", got, open)
 	}

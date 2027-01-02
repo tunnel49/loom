@@ -442,3 +442,39 @@ func TestScriptSavedByRename(t *testing.T) {
 		t.Errorf("patch changes the mode or lacks the change:\n%s", p)
 	}
 }
+
+// Case (spec approved-change): the index gets files put in and taken out, executable or not, and none of it touches the working tree.
+func TestRestage(t *testing.T) {
+	dir := commit(t, map[string]string{"dialekt/a.feature": "a\n", "dialekt/b.feature": "b\n", "x.txt": "x\n"})
+	if err := result.Restage(dir, []result.Entry{{Path: "dialekt/c.feature", Data: []byte("c\n")}, {Path: "dialekt/run.sh", Data: []byte("r\n"), Executable: true}, {Path: "dialekt/a.feature", Data: []byte("a2\n")}}, []string{"dialekt/b.feature"}); err != nil {
+		t.Fatal(err)
+	}
+	staged, err := result.Staged(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(staged, " "), "dialekt/a.feature dialekt/b.feature dialekt/c.feature dialekt/run.sh"; got != want {
+		t.Errorf("staged %q, want %q", got, want)
+	}
+	if got := gitOut(t, dir, "ls-files", "-s", "dialekt/run.sh"); !strings.HasPrefix(got, "100755") {
+		t.Errorf("run.sh is %q in the index, want it executable", got)
+	}
+	indexed, err := result.Indexed(dir, "dialekt")
+	if err != nil || len(indexed) != 3 {
+		t.Errorf("indexed %v, %v; want three files", indexed, err)
+	}
+	if none, err := result.Indexed(dir, "nothing"); err != nil || len(none) != 0 {
+		t.Errorf("indexed %v, %v; want none", none, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "dialekt", "c.feature")); err == nil {
+		t.Error("the working tree was written")
+	}
+	// A folder that is no repository gives git's own failures.
+	bad := t.TempDir()
+	if err := result.Restage(bad, []result.Entry{{Path: "a", Data: []byte("a")}}, []string{"b"}); err == nil {
+		t.Error("restaged where there is no index")
+	}
+	if _, err := result.Indexed(bad, "dialekt"); err == nil {
+		t.Error("listed where there is no index")
+	}
+}

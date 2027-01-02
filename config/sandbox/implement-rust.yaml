@@ -9,12 +9,12 @@ image: agent-image-rust
 packages: cargo
 permissions:
   # vendor/ is what prepare adds. dialekt's tests read openspec/specs/.
-  readable: ["/FACTORY.md", "/Cargo.toml", "/Cargo.lock", "/rust-toolchain.toml", "/rustfmt.toml", "/.cargo/", "/vendor/", "/openspec/specs/", "/.github/"]
-  writable: ["/crates/", "/dialekt/", "/tests/", "/README.md", "/release/version", "/docs/*.md"]
+  readable: ["/FACTORY.md", "/Cargo.toml", "/Cargo.lock", "/rust-toolchain.toml", "/rustfmt.toml", "/.cargo/", "/vendor/", "/openspec/specs/", "/.github/", "/dialekt/"]
+  writable: ["/crates/", "/tests/", "/README.md", "/release/version", "/docs/*.md", "/dialekt/**/README.md"]
 policy:
   # Finalize isn't told which change was built, so the policy allows every task list, and the check holds for each of
   # them. Prepare opens only the task list of the change the issue names, for change, because the policy allows it.
-  allow: ["/crates/", "/dialekt/", "/tests/", "/README.md", "/release/version", "/docs/*.md", "/openspec/changes/*/tasks.md"]
+  allow: ["/crates/", "/tests/", "/README.md", "/release/version", "/docs/*.md", "/dialekt/**/README.md", "/openspec/changes/*/tasks.md"]
 checks:
   collect:
     lines: {of: ["/openspec/changes/*/tasks.md"]}

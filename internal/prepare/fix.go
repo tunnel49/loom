@@ -178,8 +178,9 @@ func pages[T any](getenv func(string) string, query string, vars map[string]any,
 // that the factory's App started, then each comment on it, each comment on a line
 // of it and each review's text that someone with Write in GITHUB_REPOSITORY was the last to write after its newest
 // commit, oldest first. A text that someone else was the last to write is left out, and the log, out, names who.
-// After them come the checks of its newest commit that failed (checks.go).
-func readPullRequest(getenv func(string) string, out io.Writer, p github.PullRequest) (string, error) {
+// After them come the checks of its newest commit that failed (checks.go). It is refused when nothing says what to fix, unless the commit
+// didn't have the approved change as it was approved last, stale.
+func readPullRequest(getenv func(string) string, out io.Writer, p github.PullRequest, stale bool) (string, error) {
 	said, err := readTexts(getenv, out, p)
 	if err != nil {
 		return "", err
@@ -188,8 +189,8 @@ func readPullRequest(getenv func(string) string, out io.Writer, p github.PullReq
 	if err != nil {
 		return "", err
 	}
-	if said == "" && failed == "" {
-		msg := fmt.Sprintf("prepare: nothing on %s says what to fix: nobody with Write in %s has written on it since its newest commit, %s has no open thread there, and none of that commit's checks has failed", p.HTMLURL, getenv("GITHUB_REPOSITORY"), FactoryApp)
+	if said == "" && failed == "" && !stale {
+		msg := fmt.Sprintf("prepare: nothing on %s says what to fix: nobody with Write in %s has written on it since its newest commit, %s has no open thread there, and none of that commit's checks has failed, and its Task has no approved change or the commit has it as it was approved last", p.HTMLURL, getenv("GITHUB_REPOSITORY"), FactoryApp)
 		if len(running) > 0 {
 			msg += "; still running: " + strings.Join(running, ", ")
 		}

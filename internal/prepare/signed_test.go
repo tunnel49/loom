@@ -34,6 +34,7 @@ func signedEnv(t *testing.T, change string) map[string]string {
 		if err := os.WriteFile(env["SIGNED_CHANGE"], []byte(change), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		env["PUT_CHANGE"] = putProgram(t, "")
 	}
 	return env
 }
@@ -78,7 +79,9 @@ func TestSignedTaskEditedAfterApproval(t *testing.T) {
 // Scenario: A fix of a signed Task (spec signed-builds).
 func TestSignedFix(t *testing.T) {
 	env := signedEnv(t, approvedChange)
-	j, read, _ := fixingWith(t, map[string]string{"internal/run.go": "package run\n"}, "7", edited(), func(p *githubtest.Pull) {
+	onMain := edited()
+	onMain.Compare = &githubtest.Compare{MergeBase: func(commit string) string { return commit }}
+	j, read, _ := fixingWith(t, map[string]string{"internal/run.go": "package run\n"}, "7", onMain, func(p *githubtest.Pull) {
 		p.Comments = []githubtest.Text{{Body: "Handle empty input.", Author: "wren", At: after1}}
 	}, env)
 	if j.code != 0 {

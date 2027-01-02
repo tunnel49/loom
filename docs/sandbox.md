@@ -392,6 +392,44 @@ pull request makes the decision. Its definition is `config/sandbox/record.yaml`,
 - **Merging:** `factory-merge` merges only a commit whose parent is on `main`, so a fixed pull request waits for a person.
 - **Not yet:** nothing starts the step but a person ([#536](https://github.com/tunnel49/loom/issues/536)).
 
+## The approved change
+
+Spec `approved-change`. In a repository whose Tasks are signed, the signed copy of a Task may hold a change to the specifications
+(`dialekt/`), which is approved with the Task. The factory puts it in; loom knows nothing of the format: the program
+that runs `dialekt put` does, and it writes nowhere but in `dialekt/`.
+
+- **What the jobs are given.** `PUT_CHANGE`, in the environment of `prepare` and of `finalize`, is the path of that program, empty
+  when there is nothing to put in. It is started in the root of a repository's files with two arguments, the number of the Task
+  and the absolute path of a file with the approved change. When it refuses (exit code not 0), its standard error is in the
+  job's error. The workflow lines and the action that hand it over are written by a person.
+- **`prepare`.** For `implement`, `fix` and the reviewers, for a signed copy with a change, it puts the change into the files of a commit on
+  `main`, never into those of a pull request: for `implement` the Step's own commit, in place; for `fix` and a review of a pull
+  request, the commit where the pull request left `main`, which it asks GitHub for and fetches (the reviewers' `change.diff` needs
+  it too). From there all of `dialekt/` but the `README.md` files goes into the files that the agent gets, so a change from an
+  earlier approval is gone and a change that the pull request has is in once. The `README.md` files are the pull request's
+  own; for `implement` they are the change's, since the commit is on `main`. A review of a commit on `main` gets the
+  commit as it is. A copy without a change, and a Task that needs no signature, put in nothing, and the program isn't started.
+- **What stops a Step.** A change that the program refuses, or no program while the copy has a change, fails `prepare` before
+  anything is uploaded; the run's page has the program's message, escaped so that no line acts as a workflow command.
+- **What goes on.** For a Step that hands back a patch, `prepare` seals the approved text and the commit on `main` that it went
+  into as `approved-change.sealed`, and sets the output `approved-change` of its step `seal` to the SHA-256, in hex, of that.
+  The act job passes the file on unchanged, as it does `change.md.sealed`. `finalize` gets the SHA-256 as `APPROVED_CHANGE`, in
+  the environment of the part that checks the patch.
+- **`finalize`.** After the patch has passed the policy, which is for the agent's patch alone, it puts the approved change in again with `PUT_CHANGE`
+  into that commit on `main` (for `fix` it fetches it from GitHub, with no token: the repositories are public), and leaves all
+  of `dialekt/` as that gives it in the index, beside the patch: the pull request gets one commit. It never asks for the signed
+  copy, since a newer one may be there. The `README.md` files are the patch's; for `fix` the pull request's, for `implement` the
+  change's where the patch left them alone. It fails, and pushes nothing, when exactly one of the file and `APPROVED_CHANGE` reaches
+  it, when the SHA-256 differs, or when the program refuses. An empty patch of `implement` fails as
+  before; an empty patch of `fix` passes when the approved change alone changes the pull request.
+- **What the agents can change.** `implement` and `fix` read all of `dialekt/` in each sandbox and change only a `README.md` there (`/dialekt/**/README.md`
+  is in `writable` and in `policy.allow`, `/dialekt/` in `readable`). The folder isn't open whole, since the agent could then delete and
+  rename what is in it: it can add a `README.md`, and can't delete one. A folder that holds a `README.md` is open for more
+  than that file, so the agent can add another file beside it there; the policy refuses it in `finalize`, as it refuses a patch that changes
+  a specification.
+- **`fix` starts for a new approval.** When the commit of the pull request doesn't have the change as it was approved last (what `dialekt put`
+  writes differs from its `dialekt/`, but for the `README.md` files), that alone is enough for `fix` to run, and its agent is told so.
+
 ## Three jobs, three VMs
 
 A step runs as three GitHub Actions jobs, four when its checks need code run (a verify job,

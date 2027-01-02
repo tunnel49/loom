@@ -23,6 +23,8 @@ type Output struct {
 	SHA256 string
 	// OnMain says that the commit of a step that reviews is on main.
 	OnMain bool
+	// Placed says what became of the approved change of the signed copy (put.go).
+	Placed Placed
 }
 
 // ObjectFormat is the file of Run's output that names the object format of the commit's repository,
@@ -62,8 +64,21 @@ func Run(loom, step, commit, out, proxy string, getenv func(string) string) (Out
 		return Output{}, fmt.Errorf("prepare: step %q: the definition has no instructions for the agent", step)
 	}
 	var onMain bool
-	if d.Result == definition.Findings {
-		if onMain, err = changeDiff(commit, getenv); err != nil {
+	var base string
+	puts := putsChange(step, d, getenv)
+	switch {
+	case d.Result == definition.Findings:
+		if base, onMain, err = changeDiff(commit, getenv); err != nil {
+			return Output{}, err
+		}
+	case puts && step == definition.Fix:
+		if base, onMain, err = leftMain(commit, getenv); err != nil {
+			return Output{}, err
+		}
+	}
+	var placed Placed
+	if puts {
+		if placed, err = putChange(step, d, commit, out, base, onMain, getenv); err != nil {
 			return Output{}, err
 		}
 	}
@@ -89,7 +104,7 @@ func Run(loom, step, commit, out, proxy string, getenv func(string) string) (Out
 		f.Close()
 		return Output{}, fmt.Errorf("prepare: packing the commit: %w", err)
 	}
-	return Output{SHA256: fmt.Sprintf("%x", h.Sum(nil)), OnMain: onMain}, f.Close()
+	return Output{SHA256: fmt.Sprintf("%x", h.Sum(nil)), OnMain: onMain, Placed: placed}, f.Close()
 }
 
 // objectFormat gives the object format of the repository the commit is checked out of, sha1 or
