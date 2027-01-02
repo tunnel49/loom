@@ -1,14 +1,14 @@
 ## Summary
 
-Whoever starts a build can choose its tools. But a later correction of the finished work doesn't know of that choice and goes by the
-text of the task, so it can get the wrong tools. With this change, the factory writes down which build workflow made a pull request, and every
-correction of it runs there. Where is that written? In the name of the branch that the pull request comes from. The factory's own code makes
-that name, and neither an edit of a text nor anything the agent writes can change it. If somebody asks for other tools in
-a correction, nothing starts, and the page says what was asked for and what is on record. What could go wrong? If a workflow is
-renamed or removed in our settings, the pull requests it built can't be corrected until it is back. And if a task is built again with
-other tools while its first pull request is open, there are two pull requests, and one has to be closed before a correction. Until now that
-second build failed at the end. If you say yes, you say yes to branch names that carry the workflow, and to a rule that every workflow
-has a sandbox of its own.
+Whoever starts a build can choose its tools, by naming a build workflow. A later correction of the pull request doesn't know of that choice. It goes by
+the text of the task, so it can get the wrong tools. With this change, the factory writes down which build workflow made a pull request, and every
+correction of it runs in that one.
+
+It is written in the name of the pull request's branch. The factory's own code makes that name, and neither an edited text nor the agent can change
+it. If somebody asks for another workflow in a correction, nothing starts, and the page says what was asked for and what is on record.
+
+Two things come with it. A workflow that is renamed or removed in our settings has to come back before the pull requests it built can be corrected. And
+no two workflows can share a sandbox, since the factory finds the workflow by the sandbox that the build ran in.
 
 ## Choices
 

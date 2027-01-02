@@ -60,8 +60,7 @@ None.
 ## Impact
 
 - `build/`, `internal/finalize`, the comment at the top of `config/build-workflows.yaml`, and the pages in `docs/`.
-- The open Change `review-dialekt-with-rust-tools` modifies two of the same requirements in `change-build`. Once one of the two is built,
-  a person brings the other up to date before its build, which otherwise stops.
+- The requirements in `change-build` are written on top of [loom PR 1258](https://github.com/tunnel49/loom/pull/1258), which changes two of them and is merged first.
 
 By hand, after the merge:
 

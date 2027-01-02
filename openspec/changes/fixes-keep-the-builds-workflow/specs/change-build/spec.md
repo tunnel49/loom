@@ -14,11 +14,11 @@ no step, since a pull request couldn't say which of them built it.
 Each build workflow's settings SHALL say which kinds of code it takes and in which sandbox it runs the steps `implement` and
 `fix`. A build with no workflow named, and a fix of a pull request with no workflow on record, SHALL run in the workflow that takes the
 kind that the Task's issue says under `## Code`. A Task that says none SHALL count as `go`. When no workflow takes the kind, no step SHALL be started.
-Every other step SHALL be started in no sandbox.
+Every other step but a review SHALL be started in no sandbox.
 
 #### Scenario: A Task about Rust
-- **WHEN** the workflow whose sandbox is `rust` takes the kind `rust`, and a build starts with no workflow named for a Task whose issue has `rust` under `## Code`
-- **THEN** the step `implement` is started in the sandbox `rust`, and the reviews of its pull request in none
+- **WHEN** the workflow whose sandbox is `rust` takes the kind `rust`, and a build starts with no workflow named for a Task in loom-e2e whose issue has `rust` under `## Code`
+- **THEN** the step `implement` is started in the sandbox `rust`, and so are the reviews of its pull request
 
 #### Scenario: A Task that says no kind
 - **WHEN** a build starts with no workflow named for a Task whose issue has no heading `## Code`, and the workflow that takes `go` names no sandbox
@@ -42,13 +42,13 @@ Every other step SHALL be started in no sandbox.
 
 ### Requirement: A build runs in the workflow that its starter names
 Whoever starts the flow `build` or `task` SHALL be able to name one of the build workflows in loom's settings, for that flow
-alone. Its step `implement` SHALL then run in that workflow's sandbox, or in none when the workflow has none, whatever the
-issue says. A name that isn't in the settings SHALL start no step. The name SHALL have no effect on any other step, nor on
+alone. Its step `implement`, and the reviews of what that pushes, SHALL then run in that workflow's sandbox, or in none when
+the workflow has none, whatever the issue says. A name that isn't in the settings SHALL start no step. The name SHALL have no effect on any other step, nor on
 any other flow but `fix`, and SHALL NOT be written into the issue.
 
 #### Scenario: Rust is named for a Task that says no kind
-- **WHEN** a build is started with the workflow `rust` for an issue without `## Code`
-- **THEN** the step `implement` is started in the sandbox `rust` and the reviews of its pull request in none, and the issue's title, text and labels stay as they were
+- **WHEN** a build is started with the workflow `rust` for an issue in loom-e2e without `## Code`
+- **THEN** the step `implement` and the reviews of its pull request are started in the sandbox `rust`, and the issue's title, text and labels stay as they were
 
 #### Scenario: Go is named for a Task that says another kind
 - **WHEN** a build is started with the workflow `go`, which has no sandbox, for an issue that has `rust` under `## Code`, or `cobol`, which no workflow takes
