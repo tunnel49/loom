@@ -179,8 +179,12 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 	}
 	same := func(n map[string]any) map[string]any { return n }
 	switch {
+	case strings.Contains(query, "commits(last") && p.NoCommits:
+		pullRequest(map[string]any{"commits": map[string]any{"nodes": []any{}}})
 	case strings.Contains(query, "commits(last"):
 		pullRequest(map[string]any{"commits": map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{"committedDate": p.CommittedAt}}}}})
+	case strings.Contains(query, "reviewThreads") && p.ThreadsRefusal != "":
+		refuse(p.ThreadsRefusal)
 	case strings.Contains(query, "reviewThreads"):
 		// Each comment on a line is a thread of its own, and so open; then come the threads.
 		threads := []Thread{}
@@ -208,7 +212,7 @@ func answerPull(w http.ResponseWriter, answer func(http.ResponseWriter, int, any
 				subject = "FILE"
 			}
 			nodes = append(nodes, map[string]any{"isResolved": th.Resolved, "subjectType": subject,
-				"comments": map[string]any{"nodes": comments, "pageInfo": map[string]any{"hasNextPage": false, "endCursor": ""}}})
+				"comments": map[string]any{"nodes": comments, "pageInfo": map[string]any{"hasNextPage": th.More, "endCursor": ""}}})
 		}
 		pullRequest(map[string]any{"reviewThreads": map[string]any{"nodes": nodes,
 			"pageInfo": map[string]any{"hasNextPage": end < len(threads), "endCursor": strconv.Itoa(end)}}})

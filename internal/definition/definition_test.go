@@ -533,3 +533,17 @@ func TestASandboxThatIsAPathIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A reviewer can be given the last fix (spec agent-sandbox): only a step whose result is findings asks for it.
+func TestLastFix(t *testing.T) {
+	d, err := definition.Parse([]byte("instructions: x\nresult: findings\nlast-fix: true\n"))
+	if err != nil || !d.LastFix {
+		t.Errorf("Parse = %+v, %v; want last-fix set", d, err)
+	}
+	if d, err = definition.Parse([]byte("instructions: x\nresult: findings\n")); err != nil || d.LastFix {
+		t.Errorf("Parse = %+v, %v; want last-fix not set", d, err)
+	}
+	if _, err = definition.Parse([]byte("instructions: x\nlast-fix: true\n")); err == nil || !strings.Contains(err.Error(), "last-fix is for a step whose result is findings") {
+		t.Errorf("Parse of a patch step with last-fix: %v, want a refusal", err)
+	}
+}

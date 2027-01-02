@@ -80,6 +80,17 @@ func seal(loom string, getenv func(string) string, out io.Writer) error { //noli
 	if asked.Result == definition.Findings && !packed.OnMain {
 		told = testsTold(getenv("COMMIT_DIR"), out) + issue
 	}
+	if asked.LastFix {
+		fix, _, err := pullRequestEndingIn(getenv, "a reviewer that is given the last fix works on")
+		if err != nil {
+			return err
+		}
+		said, err := readOpenFindings(getenv, out, fix)
+		if err != nil {
+			return err
+		}
+		told += said
+	}
 	if err := os.WriteFile(filepath.Join(plain, "issue.md"), []byte(told), 0o600); err != nil {
 		return err
 	}
