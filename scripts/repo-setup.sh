@@ -74,8 +74,8 @@ if [ "$MODE" = org ]; then
   ORG="$TARGET"
 
   section "Actions: default GITHUB_TOKEN = read; Actions may NOT create or approve PRs"
-  # Loom never creates or approves PRs with GITHUB_TOKEN (implement opens them with the Claude App
-  # token; merge only merges). Allowing it would let any workflow approve a PR and meet the
+  # Loom never creates or approves PRs with GITHUB_TOKEN (the factory opens them with the
+  # token of an App; merge only merges). Allowing it would let any workflow approve a PR and meet the
   # ruleset's review requirement.
   gh api -X PUT "orgs/$ORG/actions/permissions/workflow" \
     -f default_workflow_permissions=read \

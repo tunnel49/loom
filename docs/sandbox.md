@@ -1327,9 +1327,7 @@ care:
 - **Finalize's push token** has no `workflows` permission, so `.github/workflows/` can't be pushed
   even if every other check slipped.
 - **Secrets** live in environments restricted to `main`. No job of a step gets the Temporal key.
-- **The workflows that react to the PR** (fix, chat, merge, audit, pr-title) treat it as untrusted.
-  The fix and chat agents read CI logs and PR text that an agent may have written, so they run
-  through the same sandbox, instead of with a write token today.
+- **The workflows that react to the PR** (merge, audit, pr-title) treat it as untrusted.
 - **Prompt sources:** the agent's task comes only from an issue that someone with Write in loom was
   the last to write, or, for a Task that has to be signed, from its signed copy: its title and text, not its comments, or the change it names in the step's commit. Beyond that, a proxy's allow-list decides
   who else can speak to the agent: a definition that opens third-party content (a package's README, public issue comments) says so

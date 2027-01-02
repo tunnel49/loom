@@ -8,8 +8,7 @@ The lines above are all that the factory's own agents get. What follows is for e
 
 - How it all works now: `docs/design.md`. A pull request that changes the design updates it.
 - `config/sandbox/` and `images/agent/` belong to the sandbox too. Design: `docs/sandbox.md`.
-- The workflows implement, fix, chat and merge are the agents that the sandbox replaces, described in
-  `docs/agents.md`.
+- `merge.yaml` merges approved pull requests in the repos that call it, without the factory: `docs/agents.md`.
 - `scripts/repo-setup.sh`, `scripts/planning.sh` and their workflows set up repos and planning. Tackler
   (`tunnel49/tackler`) is taking this over, and repo-setup isn't run on existing repos any more. A new
   setting, label or ruleset belongs in Tackler, not here.
@@ -28,7 +27,7 @@ The lines above are all that the factory's own agents get. What follows is for e
 ## Every workflow that runs an agent
 
 - Its first step checks who started it (ADR 0007), and it never runs on `pull_request_target` or for
-  a fork. claude-code-action's own write-access check stays on.
+  a fork.
 - One run per ticket (`concurrency:`), a limit on every job (`timeout-minutes:`) and on turns
   (`--max-turns`), and only the `permissions:` it needs.
 - It opens pull requests with an App's token. ci doesn't start on what `GITHUB_TOKEN` opens.
