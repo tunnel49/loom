@@ -1,13 +1,14 @@
 ## Summary
 
-The factory has three reviewers, and each of them looks at every change, from the first version to the last repair. We want to try a fourth
-one that only looks at repairs, and only for a while. With this Change, a reviewer can be set up that way: it runs after a repair, beside the
-other three, and after a set number of rounds it stops by itself. Nothing looks different at first, because no reviewer is set up like
-this yet. Where does the factory remember how many rounds there were? In a comment on an issue that we choose, with one line for each round. So
-anyone can see how far the trial is, and correct it. What could go wrong? If that comment can't be read or written, the new
-reviewer skips the round, and the page of the run says why. The other three carry on as always. If two repairs end at the same
-moment in two projects, there may be a round too many. And if somebody deletes the comment, the count starts again. If you say yes, you say
-yes to keeping the count in a public comment, which the factory edits after each repair.
+The factory has three reviewers, and each looks at every version of a pull request, from the first to the last fix. We want to try a fourth that
+only looks at fixes, for 50 rounds. With this Change, a reviewer can be set up that way. It runs after a fix, beside the other three, and stops
+by itself after its number of rounds. Nothing looks different yet, because no reviewer is set up like this.
+
+The rounds are counted in a comment on an issue that we choose, with one line for each round. So anyone can see how far the trial is, and correct
+it. The factory edits that comment after each fix.
+
+If the comment can't be read or written, the new reviewer skips the round, and the page of the run says why. The other three carry on as always.
+If two fixes end at the same moment in two projects, there may be a round too many. If somebody deletes the comment, the count starts again.
 
 ## The order of events
 
