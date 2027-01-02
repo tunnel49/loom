@@ -286,6 +286,10 @@ got no thread. A comment or thread that isn't made SHALL NOT make the job fail.
 - **WHEN** the step `review` hands back one finding of each weight for the newest commit of the open pull request 42
 - **THEN** pull request 42 gets one comment, which names `review`, links `config/sandbox/review.yaml` at the commit of loom that the review ran with, links the run, counts all three, says that two of them are threads, and holds the text of none
 
+#### Scenario: A review in a sandbox
+- **WHEN** the step `review` ran in the sandbox `rust`, and hands back its findings for the newest commit of an open pull request
+- **THEN** the comment names `review`, and links `config/sandbox/review-rust.yaml` at the commit of loom that the review ran with
+
 #### Scenario: A review that found nothing
 - **WHEN** the review hands back an empty list
 - **THEN** the pull request gets one comment, which says that `review` found nothing

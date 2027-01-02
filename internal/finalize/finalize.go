@@ -310,7 +310,7 @@ func checkFindings(getenv func(string) string, handed []byte, discussion bool) (
 		return "", err
 	}
 	if dir := getenv("RUNNER_TEMP"); dir != "" {
-		kept, err := json.Marshal(KeptFindings{getenv("REPOSITORY"), getenv("COMMIT"), getenv("STEP"), found})
+		kept, err := json.Marshal(KeptFindings{getenv("REPOSITORY"), getenv("COMMIT"), getenv("STEP"), getenv("SANDBOX"), found})
 		if err != nil {
 			return "", err
 		}

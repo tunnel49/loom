@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/findings"
 	"github.com/tunnel49/loom/internal/github"
 	"github.com/tunnel49/loom/internal/result"
@@ -28,6 +29,7 @@ type KeptFindings struct {
 	Repository string             `json:"repository"`
 	Commit     string             `json:"commit"`
 	Step       string             `json:"step"`
+	Sandbox    string             `json:"sandbox,omitempty"` // the sandbox the review ran in, none when empty
 	Findings   []findings.Finding `json:"findings"`
 }
 
@@ -65,7 +67,11 @@ func commentFindings(getenv func(string) string) (string, error) {
 		return "", fmt.Errorf("finalize: reading the pull requests of commit %s in %s, so no comment is made (the findings are above): %w", commit, repo, err)
 	}
 	server, run := getenv("GITHUB_SERVER_URL"), getenv("GITHUB_REPOSITORY")
-	definition := fmt.Sprintf("%s/%s/blob/%s/config/sandbox/%s.yaml", server, run, getenv("GITHUB_SHA"), kept.Step)
+	file, err := definition.File(kept.Step, kept.Sandbox)
+	if err != nil {
+		return "", fmt.Errorf("finalize: the definition of the review can't be linked, so nothing is commented: %w", err)
+	}
+	link := fmt.Sprintf("%s/%s/blob/%s/config/sandbox/%s", server, run, getenv("GITHUB_SHA"), file)
 	run = fmt.Sprintf("%s/%s/actions/runs/%s", server, run, getenv("GITHUB_RUN_ID"))
 	var done []int
 	var failed error
@@ -75,7 +81,7 @@ func commentFindings(getenv func(string) string) (string, error) {
 		}
 		threaded, err := makeThreads(getenv, repo, commit, p.Number, kept.Step, run, kept.Findings)
 		failed = errors.Join(failed, err)
-		body := result.FindingsComment(kept.Step, definition, run, kept.Findings, threaded)
+		body := result.FindingsComment(kept.Step, link, run, kept.Findings, threaded)
 		err = github.Call(getenv, http.MethodPost, fmt.Sprintf("/repos/%s/issues/%d/comments", repo, p.Number), map[string]string{"body": body}, &struct{}{})
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("finalize: the comment on pull request %d wasn't made (the findings are above): %w", p.Number, err))

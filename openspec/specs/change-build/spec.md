@@ -302,11 +302,11 @@ build SHALL take the step as failed.
 Each build workflow's settings SHALL say which kinds of code it takes and in which sandbox it runs the steps `implement` and
 `fix`. A Task SHALL be fixed, and unless a workflow was named also built, by the workflow that takes the kind that its issue
 says under `## Code`. A Task that says none SHALL count as `go`. When no workflow takes the kind, no step SHALL be started.
-Every other step SHALL be started in no sandbox.
+Every other step but a review SHALL be started in no sandbox.
 
 #### Scenario: A Task about Rust
-- **WHEN** the workflow whose sandbox is `rust` takes the kind `rust`, and a build starts with no workflow named for a Task whose issue has `rust` under `## Code`
-- **THEN** the step `implement` is started in the sandbox `rust`, and the reviews of its pull request in none
+- **WHEN** the workflow whose sandbox is `rust` takes the kind `rust`, and a build starts with no workflow named for a Task in loom-e2e whose issue has `rust` under `## Code`
+- **THEN** the step `implement` is started in the sandbox `rust`, and so are the reviews of its pull request
 
 #### Scenario: A Task that says no kind
 - **WHEN** a build starts with no workflow named for a Task whose issue has no heading `## Code`, and the workflow that takes `go` names no sandbox
@@ -337,13 +337,13 @@ Loom's settings SHALL hold a build workflow that takes the kind of code `rust` a
 
 ### Requirement: A build runs in the workflow that its starter names
 Whoever starts the flow `build` or `task` SHALL be able to name one of the build workflows in loom's settings, for that flow
-alone. Its step `implement` SHALL then run in that workflow's sandbox, or in none when the workflow has none, whatever the
-issue says. A name that isn't in the settings SHALL start no step. The name SHALL have no effect on any other step or flow,
+alone. Its step `implement`, and the reviews of what that pushes, SHALL then run in that workflow's sandbox, or in none when
+the workflow has none, whatever the issue says. A name that isn't in the settings SHALL start no step. The name SHALL have no effect on any other step or flow,
 and SHALL NOT be written into the issue.
 
 #### Scenario: Rust is named for a Task that says no kind
-- **WHEN** a build is started with the workflow `rust` for an issue without `## Code`
-- **THEN** the step `implement` is started in the sandbox `rust` and the reviews of its pull request in none, and the issue's title, text and labels stay as they were
+- **WHEN** a build is started with the workflow `rust` for an issue in loom-e2e without `## Code`
+- **THEN** the step `implement` and the reviews of its pull request are started in the sandbox `rust`, and the issue's title, text and labels stay as they were
 
 #### Scenario: Go is named for a Task that says another kind
 - **WHEN** a build is started with the workflow `go`, which has no sandbox, for an issue that has `rust` under `## Code`, or `cobol`, which no workflow takes
@@ -385,3 +385,28 @@ when neither names one. Otherwise it SHALL finish that flow first and then run i
 #### Scenario: The job with a named workflow is run again
 - **WHEN** the job is lost while the step of a build with the workflow `rust` runs, and is run again for the same issue and workflow
 - **THEN** it goes on with the same build and ends as that one did, and no second run of the step is started
+
+### Requirement: A review runs in the sandbox of the step that wrote the code
+The reviews in the flows `build`, `task` and `fix` SHALL be started in the sandbox in which that flow ran the step that pushed the
+commit, or in none when it ran in none. The reviews in the flow `review` SHALL be started in the sandbox of the build workflow that
+takes the kind that the issue says under `## Code`. A reviewer's definition for a sandbox SHALL NOT count as a reviewer of its own.
+
+#### Scenario: Reviews of a build in Rust
+- **WHEN** loom has the reviewers `review` and `review-two`, each with a definition for the sandbox `rust` too, and a build with the workflow `rust` has opened a pull request for an issue without `## Code`
+- **THEN** `review` and `review-two` are each started once in the sandbox `rust`, for the commit that was pushed, no other review is started, and the run page has one line for each, by those names
+
+#### Scenario: Reviews of a fix in Rust
+- **WHEN** the step `fix` ran in the sandbox `rust` and has pushed a commit
+- **THEN** each reviewer is started once in the sandbox `rust` for that commit
+
+#### Scenario: Reviews of a build in Go
+- **WHEN** a build with the workflow `go`, which has no sandbox, has opened a pull request for an issue that has `rust` under `## Code`
+- **THEN** each reviewer is started once, in no sandbox
+
+#### Scenario: Reviews of one commit
+- **WHEN** the flow `review` is started for a commit and an issue that has `rust` under `## Code`
+- **THEN** each reviewer is started once in the sandbox `rust` for that commit
+
+#### Scenario: Loom's own reviewers
+- **WHEN** a build reads from the definitions on loom's `main` which steps review
+- **THEN** it finds `review`, `review-general` and `review-with-history`, each once, and no other

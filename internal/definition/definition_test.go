@@ -533,3 +533,35 @@ func TestASandboxThatIsAPathIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// Scenario: A reviewer's two definitions (spec agent-sandbox): each reviewer's definition for the sandbox rust differs
+// from its definition for none only in the image and the packages.
+func TestAReviewersTwoDefinitions(t *testing.T) {
+	for _, step := range []string{"review", "review-general", "review-with-history"} {
+		read := func(file string) definition.Definition {
+			data, err := os.ReadFile("../../config/sandbox/" + file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, err := definition.Parse(data)
+			if err != nil {
+				t.Fatalf("%s: %v", file, err)
+			}
+			return d
+		}
+		plain, rust := read(step+".yaml"), read(step+"-rust.yaml")
+		if plain.ImageFile() != definition.DefaultImage || plain.Packages != "" {
+			t.Errorf("%s: image %q, packages %q, want the defaults", step, plain.ImageFile(), plain.Packages)
+		}
+		if rust.ImageFile() != "agent-image-rust" || rust.Packages != definition.Cargo {
+			t.Errorf("%s in rust: image %q, packages %q", step, rust.ImageFile(), rust.Packages)
+		}
+		rust.Image, rust.Packages = plain.Image, plain.Packages
+		if !reflect.DeepEqual(plain, rust) {
+			t.Errorf("%s: the definitions differ in more than the image and the packages:\n%+v\n%+v", step, plain, rust)
+		}
+		if file, err := definition.File(step, "rust"); err != nil || file != step+"-rust.yaml" {
+			t.Errorf("%s: File gave %q, %v", step, file, err)
+		}
+	}
+}

@@ -79,7 +79,7 @@ notice, or in a warning when the catalogue couldn't be read, which also needs th
 **Every reviewer after it.** In loom, loom-e2e and dialekt, the build then runs every step whose definition in
 `config/sandbox/` on loom's `main` has `result: findings` ([sandbox.md](sandbox.md#a-step-that-reviews)), all at
 once, each on the commit that finalize pushed and for up to 30 minutes, and ends when the last has ended. A new
-reviewer is a new file there and nothing else. There are three: `review`, `review-general`
+reviewer is a new file there, and a second one with the suffix `-<sandbox>` for each sandbox that a build workflow has (`review-rust.yaml`), which is no reviewer of its own. The reviews run in the sandbox that the code was written in. There are three: `review`, `review-general`
 (any problem that matters, with facts about the live setup) and `review-with-history` (the question of `review`, and the
 Task's discussion too; [sandbox.md](sandbox.md#a-step-that-reviews)). The build reads the list once, so that a build that goes on after a lost job runs the same ones. The
 build's page links the pull request and has a line for each reviewer, with its run and its `block` and `soon`
@@ -105,7 +105,7 @@ is Go code in `build/` alone.
 build runs, all at once. It writes no code and opens no pull request, and what the review finds doesn't make it fail: its page has
 a line for each reviewer's run with its `block` and `soon` findings. It fails when it is given no commit, for a repository whose
 changes aren't reviewed (only loom, loom-e2e and dialekt are reviewed), or when a review fails, takes over 30 minutes or can't be
-read, after it has run the other reviewers. The review
+read, after it has run the other reviewers. The reviews run in the sandbox of the build workflow that takes the kind under `## Code` in the issue, as `fix` does. The review
 sees what the commit changed from its parent. To start it, give the form the flow `review`, the repository, the issue and the
 commit in the field `commit`, which `build.yaml` passes to the job as `COMMIT` (spec
 [commit-review](../openspec/specs/commit-review/spec.md)). The same commit can be reviewed again.

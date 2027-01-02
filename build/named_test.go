@@ -49,8 +49,8 @@ func TestRustIsNamedForATaskThatSaysNoKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := sandboxesOf(f)
-	if got["implement"] != "rust" || got["review"] != "-" || len(got) != 2 {
-		t.Errorf("the runs were started in %v, want implement in rust and review in none", got)
+	if got["implement"] != "rust" || got["review"] != "rust" || len(got) != 2 {
+		t.Errorf("the runs were started in %v, want implement and review in rust", got)
 	}
 	if f.issueBody != body {
 		t.Errorf("the issue was changed: %q", f.issueBody)
