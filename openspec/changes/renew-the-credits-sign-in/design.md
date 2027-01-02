@@ -2,11 +2,13 @@
 
 Our reviewers can be paid for with the monthly credits of our Claude plan, but the sign-in for that lasts only ten minutes. A review that
 takes longer breaks off, and everything it found is lost. With this Change, the job signs in again two minutes before the time is up, as
-often as the review needs, and the agent notices nothing. And when signing in again fails? The job keeps trying for a minute and a half.
-Then the subscription pays for the rest, and the run's page says when that happened and why. What could go wrong? We take it that an answer
-Claude has begun goes on when its sign-in ends, and nobody has tried that. And when the sign-in often fails, reviews use up the
-subscription's weekly limit again, which only shows on the pages of the runs. If you say yes, you say yes to that. Nothing looks different
-yet: a person still has to write the lines in the workflow that turn it on.
+often as the review needs, and the agent notices nothing. When signing in fails, the job keeps trying for a minute and a half. Then the
+subscription pays for the rest, and the run's page says when that happened and why.
+
+Two risks come with it. We expect an answer that Claude has begun to go on when its sign-in ends, and nobody has tried that. And when the
+sign-in often fails, reviews use up the subscription's weekly limit again, which only shows on the pages of the runs.
+
+Nothing looks different yet. A person still has to write the lines in the workflow that turn it on.
 
 ```mermaid
 sequenceDiagram
