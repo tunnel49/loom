@@ -105,14 +105,14 @@ jobs:
       workspace-sha256: ${{ steps.seal.outputs.workspace-sha256 }}
     steps:
       - name: loom's main
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: loom
           persist-credentials: false
 
       - name: The commit the step works on
         id: commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: tunnel49/${{ inputs.repository || 'loom' }}
           ref: ${{ inputs.commit || (github.event_name == 'push' && github.sha) || 'main' }}
@@ -199,7 +199,7 @@ jobs:
       id-token: write # Google Cloud's sign-in, and Claude's API for the monthly credits
       attestations: read # the image's build provenance
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
