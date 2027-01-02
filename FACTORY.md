@@ -13,8 +13,7 @@ mistake here reaches all of them.
 - `cmd/factory-merge` and `internal/factorymerge` merge a Step's pull request without an approval, in the
   repositories on `config/factory-repositories.yaml`.
 - `internal/specrun` runs an OpenSpec spec's scenarios as tests.
-- `build/` is the Temporal workflow that builds one Change, and the report of what Temporal bills for it. It
-  is a Go module of its own, so run the Go commands below in there too when you change it.
+- `build/` is the Temporal workflow that builds one Change. It is a Go module of its own, so run the Go commands below in there too when you change it.
 - `openspec/specs/` says what all of it does.
 
 ## Build and test
