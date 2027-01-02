@@ -49,6 +49,9 @@ func runOn(t *testing.T, kms envelope.CloudKMS, definition string, commitFiles, 
 		"config/sandbox/" + step + ".yaml": definition,
 	})
 	commit := tree(t, commitFiles)
+	if more["PUT_CHANGE"] != "" {
+		gittest.Commit(t, commit, nil) // an implement step's commit is a checkout
+	}
 	upload, temp := t.TempDir(), t.TempDir()
 	outputs := filepath.Join(t.TempDir(), "outputs")
 	t.Setenv("TMPDIR", temp)

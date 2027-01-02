@@ -28,6 +28,9 @@ func Main(loom string, getenv func(string) string, out io.Writer) int {
 	return 0
 }
 
+// ApprovedChange is the file that holds what finalize puts in again (put.go); it is sealed as ApprovedChange + ".sealed".
+const ApprovedChange = "approved-change"
+
 // annotation escapes text as GitHub reads it in a workflow command, so that all its lines are on the run page.
 var annotation = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A")
 
@@ -64,12 +67,12 @@ func seal(loom string, getenv func(string) string, out io.Writer) error { //noli
 	if err != nil {
 		return err
 	}
-	title, issue, change, readTo, err := readIssue(getenv, out, asked.Discussion, asked.SubIssues)
+	title, issue, change, readTo, err := readIssue(getenv, out, asked.Discussion, asked.SubIssues, packed.Placed)
 	if err != nil {
 		return err
 	}
 	if getenv("STEP") == definition.Fix {
-		said, err := readPullRequest(getenv, out, fixed)
+		said, err := readPullRequest(getenv, out, fixed, packed.Placed.Stale)
 		if err != nil {
 			return err
 		}
@@ -127,6 +130,12 @@ func seal(loom string, getenv func(string) string, out io.Writer) error { //noli
 			names = append(names, "reason.md")
 		}
 	}
+	// What finalize puts in again goes on as it is. The agent never touches it.
+	if packed.Placed.Handed != nil {
+		// A file that can't be written fails the loop below, which reads it.
+		_ = os.WriteFile(filepath.Join(plain, ApprovedChange), packed.Placed.Handed, 0o600)
+		names = append(names, ApprovedChange)
+	}
 	sealed := map[string][]byte{}
 	for _, name := range names {
 		data, err := os.ReadFile(filepath.Join(plain, name))
@@ -149,6 +158,9 @@ func seal(loom string, getenv func(string) string, out io.Writer) error { //noli
 	set := "workspace-sha256=" + packed.SHA256 + "\n"
 	if issue != "" {
 		set += "issue-title=" + title + "\n"
+	}
+	if packed.Placed.Handed != nil {
+		set += "approved-change=" + packed.Placed.HandedSum + "\n"
 	}
 	_, err = outputs.WriteString(set)
 	return errors.Join(err, outputs.Close())

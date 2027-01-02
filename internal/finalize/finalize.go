@@ -186,8 +186,13 @@ func open(getenv func(string) string, kind string) ([]byte, error) {
 	return data, nil
 }
 
-// checkPatch gives the files the patch changes, if the step may change them.
+// checkPatch gives the files the patch changes, if the step may change them. For the steps implement and fix that put an approved
+// change in, it leaves the files of that change in the index too, beside the patch's (approved.go); the policy is for the patch alone.
 func checkPatch(d definition.Definition, getenv func(string) string, patch []byte) (string, error) {
+	approved, err := approvedOf(d, getenv)
+	if err != nil {
+		return "", err
+	}
 	r, err := result.Check(d, getenv("COMMIT_DIR"), patch)
 	if err != nil {
 		return "", err
@@ -195,6 +200,16 @@ func checkPatch(d definition.Definition, getenv func(string) string, patch []byt
 	if r.Passed() {
 		if err := runChecks(d, getenv("COMMIT_DIR"), r.Changed); err != nil {
 			return "", err
+		}
+	}
+	if approved != nil && r.Refused == "" && len(r.Outside) == 0 && (r.Passed() || (len(r.Changed) == 0 && getenv("STEP") == definition.Fix)) {
+		staged, err := putApproved(getenv, *approved, r.Changed)
+		if err != nil {
+			return "", err
+		}
+		// A fix may change nothing but the specifications, when the Task was approved again.
+		if !r.Passed() && len(staged) > 0 {
+			return fmt.Sprintf("The patch changes nothing. The approved change changes the pull request, in:\n%s", list(staged)), nil
 		}
 	}
 	switch {

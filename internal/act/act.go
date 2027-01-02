@@ -526,6 +526,12 @@ func run(loom string, getenv func(string) string, out io.Writer) error { //nolin
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	// So does the approved change that prepare put in, for finalize to put in again.
+	// A failure of it is the job's at the end, after the rest is written: the job fails, and its upload is not used.
+	approved, approvedErr := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "approved-change.sealed"))
+	if errors.Is(approvedErr, os.ErrNotExist) {
+		approvedErr = nil
+	}
 	// So does the address of the newest comment that the agent was told, for an answer.
 	readTo, err := os.ReadFile(filepath.Join(getenv("ARTIFACT_DIR"), "read-to.md.sealed"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -611,12 +617,15 @@ func run(loom string, getenv func(string) string, out io.Writer) error { //nolin
 			return err
 		}
 	}
+	if approved != nil {
+		approvedErr = os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "approved-change.sealed"), approved, 0o644)
+	}
 	if readTo != nil {
 		if err := os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), "read-to.md.sealed"), readTo, 0o644); err != nil {
 			return err
 		}
 	}
-	return os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), resultName+".sealed"), sealed, 0o644)
+	return errors.Join(approvedErr, os.WriteFile(filepath.Join(getenv("UPLOAD_DIR"), resultName+".sealed"), sealed, 0o644))
 }
 
 // runAgent runs command in the agent's container, with proxy running only as long. What the command prints

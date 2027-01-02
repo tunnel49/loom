@@ -122,6 +122,14 @@ Some Steps also get the issue's discussion or its sub-issues. The definition say
   A repository goes on without one only when its own `catalog-info.yaml` on `main` is a `Location` with its name and the label
   `tunnel49.net/unsigned-tasks: allowed`; everything else needs it, also a catalogue that can't be read. What an
   agent is told still comes from the Task as it is now.
+- **The approved change is put in by the factory.** When the signed copy has a change, `prepare` puts it into the specifications
+  with `dialekt put` before the agent starts, and `finalize` puts the same change in again on its own checkout, so the pull
+  request brings the specifications as `dialekt put` writes them and nothing of them comes from the sandbox. It goes into the
+  files of a commit on `main`: for `implement` the Step's own commit, for `fix` and a review the commit where the pull
+  request left `main`. So a change is never put in twice, and the newest approval replaces an earlier one. `finalize` never asks
+  for the signed copy: it puts in what `prepare` put in, checked by its SHA-256. The agents of `implement` and `fix` read all of
+  `dialekt/` and change only a `README.md` there. A Task approved again while its pull request is open is reason enough for `fix`
+  to run. Spec `approved-change`; details in [sandbox.md](sandbox.md#the-approved-change).
 - **Merging takes a person's approval.** `factory-merge` can merge without one in the repositories on
   `config/factory-repositories.yaml`. That list is empty.
 

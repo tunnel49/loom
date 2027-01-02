@@ -16,3 +16,6 @@ var (
 	BuiltMessage  = builtMessage
 	KeepTests     = keepTests
 )
+
+// ApprovedOf is approvedOf, for the tests.
+var ApprovedOf = approvedOf

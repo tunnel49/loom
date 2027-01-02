@@ -22,7 +22,7 @@ import (
 //
 // With subIssues, it ends with the issue's sub-issues (subissues.go). With discussion, the text ends with the Task's discussion (discussion.go), and an ISSUE is needed. What is left out
 // of it is named in out. readTo is the address of the newest comment that the discussion holds, empty when it holds none.
-func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues bool) (title, text, change, readTo string, err error) {
+func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues bool, placed Placed) (title, text, change, readTo string, err error) {
 	if getenv("ISSUE") == "" {
 		if discussion {
 			return "", "", "", "", errors.New("prepare: the step asks for the Task's discussion, and there is no issue to read it on")
@@ -35,7 +35,7 @@ func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues 
 		return "", "", "", "", fmt.Errorf("prepare: ISSUE: %w", err)
 	}
 	if getenv("SIGNATURE_NEEDED") == "true" {
-		return readSigned(getenv, out, repo, number, discussion)
+		return readSigned(getenv, out, repo, number, discussion, placed)
 	}
 	owner, name, _ := strings.Cut(repo, "/")
 	var answer struct {
@@ -94,11 +94,17 @@ func readIssue(getenv func(string) string, out io.Writer, discussion, subIssues 
 	return i.Title, fmt.Sprintf("The issue to work on, %s#%d:\n\n# %s\n\n%s\n", repo, number, i.Title, i.Body) + said, "", readTo, nil
 }
 
+// inPlace and stale are what an agent is told of an approved change that is in the specifications (spec approved-change).
+const (
+	inPlace = "This change is in the specifications already: the files that you find have it. You have nothing to copy."
+	stale   = "The pull request's newest commit didn't have it as it was approved last, so what was built there may not fit it."
+)
+
 // readSigned is readIssue for a step that needs a signed copy of its Task: what the agent is told of the Task is the title, the
 // text and the change of the copy that SIGNED_TITLE, SIGNED_FILE and SIGNED_CHANGE give, character for character, and the
 // issue itself is not read, so that nobody's last edit of it matters. The change it gives back is always empty: an OpenSpec change
 // that the approved text names is only text. The issue never takes the place of a copy that is missing.
-func readSigned(getenv func(string) string, out io.Writer, repo string, number int, discussion bool) (title, text, change, readTo string, err error) {
+func readSigned(getenv func(string) string, out io.Writer, repo string, number int, discussion bool, placed Placed) (title, text, change, readTo string, err error) {
 	missing := func(why string) error {
 		return fmt.Errorf("prepare: the signed copy of %s#%d is missing or can't be read: %s", repo, number, why)
 	}
@@ -122,6 +128,13 @@ func readSigned(getenv func(string) string, out io.Writer, repo string, number i
 			return "", "", "", "", missing(err.Error())
 		}
 		told += "The Task's change to the specifications, as it was approved. It holds files, each with its path between backticks on a line of its own and a block below it. In a feature file, marks say what is new, replaced or gone. Any other file is given whole.\n\n" + string(approved) + "\n"
+		if placed.In {
+			told += "\n" + inPlace
+			if placed.Stale {
+				told += " " + stale
+			}
+			told += "\n"
+		}
 	}
 	if discussion {
 		said, to, err := readDiscussion(getenv, out, number, "", true)

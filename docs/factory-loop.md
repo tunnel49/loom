@@ -10,6 +10,13 @@ the title, text and change of the signed copy, and nothing of the issue as it is
 who wrote the issue last doesn't matter. A copy without a change says that the Task changes no specification, and an OpenSpec change
 that the approved text names is only text. Without a copy the Step stops. What follows holds for the other Steps.
 
+**A change that is in place.** When the copy has a change, `implement` and `fix` and the reviewers of a pull request find it in the specifications
+already: `prepare` put it in with `dialekt put` ([sandbox.md](sandbox.md#the-approved-change)). After the change, word for word, the agent is
+told "This change is in the specifications already: the files that you find have it. You have nothing to copy." When the newest commit of the pull
+request didn't have the change as it was approved last, it is told after that "The pull request's newest commit didn't have it as it was approved last, so
+what was built there may not fit it." A reviewer of a commit on `main`, and a Task without a change, get neither sentence. A new approval while the pull request
+is open is reason enough for the flow `fix` to run, even when nobody has written there and no check has failed.
+
 The step's instructions, for a step that asks for them (`split` and `propose` do) loom's conventions on issues
 ([sandbox.md](sandbox.md#the-issue-a-step-works-on)), the repository's `FACTORY.md`, and the change to build. The issue names the OpenSpec
 change ([ADR 0029](decisions/0029-provisional-the-agent-can-run-its-scenarios/adr.md)):

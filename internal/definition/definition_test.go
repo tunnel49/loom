@@ -378,9 +378,9 @@ func TestTheRustSandboxOpensARustRepositorysFiles(t *testing.T) {
 	if d.ImageFile() != "agent-image-rust" || d.Packages != definition.Cargo {
 		t.Errorf("image %q, packages %q", d.ImageFile(), d.Packages)
 	}
-	change := []string{"crates/app/Cargo.toml", "crates/app/src/lib.rs", "dialekt/src/lib.rs", "tests/a.rs", "README.md", "release/version", "docs/a.md"}
+	change := []string{"crates/app/Cargo.toml", "crates/app/src/lib.rs", "dialekt/README.md", "dialekt/spec/README.md", "tests/a.rs", "README.md", "release/version", "docs/a.md"}
 	read := []string{"FACTORY.md", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml", ".cargo/config.toml", "vendor/a/Cargo.toml",
-		"openspec/specs/a/spec.md", ".github/workflows/ci.yaml"}
+		"openspec/specs/a/spec.md", ".github/workflows/ci.yaml", "dialekt/src/lib.rs", "dialekt/spec/count.feature"}
 	none := []string{"CLAUDE.md", "deny.toml", "release/main.go", "docs/a/b.md", "scripts/a.sh", "internal/a.go", "go.mod"}
 	for _, f := range change {
 		if !d.Writable(f) || !d.Allowed(f) {

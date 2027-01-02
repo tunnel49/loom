@@ -6,6 +6,7 @@ package result
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -310,4 +311,43 @@ func FindingsComment(step, definition, run string, found []findings.Finding, thr
 		return head
 	}
 	return fenced(head+"The findings that weigh block or soon and got no thread, in the agent's own words and shown as written:\n", shown, run, "The findings")
+}
+
+// Staged gives the paths that the checkout's index changes from the step's commit.
+func Staged(checkout string) ([]string, error) { return changed(checkout) }
+
+// Indexed gives the paths of the files that the checkout's index has under folder.
+func Indexed(checkout, folder string) ([]string, error) {
+	out, err := git(checkout, nil, "ls-files", "-z", "--", folder+"/")
+	if err != nil || len(out) == 0 {
+		return nil, err
+	}
+	return strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00"), nil
+}
+
+// Entry is a file to put in the index, at its repository path.
+type Entry struct {
+	Path       string
+	Data       []byte
+	Executable bool
+}
+
+// Restage takes the paths in gone out of the checkout's index, and puts the entries in, whatever the index has there. The
+// working tree is not written. It gives every failure of git, joined.
+func Restage(checkout string, put []Entry, gone []string) error {
+	var errs []error
+	for _, p := range gone {
+		_, err := git(checkout, nil, "update-index", "--force-remove", "--", p)
+		errs = append(errs, err)
+	}
+	for _, e := range put {
+		mode := "100644"
+		if e.Executable {
+			mode = "100755"
+		}
+		oid, hashErr := git(checkout, e.Data, "hash-object", "-w", "--stdin")
+		_, err := git(checkout, nil, "update-index", "--add", "--replace", "--cacheinfo", mode+","+strings.TrimSpace(string(oid))+","+e.Path)
+		errs = append(errs, hashErr, err)
+	}
+	return errors.Join(errs...)
 }
