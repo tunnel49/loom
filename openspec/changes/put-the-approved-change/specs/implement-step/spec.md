@@ -2,8 +2,8 @@
 
 ### Requirement: The implement step's agent finds no more than its work takes
 The implement step's agent SHALL be able to read, and not change, the repository's `FACTORY.md`, its Go module files
-and the modules they name, everything under `openspec/specs/`, `dialekt/`, `.github/` and `scripts/`, and the specs of
-the change that its issue names. A script that is executable in the commit SHALL be executable for the agent. Beside those and what
+and the modules they name, everything under `openspec/specs/`, `.github/` and `scripts/`, everything under `dialekt/` but its
+`README.md` files, and the specs of the change that its issue names. A script that is executable in the commit SHALL be executable for the agent. Beside those and what
 it can change, it SHALL find no file of the repository.
 
 #### Scenario: What the agent finds
@@ -27,18 +27,18 @@ it can change, it SHALL find no file of the repository.
 - **THEN** the step fails, nothing is pushed, and the run page names `scripts/repo-setup.sh` and not the other file
 
 #### Scenario: The agent changes a file in dialekt/
-- **WHEN** the implement step runs in no sandbox for a Go repository that holds `dialekt/spec/count.feature` and `dialekt/words.md`, and its agent tries to change both and to add `dialekt/new.md`
+- **WHEN** the implement step runs in no sandbox for a Go repository that holds `dialekt/spec/count.feature` and `dialekt/dsl/count.yaml`, and its agent tries to change both and to add `dialekt/new.feature`
 - **THEN** the agent finds the two files as the commit has them, all three are refused, and the patch holds none of them
 
 ### Requirement: The sandbox rust opens a Rust repository's files
-In the sandbox `rust`, the implement step's agent SHALL be able to change what is under `crates/`, `dialekt/` and `tests/`,
-`README.md`, `release/version` and the Markdown pages directly in `docs/`. It SHALL be able to read, and not change, `dialekt/spec/`,
+In the sandbox `rust`, the implement step's agent SHALL be able to change `crates/`, `tests/`, `README.md`,
+each `README.md` in `dialekt/`, `release/version` and the Markdown pages directly in `docs/`. It SHALL only read the rest of `dialekt/`,
 `FACTORY.md`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `rustfmt.toml`, `.cargo/`, the packages they name,
 `openspec/specs/`, `.github/`, and the specs of the change that its issue names. It SHALL find no other file.
 
 #### Scenario: What the agent can change in a Rust repository
 - **WHEN** the implement step runs in the sandbox `rust` for a repository that needs a package from crates.io, and its agent tries to change every file it finds
-- **THEN** the patch changes those under `crates/` and `dialekt/`, the `Cargo.toml` of a crate included, and `release/version`, and leaves `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `rustfmt.toml` in the root, `dialekt/spec/`, `.cargo/` and `vendor/` as they were
+- **THEN** the patch changes those under `crates/`, the `Cargo.toml` of a crate included, each `README.md` in `dialekt/`, and `release/version`, and leaves `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` and `rustfmt.toml` in the root, the rest of `dialekt/`, `.cargo/` and `vendor/` as they were
 
 #### Scenario: What the agent finds in a Rust repository
 - **WHEN** the implement step runs in the sandbox `rust` for a repository that needs a package from crates.io, and has a `CLAUDE.md` and a `deny.toml` in its root and a `release/main.go`

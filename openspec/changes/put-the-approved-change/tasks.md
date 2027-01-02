@@ -8,7 +8,7 @@ Scenarios without a spec's name are those of `approved-change`.
 - [ ] 1.2 Scenario "A change that takes a file away"
 - [ ] 1.3 Scenario "The pull request has the change already"
 - [ ] 1.4 Scenario "The Task was approved again"
-- [ ] 1.5 Scenario "A review of a commit on main"
+- [ ] 1.5 Scenarios "A README that the change gives", "A README that the build wrote" and "A review of a commit on main"
 - [ ] 1.6 Scenario "A copy without a change"
 - [ ] 1.7 Scenario "A Task that needs no signature"
 
@@ -20,7 +20,7 @@ Scenarios without a spec's name are those of `approved-change`.
 ## 3. What the agent can't change
 
 - [ ] 3.1 Scenario "The agent edits the specifications", for both Steps in both sandboxes
-- [ ] 3.2 Scenario "The agent edits another file that the change gives"
+- [ ] 3.2 Scenario "The agent writes about an area"
 - [ ] 3.3 Scenario "A patch that changes them all the same"
 - [ ] 3.4 Scenario "The agent changes a file in dialekt/" (spec `implement-step`)
 - [ ] 3.5 Scenarios "What the agent can change in a Rust repository" and "What the agent finds in a Rust repository" (spec `implement-step`), with a file

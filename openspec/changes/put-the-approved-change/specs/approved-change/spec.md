@@ -7,25 +7,33 @@ the pull request brings.
 
 ### Requirement: The approved change is in place before the agent starts
 When a Step's signed copy has a change, the job `prepare` SHALL put it with `dialekt put` into the files of the commit on `main` that
-the Step's commit is, or that its pull request left `main` at. The agent SHALL find `dialekt/spec/`, and every other file that the change
-gives, as they are then, and all else as the Step's commit has it. A review of a commit on `main` SHALL get that commit as it is. For a
-copy without a change, nothing SHALL be put in.
+the Step's commit is, or that its pull request left `main` at. The agent SHALL find `dialekt/` as it is then, and all else as the Step's
+commit has it. For a pull request, that goes for each `README.md` in `dialekt/` too. A review of a commit on `main` SHALL get that commit as it is. For a copy without a change,
+nothing SHALL be put in.
 
 #### Scenario: A new build
-- **WHEN** the Step `implement` runs for an approved dialekt Task whose change adds a scenario to a feature file in `dialekt/spec/` and gives `dialekt/words/count.md` whole, once in the sandbox `rust` and once in none
+- **WHEN** the Step `implement` runs for an approved dialekt Task whose change adds a scenario to a feature file in `dialekt/spec/` and gives `dialekt/dsl/count.yaml` whole, once in the sandbox `rust` and once in none
 - **THEN** its agent finds both files exactly as `dialekt put` writes them into the Step's commit, and every other file as the commit has it
 
 #### Scenario: A change that takes a file away
-- **WHEN** the Step `implement` runs for an approved change that takes `dialekt/words/old.md` away, which the Step's commit has
+- **WHEN** the Step `implement` runs for an approved change that takes `dialekt/dsl/old.yaml` away, which the Step's commit has
 - **THEN** its agent doesn't find that file, and it is gone in the pull request
 
 #### Scenario: The pull request has the change already
 - **WHEN** the Step `fix` and each reviewer that loom has run for the newest commit of a pull request that has the approved change, while `main` has moved on
-- **THEN** each agent finds `dialekt/spec/` as that commit has it, with the change in it once, and the commit that `fix` pushes changes nothing there
+- **THEN** each agent finds `dialekt/` as that commit has it, with the change in it once, and the commit that `fix` pushes changes nothing there
 
 #### Scenario: The Task was approved again
 - **WHEN** a pull request has the change of an earlier approval, the Task was approved again with another change, and the Step `fix` runs
-- **THEN** its agent finds `dialekt/spec/` as `dialekt put` writes the newest change into the files of the commit where the pull request left `main`, with nothing that only the earlier change had, and the commit that `fix` pushes has it so
+- **THEN** its agent finds `dialekt/` as `dialekt put` writes the newest change into the files of the commit where the pull request left `main`, with nothing that only the earlier change had, and the commit that `fix` pushes has it so
+
+#### Scenario: A README that the change gives
+- **WHEN** the Step `implement` runs for an approved change that gives `dialekt/spec/rooms/README.md` and takes `dialekt/spec/halls/README.md` away
+- **THEN** its agent finds the first as the change gives it and doesn't find the second, and the pull request has both so
+
+#### Scenario: A README that the build wrote
+- **WHEN** the agent of `implement` wrote `dialekt/spec/rooms/README.md` for an area that the change brings, and the Step `fix` runs for that pull request
+- **THEN** its agent finds that file as the pull request has it, and the commit that `fix` pushes still has it
 
 #### Scenario: A review of a commit on main
 - **WHEN** a reviewer runs for a commit on `main` that has the approved change
@@ -52,26 +60,26 @@ agent starts and upload nothing. The run's page SHALL have dialekt's own message
 - **THEN** the job fails and says so, and nothing is uploaded
 
 ### Requirement: The agent can't change what was approved
-The agents of the Steps `implement` and `fix` SHALL be able to read, and not change, `dialekt/spec/` and every other file that the
-approved change gives, in each sandbox. A patch that changes one of them all the same SHALL be rejected whole, as one that changes a file
+The agents of the Steps `implement` and `fix` SHALL be able to read, and not change, every file in `dialekt/` in each sandbox, except that they can
+add and change a `README.md` there. A patch that changes one of them all the same SHALL be rejected whole, as one that changes a file
 outside the policy is.
 
 #### Scenario: The agent edits the specifications
 - **WHEN** the agent of `implement` or `fix`, in the sandbox `rust` or in none, tries to change a feature file in `dialekt/spec/`, to delete it, and to add another one beside it
 - **THEN** all three are refused, and the patch holds none of them
 
-#### Scenario: The agent edits another file that the change gives
-- **WHEN** the approved change gives `dialekt/words/count.md`, and the agent of `implement` in the sandbox `rust` tries to change and to rename that file, and changes `dialekt/words/list.md`, which the change doesn't give
-- **THEN** the first two are refused, and the patch holds the change to `dialekt/words/list.md` alone
+#### Scenario: The agent writes about an area
+- **WHEN** the approved change brings `dialekt/spec/rooms/rooms.feature`, and the agent of `implement`, in the sandbox `rust` or in none, adds `dialekt/spec/rooms/README.md`, adds a line to `dialekt/spec/README.md` and tries to change `dialekt/dsl/rooms.yaml`
+- **THEN** the last is refused, and the pull request has both README files beside the change
 
 #### Scenario: A patch that changes them all the same
-- **WHEN** the act job hands back a patch that changes a file under `crates/` or `internal/`, a feature file in `dialekt/spec/` and `dialekt/words/count.md`, which the approved change gives
+- **WHEN** the act job hands back a patch that changes a file under `crates/` or `internal/`, a feature file in `dialekt/spec/` and `dialekt/dsl/count.yaml`
 - **THEN** the job `finalize` fails, nothing is pushed, and the run's page names the last two files and not the first
 
 ### Requirement: The pull request brings the approved change
 When the patch of `implement` or `fix` has passed, the job `finalize` SHALL push, as one commit, that patch and the files as `dialekt put`
-writes them in `finalize` itself. It SHALL put in the change that `prepare` of the same run put in, in the same place. When it isn't given
-that change, or `dialekt put` refuses it, the job SHALL fail and push nothing.
+writes them in `finalize` itself, with the patch's `README.md` files over those. It SHALL put in the change that `prepare` of the same run
+put in, in the same place. When it isn't given that change, or `dialekt put` refuses it, the job SHALL fail and push nothing.
 
 #### Scenario: The change and the code
 - **WHEN** the agent of `implement` has changed a file under `crates/`, or in no sandbox under `internal/`, for a Task with an approved change

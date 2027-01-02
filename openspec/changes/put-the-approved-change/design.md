@@ -2,7 +2,7 @@
 
 In dialekt, a Task is approved together with its change to the specifications. Today somebody then copies that change into the project by hand, and
 a copy can go wrong. With this, the factory does it. The approved change is in the specifications before an agent starts, and the agent can read them
-but not edit them. At the end, a job that the agent never reaches puts the same change in once more, and that is what the pull request brings.
+but not edit them. It can still write the short pages that say what each part is about, which nobody approves. At the end, a job that the agent never reaches puts the same change in once more, and that is what the pull request brings.
 
 If a change doesn't fit the specifications, the work stops before the agent starts, and the page of the run says why. If the Task is approved
 again while an agent works, its pull request keeps the change that the agent worked from, and the next fix brings the newest one. Projects that
@@ -130,7 +130,11 @@ All three jobs check out the same commit of loom, the one that the run started f
 ## Choices
 
 - **The change goes into a commit on `main`, and not on top of the pull request.** A pull request that has the change, or an older one, would
-  need loom to find out which, and to take the older one out again. Starting from `main` gives the right files in every case.
+  need loom to find out which, and to take the older one out again. Starting from `main` gives the right files in every case, and it is how dialekt's
+  ci compares.
+- **All of `dialekt/` is closed to the agent, and not only the files that the change gives.** dialekt's ci refuses every other change there, so an agent
+  that made one would only get a red pull request. Its `README.md` files stay open: the build of dialekt#123 had to write two of them, which the
+  approved change didn't give.
 - **`prepare` hands the change on, and `finalize` doesn't ask for the signed copy.** Asking again could give a newer approval than the one that
   the agent worked from.
 - **A small program stands between loom's code and `dialekt put`.** So how dialekt is called stands next to its version, and a new version that is
