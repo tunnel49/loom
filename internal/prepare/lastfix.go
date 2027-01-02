@@ -55,38 +55,9 @@ func readOpenFindings(getenv func(string) string, out io.Writer, p github.PullRe
 		if first.CreatedAt > since {
 			continue
 		}
-		var texts []text
-		answered := false
-		for i, w := range th.Comments.Nodes {
-			t := inThread(th, w)
-			t.thread = first.FullDatabaseID
-			if i > 0 && t.writer == FactoryApp && strings.Contains(w.Body, link) {
-				answered = true // the fix's own answer
-				continue
-			}
-			texts = append(texts, t)
-		}
-		if th.IsResolved && !answered {
-			continue
-		}
-		block := ""
-		for i, t := range texts {
-			ok, err := tl.allowed(t, true)
-			if err != nil {
-				return fail("roles of the writers", err)
-			}
-			if !ok {
-				if i == 0 { // a finding that someone else changed is told of no more
-					block = ""
-					break
-				}
-				continue
-			}
-			if i == 0 {
-				block = fmt.Sprintf("\nThe finding in thread %d, on %s:\n\n%s\n", t.thread, t.place(), t.body)
-				continue
-			}
-			block += fmt.Sprintf("\n%s wrote this in thread %d:\n\n%s\n", t.writer, t.thread, t.body)
+		block, err := tl.threadBlock(th, first.FullDatabaseID, link)
+		if err != nil {
+			return fail("roles of the writers", err)
 		}
 		told += block
 	}
@@ -94,4 +65,42 @@ func readOpenFindings(getenv func(string) string, out io.Writer, p github.PullRe
 		return "\nNo finding of the reviewers on the pull request " + p.HTMLURL + " was open when its newest commit, the last fix, began.\n", nil
 	}
 	return "\nThe findings of the reviewers on the pull request " + p.HTMLURL + " that were open when its newest commit, the last fix, began, each with what was written in its thread:\n" + told, nil
+}
+
+// threadBlock gives what is told of thread th, whose first comment has the ID id: nothing if it was closed before the fix
+// began. The fix's answer is known by its author, whoever edited it since.
+func (tl *teller) threadBlock(th thread, id int64, link string) (string, error) {
+	var texts []text
+	answered := false
+	for i, w := range th.Comments.Nodes {
+		t := inThread(th, w)
+		t.thread = id
+		if i > 0 && t.author.restLogin() == FactoryApp && strings.Contains(w.Body, link) {
+			answered = true // the fix's own answer
+			continue
+		}
+		texts = append(texts, t)
+	}
+	if th.IsResolved && !answered {
+		return "", nil
+	}
+	block := ""
+	for i, t := range texts {
+		ok, err := tl.allowed(t, true)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			if i == 0 { // a finding that someone else changed is told of no more
+				return "", nil
+			}
+			continue
+		}
+		if i == 0 {
+			block = fmt.Sprintf("\nThe finding in thread %d, on %s:\n\n%s\n", t.thread, t.place(), t.body)
+			continue
+		}
+		block += fmt.Sprintf("\n%s wrote this in thread %d:\n\n%s\n", t.writer, t.thread, t.body)
+	}
+	return block, nil
 }

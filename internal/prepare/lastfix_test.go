@@ -3,6 +3,7 @@ package prepare_test
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"io"
 	"maps"
 	"os"
@@ -91,7 +92,7 @@ func packedFiles(t *testing.T, workspace string) map[string]string {
 	r := tar.NewReader(strings.NewReader(workspace))
 	for {
 		h, err := r.Next()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return files
 		}
 		if err != nil {
@@ -371,6 +372,34 @@ func TestLastFixLeavesOutWhatIsNotTold(t *testing.T) {
 	for _, want := range []string{"eve, who lacks Write", "a user GitHub no longer knows"} {
 		if !strings.Contains(j.log, want) {
 			t.Errorf("the log lacks %q:\n%s", want, j.log)
+		}
+	}
+}
+
+// Scenario: Others wrote in a finding's thread (spec agent-sandbox), the fix's answer edited by someone with Write.
+func TestLastFixKnowsItsAnswerWhoeverEdited(t *testing.T) {
+	j, opened, _ := reviewing(t, askingForTheFix, "7", func(p *githubtest.Pull) {
+		sha := p.Head
+		edited := func(id int64, state string) githubtest.Text {
+			return githubtest.Text{ID: id, Body: answerTo(sha, state, "Words."), Author: bot, At: after1, Editor: "wren", EditedAt: after2}
+		}
+		closed := finding(901, "Closed by this fix.", before, "docs/notes.md", 1, edited(911, "fixed"))
+		closed.Resolved = true
+		p.Threads = []githubtest.Thread{closed,
+			finding(902, "Left open.", before, "docs/notes.md", 1, edited(912, "for a person"))}
+	})
+	if j.code != 0 {
+		t.Fatalf("exit code %d:\n%s", j.code, j.log)
+	}
+	told := opened("issue.md.sealed")
+	for _, want := range []string{"Closed by this fix.", "Left open."} {
+		if !strings.Contains(told, want) {
+			t.Errorf("the agent isn't told %q:\n%s", want, told)
+		}
+	}
+	for _, not := range []string{"wren wrote", "fixed", "for a person", "Words."} {
+		if strings.Contains(told, not) {
+			t.Errorf("the agent is told %q:\n%s", not, told)
 		}
 	}
 }
