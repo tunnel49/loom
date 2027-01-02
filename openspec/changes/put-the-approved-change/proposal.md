@@ -25,7 +25,7 @@ Task: [loom#1237](https://github.com/tunnel49/loom/issues/1237), part of [loom#1
 Always into the files of a commit on `main`, and never into those of a pull request. For `implement` that is the Step's own commit. For
 `fix` and a review it is the commit where the pull request left `main`. So a change is never put in twice, and one from an earlier approval
 is gone from `dialekt/spec/` when a newer one comes. From there, all of `dialekt/spec/` goes into the Step's files, and every other file that
-the program added or changed. Those are "the files that the change gives": loom doesn't read dialekt's format itself.
+the program added, changed or took away. Those are "the files that the change gives": loom doesn't read dialekt's format itself.
 
 ## What the jobs get
 
@@ -33,7 +33,7 @@ The workflow lines that hand these over are written by a person (see Impact). Th
 
 | Job | Name | What it is |
 |---|---|---|
-| `prepare`, `finalize` | `PUT_CHANGE`, in the environment | The path of a program that runs `dialekt put`; empty when there is nothing to put in. It is started in the root of a repository's files with one argument, the absolute path of a file with the approved change, and changes the files there. When the change doesn't fit, its exit code isn't 0, and dialekt's message is on its standard error |
+| `prepare`, `finalize` | `PUT_CHANGE`, in the environment | The path of a program that runs `dialekt put`; empty when there is nothing to put in. It is started in the root of a repository's files with two arguments, the number of the Task and the absolute path of a file with the approved change, and changes the files there. When the change doesn't fit, its exit code isn't 0, and dialekt's message is on its standard error |
 | `prepare` | `approved-change`, an output of the job's step `seal` | The SHA-256, in hex, of what `prepare` hands on for `finalize` to put in. Set only for a Step that hands back a patch and whose copy has a change |
 | `finalize` | `APPROVED_CHANGE`, in the environment of the part that checks the patch | That SHA-256 |
 

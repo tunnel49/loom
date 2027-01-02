@@ -5,11 +5,12 @@ Scenarios without a spec's name are those of `approved-change`.
 ## 1. What the agent finds
 
 - [ ] 1.1 Scenario "A new build"
-- [ ] 1.2 Scenario "The pull request has the change already"
-- [ ] 1.3 Scenario "The Task was approved again"
-- [ ] 1.4 Scenario "A review of a commit on main"
-- [ ] 1.5 Scenario "A copy without a change"
-- [ ] 1.6 Scenario "A Task that needs no signature"
+- [ ] 1.2 Scenario "A change that takes a file away"
+- [ ] 1.3 Scenario "The pull request has the change already"
+- [ ] 1.4 Scenario "The Task was approved again"
+- [ ] 1.5 Scenario "A review of a commit on main"
+- [ ] 1.6 Scenario "A copy without a change"
+- [ ] 1.7 Scenario "A Task that needs no signature"
 
 ## 2. When it can't be put in
 

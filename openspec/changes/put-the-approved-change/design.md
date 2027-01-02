@@ -1,14 +1,16 @@
 ## Summary
 
-In dialekt, a Task is approved together with its change to the specifications. But somebody then has to copy that change into the project by
-hand, and a copy can go wrong. From now on the factory does it. Before an agent starts, the approved change is already in the specifications. The
-agent can read them, and can't touch them. At the end, a job that the agent never reaches puts the same change in once more, and that is what the
-pull request brings. What if the Task is approved again in the meantime? The pull request keeps the change that the agent worked from, and the next
-fix brings the newest one. So what could go wrong? If a change doesn't fit the specifications, the work stops before the agent starts, and the page of
-the run says why. And we build dialekt from its source inside two of our own jobs, one of which can write to our projects. So the version we name
-there has to be one that we have reviewed. A person has to add some lines to our workflows before this is merged. If they are forgotten, work
-on a Task with an approved change stops until they are there. Projects that don't sign their Tasks notice nothing. If you say yes, you say yes to that, and
-to this: what an agent or a person writes into the specifications of such a pull request doesn't last. Only an approval changes them.
+In dialekt, a Task is approved together with its change to the specifications. Today somebody then copies that change into the project by hand, and
+a copy can go wrong. With this, the factory does it. The approved change is in the specifications before an agent starts, and the agent can read them
+but not edit them. At the end, a job that the agent never reaches puts the same change in once more, and that is what the pull request brings.
+
+If a change doesn't fit the specifications, the work stops before the agent starts, and the page of the run says why. If the Task is approved
+again while an agent works, its pull request keeps the change that the agent worked from, and the next fix brings the newest one. Projects that
+don't sign their Tasks notice nothing.
+
+Two things are decided here. First, only an approval changes the specifications: what an agent or a person writes into them in such a pull request
+is gone after the next fix. Second, dialekt is built from its source in two of our jobs, and one of them can write to our projects. So loom names one exact
+version of dialekt, which has to be a reviewed one. A person adds the lines for this to our workflows in the same pull request.
 
 ## Who puts the change in
 
@@ -34,9 +36,8 @@ sequenceDiagram
 
 ## The lines in the workflows
 
-A person writes these. Two things in the new action couldn't be looked up from loom, and have to be compared with dialekt's own repository first: the commit, and
-that `dialekt put` takes the file with the change as its argument and works in the folder that it is started in. If it is called in another way, only
-the line that starts with `exec` changes.
+A person writes these. The command is `dialekt put <number of the Task> < change.md`. It works in the repository that it is started in, tells each
+error on its standard error with its line, and writes nothing then. The commit below is dialekt's `main` of 2027-01-02. A build of it took 28 seconds without a cache.
 
 `.github/actions/dialekt/action.yaml` is new:
 
@@ -50,8 +51,8 @@ description: Build dialekt at the version that loom uses
 outputs:
   put:
     description: >-
-      Path of a program that puts a change into the specifications. Start it in the root of a repository's files, with the absolute
-      path of a file with the change
+      Path of a program that puts a change into the specifications. Start it in the root of a repository's files, with the Task's
+      number and the absolute path of a file with the change
     value: ${{ steps.build.outputs.put }}
 
 runs:
@@ -60,7 +61,7 @@ runs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         repository: tunnel49/dialekt
-        ref: <the full ID of a commit on dialekt's main that has dialekt put>
+        ref: f5b595e754df1705d11b38c37f806b8700ee0cef
         path: dialekt
         persist-credentials: false
 
@@ -73,7 +74,7 @@ runs:
         cargo build --release --locked --bin dialekt
         cat > "$RUNNER_TEMP/put-change" <<END
         #!/bin/sh
-        exec "$CARGO_TARGET_DIR/release/dialekt" put "\$1" >&2
+        exec "$CARGO_TARGET_DIR/release/dialekt" put "\$1" < "\$2" >&2
         END
         chmod +x "$RUNNER_TEMP/put-change"
         echo "put=$RUNNER_TEMP/put-change" >> "$GITHUB_OUTPUT"

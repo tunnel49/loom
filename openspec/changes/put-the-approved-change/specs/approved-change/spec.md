@@ -15,6 +15,10 @@ copy without a change, nothing SHALL be put in.
 - **WHEN** the Step `implement` runs for an approved dialekt Task whose change adds a scenario to a feature file in `dialekt/spec/` and gives `dialekt/words/count.md` whole, once in the sandbox `rust` and once in none
 - **THEN** its agent finds both files exactly as `dialekt put` writes them into the Step's commit, and every other file as the commit has it
 
+#### Scenario: A change that takes a file away
+- **WHEN** the Step `implement` runs for an approved change that takes `dialekt/words/old.md` away, which the Step's commit has
+- **THEN** its agent doesn't find that file, and it is gone in the pull request
+
 #### Scenario: The pull request has the change already
 - **WHEN** the Step `fix` and each reviewer that loom has run for the newest commit of a pull request that has the approved change, while `main` has moved on
 - **THEN** each agent finds `dialekt/spec/` as that commit has it, with the change in it once, and the commit that `fix` pushes changes nothing there
