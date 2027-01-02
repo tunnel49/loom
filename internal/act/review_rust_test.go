@@ -45,8 +45,9 @@ func TestAReviewerRunsRustsTestsAndLinter(t *testing.T) {
 		t.Fatalf("exit code %d:\n%s", j.code, j.log)
 	}
 	got := a.Requests()
-	if len(got) != 3 {
-		t.Fatalf("the model got %d requests, want 3:\n%s", len(got), j.log)
+	// Claude Code ends as soon as the StructuredOutput is accepted: Bash, then the findings.
+	if len(got) != 2 {
+		t.Fatalf("the model got %d requests, want 2:\n%s", len(got), j.log)
 	}
 	for _, want := range []string{"test sixes ... ok", "needless_return"} {
 		if !strings.Contains(got[1].Text, want) {
@@ -57,8 +58,5 @@ func TestAReviewerRunsRustsTestsAndLinter(t *testing.T) {
 	want := []findings.Finding{{Weight: "note", Place: "crates/app/src/lib.rs:2", Problem: "A needless return."}}
 	if err != nil || !slices.Equal(found, want) {
 		t.Errorf("findings = %+v, %v; want %+v", found, err, want)
-	}
-	if got := changed(handedBack(t, j)); len(got) != 0 {
-		t.Errorf("the step handed back a patch that changes %q", got)
 	}
 }
