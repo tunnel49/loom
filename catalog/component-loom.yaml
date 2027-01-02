@@ -26,3 +26,5 @@ spec:
     - resource:tunnel49-loom-intake
     - resource:tunnel49-loom-audit-dispatch
     - resource:tunnel49-loom-sessions
+    - resource:tunnel49-loom-finalize
+    - resource:tunnel49-loom-merge
