@@ -232,9 +232,10 @@ jobs:
 
       # Off as long as the settings lack CLAUDE_FEDERATION_RULE. When the credits can't pay, it gives no token and the
       # subscription pays, as for every other step (docs/decisions/0045-provisional-reviewers-use-the-api-credits).
+      # Not for loom: the token lasts ten minutes and isn't renewed, and one in four reviews there takes longer.
       - name: Sign in to Claude with the monthly API credits
         id: credits
-        if: startsWith(inputs.step, 'review') && env.CLAUDE_FEDERATION_RULE != ''
+        if: startsWith(inputs.step, 'review') && inputs.repository != 'loom' && env.CLAUDE_FEDERATION_RULE != ''
         run: go run ./cmd/api-credits
 
       - name: Run the agent on the step's instructions and issue

@@ -5,6 +5,8 @@ the credits can't pay, the subscription does, as for every other Step ([0003](..
 
 **For your Change**
 - The settings `CLAUDE_FEDERATION_RULE`, `CLAUDE_ORGANIZATION` and `CLAUDE_WORKSPACE` turn it on. Without them the subscription pays for all.
+- Reviews in loom stay on the subscription until the sign-in is renewed while the agent works: it lasts ten minutes, and one in
+  four of them takes longer.
 - The credits are the cap on the spending: the organization in Claude's Console has no payment method. Keep it so.
 
 **Turned down**
@@ -16,5 +18,7 @@ the credits can't pay, the subscription does, as for every other Step ([0003](..
 
 **Look again when** loom#1166 chooses for each Step, or a review fails because the credits ran out halfway.
 
-**Evidence:** none yet that the credits pay for Claude Code with such a token; Anthropic's pages differ. The cost is from 533
+**Evidence:** the credits pay for Claude Code with such a token ([the first
+review](https://github.com/tunnel49/loom/actions/runs/52960205253), 2026-12-31), and [a longer
+one](https://github.com/tunnel49/loom/actions/runs/53268671394) lost its work after ten minutes. The cost is from 533
 runs, 2026-12-25 to 30. It couldn't wait, since 86 % of that week's limit was used with 66 hours left.
