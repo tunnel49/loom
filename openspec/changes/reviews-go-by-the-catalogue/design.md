@@ -1,12 +1,13 @@
 ## Summary
 
-When the factory changes one of our projects, a few reviewers can read the change before you do. What they find, anyone can read. So
-a project has to agree to it first. Today the factory keeps a list of those that did, in its own code, and every new project means
-changing the factory. From now on each project says it itself, with one label in the file that describes it. Where the label is
-missing, nobody reviews, and the page of the run says so. So what could go wrong? Three projects are reviewed today, and each needs its
-label before we switch over, or its reviews stop that day. And the factory now has to ask GitHub before each review. If GitHub doesn't
-answer for two minutes, the change gets no review. The page then warns you, and you can start the review again by hand. If you say yes,
-you say yes to this: whoever can change a project's main branch decides whether its findings are public.
+When the factory changes one of our projects, its reviewers can read the change before a person does. What they find is public, so a project has to
+agree to it first. Today the factory keeps a list of those that did, in its own code, and every new project means changing the factory. With this
+Change, each project says it itself, with one label in the file that describes it. Where the label is missing, nobody reviews, and the page of the
+run says so. Whoever can change a project's main branch then decides whether its findings are public.
+
+Two things come with it. Three projects are reviewed today, and each needs its label before this is merged, or its reviews stop that day. And the
+factory asks GitHub before each review. If GitHub doesn't answer for two minutes, the change gets no review. The page then warns, and the review can
+be started again by hand.
 
 ## When it asks
 

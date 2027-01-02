@@ -66,6 +66,8 @@ None.
 ## Impact
 
 - `build/`, comments in `config/sandbox/`, `docs/design.md`, `docs/factory-loop.md` and `docs/sandbox.md`. No new dependency.
+- The Change of [loom PR 1270](https://github.com/tunnel49/loom/pull/1270), for reviewers that run only after a fix, modifies two of the same
+  requirements and is built first. The texts here already hold what it adds.
 - **Before the merge, by hand:** the label is on `main` of loom, loom-e2e and dialekt, each time on a `Location` with the repository's name. loom has
   it. dialekt may still need the whole file. It gets this label alone there, since `tunnel49.net/unsigned-tasks` would end the signed approval of
   its Tasks. A repository without the label gets no reviews as soon as this is merged.

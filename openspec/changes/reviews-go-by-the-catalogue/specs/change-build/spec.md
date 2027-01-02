@@ -7,7 +7,7 @@ SHALL read the file when a review is due, and never from the commit or the pull 
 
 #### Scenario: The label allows it
 - **WHEN** weave's catalogue has the label with `allowed`, and a build or a fix has pushed a commit there, or the flow `review` is started for one
-- **THEN** every reviewer is started for that commit, as for one in loom-e2e
+- **THEN** the same reviewers are started for that commit as for one in loom-e2e
 
 #### Scenario: There is no label that counts
 - **WHEN** the catalogue has no labels, only others, or this one with the value `Allowed`, `true`, `no` or empty, and a build there has opened a pull request
@@ -51,7 +51,7 @@ minutes, unless GitHub answers that there is none.
 
 ### Requirement: A build has its change reviewed
 When the step `implement` has opened a pull request in a repository whose catalogue allows reviews, the build SHALL start every step whose
-definition has findings as its result at once, on the pushed commit, and SHALL end when all have ended. The run page SHALL link the pull
+definition has findings as its result, but none that runs only after a fix, at once on the pushed commit, and SHALL end when all have ended. The run page SHALL link the pull
 request, and each review's run with its number of `block` and `soon` findings.
 No finding, and no review that fails or takes over 30 minutes, SHALL fail the build or stop another review.
 
@@ -70,6 +70,14 @@ No finding, and no review that fails or takes over 30 minutes, SHALL fail the bu
 #### Scenario: The flow for a commit
 - **WHEN** loom has two such definitions, and the flow `review` is started for a commit in loom-e2e
 - **THEN** both are started for that commit before either has ended, and the run page has a line for each once both have
+
+#### Scenario: A reviewer that runs only after a fix
+- **WHEN** loom has the reviewers `review` and `review-the-fix`, of which the second has `after-fix` with rounds left, and a build has opened a pull request
+- **THEN** only `review` is started, the run page says nothing of `review-the-fix`, and no round is counted
+
+#### Scenario: The flow for a commit leaves it out
+- **WHEN** loom has those two reviewers, and the flow `review` is started for a commit, also for one that the step `fix` pushed
+- **THEN** only `review` is started, the run page says nothing of `review-the-fix`, and no round is counted
 
 #### Scenario: One of two reviews fails
 - **WHEN** a build has two reviewers, and the first one's run fails while the second's goes on

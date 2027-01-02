@@ -2,9 +2,9 @@
 
 ### Requirement: A fixed pull request is reviewed
 When the step `fix` has pushed a commit in a repository whose catalogue allows reviews (spec change-build), the flow SHALL have that commit reviewed as a build has
-the commit of its step `implement` reviewed: by the same reviewers, all at once, with the same limits and lines on the run
-page. Other repositories' fixes SHALL NOT be reviewed. No finding, and no review that fails or takes too long, SHALL make the flow fail
-or stop another review.
+the commit of its step `implement` reviewed: by the same reviewers and those that run only after a fix, all at once, with the
+same limits and lines on the run page. Other repositories' fixes SHALL NOT be reviewed. No finding, and no review that fails, takes too long or
+isn't started, SHALL make the flow fail or stop another review.
 
 #### Scenario: A fix is reviewed
 - **WHEN** the step `fix` has worked on the commit `c0ff33` of pull request 8 in loom-e2e and pushed the commit `beef42`, loom has two reviewers, and the first finds one `block`
