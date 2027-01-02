@@ -1066,9 +1066,11 @@ as `Authorization: Bearer …`, only to a server whose certificate is for `api.a
 
 For the reviewers it can be another one, which the plan's monthly API credits pay for ([record
 0045](decisions/0045-provisional-reviewers-use-the-api-credits/adr.md)): `cmd/api-credits` exchanges GitHub's token of the
-job act for one of Claude's API, which lasts an hour, and asks with a request of one token whether the credits can pay. If
-not, the subscription's token is used, and the run page says why. It is on when the settings on the branch `environment`
-have `CLAUDE_FEDERATION_RULE`, `CLAUDE_ORGANIZATION` and `CLAUDE_WORKSPACE`, and off without the first.
+job act for one of Claude's API, and asks with a request of one token whether the credits can pay. If not, the
+subscription's token is used, and the run page says why. Claude's token lasts [twice as long as GitHub's has
+left](https://platform.claude.com/docs/en/manage-claude/workload-identity-federation#token-lifetime-and-refresh), which is
+ten minutes, and nothing renews it. So reviews in loom, which often take longer, stay on the subscription. It is on when the
+settings on the branch `environment` have `CLAUDE_FEDERATION_RULE`, `CLAUDE_ORGANIZATION` and `CLAUDE_WORKSPACE`, and off without the first.
 
 Built so far (`internal/modelproxy`): Envoy's official image, pinned by digest, with the credential
 and the two endpoints below. It runs in plain rootless Podman, not under gVisor: it is trusted

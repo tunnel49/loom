@@ -128,7 +128,7 @@ func TestAnOutputThatCannotBeWritten(t *testing.T) {
 	}
 }
 
-// The workflow asks for the credits only for a reviewer and only when the setting is there, and act gets the subscription's
+// The workflow asks for the credits only for a reviewer, outside loom (reviews there outlast the token) and only when the setting is there, and act gets the subscription's
 // token whenever it has no other.
 func TestTheWorkflowFallsBackToTheSubscription(t *testing.T) {
 	data, err := os.ReadFile("../../.github/workflows/sandbox.yaml")
@@ -155,7 +155,7 @@ func TestTheWorkflowFallsBackToTheSubscription(t *testing.T) {
 			given = s.Env["CLAUDE_CODE_OAUTH_TOKEN"]
 		}
 	}
-	if condition != "startsWith(inputs.step, 'review') && env.CLAUDE_FEDERATION_RULE != ''" {
+	if condition != "startsWith(inputs.step, 'review') && inputs.repository != 'loom' && env.CLAUDE_FEDERATION_RULE != ''" {
 		t.Errorf("the credits are asked for if %q", condition)
 	}
 	if given != "${{ steps.credits.outputs.token || secrets.CLAUDE_CODE_OAUTH_TOKEN }}" {
