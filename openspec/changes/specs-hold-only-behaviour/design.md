@@ -2,7 +2,7 @@
 
 Loom's specifications lose eleven scenarios that describe nothing a user of loom can observe. They are about loom's own tests, about
 pinned versions, or about what is in the image that agents work in. The checks behind them all stay, and a new page lists each scenario with
-its reason. What could go wrong? Once this is built, no specification says that a download for the image has to be the pinned one. Only the
+its reason. The cost is this: once this is built, no specification says that a download for the image has to be the pinned one. Only the
 tests and their comments do, so someone who takes out such a test breaks no specification. If you say yes, you accept that, and you agree
 with the list. If you want to keep one of the eleven, say which before you approve this.
 
