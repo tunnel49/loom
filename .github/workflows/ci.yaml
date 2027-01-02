@@ -60,6 +60,7 @@ jobs:
     timeout-minutes: 10
     env:
       # actionlint's release, pinned with its checksum from the release's checksums file.
+      # renovate: datasource=github-release-attachments depName=rhysd/actionlint
       ACTIONLINT_VERSION: 1.7.12
       ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
     steps:
@@ -244,6 +245,7 @@ jobs:
       - name: Go tests of the build workflow (build/)
         working-directory: build
         env:
+          # renovate: datasource=github-release-attachments depName=temporalio/cli
           TEMPORAL_VERSION: 1.11.0
           TEMPORAL_SHA256: aa4f18975ef08c367052549568e06f94038a6c3755c4581fa1556f5eb62fa24f
         run: |

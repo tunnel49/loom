@@ -11,6 +11,7 @@
 # 7 days, and refuses one published with weaker proof of its origin than before (.npmrc).
 set -euo pipefail
 
+# renovate: datasource=github-release-attachments depName=denoland/deno
 DENO_VERSION=2.9.10
 DENO_SHA256=8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63
 
