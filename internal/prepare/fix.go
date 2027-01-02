@@ -23,9 +23,14 @@ const pageSize = 100
 // fixedPullRequest gives the open pull request that the step fix works on: the one of the factory's for ISSUE whose
 // head is the commit checked out in COMMIT_DIR.
 func fixedPullRequest(getenv func(string) string) (github.PullRequest, string, error) {
+	return pullRequestEndingIn(getenv, "the step "+definition.Fix+" works on")
+}
+
+// pullRequestEndingIn is fixedPullRequest for a step that needs the pull request that what names: "the step fix works on".
+func pullRequestEndingIn(getenv func(string) string, what string) (github.PullRequest, string, error) {
 	repo, issue := getenv("REPOSITORY"), getenv("ISSUE")
 	if issue == "" {
-		return github.PullRequest{}, "", fmt.Errorf("prepare: the step %s works on the pull request of an issue, and there is no issue", definition.Fix)
+		return github.PullRequest{}, "", fmt.Errorf("prepare: %s the pull request of an issue, and there is no issue", what)
 	}
 	var refusal bytes.Buffer
 	cmd := exec.Command("git", "-C", getenv("COMMIT_DIR"), "rev-parse", "HEAD")
@@ -207,27 +212,10 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 	fail := func(what string, err error) (string, error) {
 		return "", fmt.Errorf("prepare: reading the %s of %s#%d: %w", what, repo, p.Number, err)
 	}
-	var committed struct {
-		Data struct {
-			Repository struct {
-				PullRequest *struct {
-					Commits struct {
-						Nodes []struct {
-							Commit struct{ CommittedDate string }
-						}
-					}
-				}
-			}
-		}
-	}
-	if err := github.Call(getenv, http.MethodPost, "/graphql", map[string]any{"query": commitQuery, "variables": vars}, &committed); err != nil {
+	since, err := committedAt(getenv, repo, p.Number)
+	if err != nil {
 		return fail("newest commit", err)
 	}
-	pr := committed.Data.Repository.PullRequest
-	if pr == nil || len(pr.Commits.Nodes) == 0 {
-		return fail("newest commit", errors.New("GitHub has no commit of it"))
-	}
-	since := pr.Commits.Nodes[0].Commit.CommittedDate
 
 	var texts []text
 	add := func(kind string, w written) { texts = append(texts, toText(kind, w)) }
@@ -258,12 +246,6 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 	if err != nil {
 		return fail("comments on lines", err)
 	}
-	inThread := func(th thread, w written) text {
-		if th.SubjectType == "FILE" {
-			w.Line, w.OriginalLine = nil, nil
-		}
-		return toText("line comment", w)
-	}
 	var reviewers []text // what stands in the open threads that the factory's App started, thread by thread
 	for _, th := range threads {
 		if th.Comments.PageInfo.HasNextPage {
@@ -286,31 +268,8 @@ func readTexts(getenv func(string) string, out io.Writer, p github.PullRequest) 
 	}
 
 	slices.SortStableFunc(texts, func(a, b text) int { return strings.Compare(a.at, b.at) })
-	roles := map[string]string{}
-	// allowed says whether t may be told, and if not, logs whose it was and none of its text. inThread is whether the
-	// factory's App may be its writer.
-	allowed := func(t text, inThread bool) (bool, error) {
-		if inThread && t.writer == FactoryApp {
-			return true, nil
-		}
-		role, known := roles[t.writer]
-		if !known && t.writer != "" {
-			var err error
-			if role, err = roleOf(getenv, t.writer); err != nil {
-				return false, err
-			}
-		}
-		roles[t.writer] = role
-		if t.writer == "" || !writes(role) {
-			who := fmt.Sprintf("%s, who lacks Write in %s (role: %s)", t.writer, getenv("GITHUB_REPOSITORY"), role)
-			if t.writer == "" {
-				who = "a user GitHub no longer knows"
-			}
-			fmt.Fprintf(out, "::notice::%s\n", annotation.Replace(fmt.Sprintf("prepare: left out a %s on %s#%d, last written by %s", t.kind, repo, p.Number, who)))
-			return false, nil
-		}
-		return true, nil
-	}
+	tl := &teller{getenv: getenv, out: out, repo: repo, number: p.Number, roles: map[string]string{}}
+	allowed := tl.allowed
 	inThreads := ""
 	for _, t := range reviewers {
 		ok, err := allowed(t, true)
@@ -364,4 +323,73 @@ func toText(kind string, w written) text {
 	}
 	t.last()
 	return t
+}
+
+// inThread gives w, a comment of thread th, as a text.
+func inThread(th thread, w written) text {
+	if th.SubjectType == "FILE" {
+		w.Line, w.OriginalLine = nil, nil
+	}
+	return toText("line comment", w)
+}
+
+// committedAt gives when the newest commit of pull request number of repo was committed.
+func committedAt(getenv func(string) string, repo string, number int) (string, error) {
+	owner, name, _ := strings.Cut(repo, "/")
+	var committed struct {
+		Data struct {
+			Repository struct {
+				PullRequest *struct {
+					Commits struct {
+						Nodes []struct {
+							Commit struct{ CommittedDate string }
+						}
+					}
+				}
+			}
+		}
+	}
+	vars := map[string]any{"owner": owner, "name": name, "number": number}
+	if err := github.Call(getenv, http.MethodPost, "/graphql", map[string]any{"query": commitQuery, "variables": vars}, &committed); err != nil {
+		return "", err
+	}
+	pr := committed.Data.Repository.PullRequest
+	if pr == nil || len(pr.Commits.Nodes) == 0 {
+		return "", errors.New("GitHub has no commit of it")
+	}
+	return pr.Commits.Nodes[0].Commit.CommittedDate, nil
+}
+
+// teller says which texts of a pull request an agent may be told, and logs whose the others were.
+type teller struct {
+	getenv func(string) string
+	out    io.Writer
+	repo   string
+	number int
+	roles  map[string]string // by login
+}
+
+// allowed says whether t may be told, and if not, logs whose it was and none of its text. inThread is whether the
+// factory's App may be its writer.
+func (tl *teller) allowed(t text, inThread bool) (bool, error) {
+	if inThread && t.writer == FactoryApp {
+		return true, nil
+	}
+	role, known := tl.roles[t.writer]
+	if !known && t.writer != "" {
+		var err error
+		if role, err = roleOf(tl.getenv, t.writer); err != nil {
+			return false, err
+		}
+	}
+	tl.roles[t.writer] = role
+	if t.writer == "" || !writes(role) {
+		who := fmt.Sprintf("%s, who lacks Write in %s (role: %s)", t.writer, tl.getenv("GITHUB_REPOSITORY"), role)
+		if t.writer == "" {
+			who = "a user GitHub no longer knows"
+		}
+		fmt.Fprintf(tl.out, "::notice::%s\n", annotation.Replace(fmt.Sprintf("prepare: left out a %s on %s#%d, last written by %s", t.kind, tl.repo, tl.number, who)))
+		return false, nil
+	}
+	return true, nil
 }

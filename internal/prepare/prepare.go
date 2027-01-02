@@ -61,6 +61,11 @@ func Run(loom, step, commit, out, proxy string, getenv func(string) string) (Out
 	if strings.TrimSpace(d.Instructions) == "" {
 		return Output{}, fmt.Errorf("prepare: step %q: the definition has no instructions for the agent", step)
 	}
+	if d.LastFix {
+		if err := fixDiff(commit); err != nil {
+			return Output{}, err
+		}
+	}
 	var onMain bool
 	if d.Result == definition.Findings {
 		if onMain, err = changeDiff(commit, getenv); err != nil {

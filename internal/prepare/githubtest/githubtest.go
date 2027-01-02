@@ -92,6 +92,9 @@ type Pull struct {
 	Threads []Thread
 	// Refusal is why GitHub gives none of its texts; empty: it does. Refused names the list it refuses alone: comments.
 	Refusal, Refused string
+	// NoCommits: GitHub lists no commit of it. ThreadsRefusal is why it gives none of its review threads.
+	NoCommits      bool
+	ThreadsRefusal string
 	// Checks are the check runs of the newest commit, as GitHub lists them. ChecksRefusal is why it lists none.
 	Checks        []Check
 	ChecksRefusal string
@@ -101,6 +104,8 @@ type Pull struct {
 type Thread struct {
 	Resolved bool
 	Comments []Text
+	// More: GitHub says that the thread has more comments than it gives.
+	More bool
 }
 
 // Check is a check run. Its log, if it ran in GitHub Actions (App is github-actions), GitHub gives with a redirect to

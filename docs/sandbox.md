@@ -203,6 +203,20 @@ Three reviewers look at the same commit, each a file in `config/sandbox/` (loom#
 
 All three have the effort `high`, hand back findings and read the same files.
 
+**The last fix.** A definition whose result is findings can say `last-fix: true` (any other result is refused). Its agent then
+finds `fix.diff` beside `change.diff`: what the reviewed commit changed from its parent, whatever made that commit; prepare
+reads it from the checkout, which holds both. The agent is also told, after all else it is told of the Task, each finding in a
+thread that the factory's App started on the pull request and that was open when the fix began: its file and line (with a
+note when the line is one of an older commit), its text and the ID of the thread's first comment. A thread was open then if it is open now, or if it is
+closed and the App answered in it with a link to the reviewed commit's full ID, which finalize writes before it closes a thread;
+a thread a person closed without such an answer stays out. Threads started after the commit's `committedDate` are other
+reviewers' of the same commit and stay out. The agent is told neither what the fix's agent answered (an earlier fix's answers
+are told) nor which findings are closed by now, and none of weight `note`, which have no thread. Of what others than the App wrote
+in those threads it is told only what someone with at least Write in loom was the last to write; the log names whose the rest was.
+When none was open it is told so. The run stops before the agent starts, and nothing is uploaded, when no open pull request that the
+factory opened for the issue ends in the commit, when there is no issue, or when GitHub refuses the pull request, its threads or a
+writer's role. Nothing checks that the commit is a fix. No definition in `config/sandbox/` asks for it yet.
+
 A fault that shows only after its pull request was merged is noted in the list "Faults that all reviewers missed" in [the count on loom#169](https://github.com/tunnel49/loom/issues/169#issuecomment-8054118723), and the question of `review` on a second model comes back, by a revert, once that list shows a clear pattern that a second model is likely to catch: several faults of one kind, not a single case.
 
 A review stays on the model its definition names. Claude Code is started with the setting `switchModelsOnFlag` as `false`

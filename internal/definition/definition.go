@@ -58,6 +58,9 @@ type Definition struct {
 	// TestFolders name the folders, as "/" or "/build/", whose Go tests run by themselves when the agent says that it is done,
 	// if a file has changed; a folder without a go.mod is passed over (spec agent-sandbox).
 	TestFolders []string `yaml:"test-folders"`
+	// LastFix asks, of a step whose result is findings, for what the reviewed commit changed from its parent in fix.diff,
+	// and for the findings that were open when that fix began (spec agent-sandbox).
+	LastFix bool `yaml:"last-fix"`
 	// Image names the file in config/sandbox on loom's main that holds the image the agent runs in, by its digest.
 	// Empty: DefaultImage (spec sandbox-definition).
 	Image string `yaml:"image"`
@@ -194,6 +197,9 @@ func Parse(data []byte) (Definition, error) { //nolint:gocognit // older than th
 	}
 	if d.Answers && d.Result != "" {
 		return Definition{}, errors.New("sandbox definition: answers is for a step whose result is a patch")
+	}
+	if d.LastFix && d.Result != Findings {
+		return Definition{}, errors.New("sandbox definition: last-fix is for a step whose result is findings")
 	}
 	if d.PullRequest && (d.Result != "" || d.Answers) {
 		return Definition{}, errors.New("sandbox definition: pull-request is for a step whose result is a patch, and that has no answers")
