@@ -2,13 +2,12 @@
 
 ## 1. Which sandbox a review runs in (spec change-build)
 
-- [ ] 1.1 Scenario "A build in dialekt"
-- [ ] 1.2 Scenario "A fix in dialekt"
-- [ ] 1.3 Scenario "A commit in dialekt"
-- [ ] 1.4 Scenario "Go is named for a build in dialekt"
-- [ ] 1.5 Scenario "Reviews in another repository", for loom and loom-e2e, each from the three flows
-- [ ] 1.6 Scenario "Loom's own reviewers"
-- [ ] 1.7 Scenarios "A Task about Rust" and "Rust is named for a Task that says no kind" still hold
+- [ ] 1.1 Scenario "Reviews of a build in Rust"
+- [ ] 1.2 Scenario "Reviews of a fix in Rust"
+- [ ] 1.3 Scenario "Reviews of a build in Go"
+- [ ] 1.4 Scenario "Reviews of one commit"
+- [ ] 1.5 Scenario "Loom's own reviewers"
+- [ ] 1.6 Scenarios "A Task about Rust" and "Rust is named for a Task that says no kind", with their reviews in the sandbox `rust`
 
 ## 2. What a reviewer has there (spec agent-sandbox)
 

@@ -9,29 +9,31 @@ Task: [loom#1246](https://github.com/tunnel49/loom/issues/1246), part of [loom#1
 
 ## What Changes
 
-- Every review of a commit in dialekt runs in the sandbox `rust`, whichever of the flows `build`, `fix` and `review` starts it. The
-  repository decides, and neither `## Code` nor a named build workflow does: a Task without `## Code` counts as Go, and `fix` ignores
-  a named workflow, so going by those would miss some reviews.
+- A review runs in the sandbox that the code was written in: after a build in the one of the build's workflow, and after a fix in the
+  one that the step `fix` ran in. dialekt is built with the workflow `rust`, so its reviewers get Rust's tools. loom needs no list of
+  repositories for this, and Go code in dialekt is reviewed with Go's tools when it is built with the workflow `go`.
+- The flow `review`, which a person starts for one commit, goes by `## Code` in the issue, as the flow `fix` does.
 - `review`, `review-general` and `review-with-history` each get a second definition, for that sandbox. It differs from the first only in
   `image: agent-image-rust` and `packages: cargo`.
 - The reviewer's comment links the definition that the review ran with.
 
 What follows from it:
 
-- When dialekt's Rust packages can't be fetched for a commit, for example because `Cargo.lock` doesn't fit, its reviews fail in the
+- When the Rust packages can't be fetched for a commit, for example because `Cargo.lock` doesn't fit, its reviews fail in the
   job `prepare`, before the agent starts, and the run page says why. Today such a commit is reviewed without Rust's tools.
-- The image for Rust has no Go, and a definition gets one kind of package. So a reviewer of dialekt can still read the Go code there,
-  but no longer run it.
+- A fix still goes by `## Code`, so for a Task without it, a fix and its reviews get Go's tools, as today.
+  [loom#1187](https://github.com/tunnel49/loom/issues/1187) changes that for the fix, and the reviews then follow without more work.
 
 ## Limits to hold to
 
-- Reviews in loom, loom-e2e and any later repository but dialekt keep their image, Go modules, files and instructions. The three
+- Reviews of code that was written in no sandbox, as all of loom's is, keep their image, Go modules, files and instructions. The three
   definitions they use don't change.
 - A review keeps its Step's name everywhere: on the run page, in Temporal, in Grafana, and in the title of its run.
 - `review-general` and `review-with-history` are Steps of their own, and not `review` in a sandbox `general` or `with-history`. What
   tells a reviewer from a definition for a sandbox must not mix these up.
-- The flows run the same Activities in the same order, and the one that finds the reviewers still gives their names. So a flow that is
-  open in Temporal when this is merged can go on.
+- The flows `build`, `task` and `fix` run the same Activities in the same order, and the one that finds the reviewers still gives
+  their names. So one that is open in Temporal when this is merged can go on. The flow `review` reads the issue first now. It is
+  started by hand, so this is merged while none is open.
 - No file in `.github/` changes. `sandbox.yaml` and `finalize.yaml` take the input `sandbox` already. The part of `finalize` that
   checks the findings gets it as `SANDBOX`. The part that comments them doesn't: it knows only what the first part left in
   `review-findings.json`.
@@ -60,6 +62,6 @@ None.
 
 By hand, after the merge:
 
-- Start the flow `review` for a commit in dialekt. It has three runs, each in the image for Rust. No log has `cargo: command not found`,
+- The next build in dialekt with the workflow `rust` has three reviews, each in the image for Rust. No log has `cargo: command not found`,
   and in the log of one that ran them, `cargo test` and `cargo clippy` came to their end on dialekt's code.
-- Start it for a commit in loom. The same three reviewers run in the image for Go.
+- The next build in loom has the same three, in the image for Go.
