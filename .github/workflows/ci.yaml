@@ -5,7 +5,8 @@
 # Every product repo runs loom's workflows from `main`, so mistakes should stop here.
 #
 # The slow tests run as jobs of their own, side by side. A pull request that changes only text they
-# don't read skips them (the job `changes`); anything else, a push to main included, runs them all.
+# don't read skips them, in the merge queue too (the job `changes`); anything else, a push to main included,
+# runs them all.
 #
 # The last job is named `ci`, like a product repo's ci job: that is the check name the ruleset requires
 # (repo-setup --control, once this file is on main). The workflow's display name is free, since
@@ -39,15 +40,19 @@ jobs:
     outputs:
       slow: ${{ steps.changes.outputs.slow }}
     steps:
-      # The pull request merged into its base, with the base as first parent.
+      # The pull request merged into its base, with the base as first parent. In the merge queue the base is
+      # the commit of the pull request ahead, whose own checks have to pass before this one is merged.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           fetch-depth: 2
       - id: changes
+        env:
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           slow=true
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] ||
+            { [ -n "$QUEUE_BASE" ] && [ "$(git rev-parse HEAD^1)" = "$QUEUE_BASE" ]; }; then
             files="$(git diff --no-renames --name-only HEAD^1 HEAD)"
             echo "$files"
             # An empty list runs everything too.
