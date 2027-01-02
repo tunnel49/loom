@@ -387,3 +387,31 @@ func TestThreadRefusedForBoth(t *testing.T) {
 		t.Errorf("the comment is wrong:\n%s", c)
 	}
 }
+
+// Scenario: A review in a sandbox (spec step-result). The second part knows only what the first left in the findings file.
+func TestFindingsCommentInASandbox(t *testing.T) {
+	g := newCommentHub(t, pr(42, "open", "c0ff33"))
+	runner := t.TempDir()
+	runFindingsIn(t, "review", "rust", oneOfEach, runner)
+	env := map[string]string{"STEP": "review", "REPOSITORY": "tunnel49/loom-e2e", "COMMIT": "c0ff33", "RUNNER_TEMP": runner} // no SANDBOX
+	g.comment(env)
+	if len(g.comments["42"]) != 1 || !strings.Contains(g.comments["42"][0], "`review`") ||
+		!strings.Contains(g.comments["42"][0], "https://github.com/tunnel49/loom/blob/abc123/config/sandbox/review-rust.yaml") {
+		t.Errorf("comments = %q", g.comments)
+	}
+}
+
+// Scenario: A review in a sandbox (spec step-result): findings that name a sandbox that isn't named like a change can't
+// link a definition, so nothing is commented and the job still succeeds.
+func TestFindingsCommentOfASandboxThatIsNoName(t *testing.T) {
+	g := newCommentHub(t, pr(42, "open", "c0ff33"))
+	runner := t.TempDir()
+	kept := `{"repository":"tunnel49/loom-e2e","commit":"c0ff33","step":"review","sandbox":"../x","findings":[]}`
+	if err := os.WriteFile(filepath.Join(runner, finalize.FindingsFile), []byte(kept), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	j := g.comment(map[string]string{"STEP": "review", "REPOSITORY": "tunnel49/loom-e2e", "COMMIT": "c0ff33", "RUNNER_TEMP": runner})
+	if j.code != 0 || len(g.comments) != 0 || !strings.Contains(j.log, "can't be linked") {
+		t.Errorf("exit code %d, comments %v, log %s", j.code, g.comments, j.log)
+	}
+}

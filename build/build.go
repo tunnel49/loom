@@ -189,12 +189,13 @@ func buildChange(ctx workflow.Context, c Change) (Built, error) {
 	if !slices.Contains(reviewed, c.Repository) {
 		return built, nil
 	}
-	return built.reviewed(ctx, c, pr)
+	return built.reviewed(ctx, c, pr, sandbox)
 }
 
 // reviewed has the commit that a step pushed to the pull request pr reviewed, by every reviewer at once, and
-// gives the build with what each found. Nothing but being cancelled makes it fail.
-func (built Built) reviewed(ctx workflow.Context, c Change, pr PullRequest) (Built, error) {
+// gives the build with what each found. The reviewers run in sandbox, the one that wrote the commit ran in (none when empty).
+// Nothing but being cancelled makes it fail.
+func (built Built) reviewed(ctx workflow.Context, c Change, pr PullRequest, sandbox string) (Built, error) {
 	names, err := reviewers(ctx)
 	if err != nil {
 		return built.without(ctx, "the reviewers can't be read", err)
@@ -204,7 +205,7 @@ func (built Built) reviewed(ctx workflow.Context, c Change, pr PullRequest) (Bui
 		return built, nil
 	}
 	reviews, err := reviewAll(ctx, names, func(name string) Step {
-		return Step{Name: name, Change: c, Commit: pr.Commit, Pull: pr.Number, Link: pr.url()}
+		return Step{Name: name, Change: c, Commit: pr.Commit, Pull: pr.Number, Link: pr.url(), Sandbox: sandbox}
 	}, fmt.Sprintf("[Pull request %d](%s) is open. ", pr.Number, pr.url()))
 	if err != nil {
 		return Built{}, err
@@ -383,6 +384,12 @@ func reviewCommit(ctx workflow.Context, c Change) (Built, error) {
 		return Built{}, temporal.NewNonRetryableApplicationError(
 			fmt.Sprintf("%s's changes aren't reviewed", c.Repository), "NotReviewed", nil)
 	}
+	// The flow review goes by ## Code alone, whatever workflow was named (spec change-build).
+	c.Workflow = ""
+	sandbox, err := sandboxOf(ctx, c)
+	if err != nil {
+		return Built{}, err
+	}
 	names, err := reviewers(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -395,7 +402,7 @@ func reviewCommit(ctx workflow.Context, c Change) (Built, error) {
 	}
 	var built Built
 	var failed []string
-	reviews, err := reviewAll(ctx, names, func(name string) Step { return Step{Name: name, Change: c, Commit: c.Commit} }, "")
+	reviews, err := reviewAll(ctx, names, func(name string) Step { return Step{Name: name, Change: c, Commit: c.Commit, Sandbox: sandbox} }, "")
 	if err != nil {
 		return Built{}, err
 	}
@@ -721,6 +728,26 @@ func (a *Activities) definitions() (all, reviewers []string, err error) {
 		return nil, nil, err
 	}
 	var wrong []error
+	// A definition for a sandbox is named <step>-<sandbox>, for a sandbox that a build workflow runs in. It isn't a step of
+	// its own: review-general is a step, and general no sandbox.
+	var sandboxes []string
+	if workflows, err := readWorkflows(cmp.Or(a.Config, "../config")); err != nil {
+		wrong = append(wrong, err)
+	} else {
+		for _, w := range workflows {
+			if w.Sandbox != "" {
+				sandboxes = append(sandboxes, w.Sandbox)
+			}
+		}
+	}
+	isVariant := func(name string) bool {
+		for _, sandbox := range sandboxes {
+			if base, ok := strings.CutSuffix(name, "-"+sandbox); ok && slices.Contains(files, filepath.Join(dir, base+".yaml")) {
+				return true
+			}
+		}
+		return false
+	}
 	for _, file := range files {
 		name := strings.TrimSuffix(filepath.Base(file), ".yaml")
 		all = append(all, name)
@@ -735,7 +762,7 @@ func (a *Activities) definitions() (all, reviewers []string, err error) {
 		if err := yaml.Unmarshal(data, &d); err != nil {
 			wrong = append(wrong, fmt.Errorf("%s: %w", filepath.Base(file), err))
 		}
-		if d.Result == "findings" {
+		if d.Result == "findings" && !isVariant(name) {
 			reviewers = append(reviewers, name)
 		}
 	}

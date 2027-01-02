@@ -81,7 +81,7 @@ func fixPullRequest(ctx workflow.Context, c Change) (Built, error) {
 		return built.without(ctx, "the fix isn't reviewed, since the commit it pushed can't be read from the step's run", err)
 	}
 	pr.Commit = pushed.Commit
-	return built.reviewed(ctx, c, pr)
+	return built.reviewed(ctx, c, pr, sandbox)
 }
 
 // FactoryPullRequests gives the open pull requests to main that the factory opened for the issue, from a branch of the

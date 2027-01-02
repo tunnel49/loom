@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tunnel49/loom/internal/definition"
 	"github.com/tunnel49/loom/internal/envelope"
 	"github.com/tunnel49/loom/internal/envelope/envelopetest"
 	"github.com/tunnel49/loom/internal/finalize"
@@ -23,6 +24,12 @@ func runFindings(t *testing.T, handed string) (j job, review string) {
 // runFindingsAs is runFindings for step, with runnerTemp as the job's RUNNER_TEMP.
 func runFindingsAs(t *testing.T, step, handed, runnerTemp string) (j job, review string) {
 	t.Helper()
+	return runFindingsIn(t, step, "", handed, runnerTemp)
+}
+
+// runFindingsIn is runFindingsAs for a step started in sandbox, none when empty.
+func runFindingsIn(t *testing.T, step, sandbox, handed, runnerTemp string) (j job, review string) {
+	t.Helper()
 	kms := envelopetest.CloudKMS(t, "", 0)
 	sealed, err := envelope.Seal(context.Background(), kms, []byte(handed))
 	if err != nil {
@@ -33,10 +40,14 @@ func runFindingsAs(t *testing.T, step, handed, runnerTemp string) (j job, review
 	if step == "review-with-history" {
 		def += "discussion: true\n"
 	}
-	write(t, loom, map[string]string{"config/sandbox/" + step + ".yaml": def})
+	file, err := definition.File(step, sandbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, loom, map[string]string{"config/sandbox/" + file: def})
 	write(t, artifact, map[string]string{"findings.sealed": string(sealed)})
 	env := map[string]string{
-		"STEP": step, "REPOSITORY": "tunnel49/loom-e2e", "COMMIT": "c0ff33", "ARTIFACT_DIR": artifact, "UPLOAD_DIR": upload,
+		"STEP": step, "SANDBOX": sandbox, "REPOSITORY": "tunnel49/loom-e2e", "COMMIT": "c0ff33", "ARTIFACT_DIR": artifact, "UPLOAD_DIR": upload,
 		"GITHUB_OUTPUT": filepath.Join(t.TempDir(), "outputs"), "RUNNER_TEMP": runnerTemp,
 		"ARTIFACT_KEY": kms.Key, "GOOGLE_TOKEN": kms.Token, "CLOUDKMS_API_URL": kms.URL,
 	}

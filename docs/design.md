@@ -21,7 +21,7 @@ The Flow starts the Steps, waits for them and writes to issues. An agent never s
 
 The sandbox of a build's Step `implement` is decided by the build workflow (`config/build-workflows.yaml`) that the one who
 starts the build names, as `WORKFLOW` in the job's environment. When none is named, `## Code` in the Task decides, as before.
-The Step `fix` goes by `## Code` alone. See [sandbox.md](sandbox.md).
+The Step `fix` goes by `## Code` alone. A review runs in the sandbox that the code it reviews was written in: that of the Step `implement` or `fix` before it, or of `## Code` for the flow `review`. See [sandbox.md](sandbox.md).
 
 ## From a Story to `main`
 

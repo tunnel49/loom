@@ -203,6 +203,17 @@ Three reviewers look at the same commit, each a file in `config/sandbox/` (loom#
 
 All three have the effort `high`, hand back findings and read the same files.
 
+**A review runs in the sandbox that the code was written in** (loom#1246). After a build it is started in the sandbox that the build's
+workflow ran `implement` in, after a fix in the one that `fix` ran in, and in none when that ran in none; the flow `review` goes by
+`## Code`, as `fix` does. Each reviewer has a second definition for the sandbox `rust`, `review-rust.yaml`, `review-general-rust.yaml` and
+`review-with-history-rust.yaml`, which differs from the first only in `image: agent-image-rust` and `packages: cargo`. There the agent
+can run `cargo test` and `cargo clippy` in its copy with no network, with the packages that the commit's `Cargo.lock` names. When they
+can't be fetched, the review fails in `prepare`, before the agent starts, and the run page says why. It can't build for WebAssembly, and
+the image has Rust 1.100.0, where dialekt's ci has 1.100.1, so the linter may judge a line differently than ci does. What tells a
+reviewer from a definition for a sandbox: a file `<step>-<sandbox>.yaml` whose `<step>` has a definition of its own, and whose
+`<sandbox>` is one that a build workflow runs in. `review-general` is a step of its own, and `general` is no sandbox. The review keeps
+its step's name, and its comment links the definition that it ran with.
+
 A fault that shows only after its pull request was merged is noted in the list "Faults that all reviewers missed" in [the count on loom#169](https://github.com/tunnel49/loom/issues/169#issuecomment-8054118723), and the question of `review` on a second model comes back, by a revert, once that list shows a clear pattern that a second model is likely to catch: several faults of one kind, not a single case.
 
 A review stays on the model its definition names. Claude Code is started with the setting `switchModelsOnFlag` as `false`
@@ -509,7 +520,7 @@ kinds of code it takes (`takes: {code: [go]}`) and its `sandbox` when it isn't t
 kind. A Task's issue says its kind on the first line that isn't empty under `## Code`, with or without backticks; an issue
 without that heading counts as `go`. The flows `build` and `fix` read the issue and find the workflow before they start their
 step, and start `implement` or `fix` with the workflow's sandbox as the input `sandbox`, and leave the input out when the
-workflow has none. Every other step, the reviews included, is started in no sandbox. When no workflow takes the kind, or two
+workflow has none. The reviews are started in the sandbox of the step that wrote the commit (see "A step that reviews"). Every other step is started in no sandbox. When no workflow takes the kind, or two
 take it, or the issue can't be read, no step is started and the build fails and says why.
 
 **A build can name its workflow.** The job takes the name of a build workflow, an entry of `config/build-workflows.yaml`, from
@@ -773,7 +784,7 @@ podman run --runtime=runsc --runtime-flag directfs=false \
     checks every file, so the package would fail in the agent's hands without a reason. The log names the file with its path
     under `vendor/`. The commit's own such files are left out as before.
 
-  A repository that needs no package gets no `vendor/`. The reviews and `propose` get no Rust packages: their image has no Rust.
+  A repository that needs no package gets no `vendor/`. `propose` gets no Rust packages: its image has no Rust. A review gets them in the sandbox `rust`, where its definition asks for them.
   **A new package, a new crate, or a crate that begins to use another crate of the repository,** is added by a person first:
   `Cargo.lock` lists the repository's own crates and what each needs, and the agent can't change it. The tests of this use a
   stand-in for Cargo and never reach crates.io; a `Cargo.lock` in another folder than the root isn't read.
